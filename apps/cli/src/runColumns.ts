@@ -103,9 +103,12 @@ export function saveRunColumns(params: {
  * The columns and cleaning a quick exchange writes into the configuration
  * `--save` makes, by the rule {@link saveRunColumns} saves by
  * ({@link columnSettingsToSave}), with every column of the input listed, and
- * the `lines` to write once that file is saved. Neither block is given where
- * `result` says that nothing matched; the file then lists the columns as
- * inferred.
+ * the `lines` to write once that file is saved. The cleaning is not given where
+ * `result` says that nothing matched.
+ *
+ * A common ID column that labelled the rows is listed as the record
+ * identifier, so it does not keep the cleaning out. Terms that later match on
+ * it stop the run until its role is changed, rather than match on it uncleaned.
  *
  * Never throws: the save still has a shared secret to keep, so a failure here
  * is a warning.
@@ -113,7 +116,7 @@ export function saveRunColumns(params: {
 export function quickExchangeColumnsToSave(
   prepared: Pick<
     PreparedExchange,
-    "columnSettingsUsed" | "linkageTerms" | "rawRows"
+    "columnSettingsUsed" | "linkageTerms" | "metadata" | "rawRows"
   >,
   result: ResultDelivery,
   log: { warn: (message: string) => void },
@@ -123,12 +126,12 @@ export function quickExchangeColumnsToSave(
     if (used === undefined) return { columns: {}, lines: [] };
     const { add, unsettledDates } = columnSettingsToSave(
       prepared.linkageTerms,
-      used,
+      { ...used, metadata: prepared.metadata },
       prepared.rawRows,
       true,
     );
     return {
-      columns: knownToMatchNothing(result) ? {} : add,
+      columns: knownToMatchNothing(result) ? { metadata: add.metadata } : add,
       lines: unsettledDates.map(unsettledDatesLine),
     };
   } catch (err) {

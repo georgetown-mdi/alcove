@@ -17,7 +17,6 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 import type {
   ExchangeBootstrapResult,
@@ -99,6 +98,7 @@ import {
 import {
   parseLinkageStrategyFlag,
   withDeduplicate,
+  withHeldBackAsPayload,
   withLinkageStrategy,
 } from "../dataSpec";
 import { loadInputRows } from "../inputRows";
@@ -558,11 +558,8 @@ async function prepareDataset(
  * own; absent when the run chose none. `allowedBlankColumns` is the columns
  * this run allowed to be blank, recorded for the same reason.
  *
- * A common ID column the run took as its row label is saved as inferred, with
- * `role: linkage`: each run chooses the label again, and terms that come to
- * match on the column then can. A column the run held back is saved with
- * `role: payload` and `is_payload: false`, so that setting `is_payload: true`
- * is enough to send it.
+ * A column the run held back is saved with `role: payload` and
+ * `is_payload: false`, so that setting `is_payload: true` is enough to send it.
  *
  * @internal exported for testing
  */
@@ -587,22 +584,15 @@ export function buildSaveSpec(
   return {
     connection,
     linkageTerms,
-    metadata: (columns.metadata ?? prepared.metadata).map(savedColumn),
+    metadata: (columns.metadata ?? prepared.metadata).map(
+      withHeldBackAsPayload,
+    ),
     ...(columns.standardization !== undefined && {
       standardization: columns.standardization,
     }),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
   };
-}
-
-/** A column of the run as {@link buildSaveSpec} writes it. */
-function savedColumn(column: ColumnMetadata): ColumnMetadata {
-  if (column.type === "common_id" && column.role === "identifier")
-    return { ...column, role: "linkage" };
-  return column.role === "ignored"
-    ? { ...column, role: "payload", isPayload: false }
-    : column;
 }
 
 /**

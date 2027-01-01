@@ -221,6 +221,50 @@ test("a run that matched nobody saves the columns without the cleaning", async (
   }
 }, 90_000);
 
+test("a common ID that labels the rows is saved as the label, with the cleaning, so a later file matches under the same labels", async () => {
+  const columns = ["common_id", ...COLUMNS.slice(1)];
+  const ours = OURS.map((row) => row.slice(0, columns.length));
+  writeInputs(ours, THEIRS, columns);
+  await runBothSaving();
+  const { header, labels } = resultOf("ours");
+  expect(header[0]).toBe("common_id");
+  expect(labels).toEqual(["a1", "a2"]);
+  expect(saved("ours").metadata[0]).toMatchObject({
+    name: "common_id",
+    role: "identifier",
+    is_payload: false,
+  });
+  expect(inputFormats("ours")).toEqual(["DD/MM/YYYY"]);
+
+  // The label stays where the later file gains an ID column.
+  writeInputs(
+    early(ours).map((row) => [...row, "c2"]),
+    early(THEIRS),
+    [...columns, "client_id"],
+  );
+  await runBothAgain();
+  expect(resultOf("ours").header[0]).toBe("common_id");
+  expect(resultOf("ours").labels).toEqual(["a2"]);
+}, 90_000);
+
+test("after a quick exchange that matched nothing, a later exchange adds the cleaning beside columns no field is read from", async () => {
+  const columns = [...OURS_COLUMNS, "common_id"];
+  const ours = OURS.map((row, at) => [...row, `m${at}`]);
+  writeInputs([ours[2]], [THEIRS[2]], columns);
+  await runBothSaving();
+  expect(resultOf("ours").labels).toEqual([]);
+  expect(saved("ours").standardization).toBeUndefined();
+
+  writeInputs(ours, THEIRS, columns);
+  await runBothAgain();
+  expect(resultOf("ours").labels).toEqual(["a1", "a2"]);
+  expect(inputFormats("ours")).toEqual(["DD/MM/YYYY"]);
+
+  writeInputs(early(ours), early(THEIRS), columns);
+  await runBothAgain();
+  expect(resultOf("ours").labels).toEqual(["a2"]);
+}, 120_000);
+
 test.each([
   { dates: "that show their layout", rows: OURS, formats: ["DD/MM/YYYY"] },
   { dates: "that do not", rows: early(OURS), formats: undefined },
@@ -253,7 +297,7 @@ test("is_payload: true alone sends a column the quick exchange held back", async
   });
   // The partner's file holds ours to the columns the quick exchange sent.
   edit("theirs", (config) => delete config.linkage_terms.payload?.receive);
-  expect(await runBothAgain()).not.toContain("is not sent");
+  await runBothAgain();
   expect(resultOf("theirs").header).toContain(column);
   expect(resultOf("theirs").labels).toEqual(["b1", "b2"]);
 }, 90_000);

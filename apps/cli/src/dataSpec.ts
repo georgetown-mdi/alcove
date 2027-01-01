@@ -20,7 +20,7 @@ import type {
   LinkageStrategy,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
 import type { ColumnSettings } from "@alcove/standardization/columnSettings";
@@ -220,10 +220,20 @@ export function buildDataSpec(args: BuildDataSpecArgs): ResolvedDataSpec {
 }
 
 /**
+ * `column` as a configuration lists it: one with `role: ignored` gets
+ * `role: payload` and `is_payload: false`, so it is not sent, and setting
+ * `is_payload: true` sends it.
+ */
+export function withHeldBackAsPayload(column: ColumnMetadata): ColumnMetadata {
+  return column.role === "ignored"
+    ? { ...column, role: "payload", isPayload: false }
+    : column;
+}
+
+/**
  * The metadata {@link inferMetadata} gives, with an entry for each column
- * named in `listColumns` that inference leaves out: its inferred type,
- * `role: payload` and `is_payload: false`, so it is listed and not sent, and
- * setting `is_payload: true` sends it. `everyColumn` is
+ * named in `listColumns` that inference leaves out, of its inferred type and
+ * not sent ({@link withHeldBackAsPayload}). `everyColumn` is
  * {@link inferMetadataForEveryColumn} over the same header. Every other column
  * is exactly as inference has it, so the columns sent are inference's. A name
  * `everyColumn` does not hold adds nothing.
@@ -235,12 +245,9 @@ export function metadataListingColumns(
   listColumns: ReadonlyArray<string>,
 ): Metadata {
   const listed = new Set(listColumns);
-  return everyColumn.flatMap((column): Metadata => {
-    if (column.role !== "ignored") return [column];
-    return listed.has(column.name)
-      ? [{ ...column, role: "payload", isPayload: false }]
-      : [];
-  });
+  return everyColumn
+    .filter(({ name, role }) => role !== "ignored" || listed.has(name))
+    .map(withHeldBackAsPayload);
 }
 
 /**

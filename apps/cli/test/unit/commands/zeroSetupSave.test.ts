@@ -126,9 +126,7 @@ test("buildSaveSpec writes each column the run held back so that is_payload alon
     ).toContain(name);
 });
 
-test("buildSaveSpec saves a common ID the run labelled its rows by as a column to match on", () => {
-  // Terms that come to match on the column would be refused if the saved file
-  // declared it the record identifier.
+test("buildSaveSpec saves a common ID the run labelled its rows by as the record identifier", () => {
   const terms = getDefaultLinkageTerms("Test Party");
   const columns = ["first_name", "last_name", "dob", "Medicaid ID"];
   const { metadata } = resolveExchangeInputs(
@@ -147,7 +145,7 @@ test("buildSaveSpec saves a common ID the run labelled its rows by as a column t
     preparedFrom(terms, metadata),
   );
 
-  expect(roleOf(spec.metadata)).toBe("linkage");
+  expect(roleOf(spec.metadata)).toBe("identifier");
   expect(
     roleOf(resolveExchangeInputs(spec, undefined, columns, []).metadata),
   ).toBe("identifier");

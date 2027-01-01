@@ -2600,7 +2600,8 @@ indexes the records and the result numbers the rows.
 The rule applies in both modes and to a `metadata` block alike, since a
 configuration Alcove writes holds inferred metadata as a block.
 That written block keeps the column's `role: linkage`, so terms that later
-match on the column can.
+match on the column can, except in the configuration a quick exchange writes
+([Columns a run saves](#columns-a-run-saves)).
 
 A column that ends the second pass with no role is undeclared, which only
 declared-only inference leaves: the inferred
@@ -2707,8 +2708,15 @@ A quick exchange under `--save` applies these rules as under
 the input. It writes a column the run took as `role: ignored` with
 `role: payload` and `is_payload: false`: neither pair is matched on or sent,
 and `is_payload: true` then sends the column without a change of role. Where
-the result shows that nothing matched, it writes the `metadata` as inferred,
-with that one change, and no `standardization`.
+the result shows that nothing matched, it writes the same `metadata` and no
+`standardization`.
+
+It writes a common ID column that indexed the run's records with
+`role: identifier`, which needs no cleaning, so the column does not keep the
+`standardization` out. Terms that later match on the column then
+find no column for the field, and the run stops before it connects, where
+`role: linkage` beside the saved `standardization` would match on the column
+uncleaned.
 
 A second field of a type that a saved transformation already covers, agreed
 later, keeps the identity transformation: add its entry to the `standardization`

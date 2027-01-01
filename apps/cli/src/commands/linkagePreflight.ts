@@ -106,11 +106,20 @@ const BIND_FIELD_REMEDY =
   "entry whose output is the field's name and whose input is its column. That " +
   "block then lists every field the linkage keys read, each with its steps.";
 
+/**
+ * What follows {@link DECLARE_COLUMN_TYPE_REMEDY} beside a standardization with
+ * no entry for the field, which would then be matched on uncleaned.
+ */
+const CLEAN_FIELD_REMEDY =
+  "In its standardization block, add an entry for the field, with its steps.";
+
 /** A column a configuration lists for another use than the field that its
  * name gives it to, and the type the name gives. */
 interface ListedOtherwise {
   listed: ColumnMetadata;
   typeByName: SemanticType;
+  /** Every column listed for another use whose name gives it that type. */
+  candidates: ReadonlyArray<string>;
 }
 
 /**
@@ -125,18 +134,19 @@ function relistColumnRemedy(
 ): string {
   // Two fields can read one column, such as ssn and ssn4.
   const types = new Map(
-    columns.map(({ listed, typeByName }) => [listed.name, typeByName]),
+    columns.map(({ candidates, typeByName }) => [
+      candidates.map(redactPrivateKeyMaterial).join(" or "),
+      typeByName,
+    ]),
   );
   return (
     "in the metadata block of the exchange's configuration, " +
     [...types]
-      .map(([column, type]) => {
-        const shown = clipToRenderedCost(
-          redactPrivateKeyMaterial(column),
-          LEAD_NAME_BUDGET,
-        );
-        return `give ${shown} the type ${type} and the role linkage`;
-      })
+      .map(
+        ([names, type]) =>
+          `give ${clipToRenderedCost(names, LEAD_NAME_BUDGET)} the type ` +
+          `${type} and the role linkage`,
+      )
       .join(", and ") +
     (cleaningStated
       ? ", and add an entry for the field, with its steps, to the " +
@@ -241,21 +251,28 @@ function columnsListedOtherwise(
     columns.filter((name) => name.length > 0),
     [],
   );
+  const typeByName = new Map(inferred.map(({ name, type }) => [name, type]));
+  const isListedOtherwise = ({ name, type, role }: ColumnMetadata) =>
+    typeByName.has(name) &&
+    (role !== "linkage" || type !== typeByName.get(name));
   const byName = matchedFieldColumns(inferred, terms, undefined);
   for (const { field, column, undecided } of blocking) {
     if (column !== undefined || undecided) continue;
     const name = byName.get(field.name);
     const entry = metadata.find((candidate) => candidate.name === name);
-    const asInferred = inferred.find((candidate) => candidate.name === name);
-    if (
-      entry !== undefined &&
-      asInferred !== undefined &&
-      (entry.role !== "linkage" || entry.type !== asInferred.type)
-    )
-      listed.set(field.name, {
-        listed: entry,
-        typeByName: asInferred.type,
-      });
+    if (entry === undefined || !isListedOtherwise(entry)) continue;
+    const type = typeByName.get(entry.name)!;
+    listed.set(field.name, {
+      listed: entry,
+      typeByName: type,
+      candidates: metadata
+        .filter(
+          (candidate) =>
+            typeByName.get(candidate.name) === type &&
+            isListedOtherwise(candidate),
+        )
+        .map((candidate) => candidate.name),
+    });
   }
   return listed;
 }
@@ -640,15 +657,20 @@ export function checkLinkageSatisfiability(
     remedies.length === 0 &&
     !declareType &&
     messaging.termsStanding === "agreed";
+  const fieldsToDeclare = blockingUnsatisfied.filter(needsDeclaredType);
+  const fieldRemedy = needBinding(terms, fieldsToDeclare)
+    ? BIND_FIELD_REMEDY
+    : fieldsToDeclare.some(({ field }) =>
+          standardization?.every(({ output }) => output !== field.name),
+        )
+      ? CLEAN_FIELD_REMEDY
+      : undefined;
   const remedyLine =
     "To fix: " +
     asClause(
       [
         ...(declareType ? [DECLARE_COLUMN_TYPE_REMEDY] : []),
-        ...(declareType &&
-        needBinding(terms, blockingUnsatisfied.filter(needsDeclaredType))
-          ? [BIND_FIELD_REMEDY]
-          : []),
+        ...(declareType && fieldRemedy !== undefined ? [fieldRemedy] : []),
         ...(renamed.size > 0
           ? [renameColumnRemedy(renamed, renamedIn, messaging.configPath)]
           : []),
