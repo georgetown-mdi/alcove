@@ -1032,6 +1032,7 @@ export function WebInviterScreen() {
               ? {
                   connectionSettings: {
                     values: connectionShown,
+                    siteServer,
                     errors:
                       connectionCommitted !== undefined || connectionRead.ok
                         ? {}

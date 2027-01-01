@@ -264,7 +264,7 @@ describe("an acceptor's run that found no direct connection", () => {
     await failWithNoPath(0, false);
     expect(relaySwitch().query()).toBeNull();
     await button(CHANGE_CONNECTION_SETTINGS_LABEL).click();
-    await expect.element(button("Set a relay")).toBeInTheDocument();
+    await expect.element(button("Set a relay")).toBeVisible();
     await button("Continue: consent & your file").click();
     await expect
       .element(page.getByLabelText("Your name"))

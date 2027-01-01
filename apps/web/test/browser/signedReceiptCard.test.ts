@@ -1,7 +1,15 @@
 /// <reference types="@vitest/browser-playwright/context" />
 /// <reference types="vite/client" />
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { createElement, useReducer, useState } from "react";
@@ -18,6 +26,7 @@ import {
   IDENTITY_LIST_FAILED_MESSAGE,
   MAKING_SIGNING_KEY,
   NO_SIGNING_IDENTITY_PROBLEM,
+  SIGNED_RECEIPT_EFFECT,
   browserSigningFingerprint,
 } from "@psi/browserSigning";
 import { RECEIPT_DOWNLOAD_LABEL, RunDownloads } from "@exchange/RunSurface";
@@ -42,6 +51,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { clickSettled } from "./collapsePanels";
 import { listenForStatus } from "./spokenStatus";
+import { lostContent } from "./reflowChecks";
 
 import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { AcquiredCsv } from "@psi/inviterEditor";
@@ -259,6 +269,67 @@ afterEach(async () => {
 });
 
 describe("the signed-receipt setting on the invite's review step", () => {
+  const MAKES_KEY = /Turning this on makes your signing key/;
+
+  test("says turning it on makes a key only where this browser holds none", async () => {
+    app.render(createElement(Harness));
+    await clickSettled(cardHeader());
+    await expect.element(signCheckbox()).toHaveAccessibleDescription(MAKES_KEY);
+    await clickSettled(signCheckbox());
+    await expect
+      .element(page.getByText('Made "Dana Okafor"'))
+      .toBeInTheDocument();
+    await expect
+      .element(signCheckbox())
+      .toHaveAccessibleDescription(SIGNED_RECEIPT_EFFECT);
+
+    await clickSettled(signCheckbox());
+    await expect.element(signCheckbox()).not.toBeChecked();
+    await expect
+      .element(signCheckbox())
+      .toHaveAccessibleDescription(SIGNED_RECEIPT_EFFECT);
+  });
+
+  test("says nothing of making a key where the keys here could not be listed", async () => {
+    listing.fails = true;
+    app.render(createElement(Harness));
+    await clickSettled(cardHeader());
+    await flushPendingUpdates();
+    await expect
+      .element(signCheckbox())
+      .toHaveAccessibleDescription(SIGNED_RECEIPT_EFFECT);
+  });
+
+  test("the proposal states a signed receipt and its effect while it is on", async () => {
+    app.render(createElement(Harness));
+    await expect.element(createButton()).toBeEnabled();
+    const row = page.getByRole("row", { name: /^Signed receipt/ });
+    expect(row.query()).toBeNull();
+    await turnSigningOn();
+    await expect.element(row).toMatchTextContent(SIGNED_RECEIPT_EFFECT);
+    expect(row.getByRole("button").query()).toBeNull();
+    await clickSettled(signCheckbox());
+    await expect.element(row).not.toBeInTheDocument();
+  });
+
+  test("the button that makes a key shows its whole label on a phone", async () => {
+    (await createSigningIdentity("County Health Dept")).file.discard();
+    await page.viewport(320, 800);
+    onTestFinished(() => page.viewport(1280, 800));
+    const partyName = "Example State Department of Public Health";
+    app.render(
+      createElement(SignedReceiptCard, {
+        choice: { kind: "on", identity: undefined },
+        partyName,
+        onChoice: () => undefined,
+      }),
+    );
+    await clickSettled(cardHeader());
+    const make = makeButton(partyName);
+    await expect.element(make).toBeVisible();
+    expect(lostContent(make.element())).toEqual([]);
+  });
+
   test("turning it on with no identity here holds the create until one is made for the party name", async () => {
     const gate = createGate();
     making.gate = gate.promise;
@@ -329,9 +400,6 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect
       .element(page.getByLabelText("Signer in the run"))
       .toHaveTextContent(own.identity.fingerprint);
-    expect(app.container.textContent).toContain(
-      "Send your partner this fingerprint, so they can check that the key is yours.",
-    );
     expect(making.started).toBe(0);
   });
 

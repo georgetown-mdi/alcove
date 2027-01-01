@@ -142,6 +142,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
   // Whether Start returned here for a token an earlier run cleared, until the
   // next Continue.
   const [turnTokenClearedAtStart, setTurnTokenClearedAtStart] = useState(false);
+  const [changingConnection, setChangingConnection] = useState(false);
   // The review step's Connection settings, read as its Allowed relays are and
   // fixed with them once a launch exists.
   const connectionRead = acceptorConnectionRead(
@@ -440,6 +441,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
             relaysReadable:
               allowedRelays.fixed ||
               (connectionRead.ok && allowedRelays.readable),
+            startsOpen: changingConnection,
             onChange: (change) =>
               dispatch({ type: "connection-settings-changed", change }),
             turnKey: { values: turnKeyText, onChange: changeTurnKey },
@@ -544,7 +546,10 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         <WebAcceptorExchangeSection
           {...shared}
           runRecord={exchange.runRecord}
-          onChangeConnectionSettings={onChangeConnectionSettings}
+          onChangeConnectionSettings={() => {
+            setChangingConnection(true);
+            onChangeConnectionSettings();
+          }}
           runSecret={
             runNeedsTurnToken(launched)
               ? {

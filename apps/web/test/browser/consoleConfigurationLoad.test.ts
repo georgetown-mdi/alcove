@@ -1448,12 +1448,17 @@ describe("the open configuration over the files it is derived across", () => {
       .toHaveValue("payload");
   });
 
-  /** The text of the step's region for what an edit changed, undefined where
-   * the step is not shown. */
-  const editNotice = () =>
-    document.querySelector(
-      'table ~ p[aria-live="polite"], div:has(> table) ~ p[aria-live="polite"]',
-    )?.textContent;
+  /** What the step's region for what an edit changed says to a screen reader,
+   * undefined where the step is not shown. */
+  const editNotice = () => {
+    const region = document
+      .querySelector(
+        'table ~ p[aria-live="polite"], div:has(> table) ~ p[aria-live="polite"]',
+      )
+      ?.cloneNode(true) as Element | undefined;
+    region?.querySelectorAll("[aria-hidden]").forEach((part) => part.remove());
+    return region?.textContent;
+  };
   const problemsListed = () =>
     Array.from(
       document.querySelectorAll('section[aria-label="Problems"] button'),

@@ -3671,8 +3671,8 @@ describe("termsChangeTakenOnFailure: an accepted change the run could not contin
     expect(turnedOff).toEqual({
       ...failure,
       message:
-        `${failure.message} The setting to name the linkage key each match ` +
-        "was made on was turned off, because the new terms use the " +
+        `${failure.message} The setting to show which matching key made ` +
+        "each match was turned off, because the new terms use the " +
         "single-pass linkage strategy, where the party that sends its " +
         "records first is not told which key matched.",
     });

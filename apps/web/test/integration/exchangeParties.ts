@@ -74,6 +74,9 @@ export async function createInvitation(
     .getByRole("button", { name: "Continue to review & create" })
     .click({ timeout: STEP_TIMEOUT_MS });
   await inviter
+    .getByRole("button", { name: /^Connection settings/ })
+    .click({ timeout: STEP_TIMEOUT_MS });
+  await inviter
     .getByLabel("Coordination server")
     .fill(`ws://127.0.0.1:${broker.port}${broker.path}/`, {
       timeout: STEP_TIMEOUT_MS,

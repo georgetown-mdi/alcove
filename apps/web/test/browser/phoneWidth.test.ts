@@ -80,9 +80,6 @@ describe.each([
     await reachReviewCreate({ console: true });
     const table = page.getByRole("table", { name: /^Check your answers/ });
     await expect.element(table).toBeVisible();
-    await expect
-      .element(table.getByText("Set above on this step").first())
-      .toBeVisible();
     expect(pastItsBox(table.element())).toBe(0);
     const [, value, change] = [
       ...table.element().querySelectorAll("tr:first-child > *"),

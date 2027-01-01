@@ -467,6 +467,7 @@ export function ConsoleReviewCreateSection({
       gates={gates}
       makesInvitation={makesInvitation}
       continuesOpenedExchange={continuesOpenedExchange}
+      signsReceipt={exchangeFilesOffered && receipts.mode === "certificate"}
       createLabel={
         makesInvitation ? CREATE_INVITATION_LABEL : START_OPENED_EXCHANGE_LABEL
       }

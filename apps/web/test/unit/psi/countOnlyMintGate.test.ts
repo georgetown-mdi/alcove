@@ -135,7 +135,7 @@ describe("the count-only shape gate at the Generate boundary", () => {
     };
     const result = validateAdvancedInvite(sending, seed, NOW);
     expect(result.canGenerate).toBe(false);
-    expect(result.errors.payload).toMatch(/sends no data columns/);
+    expect(result.errors.payload).toMatch(/a count-only exchange sends none/);
     expect(result.errors.payload).toMatch(/so they are not sent/);
   });
 

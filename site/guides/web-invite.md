@@ -79,7 +79,7 @@ Change any other column's use only as you agreed ([What each of you sends](./agr
 
 <!--@include: ./_tables.md#column-use-->
 
-**Your own columns in the result** changes only your own result file, never what your partner gets:
+The choices under **Your own result file** change only your own result file, never what your partner gets. **What your result file holds beside your partner's values**:
 
 | Option | What it does | Pick it when |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ Change any other column's use only as you agreed ([What each of you sends](./agr
 | **The columns I send my partner** | Adds the columns you send | You want them beside each match |
 | **Every column of my file** | Adds all your columns | You want a self-contained result file |
 
-**The key each match was made on** adds a column naming the key each match was made on. Leave it as you like: it changes only your own result.
+**Show which matching key made each match** adds a column naming that key. Leave it as you like. A count only writes no result file, so the section is not shown.
 
 Choose **Continue to review & create**.
 
@@ -130,7 +130,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 
 The invitation states both, so your partner sets neither. An exchange file you save for the command line keeps both.
 
-**If a firewall may block a direct connection:** with **Live, in this browser**, your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. To use one, before you create the invitation, turn on **Use this site's relay server** under **Connection settings**, or choose **Set a relay** to name another ([Connection settings](../../docs/WEB_APP.md#connection-settings)). The invitation names it for your partner too. Your partner can turn one on from their side instead: in the web app, the same switch; on the command line or the console, `connection.turn` in their `alcove.yaml`.
+**If a firewall may block a direct connection:** with **Live, in this browser**, your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. To use one, before you create the invitation, open **Connection settings** and turn on **Use this site's relay server**, or choose **Set a relay** to name another ([Connection settings](../../docs/WEB_APP.md#connection-settings)). The invitation names it for your partner too. Your partner can turn one on from their side instead: in the web app, the same switch; on the command line or the console, `connection.turn` in their `alcove.yaml`.
 
 Check each line under **Exchange proposal**, then choose **Create invitation**.
 

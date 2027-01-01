@@ -19,6 +19,11 @@ import {
 } from "@psi/authoring/advancedInvite";
 
 import {
+  DEFAULT_RELAY_SWITCH_HELP,
+  ExchangeConnectionSettings,
+  RELAY_INTRO,
+} from "@web/ExchangeConnectionSettings";
+import {
   EDITED_TERMS_TITLE,
   REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
@@ -37,17 +42,24 @@ import { ConsoleReviewCreateSection } from "@console/ConsoleReviewCreateSection"
 import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
+import { SIGNED_RECEIPT_EFFECT } from "@psi/browserSigning";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
 import { WebReviewCreateSection } from "@web/WebReviewCreateSection";
 
+import {
+  CONNECTION_SETTINGS,
+  openConnectionSettings,
+} from "./connectionSettings";
 import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";
+import { disclosureToggle } from "./collapsePanels";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
 import type { EditedTermsWarning } from "@console/mountedConfiguration";
 import type { ReactNode } from "react";
+import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { TermsSaveAndMakeAction } from "@console/MountedConfigurationCard";
 
 /** The file a made update was written to. */
@@ -134,11 +146,11 @@ function renderConsole(
     editedTermsWarning?: EditedTermsWarning;
     termsSaveAndMake?: TermsSaveAndMakeAction;
     termsUpdateOffer?: ReactNode;
+    receipts?: ReceiptsDraft;
   },
 ) {
   app.render(
     createElement(ConsoleReviewCreateSection, {
-      ...opened,
       ...step(editor),
       sftpConnection: { host: "sftp.example.org" },
       rendezvous: undefined,
@@ -150,6 +162,7 @@ function renderConsole(
       onReceipts: () => undefined,
       onAuthorConnection: () => undefined,
       onClearConnection: () => undefined,
+      ...opened,
     }),
   );
 }
@@ -280,17 +293,116 @@ describe("ReviewCreateSection: the Connection settings", () => {
   const createButton = () =>
     page.getByRole("button", { name: "Create invitation" });
 
-  test("show the coordination server and a relay line, and leave the create open", async () => {
+  /** The step with its settings holding `change` and the TURN key `keyId`. */
+  const renderSettings = (
+    change: Partial<ConnectionSettingsText> = {},
+    keyId = "",
+  ) =>
     render(editorFromCsv("Dana Okafor", csv), {
       connectionSettings: {
-        values: values(),
+        values: values(change),
+        siteServer: SERVER,
         errors: {},
         ownRelay: undefined,
         fixed: false,
         onChange: () => undefined,
-        turnKey,
+        turnKey: { ...turnKey, values: { keyId, token: "" } },
       },
     });
+  const serverField = () =>
+    page.getByRole("textbox", { name: "Coordination server" });
+  const toggle = () => disclosureToggle(CONNECTION_SETTINGS);
+
+  test("start closed with the server beside the title, and open on a press", async () => {
+    renderSettings();
+
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(toggle())
+      .toMatchTextContent(`Coordination server: ${SERVER}`);
+    expect(serverField().query()).toBeNull();
+    await expect.element(createButton()).toBeEnabled();
+
+    await openConnectionSettings();
+    await expect.element(serverField()).toHaveValue(SERVER);
+    await expect.element(toggle()).not.toMatchTextContent(SERVER);
+  });
+
+  test.each([
+    ["another coordination server", { server: "wss://other.example.org/" }, ""],
+    ["this site's relay server", { defaultRelayOn: true }, ""],
+    ["a TURN server", { turn: "turn:relay.example.org" }, ""],
+    ["a STUN server", { stun: "stun:stun.example.org" }, ""],
+    ["a WebSocket relay", { websocket: "wss://relay.example.org/" }, ""],
+    ["a Cloudflare TURN key", {}, "0123456789abcdef0123456789abcdef"],
+  ])("are open where %s is set", async (_value, change, keyId) => {
+    renderSettings(change, keyId);
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+    await expect.element(serverField()).toBeVisible();
+  });
+
+  test("open when a value is set, and stay open when it is cleared", async () => {
+    renderSettings();
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+    renderSettings({ turn: "turn:relay.example.org" });
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+    renderSettings();
+    await expect.element(page.getByText("No relay set.")).toBeVisible();
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("say when a relay is needed once, on the switch where the site offers one", async () => {
+    const settings = (kind: "none" | "opt-in") =>
+      createElement(ExchangeConnectionSettings, {
+        text: values(),
+        errors: {},
+        onChange: () => undefined,
+        turnKey,
+        siteServer: SERVER,
+        build: () =>
+          kind === "none"
+            ? { kind }
+            : {
+                kind,
+                relay: {
+                  turnUrl: "turn:relay.example.org",
+                  registrarUrl: "https://registrar.example.org",
+                },
+              },
+      });
+    app.render(settings("none"));
+    await openConnectionSettings();
+    await expect.element(page.getByText(RELAY_INTRO)).toBeVisible();
+    expect(page.getByRole("switch").query()).toBeNull();
+    app.unmount();
+
+    app.render(settings("opt-in"));
+    await openConnectionSettings();
+    await expect
+      .element(page.getByRole("switch"))
+      .toHaveAccessibleDescription(DEFAULT_RELAY_SWITCH_HELP);
+    expect(page.getByText(RELAY_INTRO).query()).toBeNull();
+  });
+
+  test("name no server where the invitation gives it", async () => {
+    app.render(
+      createElement(ExchangeConnectionSettings, {
+        text: values(),
+        errors: {},
+        onChange: () => undefined,
+        turnKey,
+      }),
+    );
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+    expect(toggle().element().textContent).toBe("Connection settings");
+    await openConnectionSettings();
+    await expect.element(page.getByText("No relay set.")).toBeVisible();
+    expect(serverField().query()).toBeNull();
+  });
+
+  test("show the coordination server and a relay line, and leave the create open", async () => {
+    renderSettings();
+    await openConnectionSettings();
 
     await expect
       .element(page.getByRole("textbox", { name: "Coordination server" }))
@@ -306,6 +418,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
     render(editorFromCsv("Dana Okafor", csv), {
       connectionSettings: {
         values: values({ server: "" }),
+        siteServer: SERVER,
         errors: { server: "Enter a coordination server address." },
         ownRelay: undefined,
         fixed: false,
@@ -327,6 +440,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
     render(editorFromCsv("Dana Okafor", csv), {
       connectionSettings: {
         values: values({ turn: "turn:relay.example.org" }),
+        siteServer: SERVER,
         errors: {},
         ownRelay: { turn: ["turn:relay.example.org"], stun: [] },
         fixed: true,
@@ -350,6 +464,27 @@ describe("ReviewCreateSection: the Connection settings", () => {
   });
 });
 
+describe("the console's proposal and its signed receipt", () => {
+  const row = () => page.getByRole("row", { name: /^Signed receipt/ });
+
+  test("states one the run signs, and its effect", async () => {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
+      receipts: { ...RECEIPTS_DEFAULT, mode: "certificate" },
+    });
+    await expect.element(row()).toMatchTextContent(SIGNED_RECEIPT_EFFECT);
+  });
+
+  test("states none where the run signs none", async () => {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {});
+    await expect
+      .element(page.getByRole("rowheader", { name: "Rules selected" }))
+      .toBeInTheDocument();
+    for (const name of ["Invitation duration", "How it runs", "Signed receipt"])
+      expect(page.getByRole("rowheader", { name }).query()).toBeNull();
+    expect(app.container.textContent).not.toContain("Set above");
+  });
+});
+
 describe("ReviewCreateSection: a run of an opened configuration", () => {
   const WARNING = "The terms changed here are not the ones your partner holds.";
 
@@ -360,15 +495,15 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       .element(page.getByLabelText("Invitation duration"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("rowheader", { name: "Invitation duration" }))
-      .toBeInTheDocument();
-    await expect
       .element(
         page.getByRole("table", {
           name: "Check your answers before creating the invitation",
         }),
       )
       .toBeInTheDocument();
+    for (const name of ["Invitation duration", "How it runs", "Signed receipt"])
+      expect(page.getByRole("rowheader", { name }).query()).toBeNull();
+    expect(app.container.textContent).not.toContain("Set above");
     expect(app.container.textContent).toContain(
       "Check every term before you create the invitation.",
     );

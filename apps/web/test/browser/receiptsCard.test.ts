@@ -429,9 +429,6 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(app.container.textContent).toContain("Your signing key was made");
-    expect(app.container.textContent).toContain(
-      "Send your partner this fingerprint, so they can check that the key is yours.",
-    );
     expect(app.container.textContent).toContain(IDENTITY_FILE);
     expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
     // The request holds the label and nothing else while the export is off.

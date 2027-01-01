@@ -16,6 +16,7 @@ import {
   WEBSOCKET_RELAY_URL_LABEL,
 } from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { DisclosureSection } from "@components/DisclosureSection";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { NewTabLink } from "@components/NewTabLink";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
@@ -45,7 +46,8 @@ export const RELAY_OPERATOR_DISCLOSURE =
   "that uses it, even when no traffic is relayed. The relay passes only " +
   "encrypted traffic and cannot read the exchange.";
 
-/** When a relay is needed. */
+/** When a relay is needed, said where no switch says it
+ * ({@link DEFAULT_RELAY_SWITCH_HELP}). */
 export const RELAY_INTRO =
   "Use a relay when a firewall blocks a direct connection to your partner.";
 
@@ -207,20 +209,23 @@ export interface TurnKeyEntry {
 }
 
 /**
- * The Connection settings of an invitation this page creates or accepts:
- * the coordination server where `showServer`, the switch that turns on the
- * relay server the build offers switched off, the exchange's own relays
- * ({@link RelayFields}), and its Cloudflare TURN key, whose token is kept in
- * the caller's state for the run alone. The caller reads the text
- * (`exchangeConnectionRead`) and passes its errors. Where `fixed`, a created
- * invitation or a started exchange took them, and nothing changes.
+ * The Connection settings of an invitation this page creates or accepts,
+ * closed until the person opens them or a value is set. They hold the
+ * coordination server where `siteServer` is given, shown beside the title
+ * while they are closed, the switch that turns on the relay server the build
+ * offers switched off, the exchange's own relays ({@link RelayFields}), and
+ * its Cloudflare TURN key, whose token is kept in the caller's state for the
+ * run alone. The caller reads the text (`exchangeConnectionRead`) and passes
+ * its errors. Where `fixed`, a created invitation or a started exchange took
+ * them, and nothing changes.
  */
 export function ExchangeConnectionSettings({
   text,
   errors,
   onChange,
   turnKey,
-  showServer,
+  siteServer,
+  startsOpen = false,
   fixed = false,
   build = defaultRelayBuild,
 }: {
@@ -228,57 +233,90 @@ export function ExchangeConnectionSettings({
   errors: ExchangeConnectionErrors;
   onChange: (change: Partial<ConnectionSettingsText>) => void;
   turnKey: TurnKeyEntry;
-  showServer: boolean;
+  /** The coordination server the field starts from, this site's own: another
+   * one is a value set. Absent where the invitation names the server, and the
+   * field is then not shown. */
+  siteServer?: string;
+  /** The person came here to change them, so they are open at first. */
+  startsOpen?: boolean;
   fixed?: boolean;
   /** The build's default relay and its mode; the build's own when unset. */
   build?: () => DefaultRelayBuild;
 }) {
   const [offersSwitch] = useState(() => build().kind === "opt-in");
+  const showsServer = siteServer !== undefined;
+  const isSet =
+    (showsServer && text.server !== siteServer) ||
+    text.defaultRelayOn ||
+    relaySummary(text) !== undefined ||
+    turnKey.values.keyId.trim() !== "" ||
+    turnKey.values.token !== "";
+  const [open, setOpen] = useState(isSet || startsOpen);
+  const [wasSet, setWasSet] = useState(isSet);
+  // Clearing the last value leaves them open, since the person is in them.
+  if (isSet !== wasSet) {
+    setWasSet(isSet);
+    if (isSet) setOpen(true);
+  }
   return (
     <Box mt="md">
-      <h2 className={styles.eyebrow}>Connection settings</h2>
-      <Stack gap="sm" mt="xs">
-        {showServer && (
-          <ErrorAfterLeavingField
-            input={TextInput}
-            // It starts filled in, so an empty one was emptied.
-            emptied
-            label="Coordination server"
-            description={SERVER_FIELD_DESCRIPTION}
-            value={text.server}
-            readOnly={fixed}
-            error={errors.server}
-            onChange={(event) =>
-              onChange({ server: event.currentTarget.value })
-            }
+      <DisclosureSection
+        label="Connection settings"
+        headingOrder={2}
+        open={open}
+        onToggle={setOpen}
+        {...(showsServer &&
+          text.server.trim() !== "" && {
+            summary: (
+              <span className={styles.wrapAnywhere}>
+                {`Coordination server: ${text.server}`}
+              </span>
+            ),
+          })}
+      >
+        <Stack gap="sm" mt="xs">
+          {showsServer && (
+            <ErrorAfterLeavingField
+              input={TextInput}
+              // It starts filled in, so an empty one was emptied.
+              emptied
+              label="Coordination server"
+              description={SERVER_FIELD_DESCRIPTION}
+              value={text.server}
+              readOnly={fixed}
+              error={errors.server}
+              onChange={(event) =>
+                onChange({ server: event.currentTarget.value })
+              }
+            />
+          )}
+          {!offersSwitch && <p className={styles.small}>{RELAY_INTRO}</p>}
+          {offersSwitch && (
+            <Switch
+              label={DEFAULT_RELAY_SWITCH_LABEL}
+              description={DEFAULT_RELAY_SWITCH_HELP}
+              checked={text.defaultRelayOn}
+              disabled={fixed}
+              onChange={(event) =>
+                onChange({ defaultRelayOn: event.currentTarget.checked })
+              }
+            />
+          )}
+          <RelayFields
+            text={text}
+            errors={errors}
+            onChange={onChange}
+            turnKeySet={turnKey.values.keyId.trim() !== ""}
+            fixed={fixed}
           />
-        )}
-        <p className={styles.small}>{RELAY_INTRO}</p>
-        {offersSwitch && (
-          <Switch
-            label={DEFAULT_RELAY_SWITCH_LABEL}
-            description={DEFAULT_RELAY_SWITCH_HELP}
-            checked={text.defaultRelayOn}
-            disabled={fixed}
-            onChange={(event) =>
-              onChange({ defaultRelayOn: event.currentTarget.checked })
-            }
+          <OneOffTurnProviderFields
+            text={turnKey.values}
+            errors={errors.turnKey ?? {}}
+            onChange={turnKey.onChange}
+            fixed={fixed}
           />
-        )}
-        <RelayFields
-          text={text}
-          errors={errors}
-          onChange={onChange}
-          turnKeySet={turnKey.values.keyId.trim() !== ""}
-          fixed={fixed}
-        />
-        <OneOffTurnProviderFields
-          text={turnKey.values}
-          errors={errors.turnKey ?? {}}
-          onChange={turnKey.onChange}
-          fixed={fixed}
-        />
-      </Stack>
+        </Stack>
+      </DisclosureSection>
     </Box>
   );
 }

@@ -72,6 +72,8 @@ export function WebAcceptorReviewStep({
     /** Whether these fields and Allowed relays hold no refused value, so the
      * relays the run would use can be checked. */
     relaysReadable: boolean;
+    /** Whether the person left a run to change them. */
+    startsOpen: boolean;
     onChange: (change: Partial<ConnectionSettingsText>) => void;
     turnKey: TurnKeyEntry;
   };
@@ -138,8 +140,8 @@ export function WebAcceptorReviewStep({
                 <ExchangeConnectionSettings
                   text={connectionSettings.values}
                   errors={connectionSettings.errors}
+                  startsOpen={connectionSettings.startsOpen}
                   fixed={connectionSettings.fixed}
-                  showServer={false}
                   onChange={connectionSettings.onChange}
                   turnKey={connectionSettings.turnKey}
                 />

@@ -60,7 +60,7 @@ import { SEMANTIC_TYPE_LABELS } from "./metadataEditing";
 
 import { OFFLINE_EXCHANGE_REASON } from "./offlineExchangeGate";
 
-import { transportAnswerLabel } from "./transportChooser";
+import { SIGNED_RECEIPT_EFFECT } from "./browserSigning";
 
 import {
   HIGHEST_PRECISION_UNAVAILABLE_PROBLEM,
@@ -72,7 +72,7 @@ import {
   stoppedSendingNotice,
 } from "./inviterEditor";
 
-import { MATCHING_METHOD_LABEL, countedNoun, lifetimeNoun } from "./formatting";
+import { MATCHING_METHOD_LABEL, countedNoun } from "./formatting";
 
 import type {
   AdvancedField,
@@ -91,8 +91,6 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
-
-import type { Transport, TransportRunMode } from "./transportChooser";
 
 /** One quiet fact for the Customize menu; `target` is the tab the
  * fact's label opens. `tone` colors the fact only when the surface needs
@@ -585,13 +583,32 @@ export function raisedProblemsAnnouncement(
   listed: ReadonlyArray<SpineProblem>,
   action: InviterCreateAction = "create",
 ): string {
-  if (listedBefore === undefined) return "";
-  const raised = listed.filter(
-    ({ message }) => !listedBefore.includes(message),
-  );
+  const raised = problemsRaised(listedBefore, listed);
   return raised.length === 0
     ? ""
     : problemsAboveAnnouncement(raised.length, action, raised[0].message);
+}
+
+/** The line step 2 shows under its table for the problems
+ * {@link raisedProblemsAnnouncement} speaks of, which the list above the step
+ * heading states in full, or "" where there are none. */
+export function raisedProblemsPointer(
+  listedBefore: ReadonlyArray<string> | undefined,
+  listed: ReadonlyArray<SpineProblem>,
+): string {
+  const { length } = problemsRaised(listedBefore, listed);
+  return length === 0
+    ? ""
+    : `Your last change caused ${length === 1 ? "a problem" : `${length} problems`}. See Problems at the top of this page.`;
+}
+
+function problemsRaised(
+  listedBefore: ReadonlyArray<string> | undefined,
+  listed: ReadonlyArray<SpineProblem>,
+): Array<SpineProblem> {
+  return listedBefore === undefined
+    ? []
+    : listed.filter(({ message }) => !listedBefore.includes(message));
 }
 
 /** What step 2's polite region says of the matching method changing: the
@@ -807,15 +824,14 @@ interface AnswersNote {
 }
 
 /** One check-your-answers row: the term, its display value, the disclosures
- * stated under it, and either the section its Change link navigates to or the
- * "set above" mark for the terms owned by step 3 itself. */
+ * stated under it, and the section its Change link navigates to, absent for a
+ * setting of step 3 itself. */
 interface AnswersRow {
   label: string;
   value: string;
   mono?: boolean;
   notes?: ReadonlyArray<AnswersNote>;
   changeTarget?: SpineTarget;
-  setAbove?: boolean;
 }
 
 /**
@@ -845,21 +861,18 @@ function answersDisclosures(terms: LinkageTerms): {
 
 /** The check-your-answers table: the full proposal restated before the point
  * of no return, each row's Change link navigating to the spine step or
- * Customize tab that owns the term. `transport` is the one the chooser shows
- * as selected, and `runMode` how this build runs it. `makesInvitation` false
- * is a run that makes no invitation, which has no duration to restate.
+ * Customize tab that owns the term. Step 3's own settings are not restated,
+ * apart from a signed receipt (`signsReceipt`), which can stop the exchange.
  * `stated` replaces the draft's terms where the run takes an opened
  * configuration's. */
 export function answersRows(
   editor: InviterEditor,
   csv: AcquiredCsv,
-  transport: Transport,
-  runMode: TransportRunMode,
   {
-    makesInvitation = true,
+    signsReceipt = false,
     stated = draftStatedTerms(editor),
   }: {
-    makesInvitation?: boolean;
+    signsReceipt?: boolean;
     stated?: StatedTerms;
   } = {},
 ): Array<AnswersRow> {
@@ -937,19 +950,14 @@ export function answersRows(
       mono: terms.legalAgreement?.reference !== undefined,
       changeTarget: "agreement",
     },
-    ...(makesInvitation
+    ...(signsReceipt
       ? [
           {
-            label: "Invitation duration",
-            value: lifetimeNoun(editor.draft.lifetimeSeconds),
-            setAbove: true,
+            label: "Signed receipt",
+            value: "On",
+            notes: [{ statement: SIGNED_RECEIPT_EFFECT }],
           },
         ]
       : []),
-    {
-      label: "How it runs",
-      value: transportAnswerLabel(transport, runMode),
-      setAbove: true,
-    },
   ];
 }
