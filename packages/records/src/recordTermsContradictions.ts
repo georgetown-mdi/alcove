@@ -7,8 +7,8 @@ import type { ExchangeRecord } from "./exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-// What an exchange record's own fields say against the terms the same record
-// holds. Every rule here is one the record's writer cannot break (`runExchange`,
+// Where an exchange record contradicts itself: its own fields against the terms
+// it holds, and its columns sent against its count of matches. Every rule here is one the record's writer cannot break (`runExchange`,
 // `buildExchangeRecord`): a rule it can break would report an honest party's
 // record as altered. What is compared, what is left out, and why:
 // docs/spec/EXCHANGE_RECORD.md ("The record's fields against its terms").
@@ -21,12 +21,12 @@ export type RecordTermsField =
   | "payloadSent"
   | "payloadReceived";
 
-/** One thing a record's own field states otherwise than the terms it holds. */
+/** One thing a record's own field states that the rest of it contradicts. */
 export interface RecordTermsContradiction {
   field: RecordTermsField;
-  /** What the two disagree about, in words, to follow "the". */
+  /** What is contradicted, in words, to follow "the". */
   subject: Displayable;
-  /** What the record says and what its terms say, each value escaped and cut. */
+  /** The two things that disagree, each value escaped and cut. */
   explanation: Displayable;
 }
 
@@ -103,13 +103,13 @@ function joined(parts: readonly Displayable[], separator: Displayable) {
   );
 }
 
-// A name another of `all` is shown alike also states what follows their shared
-// start.
+// A name another of `all` is shown alike also states what follows the longest
+// start it shares with one of those.
 function columnName(name: string, all: ReadonlySet<string>): Displayable {
   const alike = [...all].filter((other) => shownAlike(name, other));
   if (alike.length === 0) return quoted(name);
   const points = Array.from(name);
-  const shared = Math.min(
+  const shared = Math.max(
     ...alike.map((other) => sharedStart(points, Array.from(other))),
   );
   const rest = points.slice(shared).join("");
@@ -233,10 +233,10 @@ function columnsTheTermsSend(
 
 /**
  * Everything the record's own party names, agreement and payload columns state
- * otherwise than the terms the same record holds; empty for a record a run
- * wrote, and for one that holds no terms. Which side was changed cannot be
- * told, and a change made to the fields, the terms and their hash together is
- * not seen.
+ * otherwise than the terms the same record holds, and columns sent that it
+ * lists beside a count of no match; empty for a record a run wrote, and for one
+ * that holds no terms. Which part was changed cannot be told, and a change made
+ * to the fields, the terms and their hash together is not seen.
  */
 export function recordTermsContradictions(
   record: ExchangeRecord,

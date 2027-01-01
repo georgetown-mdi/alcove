@@ -2442,9 +2442,8 @@ describe("handler", () => {
 
   describe("a record edited apart from the terms it holds", () => {
     const CONTRADICTION_HEADLINE =
-      "VERIFICATION FAILED: the exchange record does not say the same as the " +
-      "terms it holds, so the record was altered. This check cannot tell " +
-      "which of the two was changed.";
+      "VERIFICATION FAILED: the exchange record contradicts itself, so it was " +
+      "altered. This check cannot tell which part of it was changed.";
 
     /** Rewrites the record file with `edit` applied to its JSON. */
     const editRecord = (
@@ -2499,6 +2498,20 @@ describe("handler", () => {
       expect(lines[0]).toBe(CONTRADICTION_HEADLINE);
       expect(lines).toContain(line);
       expect(stdout).toContain("agreed-terms hash: re-derives and matches");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+
+    test("blames no terms where only the result size was changed to 0", async () => {
+      const { recordPath } = await exchangeArtifacts({ resultSize: 1 });
+      editRecord(recordPath, (record) => (record.resultSize = 0));
+      const { stdout, exitCode } = await runVerify({ record: recordPath });
+      const lines = stdout.split("\n");
+      expect(lines[0]).toBe(CONTRADICTION_HEADLINE);
+      expect(lines).toContain(
+        '  columns sent: DOES NOT MATCH. The record lists "dose", but counts no match, and a run with no match sends no columns.',
+      );
+      expect(stdout).not.toContain("its terms");
+      expect(stdout).not.toContain("the terms it holds");
       expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
 

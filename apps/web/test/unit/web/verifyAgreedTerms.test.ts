@@ -549,6 +549,9 @@ describe("the terms the exchange record holds", () => {
     "A check below did not match. Either the exchange record was altered, or " +
     "one of the files it was checked with is not from this exchange. This " +
     "check cannot tell which.";
+  const RECORD_CONTRADICTS_ITSELF =
+    "The exchange record contradicts itself, so it was altered. This check " +
+    "cannot tell which part of it was changed.";
 
   const changed = (terms: LinkageTerms): LinkageTerms => ({
     ...terms,
@@ -739,15 +742,29 @@ describe("the terms the exchange record holds", () => {
       );
       const verdict = await recordVerdict(edit(record), keys);
       expect(verdict.headline.tone).toBe("failed");
-      expect(verdict.headline.detail).toBe(
-        "The exchange record does not say the same as the terms it holds, so " +
-          "the record was altered. This check cannot tell which of the two " +
-          "was changed.",
-      );
+      expect(verdict.headline.detail).toBe(RECORD_CONTRADICTS_ITSELF);
       expect(verdict.recordAgainstTerms).toEqual([row]);
       expect(verdict.termsHash.tone).toBe("verified");
     },
   );
+
+  test("blame no terms where only the result size was changed to 0", async () => {
+    const { record, keys } = await buildExchangeRecord({
+      ...inputs,
+      resultSize: 1,
+    });
+    const verdict = await recordVerdict({ ...record, resultSize: 0 }, keys);
+    expect(verdict.headline.detail).toBe(RECORD_CONTRADICTS_ITSELF);
+    expect(verdict.recordAgainstTerms).toEqual([
+      {
+        label: "The columns sent",
+        status: "Does not match",
+        tone: "failed",
+        explanation:
+          'The record lists "dose", but counts no match, and a run with no match sends no columns.',
+      },
+    ]);
+  });
 
   describe("beside a signed receipt, with the record's keys not loaded", () => {
     async function signedVerdict(
@@ -805,9 +822,9 @@ describe("the terms the exchange record holds", () => {
         expect(view.recordAgainstTerms).toEqual([row]);
         expect(view.headline.tone).toBe("failed");
         expect(view.headline.detail).toBe(
-          "The exchange record you loaded does not say the same as the terms " +
-            "it holds, so it was altered. This check cannot tell which of " +
-            "the two was changed. The signed receipt's own checks are below.",
+          "The exchange record you loaded contradicts itself, so it was " +
+            "altered. This check cannot tell which part of it was changed. " +
+            "The signed receipt's own checks are below.",
         );
         expect(view.headline.detail).not.toContain(EITHER_ALTERED);
       },

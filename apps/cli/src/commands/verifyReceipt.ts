@@ -599,12 +599,11 @@ export const RESULT_FROM_ANOTHER_RUN_HEADLINE =
   "each run's result there as alcove-results-<time>.csv, under the same " +
   "timestamp as its record.";
 
-/** The headline where the record's own fields say one thing and the terms it
- * holds another. */
-const RECORD_CONTRADICTS_ITS_TERMS_HEADLINE =
-  "VERIFICATION FAILED: the exchange record does not say the same as the " +
-  "terms it holds, so the record was altered. This check cannot tell which " +
-  "of the two was changed.";
+/** The headline where the record contradicts itself
+ * ({@link recordTermsContradictions}). */
+const RECORD_CONTRADICTS_ITSELF_HEADLINE =
+  "VERIFICATION FAILED: the exchange record contradicts itself, so it was " +
+  "altered. This check cannot tell which part of it was changed.";
 
 /** Render the unsigned record's verification report to output lines and an exit
  * code (0 only when the verdict is verified). `signatureFailed` marks a run
@@ -635,7 +634,7 @@ export function formatVerificationReport(
               "not give the agreed-terms hash it states, so the record was " +
               "altered."
             : report.recordTermsContradictions !== undefined
-              ? RECORD_CONTRADICTS_ITS_TERMS_HEADLINE
+              ? RECORD_CONTRADICTS_ITSELF_HEADLINE
               : "VERIFICATION FAILED: a check below did not match. Either the " +
                 "exchange record was altered, or one of the files it was " +
                 "checked with is not from this exchange; this check cannot " +

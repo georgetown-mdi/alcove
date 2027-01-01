@@ -396,7 +396,7 @@ export interface VerdictViewModel {
 // this exchange -- cryptographically indistinguishable -- so it never asserts
 // "tampered" alone. The failures that the record alone explains take
 // RESULT_SIZE_ONLY_HEADLINE, RECORD_TERMS_HEADLINE and
-// RECORD_CONTRADICTS_ITS_TERMS_HEADLINE below.
+// RECORD_CONTRADICTS_ITSELF_HEADLINE below.
 const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
   {
     verified: {
@@ -449,14 +449,14 @@ const RECORD_TERMS_HEADLINE: VerdictHeadline = {
     "states, so the record was altered.",
 };
 
-// The failure where the record's own fields say one thing and the terms it
-// holds another: both come from the record here too.
-const RECORD_CONTRADICTS_ITS_TERMS_HEADLINE: VerdictHeadline = {
+// The failure where the record contradicts itself (recordTermsContradictions):
+// both sides come from the record here too.
+const RECORD_CONTRADICTS_ITSELF_HEADLINE: VerdictHeadline = {
   tone: "failed",
   title: "Verification failed",
   detail:
-    "The exchange record does not say the same as the terms it holds, so the " +
-    "record was altered. This check cannot tell which of the two was changed.",
+    "The exchange record contradicts itself, so it was altered. This check " +
+    "cannot tell which part of it was changed.",
 };
 
 function headlineFor(
@@ -468,7 +468,7 @@ function headlineFor(
   if (recordTermsDoNotGiveItsHash(recordHoldsTerms, report))
     return RECORD_TERMS_HEADLINE;
   return report.recordTermsContradictions !== undefined
-    ? RECORD_CONTRADICTS_ITS_TERMS_HEADLINE
+    ? RECORD_CONTRADICTS_ITSELF_HEADLINE
     : HEADLINES[report.outcome];
 }
 
@@ -998,12 +998,12 @@ const SIGNED_RECORD_TERMS_FAILED_HEADLINE: VerdictHeadline = {
 };
 
 // Both sides come from the record, so the receipt is not what is in question.
-const SIGNED_RECORD_CONTRADICTS_ITS_TERMS_HEADLINE: VerdictHeadline = {
+const SIGNED_RECORD_CONTRADICTS_ITSELF_HEADLINE: VerdictHeadline = {
   ...SIGNED_FAILED_HEADLINE,
   detail:
-    "The exchange record you loaded does not say the same as the terms it " +
-    "holds, so it was altered. This check cannot tell which of the two was " +
-    "changed. The signed receipt's own checks are below.",
+    "The exchange record you loaded contradicts itself, so it was altered. " +
+    "This check cannot tell which part of it was changed. The signed " +
+    "receipt's own checks are below.",
 };
 
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
@@ -1448,7 +1448,7 @@ export function signedVerdictViewModel(
       contradictions.length > 0 &&
       copyFailures.length === 0 &&
       verdict.headline.tone !== "failed"
-        ? SIGNED_RECORD_CONTRADICTS_ITS_TERMS_HEADLINE
+        ? SIGNED_RECORD_CONTRADICTS_ITSELF_HEADLINE
         : contradictions.length > 0 ||
             (copyFailures.length > 0 && copySource === "record")
           ? SIGNED_RECORD_TERMS_FAILED_HEADLINE

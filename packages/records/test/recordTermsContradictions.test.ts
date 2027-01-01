@@ -392,6 +392,20 @@ describe("recordTermsContradictions", () => {
     },
   );
 
+  test("tells apart two of three column names cut alike", () => {
+    const longer = "\u00e9".repeat(135);
+    expect(
+      found(
+        columns(
+          [{ name: `${longer}1` }],
+          [{ name: `${longer}2` }, { name: `${accented}c` }],
+        ),
+      ),
+    ).toEqual([
+      `payloadSent: columns sent: The record lists ${cut} (after the first 135 characters it reads "1"), which its terms do not. Its terms list ${cut} (after the first 135 characters it reads "2"), ${cut} (after the first 70 characters it reads "c"), which the record does not.`,
+    ]);
+  });
+
   test.each([
     [1, "The description of 1 more column differs."],
     [2, "The descriptions of 2 more columns differ."],

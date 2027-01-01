@@ -134,7 +134,7 @@ export interface RecordVerificationReport {
    * record, states differently from the source the terms hash was checked
    * with. Omitted when there is none. */
   agreedTermsDifferences?: AgreedTermsDifference[];
-  /** What the record's own fields state otherwise than the terms it holds
+  /** Where the record contradicts itself
    * ({@link recordTermsContradictions}). Omitted when there is nothing. */
   recordTermsContradictions?: RecordTermsContradiction[];
 }
@@ -167,7 +167,7 @@ interface RecordVerificationInputs {
  * commitment first (see docs/spec/EXCHANGE_RECORD.md, "What verification
  * binds about the result size"). The other failures that show alteration
  * are the record's own terms not giving its hash
- * ({@link recordTermsDoNotGiveItsHash}) and its fields contradicting them
+ * ({@link recordTermsDoNotGiveItsHash}) and the record contradicting itself
  * ({@link recordTermsContradictions}).
  *
  * Requires the association-table commitment itself to be `verified`
