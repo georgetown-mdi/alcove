@@ -98,7 +98,7 @@ describe("the rows a returning operator reads", () => {
       ],
     });
     for (const { summary } of rows)
-      expect(summary).toMatch(
+      expect(summary).toContain(
         `${NO_MATCH_ADVICE} Its signed receipt is ready to download.`,
       );
   });

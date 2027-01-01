@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
+import { ProcessState } from "@alcove/psi/participant";
 
 import {
   browserListeningBody,
@@ -35,6 +36,7 @@ describe("browserSftpRunKeepOpenBody", () => {
       Array.from({ length: count }, (_, key) => ({
         id: `stage ${key + 1} / ${count}`,
         label: `Matching records (key ${key + 1} of ${count})`,
+        state: ProcessState.BeforeStart,
       })),
     );
 
