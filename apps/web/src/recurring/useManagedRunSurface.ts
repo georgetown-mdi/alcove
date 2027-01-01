@@ -243,9 +243,9 @@ export interface ManagedRunSurfaceHost {
   retryAccountingRead: () => void;
   /** Read the parked results again after a read that never reached the store. */
   retryParkedResultsRead: () => void;
-  /** Delete the parked results, drop the files this window holds of earlier
-   * runs ({@link clearHeldRuns}), then re-read; rejects, dropping nothing, on a
-   * store failure. */
+  /** Delete the parked results, drop the files this window offers of the
+   * exchange's runs ({@link clearHeldRuns}), then re-read; rejects, dropping
+   * nothing, on a store failure. */
   clearParked: () => Promise<void>;
   /** The operator followed the completion screen's link to a file. */
   fileDownloaded: (kind: RunFileKind) => void;

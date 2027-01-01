@@ -103,8 +103,8 @@ interface StoredRun {
   files: ReadonlyArray<StoredFile>;
   onScreen: boolean;
   underWay: boolean;
-  /** Set once the exchange was removed or the run's files were cleared: the
-   * run holds and notes nothing afterwards. */
+  /** Set once the exchange was removed: the run holds and notes nothing
+   * afterwards. */
   dropped: boolean;
   /** The files the stored note names, as last written. */
   noted: string;
@@ -344,26 +344,28 @@ export function noteHeldFileDownloaded(key: number, kind: RunFileKind): void {
 }
 
 /**
- * Clear what this browser stores of the runs of `id` with `clearStored`, drop
- * the files the window held of them when asked, and store anew the note of each
- * run left. Rejects, dropping nothing, where `clearStored` does. A run still
- * exchanging or still writing to the folder is left alone.
+ * Clear what this browser stores of the runs of `id` with `clearStored`, and
+ * drop the files the window offered of them when asked. Rejects, dropping
+ * nothing, where `clearStored` does. A file still being written to the folder is
+ * kept.
  */
 export async function clearHeldRuns(
   id: string,
   clearStored: () => Promise<void>,
 ): Promise<void> {
-  const asked = runsOf(id).filter(
-    (run) =>
-      run.files.length > 0 &&
-      run.files.every((file) => file.place !== "writing"),
-  );
+  const asked = runsOf(id).map((run) => ({
+    run,
+    kinds: missingFiles(run).map((file) => file.kind),
+  }));
   await inTurn(id, async () => {
     await clearStored();
-    for (const run of asked) drop(run);
-    for (const run of runsOf(id)) {
+    for (const { run, kinds } of asked) {
+      // The stored entry is gone, so a write queued behind this one stores anew.
       run.noted = "";
-      syncNote(run);
+      keepFiles(
+        run,
+        run.files.filter((file) => !kinds.includes(file.kind)),
+      );
     }
     changed(id);
   });

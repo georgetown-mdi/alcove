@@ -823,10 +823,10 @@ once you have downloaded it.
   this browser had no room to store it, or where the page says that something
   stored for the exchange cannot be read.
 - **The clear control and removing the exchange** drop these files and the note.
-  The clear control leaves alone a run that is still exchanging or still writing
-  to the folder, and a file the folder then does not take is offered and noted as
-  usual. Removing the exchange drops that run's files too. Neither can reach
-  files held in another window: those go when that window is closed or reloaded.
+  The clear control keeps a file that is still being written to the folder, and
+  offers and notes it as usual if the folder then does not take it. Removing the
+  exchange drops those files too. Neither can reach files held in another window:
+  those go when that window is closed or reloaded.
 
 ### The between-visit notification
 

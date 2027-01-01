@@ -228,34 +228,51 @@ describe("clearing what runs left", () => {
     for (const { url } of files) expect(await revoked(url)).toBe(true);
   });
 
-  test("leaves a run still writing to the folder, and offers what the folder then refuses", async () => {
+  test("keeps a file still being written, and notes it where the folder refuses it before the clear is done", async () => {
     const run = beginAttendedRun(id);
-    const files = [runFile("result"), runFile("receipt")];
-    run.hold(completed({ files, toFolder: ["result"] }));
+    const file = runFile("result");
+    run.hold(completed({ files: [file], toFolder: ["result"] }));
 
     const cleared = clearHeldRuns(id, () => clearParkedResults(id));
     run.folderRefused(["result"], "write-failed");
     await cleared;
     run.end();
 
-    expect(offered()).toEqual([["result", "receipt"]]);
-    await expect.poll(noted).toEqual([["result", "receipt"]]);
-    for (const { url } of files) expect(await revoked(url)).toBe(false);
+    expect(offered()).toEqual([["result"]]);
+    await expect.poll(noted).toEqual([["result"]]);
+    expect(await revoked(file.url)).toBe(false);
   });
 
-  test("notes again the files a run left alone already offered", async () => {
-    const run = beginAttendedRun(id);
-    const files = [runFile("result"), runFile("receipt")];
-    run.hold(completed({ files, toFolder: ["result"] }));
-    await expect.poll(noted).toEqual([["receipt"]]);
+  test.each([
+    { answer: "takes", left: [] },
+    { answer: "refuses", left: [["result"]] },
+  ])(
+    "drops the offered files of a run still writing its results, which the folder then $answer",
+    async ({ answer, left }) => {
+      const run = beginAttendedRun(id);
+      const files = (["result", "record", "keys"] as const).map(runFile);
+      run.hold(completed({ files, toFolder: ["result", "record", "keys"] }));
+      run.folderRefused(["record", "keys"], "write-failed");
+      await expect.poll(noted).toEqual([["record", "keys"]]);
 
-    await clearHeldRuns(id, () => clearParkedResults(id));
-    run.folderTook(["result"]);
-    run.end();
+      await clearHeldRuns(id, () => clearParkedResults(id));
 
-    expect(offered()).toEqual([["receipt"]]);
-    await expect.poll(noted).toEqual([["receipt"]]);
-  });
+      expect(offered()).toEqual([]);
+      expect(await readParkedResults(id)).toEqual(NONE);
+      expect(await revoked(files[0].url)).toBe(false);
+      expect(await revoked(files[1].url)).toBe(true);
+      expect(await revoked(files[2].url)).toBe(true);
+
+      if (answer === "takes") run.folderTook(["result"]);
+      else run.folderRefused(["result"], "write-failed");
+      run.end();
+      await flushPendingUpdates();
+
+      expect(offered()).toEqual(left);
+      await expect.poll(noted).toEqual(left);
+      expect(unloadWouldBeConfirmed()).toBe(left.length > 0);
+    },
+  );
 
   test("drops an older run's files beside a run still writing", async () => {
     const older = beginAttendedRun(id);

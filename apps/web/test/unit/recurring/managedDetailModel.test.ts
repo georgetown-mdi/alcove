@@ -1424,12 +1424,12 @@ describe("heldAppUpdateLine", () => {
     [["file"], "a page had an invitation or a file open"],
     [
       ["results"],
-      "a run's outcome was on screen, or its files were not downloaded",
+      "a run's outcome was on screen or its files were not downloaded",
     ],
     [["edits"], "a change was not saved"],
     [
       ["run", "results", "edits"],
-      "an exchange was running, a run's outcome was on screen, or its files were not downloaded, and a change was not saved",
+      "an exchange was running, a run's outcome was on screen or its files were not downloaded, and a change was not saved",
     ],
   ])("states what held the update for %j", (holders, reasons) => {
     expect(

@@ -765,15 +765,13 @@ the record and the keys of one that stopped or failed after it built a record.
   later visit does not say that the files are missing. The page that offers the
   files does not show the entry.
 - **What drops the files.** The clear, once the store has taken it, drops the
-  files the window held when it was asked. A run still exchanging or still
-  writing to the folder is left alone: a file its folder then refuses is offered
-  and noted as usual, and the entry the clear removed is written again for the
-  files it already offered. Removing the exchange, once the removal has
-  committed, drops all of them, those being written included, and a run still
-  under way then holds nothing when it ends. Dropping a file revokes its object
-  URL. The writes of the entry run one after another and do nothing once a run's
-  files are dropped, so after a removal a write still under way puts nothing
-  back.
+  files the window offered when it was asked, in every run. A file still being
+  written to the folder is kept: where the folder then refuses it, it is offered
+  and noted as usual. Removing the exchange, once the removal has committed,
+  drops all of them, those being written included, and a run still under way
+  then holds nothing when it ends. Dropping a file revokes its object URL. The
+  writes of the entry and the clear run one after another, and a write names
+  only files the window still holds, so no write puts back a dropped file.
 - **Stated limit.** Each window holds the files of its own runs. A clear or a
   removal made in another window removes the entry and does not reach the files,
   which stay offered where they are until that window is closed or reloaded.
