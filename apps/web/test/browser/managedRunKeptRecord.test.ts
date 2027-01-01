@@ -28,7 +28,6 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   deleteManagedExchange,
-  getManagedExchange,
   readRecordAndMarkBackedUp,
 } from "@psi/managed/managedExchangeStore";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
@@ -195,7 +194,7 @@ async function saveScheduledExchange() {
   await writable.write(INPUT_CSV);
   await writable.close();
   const openedAt = new Date().toISOString();
-  const { id } = await createManagedExchange({
+  const saved = await createManagedExchange({
     label: LABEL,
     exchangeFile: composeManagedExchangeFile({
       connection: { channel: "webrtc", host: "signaling.example.org" },
@@ -212,7 +211,7 @@ async function saveScheduledExchange() {
       consecutiveMisses: 0,
     },
   });
-  return { id, folder };
+  return { id: saved.id, saved, folder };
 }
 
 async function runSchedule(): Promise<void> {
@@ -429,9 +428,9 @@ describe(
     test("is offered with the results of a run that had no folder", async () => {
       // The scheduler starts no run without a folder, so this starts one where
       // the scheduler would.
-      const { id } = await saveScheduledExchange();
+      const { id, saved } = await saveScheduledExchange();
       const { workingDirectoryHandle, ...record } =
-        runnableManagedExchangeOrRefuse(await getManagedExchange(id));
+        runnableManagedExchangeOrRefuse(saved);
       if (workingDirectoryHandle === undefined) throw new Error("no folder");
       await browserScheduleTickSeams(new AbortController().signal).runAttempt({
         record,
