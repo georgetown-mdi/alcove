@@ -1,10 +1,13 @@
 import { connect } from "node:net";
+import { createRequire } from "node:module";
 import { once } from "node:events";
+import { pathToFileURL } from "node:url";
+import { setTimeout } from "node:timers/promises";
 import { spawn } from "node:child_process";
 
 import { expect, onTestFinished, test } from "vitest";
 
-import { spawnRunnerBound } from "../../utils/runnerBoundProcess.ts";
+import { spawnRunnerBound } from "@alcove/testkit/runnerBoundProcess";
 
 import type { Readable } from "node:stream";
 
@@ -31,7 +34,11 @@ const SERVER = serverRunning("");
 /** A test runner that starts {@link SERVER} and never stops it. */
 const RUNNER = `
   import { spawnRunnerBound } from ${JSON.stringify(
-    new URL("../../utils/runnerBoundProcess.ts", import.meta.url).href,
+    pathToFileURL(
+      createRequire(import.meta.url).resolve(
+        "@alcove/testkit/runnerBoundProcess",
+      ),
+    ).href,
   )};
   const { command, args } = ${JSON.stringify(SERVER)};
   spawnRunnerBound(command, args).child.stdout.pipe(process.stdout);
@@ -110,3 +117,76 @@ test("a command that ends by itself passes its exit code on", async () => {
   await once(child, "exit");
   expect(child.exitCode).toBe(7);
 });
+
+/** More than the pipes between the command and its reader hold. */
+const OUTPUT_BYTES = 250_000;
+
+/** More than the pipe and a paused reader's buffer hold, so the command cannot
+ * finish writing it. */
+const UNWRITABLE_BYTES = 5_000_000;
+
+/** How long the tests below leave the output unread, for the command to write
+ * all of it first. An arbitrary working value. */
+const READ_DELAY_MS = 2_000;
+
+/** A script that writes `bytes` to each of its streams. */
+const writing = (bytes: number) => `process.stdout.write("o".repeat(${bytes}));
+  process.stderr.write("e".repeat(${bytes}));`;
+
+test("a reader that starts late gets all a command wrote", async () => {
+  const { child } = spawnRunnerBound(process.execPath, [
+    "-e",
+    writing(OUTPUT_BYTES),
+  ]);
+  const received = [child.stdout, child.stderr].map((stream) => {
+    const chunks: Array<Buffer> = [];
+    // Listening from the start: Node discards the unread output of a process
+    // that ends with no listener on it.
+    stream.on("data", (chunk: Buffer) => chunks.push(chunk)).pause();
+    return chunks;
+  });
+  const closed = once(child, "close");
+  await setTimeout(READ_DELAY_MS);
+  child.stdout.resume();
+  child.stderr.resume();
+  await closed;
+  expect(received.map((chunks) => Buffer.concat(chunks).length)).toEqual([
+    OUTPUT_BYTES,
+    OUTPUT_BYTES,
+  ]);
+  expect(child.exitCode).toBe(0);
+});
+
+test.each([
+  [
+    "is still writing",
+    128 + 15,
+    process.execPath,
+    ["-e", writing(UNWRITABLE_BYTES)],
+  ],
+  [
+    "left a process behind that ignores SIGTERM",
+    128 + 15,
+    "sh",
+    [
+      "-c",
+      '"$0" -e "$1"; true',
+      process.execPath,
+      `process.on("SIGTERM", () => {});
+      ${writing(UNWRITABLE_BYTES)}
+      setTimeout(() => process.exit(), ${LIFETIME_MS});`,
+    ],
+  ],
+])(
+  "stop ends a command that %s and whose output nobody reads",
+  async (_, exitCode, command, args) => {
+    const { child, stop } = spawnRunnerBound(command, args, {
+      stopTimeoutMs: 500,
+    });
+    for (const stream of [child.stdout, child.stderr])
+      stream.on("data", () => undefined).pause();
+    await setTimeout(READ_DELAY_MS);
+    await stop();
+    expect(child.exitCode).toBe(exitCode);
+  },
+);

@@ -433,7 +433,7 @@ dial through it opens. A reused server is not probed for signaling, since it
 forwards to whichever broker started with it.
 A dev server the setup starts that exits before answering, a taken port
 included, fails the run at once with its last lines of output.
-The setup starts both processes through `apps/web/test/utils/runnerBoundProcess.ts`,
+The setup starts both processes through `packages/testkit/src/runnerBoundProcess.ts`,
 which ends them with the test runner however it ends, a SIGKILL included; a
 reused server is left running. The suites that drive the built console server
 start it the same way (`apps/web/test/integration/prodServer.ts`).

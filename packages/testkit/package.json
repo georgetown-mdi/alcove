@@ -22,6 +22,7 @@
     "./refusedPort": "./src/refusedPort.ts",
     "./requireCliBuild": "./src/requireCliBuild.ts",
     "./reviewedInvitation": "./src/reviewedInvitation.ts",
+    "./runnerBoundProcess": "./src/runnerBoundProcess.ts",
     "./scratchDirs": "./src/scratchDirs.ts",
     "./serviceArguments": "./src/serviceArguments.ts",
     "./stressMemory": "./src/stressMemory.ts",

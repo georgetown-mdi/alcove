@@ -48,6 +48,7 @@ const SETTLE_MS = 200;
 const MESSAGE_BYTES = 64 * 1024;
 const BROWSER_WINDOW_BYTES = 4 * 1024 * 1024;
 const PRESSURE_MS = 2_000;
+const FLOOD_HELD_MS = 25_000;
 // Far above what the loopback socket buffers and the relay's bound hold
 // between them, and far below what an unbounded relay takes in PRESSURE_MS.
 const TAKEN_CEILING_BYTES = 64 * 1024 * 1024;
@@ -522,8 +523,7 @@ describe("backpressure", () => {
       const floodFrames = Buffer.concat(
         Array.from({ length: 4096 }, () => binaryFrame(Buffer.of(0x5a))),
       );
-      const deadline = performance.now() + PRESSURE_MS;
-      while (performance.now() < deadline) {
+      const flood = (): void => {
         for (
           let writes = 0;
           writes < 64 && raw.writableLength < BROWSER_WINDOW_BYTES;
@@ -531,9 +531,27 @@ describe("backpressure", () => {
         ) {
           raw.write(floodFrames);
         }
-        await new Promise((resolve) => setTimeout(resolve, 5));
         connection.sample();
+      };
+      // The relay reads over a million messages to reach the mark, which takes
+      // a loaded machine longer than the pressure below lasts.
+      await waitFor(
+        () => {
+          flood();
+          return connection.browser.isPaused;
+        },
+        {
+          timeoutMs: FLOOD_HELD_MS,
+          intervalMs: 5,
+          what: "the relay's hold on the flooding browser",
+        },
+      );
+      const deadline = performance.now() + PRESSURE_MS;
+      while (performance.now() < deadline) {
+        flood();
+        await new Promise((resolve) => setTimeout(resolve, 5));
       }
+      connection.sample();
 
       expect(connection.browser.isPaused).toBe(true);
       expect(connection.peaks.writesInFlight).toBe(1);
