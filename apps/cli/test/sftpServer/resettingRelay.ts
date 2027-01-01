@@ -25,8 +25,9 @@ export interface ResettingRelay {
   /** Whether a reset set up by either of the above has yet to happen. */
   resetPending: () => boolean;
   /**
-   * Reset each of the next `count` connections once the server has sent
-   * `afterBytes` on it. None of those bytes past the first reach the client.
+   * Reset each of the next `count` connections in place of passing on the piece
+   * of the server's traffic that takes its total past `afterBytes`. The pieces
+   * before that one reach the client.
    */
   resetNextConnections: (count: number, afterBytes?: number) => void;
   /** Send each later connection to `server` instead. */
