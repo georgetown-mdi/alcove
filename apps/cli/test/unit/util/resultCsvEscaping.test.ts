@@ -94,8 +94,13 @@ const terms: LinkageTerms = {
   deduplicate: false,
   linkageFields: [{ name: "ssn", type: "ssn" }],
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+  payload: { send: [{ name: "dose" }] },
 };
-const partnerTerms: LinkageTerms = { ...terms, identity: "Party B" };
+const partnerTerms: LinkageTerms = {
+  ...terms,
+  identity: "Party B",
+  payload: { send: [{ name: "note" }, { name: "blank" }] },
+};
 
 function resultTable(): { headers: string[]; rows: Array<Array<string>> } {
   return buildOutputTable(

@@ -599,6 +599,13 @@ export const RESULT_FROM_ANOTHER_RUN_HEADLINE =
   "each run's result there as alcove-results-<time>.csv, under the same " +
   "timestamp as its record.";
 
+/** The headline where the record's own fields say one thing and the terms it
+ * holds another. */
+const RECORD_CONTRADICTS_ITS_TERMS_HEADLINE =
+  "VERIFICATION FAILED: the exchange record does not say the same as the " +
+  "terms it holds, so the record was altered. This check cannot tell which " +
+  "of the two was changed.";
+
 /** Render the unsigned record's verification report to output lines and an exit
  * code (0 only when the verdict is verified). `signatureFailed` marks a run
  * whose signed receipt failed a signature check: that failure governs, so
@@ -627,10 +634,12 @@ export function formatVerificationReport(
             ? "VERIFICATION FAILED: the terms the exchange record holds do " +
               "not give the agreed-terms hash it states, so the record was " +
               "altered."
-            : "VERIFICATION FAILED: a check below did not match. Either the " +
-              "exchange record was altered, or one of the files it was " +
-              "checked with is not from this exchange; this check cannot " +
-              "tell which.",
+            : report.recordTermsContradictions !== undefined
+              ? RECORD_CONTRADICTS_ITS_TERMS_HEADLINE
+              : "VERIFICATION FAILED: a check below did not match. Either the " +
+                "exchange record was altered, or one of the files it was " +
+                "checked with is not from this exchange; this check cannot " +
+                "tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(
@@ -656,6 +665,9 @@ export function formatVerificationReport(
   if (configNote !== undefined) lines.push(configNote);
   for (const difference of report.agreedTermsDifferences ?? [])
     lines.push(agreedTermsDifferenceLine(difference, supplied.agreedTermsFile));
+  // Each explanation was escaped and cut value by value where it was composed.
+  for (const { subject, explanation } of report.recordTermsContradictions ?? [])
+    lines.push(`  ${subject}: DOES NOT MATCH. ${explanation}`);
   // Each note crossed the display boundary where it was composed, escaping the
   // one column name it draws from the supplied files and leaving its own
   // sentence whole; re-sanitizing here would cut the sentence at the per-value

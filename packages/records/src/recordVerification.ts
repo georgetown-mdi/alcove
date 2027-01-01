@@ -1,4 +1,5 @@
 import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.ts";
+import { recordTermsContradictions } from "./recordTermsContradictions.ts";
 import { readRowColumn } from "@alcove/csv/file";
 import { readableFormatVersions } from "@alcove/document-schema/formatMigration";
 import {
@@ -23,6 +24,7 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { AgreedTermsDifference } from "./verificationTerms.ts";
+import type { RecordTermsContradiction } from "./recordTermsContradictions.ts";
 
 // The verification consumer for the self-attested exchange record: it reads
 // a stored record and its verification keys, re-derives the record's
@@ -101,8 +103,9 @@ export type ResultSizeStatus =
  * - `failed`: a definite inconsistency -- a commitment mismatch, a
  *   terms-hash mismatch, a recorded result size the committed pairing does
  *   not match, a record or agreed-terms file stating a half differently from
- *   the source the hash was checked with, or a structurally invalid record. The
- *   artifact does not verify.
+ *   the source the hash was checked with, a record whose own fields contradict
+ *   the terms it holds, or a structurally invalid record. The artifact does
+ *   not verify.
  * - `verified`: every present commitment opened, the terms hash
  *   re-derived, and any recorded result size recounted -- nothing was left
  *   unchecked and nothing failed.
@@ -131,6 +134,9 @@ export interface RecordVerificationReport {
    * record, states differently from the source the terms hash was checked
    * with. Omitted when there is none. */
   agreedTermsDifferences?: AgreedTermsDifference[];
+  /** What the record's own fields state otherwise than the terms it holds
+   * ({@link recordTermsContradictions}). Omitted when there is nothing. */
+  recordTermsContradictions?: RecordTermsContradiction[];
 }
 
 /** The data a caller re-supplies to open a record's commitments and re-derive its
@@ -159,9 +165,10 @@ interface RecordVerificationInputs {
  * verified). A re-supplied file that does not belong to this exchange
  * cannot cause this, because it would have failed the table's own
  * commitment first (see docs/spec/EXCHANGE_RECORD.md, "What verification
- * binds about the result size"). The record's own terms not giving its
- * hash is the other failure that shows alteration
- * ({@link recordTermsDoNotGiveItsHash}).
+ * binds about the result size"). The other failures that show alteration
+ * are the record's own terms not giving its hash
+ * ({@link recordTermsDoNotGiveItsHash}) and its fields contradicting them
+ * ({@link recordTermsContradictions}).
  *
  * Requires the association-table commitment itself to be `verified`
  * (not merely absent from a report with no mismatches), and requires
@@ -176,6 +183,7 @@ export function recordAlterationIsTheOnlyExplanation(
     report.resultSize === "mismatch" &&
     report.termsHash === "verified" &&
     report.agreedTermsDifferences === undefined &&
+    report.recordTermsContradictions === undefined &&
     report.commitments.associationTable === "verified" &&
     Object.values(report.commitments).every((status) => status === "verified")
   );
@@ -203,6 +211,7 @@ export function resuppliedFilesAreFromAnotherRun(
     report.outcome === "failed" &&
     report.termsHash === "verified" &&
     report.agreedTermsDifferences === undefined &&
+    report.recordTermsContradictions === undefined &&
     report.resultSize !== "mismatch" &&
     Object.values(commitments).every(
       (status) => status === "verified" || status === "mismatch",
@@ -305,9 +314,9 @@ function checkResultSize(
  * Verify a stored {@link ExchangeRecord} against its {@link VerificationKeys}
  * and re-supplied data: re-derive the agreed-terms hash (when both parties'
  * terms are supplied), open every present commitment against its salt and
- * re-supplied data, and recount the recorded result size from the
- * association table those commitments cover. Read-only; it never mutates
- * or re-signs the record.
+ * re-supplied data, recount the recorded result size from the association
+ * table those commitments cover, and compare the record's own fields with
+ * the terms it holds. Read-only; it never mutates or re-signs the record.
  *
  * Returns a tri-state {@link RecordVerificationReport} that distinguishes a
  * commitment that opened, one whose data was not re-supplied, and one that
@@ -421,6 +430,9 @@ export async function verifyExchangeRecord(
   const agreedTermsDifferences = [...(inputs.agreedTermsDifferences ?? [])];
   if (agreedTermsDifferences.length > 0) anyMismatch = true;
 
+  const contradictions = recordTermsContradictions(record);
+  if (contradictions.length > 0) anyMismatch = true;
+
   const outcome: RecordVerificationOutcome = anyMismatch
     ? "failed"
     : anyUnverified
@@ -432,6 +444,9 @@ export async function verifyExchangeRecord(
     commitments,
     ...(resultSize !== undefined ? { resultSize } : {}),
     ...(agreedTermsDifferences.length > 0 ? { agreedTermsDifferences } : {}),
+    ...(contradictions.length > 0
+      ? { recordTermsContradictions: contradictions }
+      : {}),
   };
 }
 

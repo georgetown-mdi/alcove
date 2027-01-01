@@ -144,14 +144,21 @@ export interface DisclosureRecordOverrides {
  * canonical encoding the record hashes its terms through rejects. */
 function partnerTermsFor(
   localTerms: LinkageTerms,
-  partnerIdentity: string | null | undefined,
+  {
+    partnerIdentity,
+    partnerPayloadColumn = PARTNER_PAYLOAD_RECEIVED.columns[0],
+  }: DisclosureRecordOverrides,
 ): LinkageTerms {
-  if (partnerIdentity === null) {
-    const { identity: _unnamed, ...withoutIdentity } = localTerms;
-    return withoutIdentity;
-  }
+  const { identity: _local, payload, ...shared } = localTerms;
+  const unnamed: LinkageTerms = {
+    ...shared,
+    ...(payload !== undefined && {
+      payload: { send: [{ name: allowedText(partnerPayloadColumn) }] },
+    }),
+  };
+  if (partnerIdentity === null) return unnamed;
   return {
-    ...localTerms,
+    ...unnamed,
     identity: allowedText(partnerIdentity ?? "Riverbend Schools"),
   };
 }
@@ -251,7 +258,7 @@ export async function builtDisclosure(
     ),
     outcome: overrides.outcome ?? "completed",
     certificateMismatchObserved: overrides.certificateMismatchObserved ?? false,
-    partnerTerms: partnerTermsFor(localTerms, overrides.partnerIdentity),
+    partnerTerms: partnerTermsFor(localTerms, overrides),
     recordsExposed: overrides.recordsExposed ?? 2,
     ...(overrides.resultSize === null
       ? {}

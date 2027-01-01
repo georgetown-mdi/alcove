@@ -88,10 +88,12 @@ const LOCAL_TERMS: LinkageTerms = {
   deduplicate: false,
   linkageFields: [{ name: "ssn", type: "ssn" }],
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+  payload: { send: [{ name: "dose" }], receive: [{ name: "clinic" }] },
 };
 const PARTNER_TERMS: LinkageTerms = {
   ...LOCAL_TERMS,
   identity: PARTNER_IDENTITY,
+  payload: { send: [{ name: "clinic" }], receive: [{ name: "dose" }] },
 };
 
 const localPayloadSent: CommittedPayload = {

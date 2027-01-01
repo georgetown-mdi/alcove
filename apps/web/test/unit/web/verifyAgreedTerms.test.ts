@@ -36,6 +36,7 @@ import type {
 } from "@alcove/records/exchangeRecord";
 import type { AgreedTermsFile } from "@alcove/records/agreedTerms";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { VerdictRow } from "@web/verifyReceiptModel";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
 
@@ -49,8 +50,13 @@ const LOCAL_TERMS: LinkageTerms = {
   deduplicate: false,
   linkageFields: [{ name: "ssn", type: "ssn" }],
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+  payload: { send: [{ name: "dose" }], receive: [{ name: "clinic" }] },
 };
-const PARTNER_TERMS: LinkageTerms = { ...LOCAL_TERMS, identity: "Party B" };
+const PARTNER_TERMS: LinkageTerms = {
+  ...LOCAL_TERMS,
+  identity: "Party B",
+  payload: { send: [{ name: "clinic" }], receive: [{ name: "dose" }] },
+};
 
 const BINDER = "YmluZGVy";
 
@@ -658,6 +664,91 @@ describe("the terms the exchange record holds", () => {
     }
   });
 
+  const EDITS: Array<
+    [string, (record: ExchangeRecord) => ExchangeRecord, VerdictRow]
+  > = (
+    [
+      [
+        "your name",
+        (record) => ({ ...record, localIdentity: "Party C" }),
+        "The name of the party that wrote the record",
+        'The record says "Party C"; its terms say "Party A".',
+      ],
+      [
+        "the partner's name",
+        (record) => ({ ...record, partnerIdentity: "Party C" }),
+        "The partner's name",
+        'The record says "Party C"; its terms say "Party B".',
+      ],
+      [
+        "the agreement",
+        (record) => ({
+          ...record,
+          governance: {
+            ...record.governance,
+            legalAgreement: { reference: "MOU-8" },
+          },
+        }),
+        "The agreement's reference",
+        'The record says "MOU-8"; its terms state none.',
+      ],
+      [
+        "the columns sent",
+        (record) => ({
+          ...record,
+          governance: {
+            ...record.governance,
+            payloadSent: [{ name: "dose" }, { name: "weight" }],
+          },
+        }),
+        "The columns sent",
+        'The record lists "weight", which its terms do not.',
+      ],
+      [
+        "the columns received",
+        (record) => ({
+          ...record,
+          governance: {
+            ...record.governance,
+            payloadReceived: [{ name: "clinic" }, { name: "income" }],
+          },
+        }),
+        "The columns received",
+        'The record lists "income", which its terms do not.',
+      ],
+    ] as Array<
+      [string, (record: ExchangeRecord) => ExchangeRecord, string, string]
+    >
+  ).map(([name, edit, label, explanation]) => [
+    name,
+    edit,
+    {
+      label,
+      status: "Does not match",
+      tone: "failed",
+      explanation,
+    },
+  ]);
+
+  test.each(EDITS)(
+    "fail the verdict when %s in the record was changed, and name it",
+    async (_name, edit, row) => {
+      const { record, keys } = await buildExchangeRecord(inputs);
+      expect((await recordVerdict(record, keys)).recordAgainstTerms).toEqual(
+        [],
+      );
+      const verdict = await recordVerdict(edit(record), keys);
+      expect(verdict.headline.tone).toBe("failed");
+      expect(verdict.headline.detail).toBe(
+        "The exchange record does not say the same as the terms it holds, so " +
+          "the record was altered. This check cannot tell which of the two " +
+          "was changed.",
+      );
+      expect(verdict.recordAgainstTerms).toEqual([row]);
+      expect(verdict.termsHash.tone).toBe("verified");
+    },
+  );
+
   describe("beside a signed receipt, with the record's keys not loaded", () => {
     async function signedVerdict(
       halves: Parameters<typeof withTerms>[1],
@@ -679,6 +770,29 @@ describe("the terms the exchange record holds", () => {
         agreedTermsFile: file,
       });
     }
+
+    test.each(EDITS)(
+      "fail the verdict when %s in the record was changed",
+      async (_name, edit, row) => {
+        const { record } = await buildExchangeRecord(inputs);
+        const { receipt, anchors } = await signedReceipt(record);
+        const verdictOn = async (loaded: ExchangeRecord) =>
+          pageSignedVerdict({
+            receipt,
+            carriedTermsSetAside: false,
+            anchors,
+            record: loaded,
+            terms: await verificationTerms({ receipt, record: loaded }),
+          });
+        expect((await verdictOn(record)).recordAgainstTerms).toEqual([]);
+        const view = await verdictOn(edit(record));
+        expect(view.recordAgainstTerms).toEqual([row]);
+        expect(view.headline.tone).toBe("failed");
+        expect(view.headline.detail).toContain(
+          "the exchange record you loaded was altered",
+        );
+      },
+    );
 
     test("pass when they give the hash, whatever file is loaded", async () => {
       for (const file of [undefined, agreedTermsFile(changed(PARTNER_TERMS))]) {

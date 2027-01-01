@@ -1069,6 +1069,9 @@ export function VerifyReceiptScreen() {
                 {verdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
+                {verdict.recordAgainstTerms.map((row) => (
+                  <VerdictCheckRow key={row.label} row={row} />
+                ))}
               </Stack>
               {verdict.warnings.length > 0 && (
                 <Stack gap={4} mt="sm">
@@ -1102,6 +1105,9 @@ export function VerifyReceiptScreen() {
                 <VerdictCheckRow row={signedVerdict.termsHash} />
                 {signedVerdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
+                ))}
+                {signedVerdict.recordAgainstTerms.map((row) => (
+                  <VerdictCheckRow key={row.label} row={row} />
                 ))}
                 <VerdictCheckRow row={signedVerdict.runBinding} />
               </Stack>

@@ -61,6 +61,7 @@ import type {
 } from "@alcove/records/signedReceiptVerification";
 import type {
   CommittedPayload,
+  ExchangeRecord,
   ExchangeRecordInputs,
 } from "@alcove/records/exchangeRecord";
 
@@ -177,6 +178,7 @@ const baseInputs: ExchangeRecordInputs = {
     deduplicate: false,
     linkageFields: [{ name: "ssn", type: "ssn" }],
     linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+    payload: { send: [{ name: "dose" }], receive: [{ name: "status" }] },
   },
   partnerTerms: {
     version: "1.0.0",
@@ -188,6 +190,7 @@ const baseInputs: ExchangeRecordInputs = {
     deduplicate: false,
     linkageFields: [{ name: "ssn", type: "ssn" }],
     linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+    payload: { send: [{ name: "status" }], receive: [{ name: "dose" }] },
   },
   recordsExposed: 1,
   localPayloadSent,
@@ -2434,6 +2437,78 @@ describe("handler", () => {
           "if the exchange signed a receipt, pass your own copy of it with " +
           "--signed-record and your terms with --config-file)",
       );
+    });
+  });
+
+  describe("a record edited apart from the terms it holds", () => {
+    const CONTRADICTION_HEADLINE =
+      "VERIFICATION FAILED: the exchange record does not say the same as the " +
+      "terms it holds, so the record was altered. This check cannot tell " +
+      "which of the two was changed.";
+
+    /** Rewrites the record file with `edit` applied to its JSON. */
+    const editRecord = (
+      recordPath: string,
+      edit: (record: ExchangeRecord) => void,
+    ): void => {
+      const record = JSON.parse(
+        readFileSync(recordPath, "utf8"),
+      ) as ExchangeRecord;
+      edit(record);
+      writeFileSync(recordPath, JSON.stringify(record));
+    };
+
+    test.each<[string, (record: ExchangeRecord) => void, string]>([
+      [
+        "your name",
+        (record) => (record.localIdentity = "Party C"),
+        '  name of the party that wrote the record: DOES NOT MATCH. The record says "Party C"; its terms say "Party A".',
+      ],
+      [
+        "the partner's name",
+        (record) => (record.partnerIdentity = "Party C\u001b[31m"),
+        '  partner\'s name: DOES NOT MATCH. The record says "Party C\\x1b[31m"; its terms say "Party B".',
+      ],
+      [
+        "the agreement",
+        (record) => (record.governance.legalAgreement = { reference: "MOU-8" }),
+        '  agreement\'s reference: DOES NOT MATCH. The record says "MOU-8"; its terms state none.',
+      ],
+      [
+        "the columns sent",
+        (record) => (record.governance.payloadSent = [{ name: "weight" }]),
+        '  columns sent: DOES NOT MATCH. The record lists "weight", which its terms do not. Its terms list "dose", which the record does not.',
+      ],
+      [
+        "the columns received",
+        (record) => (record.governance.payloadReceived = [{ name: "income" }]),
+        '  columns received: DOES NOT MATCH. The record lists "income", which its terms do not. Its terms list "status", which the record does not.',
+      ],
+    ])("fails on %s, and names it", async (_name, edit, line) => {
+      const { recordPath } = await exchangeArtifacts();
+      const intact = await runVerify({ record: recordPath });
+      expect(intact.stdout).not.toContain("DOES NOT MATCH");
+      expect(intact.exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+
+      editRecord(recordPath, edit);
+      const { stdout, exits, exitCode } = await runVerify({
+        record: recordPath,
+      });
+      expect(exits).toEqual([]);
+      const lines = stdout.split("\n");
+      expect(lines[0]).toBe(CONTRADICTION_HEADLINE);
+      expect(lines).toContain(line);
+      expect(stdout).toContain("agreed-terms hash: re-derives and matches");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+
+    test("a version 1 record is not compared with the file beside it", async () => {
+      const { recordPath } = await versionOneArtifacts();
+      writeAgreedTerms(recordPath);
+      editRecord(recordPath, (record) => (record.localIdentity = "Party C"));
+      const { stdout, exitCode } = await runVerify({ record: recordPath });
+      expect(stdout).not.toContain("DOES NOT MATCH");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
   });
 
