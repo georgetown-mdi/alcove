@@ -26,11 +26,17 @@ import { saveConfig } from "../../src/config";
 // An older version refuses a configuration naming a type it does not know, so
 // no command writes a held back type. The headers are the whole table, with one
 // name of each held back form, so a type added to it is covered.
+const WORDS: typeof HELD_BACK_NAME_PARTS = {
+  ...HELD_BACK_NAME_PARTS,
+  ordinal: ["12"],
+  held: ["former_last_name"],
+  relative_held: ["work_city"],
+};
 const HELD_BACK_NAMES = HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
   orders.map((order) =>
     order
       .split(" ")
-      .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")].at(-1))
+      .map((token) => WORDS[token.replace("?", "")].at(-1))
       .join("_"),
   ),
 );

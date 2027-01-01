@@ -147,16 +147,10 @@ const HEADERS: Record<SemanticType, string[]> = {
     "Patient Number",
   ],
   other: [
-    // Another person's name or phone, or a name that may be one.
+    // A staff member's name or phone, or a name that may be one.
     "Other Last Name",
-    "Parent Last Name",
-    "Mother's Maiden Name",
-    "Mother First Name",
-    "Father Surname",
-    "Guardian Last Name",
-    "Guardian Phone",
     "Provider Last Name",
-    "Emergency Contact Phone",
+    "Caseworker Phone",
     // Part of a value.
     "Birth Day",
     "Birth Month",

@@ -147,8 +147,8 @@ export const DIRECT_DEDUPLICATE_SIDE_NOTICE =
  */
 export const DIRECT_RECOGNIZED_COLUMNS_NOTICE =
   "This run never sends a column whose name Alcove recognizes, " +
-  "such as name, address, ssn, phone, id, or case_number. Every other column " +
-  "is sent for each matched record.";
+  "such as client_name, home_address, guardian_phone, ssn, id, or " +
+  "case_number. Every other column is sent for each matched record.";
 
 /** The columns of this file the run holds back, escaped, and what renaming the
  * one that labels the result's rows does: what the CLI's display before the run

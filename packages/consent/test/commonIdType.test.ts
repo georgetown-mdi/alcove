@@ -199,15 +199,28 @@ describe("inferring common_id from a column name", () => {
     expect(inferred(name, "direct")?.type).toBe("other");
   });
 
-  test.each([
-    ["mother_medicaid_id"],
-    ["cin_number"],
-    ["program_id"],
-    ["client_number"],
-  ])("%j infers the record identifier", (name) => {
-    for (const mode of MODES)
-      expect(inferred(name, mode)?.type).toBe("identifier");
+  test("mother_medicaid_id infers the record identifier, but is held back in direct mode", () => {
+    expect(inferred("mother_medicaid_id", "declaredOnly")).toEqual({
+      name: "mother_medicaid_id",
+      type: "identifier",
+      role: "identifier",
+      isPayload: false,
+    });
+    expect(inferred("mother_medicaid_id", "direct")).toEqual({
+      name: "mother_medicaid_id",
+      type: "other",
+      role: "ignored",
+      isPayload: false,
+    });
   });
+
+  test.each([["cin_number"], ["program_id"], ["client_number"]])(
+    "%j infers the record identifier",
+    (name) => {
+      for (const mode of MODES)
+        expect(inferred(name, mode)?.type).toBe("identifier");
+    },
+  );
 
   test("of two such columns, neither is matched on until one is bound", () => {
     const metadata = inferMetadata(["CIN", "Medicaid ID", "last_name"], []);

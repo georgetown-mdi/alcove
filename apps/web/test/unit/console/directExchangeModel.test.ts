@@ -278,15 +278,29 @@ describe("previewInferredTerms", () => {
   test("the confirm notice names examples that are never sent, and states no rule", () => {
     expect(DIRECT_RECOGNIZED_COLUMNS_NOTICE).toBe(
       "This run never sends a column whose name Alcove recognizes, " +
-        "such as name, address, ssn, phone, id, or case_number. Every other column is " +
-        "sent for each matched record.",
+        "such as client_name, home_address, guardian_phone, ssn, id, or " +
+        "case_number. Every other column is sent for each matched record.",
     );
     const metadata = inferMetadata(
-      ["name", "address", "ssn", "phone", "id", "case_number", "notes"],
+      [
+        "client_name",
+        "home_address",
+        "guardian_phone",
+        "ssn",
+        "id",
+        "case_number",
+        "caseworker_name",
+        "school_address",
+        "provider_phone",
+      ],
       [],
       { mode: "direct" },
     );
-    expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
+    expect(disclosedColumnNames(metadata)).toEqual([
+      "caseworker_name",
+      "school_address",
+      "provider_phone",
+    ]);
   });
 
   test("lists the columns held back, escaped, and what renaming the row label does", () => {
@@ -307,6 +321,18 @@ describe("previewInferredTerms", () => {
       heldBackOf([...LINKABLE_COLUMNS, "Home Address", "Full\nName"]),
     ).toEqual({
       names: ["Home Address", "Full\\x0aName"],
+      labelWarning: undefined,
+    });
+    expect(
+      heldBackOf([
+        ...LINKABLE_COLUMNS,
+        "Mother's Maiden Name",
+        "SSID",
+        "provider_name",
+        "case_num",
+      ]),
+    ).toEqual({
+      names: ["Mother's Maiden Name", "SSID", "case_num"],
       labelWarning: undefined,
     });
     expect(heldBackOf([...LINKABLE_COLUMNS, "client_id"])).toEqual({

@@ -720,7 +720,8 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "preferred_phone",
 ];
 
-/** The parts of {@link HELD_BACK_NAME_PARTS} but `matched`. */
+/** The parts of {@link HELD_BACK_NAME_PARTS} but those that are names of
+ * {@link ALIAS_TYPE_META_MAP}. */
 const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   // The words after the spread are not in `PERSON_WORDS`, whose names are
   // matched on: a file can hold an employee's name beside the person's.
@@ -827,6 +828,7 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "middle_init",
   ],
   mi: ["mi"],
+  short_name: ["fn", "ln", "initials", "names"],
   maiden: ["maiden"],
   former: ["maiden", "married", "former", "previous", "prev", "prior", "birth"],
   part: ["name", "nm", "first_name", "middle_name", "last_name", "surname"],
@@ -834,6 +836,7 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   alias: ["alias", "aliases", "aka", "akas", "nickname", "nick_name"],
   preferred: ["preferred"],
   mailing: ["mailing", "mail"],
+  work: ["work", "business", "office"],
   physical: ["physical", "residential", "residence", "res", "home"],
   city: ["city", "city_name"],
   zip: ["zip", "zip_code", "zip_5", "postal_code", "post_code"],
@@ -846,7 +849,163 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "brth_place",
   ],
   birth_date: ["brth_dte", "date_of_brth", "dt_of_brth"],
+  mmn: ["mmn"],
+  before_marriage: [
+    "before_marriage",
+    "before_first_marriage",
+    "prior_to_marriage",
+    "prior_to_first_marriage",
+  ],
+  // Not `partner`, `dep` or `caregiver`, as often an agency, a department or a
+  // paid worker.
+  relative: [
+    "mother",
+    "father",
+    "parent",
+    "parents",
+    "guardian",
+    "guardians",
+    "parent_guardian",
+    "parent_or_guardian",
+    "guardian_parent",
+    "mother_guardian",
+    "father_guardian",
+    "mom",
+    "mum",
+    "dad",
+    "mthr",
+    "fthr",
+    "grdn",
+    "maternal",
+    "paternal",
+    "spouse",
+    "husband",
+    "wife",
+    "spouse_partner",
+    "spouse_or_partner",
+    "domestic_partner",
+    "sibling",
+    "brother",
+    "sister",
+    "son",
+    "daughter",
+    "grandparent",
+    "grandmother",
+    "grandfather",
+    "grandchild",
+    "grandson",
+    "granddaughter",
+    "aunt",
+    "uncle",
+    "cousin",
+    "niece",
+    "nephew",
+    "relative",
+    "family_member",
+    "family_contact",
+    "dependent",
+    "dependant",
+    "next_of_kin",
+    "nok",
+    "emergency_contact",
+    "emerg_contact",
+    "emer_contact",
+    "emrg_contact",
+  ],
+  kind: [
+    "primary",
+    "secondary",
+    "first",
+    "second",
+    "other",
+    "alternate",
+    "alt",
+    "legal",
+    "custodial",
+    "non_custodial",
+    "absent",
+    "foster",
+    "step",
+    "biological",
+    "bio",
+    "birth",
+    "natural",
+    "adoptive",
+    "putative",
+    "alleged",
+    "maternal",
+    "paternal",
+    "former",
+    "ex",
+  ],
+  of: ["of"],
+  emergency: ["emergency", "emerg", "emer", "emrg"],
+  id_name: [
+    "uid",
+    "unique_id",
+    "unique_identifier",
+    "unique_identification_code",
+    "state_id",
+    "state_identifier",
+    "uic",
+    "ssid",
+    "sasid",
+    "lasid",
+    "suid",
+    "sid",
+    "gtid",
+    "ncid",
+    "emplid",
+    "lunch_pin",
+    "hmisid",
+    "afcarsid",
+    "stfcid",
+    "lalvoterid",
+    "hicn",
+    "mbi",
+    "edipi",
+    "itin",
+    "tin",
+    "oln",
+    "dln",
+    "license_plate",
+    "lic_plate",
+    "driver_license",
+    "driver_s_license",
+    "driver_licence",
+    "driver_s_licence",
+    "driver_lic",
+    "driver_s_lic",
+    "passport",
+  ],
+  id_word: ["id", "mrn", "identifier"],
+  state: ["state"],
+  record: [...RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS].map((key) =>
+    key.replace(/no$/, ""),
+  ),
+  document: [
+    "alien",
+    "dl",
+    "hic",
+    "identification",
+    "msis_identification",
+    "license",
+    "medicaid",
+    "medicare",
+    "voter_reg",
+    "voter_registration",
+  ],
+  number_ending: NUMBER_ENDINGS,
+  child: ["child", "children", "chld", "kid"],
 };
+
+/** The parts of a held back name that can be plural or possessive, unless the
+ * part ends the form: `Dependents` is as often a count. */
+const PLURAL_NAME_PARTS: ReadonlySet<string> = new Set([
+  "person",
+  "child",
+  "relative",
+]);
 
 // The lookup key joins words with `_`, so a no-separator spelling such as
 // `firstname` is a key of its own and is listed as an alias.
@@ -1213,10 +1372,11 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
     role: "linkage",
     isPayload: false,
   },
-  // The rows from here are the held back types. Each leaves out another
-  // person's name or address (`provider_name`, `parent_address`) and a name
-  // that is as often no person's (`file_name`, `ip_address`). `add` alone is
-  // the verb, and `mi` alone also Michigan and miles.
+  // The rows from here are the held back types. Each leaves out the name or
+  // address of a staff member or an organization (`provider_name`,
+  // `employer_address`) and a name that is as often no person's (`file_name`,
+  // `ip_address`). `add` alone is the verb, and `mi` alone also Michigan and
+  // miles.
   {
     type: "full_name",
     orders: [
@@ -1239,6 +1399,7 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
       "person? former part",
       "person? part former",
       "person? part at_birth",
+      "person? part before_marriage",
     ],
   },
   {
@@ -1286,7 +1447,35 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
       "person? first name",
       "person last",
       "person first",
+      "person short_name",
       "person? birth_date",
+      "child held ordinal",
+    ],
+  },
+  // `emergency` alone also names a hospital's unit.
+  {
+    type: "relative_detail",
+    orders: [
+      "person? kind? kind? relative",
+      "person? kind? kind? relative ordinal",
+      "person? kind? kind? relative ordinal? relative_held ordinal?",
+      "person? kind? kind? relative ordinal? held number_ending ordinal",
+      "relative_held ordinal? of? kind? kind? relative ordinal?",
+      "held number_ending ordinal? of? kind? kind? relative ordinal?",
+      "person? emergency ordinal? phone_or_email ordinal?",
+      "person? emergency ordinal? name",
+      "person? mmn",
+    ],
+  },
+  // Not an ID name after another word (`UserID`, `Provider TIN`), which is as
+  // often a staff member's or a program's.
+  {
+    type: "id_number",
+    orders: [
+      "person? id_name",
+      "state? person id_word",
+      "person? record number_ending",
+      "person? document number_ending",
     ],
   },
 ];
@@ -1330,9 +1519,25 @@ function punctuationAsUnderscore(name: string): string {
   return name.replace(/[^\p{L}\p{N}]+/gu, "_");
 }
 
+/** Each name {@link ALIAS_TYPE_META_MAP} gives a matched type that `includes`
+ * accepts, once, in the form {@link heldBackType} compares names in. */
+function matchedNames(
+  includes: (type: SemanticType) => boolean,
+): ReadonlyArray<string> {
+  return [
+    ...new Set(
+      Object.entries(ALIAS_TYPE_META_MAP)
+        .filter(([, { type, role }]) => role === "linkage" && includes(type))
+        .map(([name]) => punctuationAsUnderscore(name)),
+    ),
+  ];
+}
+
 /**
  * The words each part of a held back name can be, in the form of a lookup key.
- * `matched` is every name {@link ALIAS_TYPE_META_MAP} gives a matched type.
+ * `matched` is every name {@link ALIAS_TYPE_META_MAP} gives a matched type,
+ * `identifying` those but a state's or county's, and `phone_or_email` those of
+ * the two types.
  *
  * @internal
  */
@@ -1340,13 +1545,12 @@ export const HELD_BACK_NAME_PARTS: Readonly<
   Record<string, ReadonlyArray<string>>
 > = {
   ...HELD_BACK_NAME_WORDS,
-  matched: [
-    ...new Set(
-      Object.entries(ALIAS_TYPE_META_MAP)
-        .filter(([, { role }]) => role === "linkage")
-        .map(([name]) => punctuationAsUnderscore(name)),
-    ),
-  ],
+  relative_place: [...HELD_BACK_NAME_WORDS.place, ...HELD_BACK_NAME_WORDS.work],
+  matched: matchedNames(() => true),
+  identifying: matchedNames((type) => type !== "state" && type !== "county"),
+  phone_or_email: matchedNames(
+    (type) => type === "phone_number" || type === "email_address",
+  ),
 };
 
 /**
@@ -1362,16 +1566,129 @@ function anyOf(words: ReadonlyArray<string>): string {
   return `(?:${words.map((word) => word.replaceAll("_", "_?")).join("|")})`;
 }
 
-/** The pattern of one of {@link HeldBackTypeMeta.orders}, its words written
- * together or apart and a word for the person also plural or possessive. */
-function heldBackNamePattern(order: string): RegExp {
-  const parts = order.split(" ").map((token) => {
+/** A one- or two-digit number, with or without the word `number` before it. */
+const ORDINAL_PATTERN = "(?:(?:number_?)?[0-9]{1,2})";
+
+/** The pattern of each part a form names, but the {@link COMPOSED_PARTS}. */
+const PART_PATTERNS: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(HELD_BACK_NAME_PARTS).map(([part, words]) => [
+      part,
+      anyOf(words),
+    ]),
+  ),
+  ordinal: ORDINAL_PATTERN,
+  state_or_county: anyOf(
+    matchedNames((type) => type === "state" || type === "county"),
+  ),
+  named_id: anyOf(
+    [...NAMED_IDENTIFIER_LOOKUP_KEYS].map((key) => key.replace(/id$/, "_id")),
+  ),
+};
+PART_PATTERNS.person = `(?:${PART_PATTERNS.person}|${PART_PATTERNS.child}_?${ORDINAL_PATTERN})`;
+
+/** The pattern of each part of one of {@link HeldBackTypeMeta.orders}, its
+ * words written together or apart and those of {@link PLURAL_NAME_PARTS} also
+ * plural or possessive. */
+function orderPatterns(order: string): Array<string> {
+  return order.split(" ").map((token, index, tokens) => {
     const part = token.replace("?", "");
-    const words = anyOf(HELD_BACK_NAME_PARTS[part]);
-    const plural = part === "person" ? "(?:_?s)?" : "";
-    return `(?:${words}${plural}_?)${token.endsWith("?") ? "?" : ""}`;
+    const plural =
+      PLURAL_NAME_PARTS.has(part) && index < tokens.length - 1
+        ? "(?:_?s)?"
+        : "";
+    return `(?:${PART_PATTERNS[part]}${plural}_?)${token.endsWith("?") ? "?" : ""}`;
   });
-  return new RegExp(`^${parts.join("")}$`);
+}
+
+/**
+ * The forms of the `held` part, what is left of a name about a relative once
+ * the relative is off: each form about the person, where a work address counts
+ * too, and each of {@link NAMED_IDENTIFIER_LOOKUP_KEYS}.
+ */
+const HELD_ORDERS: ReadonlyArray<string> = [
+  ...HELD_BACK_NAME_ROWS.filter(({ type }) => type !== "relative_detail")
+    .flatMap(({ orders }) => orders)
+    .filter((order) => !order.includes("held"))
+    .map((order) =>
+      order
+        .replace("person ", "person? ")
+        .replace(/\bplace\b/, "relative_place"),
+    ),
+  "named_id",
+];
+
+const RELATIVE_WORK_ORDERS: ReadonlyArray<string> = [
+  "work address? city",
+  "work address? zip",
+];
+
+/** Whether `words` are a state or a county, which alone identifies nobody and
+ * whose number is a code. */
+function isStateOrCounty(words: string): boolean {
+  return isOfOrder(words, "person? state_or_county");
+}
+
+/** Whether `words` are the `held` part. */
+function isHeldPart(words: string): boolean {
+  return (
+    !isStateOrCounty(words) &&
+    HELD_ORDERS.some((order) => isOfOrder(words, order))
+  );
+}
+
+const PHONE_OR_EMAIL_PATTERN = new RegExp(
+  `^${PART_PATTERNS.phone_or_email}_?$`,
+);
+
+/** The parts read apart from the form they are in, since one pattern of the
+ * whole form takes the engine about 0.1 s to compile. */
+const COMPOSED_PARTS: Readonly<Record<string, (words: string) => boolean>> = {
+  held: isHeldPart,
+  relative_held: (words) =>
+    isHeldPart(words) ||
+    RELATIVE_WORK_ORDERS.some((order) => isOfOrder(words, order)),
+  phone_or_email: (words) => PHONE_OR_EMAIL_PATTERN.test(words),
+};
+
+/** What tells whether a name is of `order`: one pattern, or, where the order
+ * has one of the {@link COMPOSED_PARTS}, a pattern of what stands before that
+ * part and one of what stands after it, tried at every place in the name. */
+function orderTest(order: string): (words: string) => boolean {
+  const patterns = orderPatterns(order);
+  const whole = (parts: Array<string>) => new RegExp(`^${parts.join("")}$`);
+  const tokens = order.split(" ");
+  const index = tokens.findIndex((token) =>
+    Object.hasOwn(COMPOSED_PARTS, token),
+  );
+  if (index === -1) {
+    const pattern = whole(patterns);
+    return (words) => pattern.test(words);
+  }
+  const isPart = COMPOSED_PARTS[tokens[index]];
+  const before = whole(patterns.slice(0, index));
+  const after = whole(patterns.slice(index + 1));
+  return (words) => {
+    const places = Array.from({ length: words.length + 1 }, (_, at) => at);
+    const starts = places.filter((at) => before.test(words.slice(0, at)));
+    if (starts.length === 0) return false;
+    const ends = places.filter((at) => after.test(words.slice(at)));
+    return starts.some((start) =>
+      ends.some((end) => start < end && isPart(words.slice(start, end))),
+    );
+  };
+}
+
+const ORDER_TESTS = new Map<string, (words: string) => boolean>();
+
+/** Whether the whole of `words` is a name of `order`. */
+function isOfOrder(words: string, order: string): boolean {
+  let test = ORDER_TESTS.get(order);
+  if (test === undefined) {
+    test = orderTest(order);
+    ORDER_TESTS.set(order, test);
+  }
+  return test(words);
 }
 
 /**
@@ -1405,16 +1722,43 @@ const HELD_BACK_NAME_ENDING_PATTERN = new RegExp(
   `(?:_${anyOf(HELD_BACK_NAME_ENDINGS)}|` + `${anyOf(RUN_TOGETHER_ENDINGS)})$`,
 );
 
-const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
-  type,
-  patterns: orders.map(heldBackNamePattern),
-}));
+const NUMBER_ENDING_PATTERN = new RegExp(`_?${anyOf(NUMBER_ENDINGS)}$`);
+
+const RELATIVE_FIRST_PATTERN = new RegExp(
+  `^${orderPatterns("person? kind? kind? relative ordinal?").join("")}(?<=_)`,
+);
+
+/** The held back type of the whole of `words`, or of its ending. */
+function heldBackTypeOfWords(words: string): HeldBackType | undefined {
+  return (
+    HELD_BACK_NAME_ROWS.find(({ orders }) =>
+      orders.some((order) => isOfOrder(words, order)),
+    )?.type ??
+    (HELD_BACK_NAME_ENDING_PATTERN.test(words) ? "person_detail" : undefined)
+  );
+}
+
+/** The held back type of `words`, a name ending in a {@link NUMBER_ENDINGS}
+ * word, by what stands before that word: a held back name, an identifier name,
+ * or a matched one but a state's or county's. */
+function heldBackTypeOfNumbered(words: string): HeldBackType | undefined {
+  const numbered = words.replace(NUMBER_ENDING_PATTERN, "");
+  if (numbered === words || isStateOrCounty(numbered)) return undefined;
+  const type = heldBackTypeOfWords(numbered);
+  if (type === "relative_detail") return type;
+  return type !== undefined ||
+    tableTypeMeta(numbered) !== undefined ||
+    isUnlistedIdentifierColumn(numbered, numbered)
+    ? "id_number"
+    : undefined;
+}
 
 /**
  * The held back type a lookup key is a name of, or `undefined`. Punctuation
- * inside the name parts its words as a space does (`Name (Last, First)`), and
- * a last part in brackets is also read as left out (`DOB (mm/dd/yyyy)`). The
- * lookup key has no closing bracket at its end.
+ * inside the name parts its words as a space does (`Name (Last, First)`), a
+ * part in brackets is also read as standing first (`Phone (Mother) Home`), and
+ * one at the end as left out (`DOB (mm/dd/yyyy)`). The lookup key has no
+ * closing bracket at its end.
  *
  * @internal
  */
@@ -1422,15 +1766,54 @@ export function heldBackType(lookupName: string): HeldBackType | undefined {
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
   const readings = [
     lookupName,
+    lookupName.replace(/^(.*)[([{]([^()[\]{}]*)[)\]}](.*)$/u, "$2_$1_$3"),
     lookupName.replace(/[^\p{L}\p{N}]*[([{][^()[\]{}]*$/u, ""),
   ].map(punctuationAsUnderscore);
-  const row = HELD_BACK_NAME_PATTERNS.find(({ patterns }) =>
-    patterns.some((pattern) => readings.some((words) => pattern.test(words))),
+  for (const typeOf of [heldBackTypeOfWords, heldBackTypeOfNumbered])
+    for (const words of new Set(readings)) {
+      const type = typeOf(words);
+      if (type !== undefined) return type;
+    }
+  return undefined;
+}
+
+/**
+ * Whether a column is about a relative, which labels no row in a `direct` run:
+ * its name, or what is left of it after a `#` before it, is a
+ * `relative_detail`, or is an identifier name as a whole that has the word for
+ * a relative first, set apart by a separator or in camel case
+ * (`mother_visit_number`, `MotherVisitNo`).
+ */
+function isRelativeColumn(name: string): boolean {
+  const lookupName = columnNameLookupKey(name);
+  if (
+    heldBackType(lookupName) === "relative_detail" ||
+    (isUnlistedIdentifierColumn(name, lookupName) &&
+      camelCaseReadings(name).some((words) =>
+        RELATIVE_FIRST_PATTERN.test(words),
+      ))
+  )
+    return true;
+  const bareName = nameAfterNumberSign(name);
+  return bareName !== undefined && isRelativeColumn(bareName);
+}
+
+/** Whether a {@link isRelativeColumn} is the number of a relative's state or
+ * county (`Mother County Number`), sent as the state or county is. */
+function isRelativeStateOrCountyNumber(name: string): boolean {
+  return camelCaseReadings(nameAfterNumberSign(name) ?? name).some((words) =>
+    isOfOrder(
+      words,
+      "person? kind? kind? relative ordinal? person? state_or_county number_ending",
+    ),
   );
-  if (row !== undefined) return row.type;
-  return readings.some((words) => HELD_BACK_NAME_ENDING_PATTERN.test(words))
-    ? "person_detail"
-    : undefined;
+}
+
+/** The words of `name`, as written and with its camel case parted. */
+function camelCaseReadings(name: string): Array<string> {
+  return [name, name.replace(/([\p{Ll}\p{N}])(?=\p{Lu})/gu, "$1_")].map(
+    (reading) => punctuationAsUnderscore(columnNameLookupKey(reading)),
+  );
 }
 
 /**
@@ -1523,7 +1906,11 @@ function assertColumnNamesNonEmpty(
  * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). A name of a
  * {@link HeldBackType} is neither sent nor matched on, nor, under `direct`, is
  * one behind a `#` or another identifier's behind a `#`
- * ({@link typeMetaBehindNumberSign}).
+ * ({@link typeMetaBehindNumberSign}). Under `direct`, a name
+ * {@link isUnlistedIdentifierColumn} accepts that is about a relative is held
+ * back too ({@link isRelativeColumn}), except the number of a relative's state
+ * or county (`Mother County Number`), which is typed `other` and sent
+ * ({@link isRelativeStateOrCountyNumber}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -1608,9 +1995,7 @@ export function inferMetadataForEveryColumn(
   const direct = (options.mode ?? "declaredOnly") === "direct";
 
   const result: Metadata = columnNames.map((name) => {
-    const typeMeta =
-      recognizedTypeMeta(name) ??
-      (direct ? typeMetaBehindNumberSign(name) : undefined);
+    const typeMeta = direct ? directTypeMeta(name) : recognizedTypeMeta(name);
     if (typeMeta === undefined)
       return direct
         ? { name, type: "other", role: "payload", isPayload: true }
@@ -1675,9 +2060,8 @@ function isRecordNumberOnly(name: string): boolean {
 /**
  * The type, role and payload default inference gives a column name, or
  * `undefined` for a name it does not recognize. An SSN name behind a `#` takes
- * the `ssn` row's, an identifier name outside {@link ALIAS_TYPE_META_MAP} the
- * `identifier` row's, and any other name of a {@link HeldBackType}
- * {@link HELD_BACK}, so `pat_phone_number` stays a record number.
+ * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
+ * the `identifier` row's.
  */
 function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   const lookupName = columnNameLookupKey(name);
@@ -1686,9 +2070,32 @@ function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
     ssnTypeMetaBehindNumberSign(name) ??
     (isUnlistedIdentifierColumn(name, lookupName)
       ? tableTypeMeta("identifier")
-      : undefined) ??
-    (heldBackType(lookupName) === undefined ? undefined : HELD_BACK)
+      : undefined)
   );
+}
+
+/** {@link recognizedTypeMeta}, and {@link HELD_BACK} for any other name of a
+ * {@link HeldBackType}, so `pat_phone_number` stays a record number. Outside
+ * `direct` such a name gets the entry of an unrecognized one. */
+function recognizedOrHeldBack(name: string): TypeMetaMapped | undefined {
+  return (
+    recognizedTypeMeta(name) ??
+    (heldBackType(columnNameLookupKey(name)) !== undefined
+      ? HELD_BACK
+      : undefined)
+  );
+}
+
+/** {@link recognizedOrHeldBack} under `direct`, where a relative's ID is held
+ * back and a `#` before a name can be left out, as it is in `#idno`, a record
+ * number, before `number_id` is read as a name held back. */
+function directTypeMeta(name: string): TypeMetaMapped | undefined {
+  if (isRelativeColumn(name))
+    return isRelativeStateOrCountyNumber(name) ? undefined : HELD_BACK;
+  const typeMeta = recognizedOrHeldBack(name);
+  return typeMeta === undefined || typeMeta === HELD_BACK
+    ? (typeMetaBehindNumberSign(name) ?? typeMeta)
+    : typeMeta;
 }
 
 /**
@@ -1749,7 +2156,7 @@ const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
 function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
-  const typeMeta = recognizedTypeMeta(bareName);
+  const typeMeta = recognizedOrHeldBack(bareName);
   if (typeMeta === undefined) return undefined;
   if (typeMeta.type === "identifier") return typeMeta;
   return typeMeta === HELD_BACK || PERSON_IDENTIFYING_TYPES.has(typeMeta.type)
