@@ -9,9 +9,14 @@ Chore:
   that would take any other function from node. No engine source changed.
 - The four Linux addons are compiled with stack protection
   (`-fstack-protector-strong`), and the two glibc ones with
-  `_FORTIFY_SOURCE=3` too. A function that finds its stack overwritten ends the
-  process instead of returning. Before, only the macOS and Windows addons had
-  stack protection. A build step fails if a Linux addon lacks it.
+  `_FORTIFY_SOURCE=3` too. A function that finds its stack overwritten, or is
+  about to write past the end of a buffer whose size it knows, writes a message
+  to standard error and ends the process. `napi/stack_protector.c` does this,
+  in place of zig's own functions, which would let the process go on. It also
+  gives the `linux-arm64` addons a random stack guard in each process; if the
+  system gives no random bytes, loading the addon ends the process. Before,
+  only the macOS and Windows addons had stack protection. A build step fails if
+  a Linux addon lacks it.
 
 # Version 2.0.6-alcove.8
 

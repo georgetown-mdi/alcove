@@ -40,7 +40,9 @@ if(APPLE)
                       -fno-omit-frame-pointer)
   add_link_options(-Wl,-dead_strip)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  # napi/check-libc-floor.sh fails a shipped addon built without this.
+  # napi/check-libc-floor.sh fails a shipped addon built without this. In a zig
+  # link, napi/stack_protector.c has the functions that it and _FORTIFY_SOURCE
+  # call.
   add_compile_options(-fstack-protector-strong)
   # _FORTIFY_SOURCE needs an optimizing build, and musl's headers ignore it.
   if(NOT ZIG_TARGET MATCHES "-musl")

@@ -7,9 +7,9 @@
 #
 #   - an ELF shared object (ET_DYN) that exports napi_register_module_v1 -- i.e.
 #     actually a loadable Node addon, not a static executable or a stray object;
-#   - built with stack protection (-fstack-protector-strong,
-#     engine/CMakeLists.txt): __stack_chk_fail, which a protected function calls
-#     when its stack was overwritten, is among its undefined names;
+#   - built with stack protection (-fstack-protector-strong, and on glibc
+#     _FORTIFY_SOURCE, engine/CMakeLists.txt) that ends the process: it holds the
+#     messages of stack_protector.c, which replaces zig's own functions;
 #   - free of any dynamic C++ runtime: no GLIBCXX_/CXXABI_ versioned symbols; no
 #     re-exported operator new/delete (which would let the host libstdc++
 #     interpose the addon's statically linked libc++ -- the `free(): invalid
@@ -62,10 +62,20 @@ if ! grep -qx 'napi_register_module_v1' <<<"$exported"; then
   say "FAIL: does not export napi_register_module_v1 -- not a Node addon"; fail=1
 fi
 
-# One protected function is enough to pass: readelf reads an addon of any
-# architecture, but cannot count the functions that make the call.
-if ! grep -qx '__stack_chk_fail' <<<"$undef"; then
-  say "FAIL: does not name __stack_chk_fail -- built without -fstack-protector-strong"; fail=1
+# The link keeps a message of stack_protector.c only with the function that
+# writes it, and that function only if something in the addon calls it. One
+# protected function is enough to pass. The names themselves are local, and
+# stripped.
+if ! grep -qaF 'because memory on its stack was overwritten' "$f"; then
+  say "FAIL: no function calls stack_protector.c's __stack_chk_fail -- built without -fstack-protector-strong, or zig's own is linked"; fail=1
+fi
+if [ "$libc" = glibc ] && ! grep -qaF 'because it was about to write past the end of a buffer' "$f"; then
+  say "FAIL: no function calls stack_protector.c's __chk_fail -- built without _FORTIFY_SOURCE, or zig's own is linked"; fail=1
+fi
+# x64 code reads libc's guard. The constructor that fills arm64's writes this.
+machine=$(readelf -h "$f" | awk -F: '$1 ~ /Machine/ {print $2}')
+if [[ "$machine" == *AArch64* ]] && ! grep -qaF 'because the system gave it no random bytes' "$f"; then
+  say "FAIL: stack_protector.c does not fill the arm64 stack guard, which is then the same in every process"; fail=1
 fi
 
 # ...and ONLY that, apart from the linker-synthesized section-boundary markers
@@ -115,9 +125,6 @@ fi
 # Every other undefined name must be a Node-API function or a libc one. This
 # machine's glibc lists the libc names for both legs, musl's being among them. A
 # missing BoringSSL function would otherwise come from node's OpenSSL.
-# __stack_chk_guard is named apart: the list is from the glibc of the machine
-# that runs this, and x64 glibc lacks the name, which musl and arm64 glibc
-# supply.
 libc_names=$(for lib in libc.so.6 libm.so.6 'ld-linux*.so.*'; do
   # shellcheck disable=SC2086  # the loader's name differs by architecture
   readelf --dyn-syms --wide /lib/"$(uname -m)"-linux-gnu/$lib
@@ -126,7 +133,7 @@ if ! grep -qx 'malloc' <<<"$libc_names"; then
   say "FAIL: cannot read this machine's glibc names"; fail=1
 fi
 hostnames=$(echo "$undef" \
-  | grep -vE '^(napi|node_api)_|^__stack_chk_guard$|^__gmon_start__$|^_ITM_(de)?registerTMCloneTable$' \
+  | grep -vE '^(napi|node_api)_|^__gmon_start__$|^_ITM_(de)?registerTMCloneTable$' \
   | grep -vxF "$libc_names" || true)
 if [ -n "$hostnames" ]; then
   say "FAIL: undefined names would resolve from the host process: $(echo "$hostnames" | paste -sd, -)"; fail=1

@@ -61,4 +61,12 @@ else()
   target_link_options(psi_native PRIVATE
     -pthread -Wl,-S -Wl,--version-script,${SRC}/napi/napi.lds)
   set_target_properties(psi_native PROPERTIES LINK_DEPENDS ${SRC}/napi/napi.lds)
+  if(DEFINED ZIG_TARGET)
+    # Another compiler's link takes these functions from libc. A section for
+    # each lets the link drop the ones nothing calls, which
+    # napi/check-libc-floor.sh relies on.
+    target_sources(psi_native PRIVATE ${SRC}/napi/stack_protector.c)
+    set_source_files_properties(${SRC}/napi/stack_protector.c PROPERTIES
+      COMPILE_OPTIONS -ffunction-sections)
+  endif()
 endif()
