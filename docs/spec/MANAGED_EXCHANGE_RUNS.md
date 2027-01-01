@@ -871,9 +871,9 @@ file](EXCHANGE_RECORD.md#agreed-terms-file) of its version 1 record, and the pag
 offers it beside them. No other shape has the field, so the files are kept only
 for a completed run whose results are kept, here or in the folder:
 
-- **Nothing is kept** where the folder took both files, where the results were
-  above the bound or this browser would not store them, for a run with no results
-  file, and for a run that failed.
+- **Nothing is kept** where the folder took both files, where no grant was held,
+  where the results were above the bound or this browser would not store them,
+  for a run with no results file, and for a run that failed.
 - **The results come first.** Where the store refuses the entry with
   `recordFiles`, the run writes it once more without, and the next visit says that
   the run may not be checkable. Such an entry has `recordNotWritten` and no

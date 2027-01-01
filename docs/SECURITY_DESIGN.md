@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-31"
+last_reviewed: "2027-01-01"
 ---
 
 # Alcove security
