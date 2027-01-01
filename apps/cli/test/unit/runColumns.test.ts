@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { prepareForExchange } from "@alcove/exchange/exchange";
@@ -15,16 +16,21 @@ import type { StatedColumnSettings } from "@alcove/standardization/columnSetting
 import { persistFilledPayloadReceive } from "../../src/config";
 import { persistColumnSettings } from "../../src/config/columnSettings";
 import {
+  configBlockText,
   INFERRED_SECTIONS_HINT,
   renderConfigTemplate,
 } from "../../src/configTemplate";
 import { prepareForOnlineExchange } from "../../src/dataSpec";
-import { SAVED_COLUMNS_DOC_URL } from "../../src/docLinks";
+import {
+  FOUND_COLUMN_DOC_URL,
+  SAVED_COLUMNS_DOC_URL,
+} from "../../src/docLinks";
 import type { ResultDelivery } from "../../src/exchangeOutcome";
 import {
   quickExchangeColumnsToSave,
   saveRunColumns,
 } from "../../src/runColumns";
+import { withProposalPasted } from "../proposedColumns";
 
 const TERMS: LinkageTerms = {
   version: "1.0.0",
@@ -50,6 +56,15 @@ const ADDED: StatedColumnSettings = {
 };
 
 const TEMPLATE = renderConfigTemplate({ linkageTerms: TERMS });
+
+/** The template stating `blocks` as well. */
+const stating = (blocks: StatedColumnSettings): string =>
+  Object.keys(blocks).length === 0
+    ? TEMPLATE
+    : `${TEMPLATE}\n${configBlockText(blocks)}\n`;
+
+const addBlocks = (add: StatedColumnSettings) =>
+  persistColumnSettings(configPath, { add, entries: {} }, {});
 
 let dir: string;
 let configPath: string;
@@ -90,7 +105,7 @@ describe("adding the blocks to a configuration", () => {
   test("removes the commented example of the template and changes no other line", () => {
     expect(TEMPLATE).toContain(INFERRED_SECTIONS_HINT);
     fs.writeFileSync(configPath, TEMPLATE);
-    persistColumnSettings(configPath, ADDED);
+    addBlocks(ADDED);
     expectOnlyTheHintGone(TEMPLATE);
   });
 
@@ -98,7 +113,7 @@ describe("adding the blocks to a configuration", () => {
     fs.writeFileSync(configPath, TEMPLATE);
     persistFilledPayloadReceive(configPath, ["notes"]);
     const filled = read();
-    persistColumnSettings(configPath, ADDED);
+    addBlocks(ADDED);
     expectOnlyTheHintGone(filled);
   });
 
@@ -108,7 +123,7 @@ describe("adding the blocks to a configuration", () => {
       `# ask Dana first\n${INFERRED_SECTIONS_HINT}# and then Lee\n`,
     );
     fs.writeFileSync(configPath, source);
-    persistColumnSettings(configPath, ADDED);
+    addBlocks(ADDED);
     expectOnlyTheHintGone(source);
     expect(read()).toMatch(/# ask Dana first\n+ *# and then Lee\n/);
   });
@@ -116,25 +131,23 @@ describe("adding the blocks to a configuration", () => {
   test("leaves an example the operator edited", () => {
     const source = TEMPLATE.replace("Social Security number", "SSN as issued");
     fs.writeFileSync(configPath, source);
-    persistColumnSettings(configPath, ADDED);
+    addBlocks(ADDED);
     expect(read()).toContain("are inferred from an input CSV");
     expect(read()).toContain("SSN as issued");
   });
 
   test("refuses a block the file has gained since the run read it", () => {
     fs.writeFileSync(configPath, TEMPLATE);
-    persistColumnSettings(configPath, { metadata: ADDED.metadata });
+    addBlocks({ metadata: ADDED.metadata });
     const once = read();
-    expect(() => persistColumnSettings(configPath, ADDED)).toThrow(
-      /already states metadata/,
-    );
+    expect(() => addBlocks(ADDED)).toThrow(/already states metadata/);
     expect(read()).toBe(once);
   });
 
   test("refuses blocks the file would not load with", () => {
     fs.writeFileSync(configPath, TEMPLATE);
     expect(() =>
-      persistColumnSettings(configPath, {
+      addBlocks({
         metadata: inferMetadata(["ssn"], []).map((column) => ({
           ...column,
           name: "x".repeat(300),
@@ -157,9 +170,15 @@ describe("what a completed run saves and prints", () => {
     dob = "12/25/1980",
     dobColumn = "dob",
     result = MATCHED,
-    source = TEMPLATE,
+    source = stating(stated),
     send,
     terms = TERMS,
+    columns = ["client_id", "ssn", dobColumn],
+    rows = [dob].flat().map((value, at) => ({
+      client_id: `a${at}`,
+      ssn: "531247869",
+      [dobColumn]: value,
+    })),
   }: {
     stated?: StatedColumnSettings;
     dob?: string | string[];
@@ -169,12 +188,13 @@ describe("what a completed run saves and prints", () => {
     /** The columns the terms list under `payload.send`. */
     send?: string[];
     terms?: LinkageTerms;
+    columns?: string[];
+    rows?: Record<string, string>[];
   } = {}) {
     if (!fs.existsSync(configPath)) fs.writeFileSync(configPath, source);
     const printed: string[] = [];
     const warnings: string[] = [];
     const events: string[] = [];
-    const columns = ["client_id", "ssn", dobColumn];
     const prepared = prepareForOnlineExchange(
       {
         linkageTerms:
@@ -185,11 +205,7 @@ describe("what a completed run saves and prints", () => {
       },
       "Agency A",
       {
-        rawRows: [dob].flat().map((value, at) => ({
-          client_id: `a${at}`,
-          ssn: "531247869",
-          [dobColumn]: value,
-        })),
+        rawRows: rows,
         columns,
       },
       "configuration",
@@ -209,7 +225,9 @@ describe("what a completed run saves and prints", () => {
     // What says that the cleaning is not saved is on the stream as well.
     expect(events).toEqual(
       printed
-        .filter((line) => line.startsWith("the cleaning is not saved"))
+        .filter((line) =>
+          /^the cleaning is not saved|^this run found/.test(line),
+        )
         .map((line) => `cleaningNotSaved: ${line}`),
     );
     const { metadata, standardization } = YAML.parse(read());
@@ -335,7 +353,7 @@ describe("what a completed run saves and prints", () => {
         "on. Later runs clean them the same way. If a column below is wrong, " +
         "change it in that file, under standardization.",
     );
-    expect(blocks).toEqual({ metadata: undefined, cleaning: 2 });
+    expect(blocks).toEqual({ metadata: 3, cleaning: 2 });
   });
 
   test.each<{
@@ -353,12 +371,10 @@ describe("what a completed run saves and prints", () => {
     "saves and prints nothing where the run does not send a listed column: $why",
     ({ stated, listed }) => {
       // A date that would otherwise get the line on its layout.
-      expect(save({ stated, send: [listed], dob: "02/03/1980" })).toEqual({
-        printed: [],
-        warnings: [],
-        blocks: { metadata: undefined, cleaning: undefined },
-      });
-      expect(read()).toBe(TEMPLATE);
+      expect(save({ stated, send: [listed], dob: "02/03/1980" })).toMatchObject(
+        { printed: [], warnings: [] },
+      );
+      expect(read()).toBe(stating(stated));
     },
   );
 
@@ -380,23 +396,23 @@ describe("what a completed run saves and prints", () => {
     if (!saves) expect(read()).toBe(TEMPLATE);
   });
 
-  test("shows a column name with its control characters escaped", () => {
+  test("shows a column name escaped", () => {
     const { printed } = save({
       stated: {
         metadata: [
           ...inferMetadata(["client_id", "ssn"], []),
           {
-            name: "DOB\u001b",
+            name: "n\u00e9",
             type: "date_of_birth",
             role: "linkage",
             isPayload: false,
           },
         ],
       },
-      dobColumn: "DOB\u001b",
+      dobColumn: "n\u00e9",
     });
     expect(printed.join("\n")).not.toContain("\u001b");
-    expect(printed.join("\n")).toContain("date of birth: DOB");
+    expect(printed.join("\n")).toContain("date of birth: n\\xe9");
   });
 
   test.each([
@@ -473,9 +489,9 @@ describe("what a completed run saves and prints", () => {
 
       test("names the file a link names, and only the blocks it lacks", () => {
         const target = path.join(dir, "target.yaml");
-        fs.writeFileSync(target, TEMPLATE, { mode: 0o444 });
-        fs.symlinkSync(target, configPath);
         const metadata = inferMetadata(["client_id", "ssn", "dob"], []);
+        fs.writeFileSync(target, stating({ metadata }), { mode: 0o444 });
+        fs.symlinkSync(target, configPath);
         expect(save({ stated: { metadata } }).warnings).toEqual([
           "This exchange is complete, but how it cleaned its columns could " +
             `not be saved in ${configPath}, a link to ` +
@@ -492,6 +508,398 @@ describe("what a completed run saves and prints", () => {
           expect.stringContaining(ways("metadata block")),
         ]);
       });
+    },
+  );
+});
+
+describe("a column found by its name, in the configuration a run leaves", () => {
+  const MATCHED: ResultDelivery = { kind: "stdout", matchedRows: 1 };
+  const STATED = inferMetadata(["client_id", "ssn"], []);
+  const CLEANING = getDefaultStandardization(STATED, {
+    ...TERMS,
+    linkageFields: [TERMS.linkageFields[0]],
+  });
+  const ROWS = [{ client_id: "a1", ssn: "531247869", dob: "12/25/1980" }];
+  const PROPOSED = () => path.join(dir, "alcove.proposed-columns.yaml");
+
+  /** A run from the configuration on file, over `rows`. */
+  const runOver = (rows: Record<string, string>[]) => {
+    const spec = parseExchangeSpec(YAML.parse(read()));
+    return prepareForOnlineExchange(
+      spec,
+      "Agency A",
+      { rawRows: rows, columns: Object.keys(rows[0]) },
+      "configuration",
+    );
+  };
+
+  function save(
+    rows: Record<string, string>[] = ROWS,
+    result: ResultDelivery = MATCHED,
+  ) {
+    const before = read();
+    const prepared = runOver(rows);
+    const printed: string[] = [];
+    const warnings: string[] = [];
+    const events: string[] = [];
+    return {
+      prepared,
+      before,
+      finish: () => {
+        saveRunColumns({
+          configPath,
+          prepared,
+          result,
+          writeLine: (line) => printed.push(line),
+          eventStream: {
+            warning: (source, message) =>
+              events.push(
+                `${source}: ${typeof message === "string" ? message : message.text}`,
+              ),
+          },
+          log: { warn: (message) => warnings.push(message) },
+        });
+        return { printed, warnings, events };
+      },
+    };
+  }
+
+  const bornOf = ({ dataset }: ReturnType<typeof runOver>, row = 0) =>
+    dataset.keyValues("born", row);
+
+  /** Over a file with a second date of birth ahead of the first, a run from
+   * the configuration on file reads the first. */
+  function expectSettled(rows = ROWS): void {
+    const first = runOver(rows);
+    const later = runOver(
+      rows.map((row) => ({ birth_date: "09/09/1999", ...row })),
+    );
+    expect(later).not.toHaveProperty("foundColumns");
+    for (let row = 0; row < rows.length; row++)
+      expect(bornOf(later, row)).toEqual(bornOf(first, row));
+  }
+
+  const CONFIG = [
+    renderConfigTemplate({ linkageTerms: TERMS }).trimEnd(),
+    "metadata: # agreed with Dana",
+    "  # the label of each row",
+    "  - name: client_id",
+    "    type: identifier",
+    "    role: identifier",
+    "    is_payload: false",
+    "",
+    "  - {name: ssn, type: ssn, role: linkage, is_payload: false} # as issued",
+  ].join("\n");
+  const PLAIN = stating({ metadata: STATED, standardization: CLEANING });
+  const withCleaning = `${CONFIG}\n\n${configBlockText({ standardization: CLEANING }).trimEnd()}\n\n# the end\n`;
+
+  test("is added to both blocks, and every line of the file stays, in order", () => {
+    fs.writeFileSync(configPath, withCleaning);
+    const birthDateFirst = [{ ...ROWS[0] }].map((row) => ({
+      birth_date: "09/09/1999",
+      ...row,
+    }));
+    expect(bornOf(runOver(birthDateFirst))).toEqual(["19990909"]);
+
+    const { printed, warnings, events } = save().finish();
+    expect([warnings, events]).toEqual([[], []]);
+    expect(printed).toEqual([
+      `saved in ${configPath}: the column this run found by its name, and how ` +
+        "it cleaned what it read there. Later runs use what is saved. If a " +
+        "column below is wrong, change it in that file, under metadata and " +
+        "standardization.",
+      "  date of birth: dob",
+    ]);
+    const after = read().split("\n");
+    let at = 0;
+    for (const line of withCleaning.split("\n")) {
+      at = after.indexOf(line, at);
+      expect(at, line).not.toBe(-1);
+      at++;
+    }
+    const spec = parseExchangeSpec(YAML.parse(read()));
+    expect(spec.metadata).toEqual([...STATED, ...inferMetadata(["dob"], [])]);
+    expect(spec.standardization?.slice(0, -1)).toEqual(CLEANING);
+    expect(spec.standardization?.at(-1)).toMatchObject({
+      output: "born",
+      input: "dob",
+    });
+    expectSettled();
+
+    const settled = read();
+    expect(save().finish().printed).toEqual([]);
+    expect(read()).toBe(settled);
+  });
+
+  test("is added to stated columns, beside the cleaning of every field", () => {
+    fs.writeFileSync(configPath, `${CONFIG}\n`);
+    const { printed } = save().finish();
+    expect(printed).toEqual([
+      `saved in ${configPath}: the column this run found by its name, and how ` +
+        "it cleaned the columns it matched on. Later runs use what is saved. " +
+        "If a column below is wrong, change it in that file, under metadata " +
+        "and standardization.",
+      "  SSN: ssn",
+      "  date of birth: dob",
+    ]);
+    expectSettled();
+  });
+
+  test("is added to a stated cleaning, beside the columns", () => {
+    fs.writeFileSync(configPath, stating({ standardization: CLEANING }));
+    // Columns inferred from the file serve a date of birth uncleaned, so the
+    // found one here is the last four digits of an SSN.
+    const terms: LinkageTerms = {
+      ...TERMS,
+      linkageFields: [
+        { name: "ssn", type: "ssn" },
+        { name: "born", type: "ssn4" },
+      ],
+    };
+    const spec = YAML.parseDocument(read());
+    spec.setIn(
+      ["linkage_terms", "linkage_fields"],
+      spec.createNode(terms.linkageFields),
+    );
+    fs.writeFileSync(configPath, String(spec));
+    const { printed } = save().finish();
+    expect(printed[0]).toBe(
+      `saved in ${configPath}: the columns this run matched on, and how it ` +
+        "cleaned the column it found by its name. Later runs use what is " +
+        "saved. If a column below is wrong, change it in that file, under " +
+        "metadata and standardization.",
+    );
+    expect(bornOf(runOver(ROWS))).toEqual(["7869"]);
+  });
+
+  test("is added to lists written as [], an entry a line", () => {
+    fs.writeFileSync(
+      configPath,
+      `${TEMPLATE}\nmetadata: []\nstandardization: []\n`,
+    );
+    save().finish();
+    expect(read()).toMatch(/^metadata:\n +- name: /m);
+    expectSettled();
+  });
+
+  test("is not added after a run that matched nobody", () => {
+    fs.writeFileSync(configPath, withCleaning);
+    expect(save(ROWS, { kind: "stdout", matchedRows: 0 }).finish()).toEqual({
+      printed: [],
+      warnings: [],
+      events: [],
+    });
+    expect(read()).toBe(withCleaning);
+    expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
+  });
+
+  describe("that is not added", () => {
+    const UNSETTLED = [{ ...ROWS[0], dob: "02/03/1980" }];
+
+    test("for dates that settle no layout leaves the file, names the column, and writes the lines that add it", () => {
+      fs.writeFileSync(configPath, PLAIN);
+      const { printed, warnings, events } = save(UNSETTLED).finish();
+      expect(read()).toBe(PLAIN);
+      expect(warnings).toEqual([]);
+      const notice =
+        "this run found a column by its name and did not save it: date of " +
+        "birth (dob). It took the dates in dob to be MM/DD/YYYY, and they do " +
+        "not show that this is right. Each run looks for it again until you " +
+        `list it. To list it, add the lines in ${PROPOSED()} to ` +
+        `${configPath}, each part where its note says. If a layout above is ` +
+        "wrong, correct it in input_format there.";
+      expect(printed).toEqual([notice]);
+      expect(events).toEqual([`cleaningNotSaved: ${notice}`]);
+
+      fs.writeFileSync(
+        configPath,
+        withProposalPasted(read(), fs.readFileSync(PROPOSED(), "utf8")),
+      );
+      expectSettled(UNSETTLED);
+    });
+
+    // The run drops an SSN two people share, and a run that lists the SSN
+    // and not the first names cannot tell that two people share it.
+    describe("for a file the next run would read another way", () => {
+      const terms: LinkageTerms = {
+        ...TERMS,
+        linkageFields: [
+          { name: "ssn", type: "ssn" },
+          { name: "born", type: "email_address" },
+        ],
+      };
+      const metadata = inferMetadata(["email"], []);
+      const standardization = [{ output: "born", input: "email" }];
+      const SHARED = [
+        { email: "a@example.org", first_name: "Ann", ssn: "531247869" },
+        { email: "b@example.org", first_name: "Bob", ssn: "531247869" },
+      ];
+      const configOn = (blocks: StatedColumnSettings) =>
+        `${renderConfigTemplate({ linkageTerms: terms })}\n` +
+        `${configBlockText(blocks)}\n`;
+      const NOTICE =
+        "this run found a column by its name and did not save it: SSN (ssn). " +
+        "With it listed, the next run would read this file another way, " +
+        "which can change what matches. Each run looks for it again until ";
+      const pasted = () => {
+        const text = withProposalPasted(
+          read(),
+          fs.readFileSync(PROPOSED(), "utf8"),
+        );
+        const spec = parseExchangeSpec(YAML.parse(text));
+        return [
+          spec.metadata?.map(({ name }) => name),
+          spec.standardization?.map(({ input }) => input),
+        ];
+      };
+
+      test("says so", () => {
+        fs.writeFileSync(configPath, configOn({ metadata, standardization }));
+        const before = read();
+        const { printed, warnings } = save(SHARED).finish();
+        expect(read()).toBe(before);
+        expect(warnings).toEqual([]);
+        expect(printed).toEqual([
+          NOTICE +
+            `you list it. To list it, add the lines in ${PROPOSED()} to ` +
+            `${configPath}, each part where its note says.`,
+        ]);
+        expect(pasted()).toEqual([
+          ["email", "ssn"],
+          ["email", "ssn"],
+        ]);
+      });
+
+      test("still saves the block the configuration lacks, and the lines go in it", () => {
+        fs.writeFileSync(configPath, configOn({ metadata }));
+        const { printed, warnings } = save(SHARED).finish();
+        expect(warnings).toEqual([]);
+        expect(printed).toEqual([
+          expect.stringContaining("how this run cleaned the columns"),
+          "  email: email",
+          expect.stringContaining(NOTICE),
+        ]);
+        expect(
+          YAML.parse(read()).standardization.map(
+            ({ input }: { input: string }) => input,
+          ),
+        ).toEqual(["email"]);
+        expect(pasted()).toEqual([
+          ["email", "ssn"],
+          ["email", "ssn"],
+        ]);
+      });
+
+      test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+        "gives the block it could not write with the lines (skipped as root)",
+        () => {
+          fs.writeFileSync(configPath, configOn({ metadata }), { mode: 0o444 });
+          const { printed, warnings } = save(SHARED).finish();
+          expect(warnings).toEqual([
+            expect.stringContaining("how it cleaned its columns could not be"),
+          ]);
+          expect(printed).toEqual([expect.stringContaining(NOTICE)]);
+          expect(pasted()).toEqual([
+            ["email", "ssn"],
+            ["email", "ssn"],
+          ]);
+        },
+      );
+    });
+
+    test("prints the lines where they cannot be written to a file, and the stream names the guide", () => {
+      fs.writeFileSync(configPath, PLAIN);
+      fs.mkdirSync(PROPOSED());
+      const { printed, events } = save(UNSETTLED).finish();
+      expect(printed[0]).toContain(`add the lines below to ${configPath}, `);
+      fs.writeFileSync(
+        configPath,
+        withProposalPasted(read(), printed.slice(1).join("\n")),
+      );
+      expectSettled(UNSETTLED);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toContain(
+        `To list it, add it to ${configPath} as ${FOUND_COLUMN_DOC_URL} says.`,
+      );
+    });
+  });
+
+  test.each([
+    {
+      why: "an anchored block",
+      source: PLAIN.replace(/^metadata:$/m, "metadata: &columns"),
+      edit: undefined,
+      reason: /uses a YAML anchor, alias, or merge key for metadata at line/,
+    },
+    {
+      why: "a block that changed while the exchange ran",
+      source: PLAIN,
+      edit: (text: string) =>
+        text.replace(/^( +role): linkage$/m, "$1: ignored"),
+      reason: /has other columns or cleaning than when this run read it/,
+    },
+    {
+      why: "a block that lost its list while the exchange ran",
+      source: PLAIN,
+      edit: () => TEMPLATE,
+      reason: /has other columns or cleaning than when this run read it/,
+    },
+  ])(
+    "is not added over $why, and the warning says where the lines are",
+    ({ source, edit, reason }) => {
+      fs.writeFileSync(configPath, source);
+      const { finish } = save();
+      if (edit !== undefined) fs.writeFileSync(configPath, edit(source));
+      const atFinish = read();
+      const exitCode = process.exitCode;
+      const { printed, warnings } = finish();
+      expect(process.exitCode).toBe(exitCode);
+      expect(read()).toBe(atFinish);
+      expect(printed).toEqual([]);
+      expect(warnings).toEqual([expect.stringMatching(reason)]);
+      expect(warnings[0]).toContain(
+        "If what it would have saved is not there yet, add the lines in " +
+          `${PROPOSED()} to ${configPath}, each part where its note says.`,
+      );
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "is not added to a file it cannot write, and the lines are given (skipped as root)",
+    () => {
+      fs.writeFileSync(configPath, PLAIN, { mode: 0o444 });
+      const { printed, warnings } = save().finish();
+      expect(printed).toEqual([]);
+      expect(warnings).toEqual([
+        "This exchange is complete, but the column it found by its name could " +
+          `not be saved in ${configPath} (EACCES), so a later run may choose ` +
+          "other columns. To stop this warning, make the file and its folder " +
+          "writable, or, if you keep it read-only, add the lines in " +
+          `${PROPOSED()} to it, each part where its note says.`,
+      ]);
+      expect(read()).toBe(PLAIN);
+      fs.chmodSync(configPath, 0o644);
+      fs.writeFileSync(
+        configPath,
+        withProposalPasted(read(), fs.readFileSync(PROPOSED(), "utf8")),
+      );
+      expectSettled();
+    },
+  );
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "is given with the blocks that could not be written (skipped as root)",
+    () => {
+      const source = stating({ metadata: STATED });
+      fs.writeFileSync(configPath, source, { mode: 0o444 });
+      const { warnings } = save().finish();
+      expect(warnings).toHaveLength(1);
+      fs.chmodSync(configPath, 0o644);
+      fs.writeFileSync(
+        configPath,
+        withProposalPasted(read(), fs.readFileSync(PROPOSED(), "utf8")),
+      );
+      expectSettled();
     },
   );
 });

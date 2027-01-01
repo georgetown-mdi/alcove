@@ -2438,7 +2438,10 @@ async function validateOnlineAccept(
       unrequestedSentColumns,
       columnSettingsToMake,
       keptConfigurationTake: keptTake,
-      keptRun,
+      keptRun: {
+        ...keptRun,
+        writes: keptRunWritesInto(keptConfig, token, prepared),
+      },
     };
   }
   // This run states the kept configuration's name, whatever --identity gives.
@@ -2496,7 +2499,7 @@ async function validateOnlineAccept(
         keptProvision: startModeProvisionOf(connection),
       }),
     ...(keptConfig !== undefined && {
-      keptRunWrites: keptRunWritesInto(keptConfig, token),
+      keptRunWrites: keptRunWritesInto(keptConfig, token, prepared),
     }),
   };
 }
@@ -2653,7 +2656,7 @@ async function validateOfflineAccept(
           options.serverProvision,
         )
       : undefined;
-  const keptRun: KeptRun | undefined =
+  const keptRun =
     keptCanRunExchange &&
     stop === undefined &&
     keptConfig !== undefined &&
@@ -2750,19 +2753,28 @@ async function validateOfflineAccept(
   // unresolved rather than empty.
   assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
   // The run from the kept configuration prepares again from the
-  // configuration it loads; this preparation only refuses an input or a
-  // setting before the consent prompt.
-  if (keptRun !== undefined && keptConfig !== undefined)
-    prepareForOnlineExchange(
-      keptPreparationSpec(keptConfig, {
-        linkageTerms: myTerms,
-        turnsSigningOn: signing !== undefined,
-        configFile: options.configFile,
-      }),
-      myIdentity,
-      keptRun.rows,
-      "configuration",
-    );
+  // configuration it loads; this preparation refuses an input or a setting
+  // before the consent prompt, and settles what the prompt says the run writes.
+  const runFromKept: KeptRun | undefined =
+    keptRun !== undefined && keptConfig !== undefined
+      ? {
+          ...keptRun,
+          writes: keptRunWritesInto(
+            keptConfig,
+            token,
+            prepareForOnlineExchange(
+              keptPreparationSpec(keptConfig, {
+                linkageTerms: myTerms,
+                turnsSigningOn: signing !== undefined,
+                configFile: options.configFile,
+              }),
+              myIdentity,
+              keptRun.rows,
+              "configuration",
+            ),
+          ),
+        }
+      : undefined;
 
   if (runnableConnection !== undefined && rows !== undefined) {
     const prepared = await prepareForOnlineExchange(
@@ -2831,7 +2843,7 @@ async function validateOfflineAccept(
       : {}),
     ...(refusedRuns !== undefined && { refusedRuns }),
     keptConfigurationTake: keptTake,
-    ...(keptRun !== undefined ? { keptRun } : {}),
+    ...(runFromKept !== undefined ? { keptRun: runFromKept } : {}),
   };
 }
 

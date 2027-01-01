@@ -14,7 +14,10 @@ import {
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
-import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import { invalidExchangeSpecError } from "@alcove/party-files/configAsWritten";
@@ -57,6 +60,7 @@ import {
   resolveOptionalAtSignRef,
 } from "../util/atSignRefs";
 import { stdinAnswersPrompts } from "../util/prompt";
+import { unsentListedColumns } from "../unsentColumns";
 
 import { keptKeyNameCheck, type AcceptSigning } from "./acceptSigning";
 import { certificateModeIdentityLocation } from "./exchange";
@@ -93,6 +97,12 @@ export interface KeptRun {
   /** What the run writes into the configuration. */
   writes: KeptRunWrites;
 }
+
+/** What {@link keptRunWritesInto} takes of a prepared run. */
+type PreparedRun = Pick<
+  PreparedExchange,
+  "columnSettingsUsed" | "linkageTerms" | "metadata"
+>;
 
 /**
  * What a run from the kept configuration prepares its input by: every setting
@@ -229,7 +239,7 @@ export async function keptRunFor(params: {
   csvDelimiter: string | undefined;
   exchangeOnly: ExchangeOnlyFlags;
   log: ReturnType<typeof getLogger>;
-}): Promise<KeptRun> {
+}): Promise<Omit<KeptRun, "writes">> {
   const { token, options, rows, csvDelimiter, exchangeOnly, log } = params;
   const unread = new Set(settingsUnreadBy(params.kept, options));
   if (params.signing !== undefined) unread.delete("signing.identity_file");
@@ -316,15 +326,30 @@ export async function keptRunFor(params: {
     rows,
     connection,
     dataSpec,
-    writes: keptRunWritesInto(kept, token),
   };
 }
 
-/** What a run over `kept` that accepts `token` writes into that file. */
+/** What a run over `kept` that accepts `token` and is prepared as `prepared`
+ * writes into that file. Its columns and cleaning are as `saveRunColumns`
+ * adds them, which adds none where the run does not send a listed column. */
 export function keptRunWritesInto(
   kept: ExchangeSpec,
   token: InvitationToken,
+  prepared: PreparedRun,
 ): KeptRunWrites {
+  const used = prepared.columnSettingsUsed;
+  const savesInto = (
+    block: "metadata" | "standardization",
+  ): "block" | "entries" | undefined => {
+    if (
+      used === undefined ||
+      unsentListedColumns(prepared, prepared.metadata, used.columnNames)
+        .length > 0
+    )
+      return undefined;
+    if (kept[block] === undefined) return "block";
+    return used.found[block].length > 0 ? "entries" : undefined;
+  };
   return {
     pinsPartner:
       kept.signing?.mode === "certificate" &&
@@ -332,8 +357,9 @@ export function keptRunWritesInto(
       token.inviterSigningFingerprint === undefined,
     fillsReceive: payloadReceiveFillsOnFirstRun(kept.linkageTerms),
     learnsMatches: kept.linkageTerms.output.expectsOutput,
-    savesColumns: kept.metadata === undefined,
-    savesCleaning: kept.standardization === undefined,
+    findsColumns: (used?.found.standardization.length ?? 0) > 0,
+    savesColumns: savesInto("metadata"),
+    savesCleaning: savesInto("standardization"),
   };
 }
 

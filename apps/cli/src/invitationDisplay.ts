@@ -1254,10 +1254,14 @@ export interface KeptRunWrites {
   /** Whether this party learns how many matched, and so saves the two below
    * only where some did. */
   learnsMatches: boolean;
-  /** `metadata`, which the file lacks: the columns the run matched on. */
-  savesColumns: boolean;
-  /** `standardization`, which the file lacks: how the run cleaned them. */
-  savesCleaning: boolean;
+  /** Whether the run finds a column by its name, which it can leave out of
+   * the two below. */
+  findsColumns: boolean;
+  /** `metadata`: the block, which the file lacks, for the columns the run
+   * matched on, or entries for the ones it found by name. */
+  savesColumns: "block" | "entries" | undefined;
+  /** `standardization`, likewise, for how the run cleaned them. */
+  savesCleaning: "block" | "entries" | undefined;
 }
 
 /** What a run from a kept configuration writes into it, on a surface with
@@ -1284,14 +1288,25 @@ function logKeptRunWriteLines(
   const saved = writes?.learnsMatches
     ? "added if it finds matches"
     : "added once it completes";
-  if (writes?.savesColumns === true)
+  if (writes?.savesColumns === "block")
     emit(
-      `  metadata: the columns the exchange matches on, ${saved}, so later ` +
+      "  metadata: the columns the exchange matches on, " +
+        `${writes.findsColumns ? "usually " : ""}${saved}, so later ` +
         "runs use the same ones",
     );
-  if (writes?.savesCleaning === true)
+  if (writes?.savesColumns === "entries")
     emit(
-      writes.savesColumns
+      "  metadata: each column the exchange finds by its name, usually " +
+        `${saved}, so later runs use the same ones`,
+    );
+  if (writes?.savesCleaning === "entries")
+    emit(
+      "  standardization: how it cleans each column it finds by its name, " +
+        "usually added at the same time",
+    );
+  if (writes?.savesCleaning === "block")
+    emit(
+      writes.savesColumns === "block"
         ? "  standardization: how it cleans those columns, usually added at " +
             "the same time"
         : "  standardization: how the exchange cleans the columns it matches " +
@@ -1309,7 +1324,13 @@ function logKeptRunWrites(
   { configPath, writes }: KeptRunWritesOnSurface,
 ): void {
   const { pinsPartner, fillsReceive, savesColumns, savesCleaning } = writes;
-  if (!pinsPartner && !fillsReceive && !savesColumns && !savesCleaning) return;
+  if (
+    !pinsPartner &&
+    !fillsReceive &&
+    savesColumns === undefined &&
+    savesCleaning === undefined
+  )
+    return;
   emit(
     `The exchange this acceptance runs writes into the configuration at ${configPath}:`,
   );

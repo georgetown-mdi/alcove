@@ -150,10 +150,17 @@ const WRITERS: readonly Writer[] = [
     name: "alcove exchange: the columns and cleaning a run used",
     source: FILEDROP,
     write: (configPath) =>
-      persistColumnSettings(configPath, {
-        metadata: inferMetadata(["ssn"], []),
-        standardization: [{ output: "ssn", input: "ssn" }],
-      }),
+      persistColumnSettings(
+        configPath,
+        {
+          add: {
+            metadata: inferMetadata(["ssn"], []),
+            standardization: [{ output: "ssn", input: "ssn" }],
+          },
+          entries: {},
+        },
+        {},
+      ),
   },
 ];
 

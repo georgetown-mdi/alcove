@@ -1,6 +1,7 @@
-// The columns a configuration lists as sent to the partner while its metadata
-// does not send them, and how to send one, as the display before a run and the
-// remedy after the partner's refusal both state it.
+// The lines a person adds to a configuration for columns it does not state:
+// the ones it lists as sent to the partner while its metadata does not send
+// them, as the display before a run and the remedy after the partner's refusal
+// both state it, and the ones a run found by name and did not add.
 
 import path from "node:path";
 
@@ -25,6 +26,7 @@ import { derivedFieldSteps } from "@alcove/standardization/standardization";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnSettingsAdded } from "@alcove/standardization/columnSettingsToSave";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { configBlockText } from "./configTemplate";
@@ -105,8 +107,9 @@ export function columnListLines(names: ReadonlyArray<string>): string[] {
   ];
 }
 
-/** How to send columns: `edit` ends a sentence, and `lines` go beneath the
- * message, present only where `edit` calls them "the lines below". */
+/** How to add lines to a configuration: `edit` ends a sentence, and `lines` go
+ * beneath the message, present only where `edit` calls them "the lines below".
+ */
 export interface SendColumnsEdit {
   edit: string;
   lines: MessageWithOperatorText | undefined;
@@ -159,7 +162,7 @@ export function sendListedColumnsEdit(
 /**
  * How `configuration` comes to send `names`, none of which its `run` sends, for
  * a message that is shown. A column its `metadata` block lists is set there.
- * For any other this writes the lines to add ({@link linesToAdd}) to
+ * For any other this writes the lines to add ({@link entriesToSend}) to
  * {@link proposedColumnsPath}, replacing an earlier file, and `edit` names that
  * file. Where it cannot be written, the message holds the lines instead.
  */
@@ -171,17 +174,34 @@ export function sendColumnsEdit(
 ): SendColumnsEdit {
   const { unlisted, edit } = sendListedColumnsEdit(names, configuration);
   if (unlisted.length === 0) return { edit, lines: undefined };
-  const text = linesToAdd(unlisted, run, configuration);
-  const proposal = proposedColumnsPath(configuration.path);
+  const added = addLinesEdit(
+    entriesToSend(unlisted, run, configuration),
+    configuration.path,
+    writeOwnerOnly,
+    edit === "" ? undefined : "that file",
+  );
+  return edit === "" ? added : { ...added, edit: `${edit}, and ${added.edit}` };
+}
+
+/**
+ * How the configuration at `configPath` comes to hold `added`. The lines are
+ * written to {@link proposedColumnsPath}, replacing an earlier file, and `edit`
+ * names that file. Where it cannot be written, `lines` holds them instead. The
+ * configuration is named as `to`, where that is given.
+ */
+export function addLinesEdit(
+  added: ColumnSettingsAdded,
+  configPath: string,
+  writeOwnerOnly: WriteOwnerOnly,
+  to: string = shownPath(configPath),
+): SendColumnsEdit {
+  const text = linesOf(added, configPath);
+  const proposal = proposedColumnsPath(configPath);
   const written = isWritten(() => writeOwnerOnly(proposal, `${text}\n`));
-  const add = (to: string): string =>
-    `add the lines ${written ? `in ${shownPath(proposal)}` : "below"} to ` +
-    `${to}, each part where its note says`;
   return {
     edit:
-      edit === ""
-        ? add(shownPath(configuration.path))
-        : `${edit}, and ${add("that file")}`,
+      `add the lines ${written ? `in ${shownPath(proposal)}` : "below"} to ` +
+      `${to}, each part where its note says`,
     lines: written ? undefined : withBackslashesAsWritten(text),
   };
 }
@@ -200,8 +220,7 @@ function isWritten(write: () => void): boolean {
 const NAME_PLACEHOLDER = `${CONFIG_PLACEHOLDER_PREFIX}NAME`;
 
 /**
- * The entries that send `unlisted`, in printable ASCII, each block's beneath a
- * comment saying where it goes. A column has the role the run gives it, so that
+ * The entries that send `unlisted`. A column has the role the run gives it, so that
  * each field goes on reading the same column. Beside a `standardization` block,
  * a field the run reads from such a column takes the run's cleaning entry too,
  * without which it is matched on uncleaned. Without that block, a listed `ssn`
@@ -213,11 +232,11 @@ const NAME_PLACEHOLDER = `${CONFIG_PLACEHOLDER_PREFIX}NAME`;
  * out is not written under `include_own_columns: all`. One whose name is over
  * the length a configuration loads is left out.
  */
-function linesToAdd(
+function entriesToSend(
   unlisted: ReadonlyArray<string>,
   run: RunColumns,
   configuration: ConfigurationColumns,
-): string {
+): ColumnSettingsAdded {
   const { metadataBlock, standardizationBlock } = configuration;
   const read = new Set(standardizationBlock?.map(({ input }) => input));
   const inRun = new Map(run.metadata.map((column) => [column.name, column]));
@@ -255,37 +274,56 @@ function linesToAdd(
           ({ output, input }) => !cleaned.has(output) && added.has(input),
         );
 
+  return {
+    add: metadataBlock === undefined ? { metadata: columns } : {},
+    entries: {
+      ...(metadataBlock !== undefined && { metadata: columns }),
+      ...(cleaning.length > 0 && { standardization: cleaning }),
+    },
+  };
+}
+
+/** `added` in printable ASCII, each part beneath a comment saying where in the
+ * configuration at `configPath` it goes. */
+function linesOf(
+  { add, entries }: ColumnSettingsAdded,
+  configPath: string,
+): string {
   let nameReplaced = false;
   const shown = (name: string): string => {
     if (redactPrivateKeyMaterial(name) === name) return name;
     nameReplaced = true;
     return NAME_PLACEHOLDER;
   };
-  const metadata = entriesOf({
-    metadata: columns.map((column) => ({
-      ...column,
-      name: shown(column.name),
-    })),
-  });
-  const standardization = cleaning.map((entry) => ({
-    ...entry,
-    output: shown(entry.output),
-    input: shown(entry.input),
-  }));
-  const shownConfig = shownPath(configuration.path);
-  const atEndOf = (block: string): string =>
-    `# Add this at the end of the ${block} block of ${shownConfig}, in line ` +
-    "with the entries there:\n";
-  const parts = [
-    metadataBlock === undefined
-      ? `# Add this at the end of ${shownConfig}, as its metadata block:\n` +
-        `metadata:\n${metadata}`
-      : atEndOf("metadata") + metadata,
-    ...(standardization.length === 0
-      ? []
-      : [atEndOf("standardization") + entriesOf({ standardization })]),
-  ];
-  const lines = parts.join("\n\n");
+  const shownConfig = shownPath(configPath);
+  const partOf = (block: "metadata" | "standardization"): string => {
+    const whole = add[block] !== undefined;
+    const { metadata, standardization } = whole ? add : entries;
+    const text = configBlockText(
+      block === "metadata"
+        ? {
+            metadata: metadata?.map((column) => ({
+              ...column,
+              name: shown(column.name),
+            })),
+          }
+        : {
+            standardization: standardization?.map((entry) => ({
+              ...entry,
+              output: shown(entry.output),
+              input: shown(entry.input),
+            })),
+          },
+    );
+    return whole
+      ? `# Add this at the end of ${shownConfig}, as its ${block} block:\n${text}`
+      : `# Add this at the end of the ${block} block of ${shownConfig}, in ` +
+          `line with the entries there:\n${text.slice(text.indexOf("\n") + 1)}`;
+  };
+  const lines = (["metadata", "standardization"] as const)
+    .filter((block) => (add[block] ?? entries[block]) !== undefined)
+    .map(partOf)
+    .join("\n\n");
   return nameReplaced
     ? `# In place of ${NAME_PLACEHOLDER}, type the name, which Alcove does not ` +
         `show because it looks like a private key.\n\n${lines}`
@@ -335,14 +373,8 @@ function foundBesideTheirSource(
   );
 }
 
-/** The entries of the one block `block` holds, without the block's own key. */
-function entriesOf(block: object): string {
-  const text = configBlockText(block);
-  return text.slice(text.indexOf("\n") + 1);
-}
-
 /** `text` with each line holding a backslash marked, so that no display
- * doubles it. {@link linesToAdd} leaves nothing in a line to escape. */
+ * doubles it. {@link linesOf} leaves nothing in a line to escape. */
 function withBackslashesAsWritten(text: string): MessageWithOperatorText {
   return markOwnValues(
     text,
