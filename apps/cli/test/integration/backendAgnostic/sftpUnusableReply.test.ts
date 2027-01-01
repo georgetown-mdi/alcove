@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { describeCliRun, startCli } from "../../cliProcess";
 import { startInProcessSftpServer } from "../../sftpServer";
+import { UNFINISHED_COMMAND_NOTICE } from "../../../src/util/unfinishedCommand";
 import type { FinishedCli, RunningCli } from "../../cliProcess";
 import type { InProcessSftpServer } from "../../sftpServer";
 
@@ -138,6 +139,7 @@ test.each(["name", "failure"] as const)(
       expect(run.stderr, said).toContain(
         "exchange complete: 2 records matched",
       );
+      expect(run.stderr, said).not.toContain(UNFINISHED_COMMAND_NOTICE);
     }
   },
 );
@@ -164,6 +166,7 @@ test.each([
     expect(run.exitCode, said).toBe(64);
     expect(run.stderr, said).toContain(reason);
     expect(run.stderr, said).not.toContain("still held open");
+    expect(run.stderr, said).not.toContain(UNFINISHED_COMMAND_NOTICE);
     expect(resultsOf("usera"), said).toEqual([]);
   },
 );

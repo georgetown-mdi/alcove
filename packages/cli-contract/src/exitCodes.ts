@@ -16,7 +16,7 @@ export const UNAVAILABLE_EXIT_CODE = 69;
 
 /**
  * `EX_SOFTWARE` (70): a check on Alcove's own state failed, the library's
- * `InternalConsistencyError`.
+ * `InternalConsistencyError`, or the command ended before it finished.
  */
 export const INTERNAL_FAULT_EXIT_CODE = 70;
 
