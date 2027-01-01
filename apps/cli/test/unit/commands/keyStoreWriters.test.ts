@@ -496,6 +496,7 @@ describe("alcove accept with the Vault flags", () => {
     expect(fs.existsSync(keyFile)).toBe(false);
     expect(storedKey()).toMatchObject({
       sharedSecret: token.sharedSecret,
+      expires: token.expires,
       invitationVerifier: expect.any(String),
     });
   });
@@ -525,6 +526,15 @@ describe("alcove accept with the Vault flags", () => {
     beforeEach(async () => {
       expect((await accept(vaultFlags())).exit).toBe("");
       vault.deleteCurrent();
+    });
+
+    test("the key saved in the empty secret keeps the invitation's expiry", async () => {
+      const { exit, token } = await accept(vaultFlags());
+      expect(exit).toBe("");
+      expect(storedKey()).toMatchObject({
+        sharedSecret: token.sharedSecret,
+        expires: token.expires,
+      });
     });
 
     test("a key save Vault cannot be reached for names the secret, and keeps exit 69", async () => {

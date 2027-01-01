@@ -2200,16 +2200,19 @@ export function onlineWaitInvalidationNotice(
   );
 }
 
+/** What deleting the inviter's key does, and what it leaves with a partner who
+ * has accepted. */
+const WITHDRAWN_INVITATION_EFFECT =
+  "Nobody can then use the invitation with you. If your partner has already " +
+  "accepted, ask them to delete their key too: it stays usable on their side " +
+  "until the invitation expires.";
+
 /**
- * The hint logged after an offline invitation is written, naming the
- * early-abandonment path. Unlike the online flow (whose pending secret lives
- * only in memory during the wait), the offline flow persists the pending
- * shared secret to the key file at `keyPath`; deleting that file invalidates
- * the invitation before its nominal `expires`, since the offline key exchange
- * cannot complete without it. Directs deleting only the key file, never the
- * configuration, so an existing recurring exchange stays undisturbed. The
- * offline counterpart to {@link onlineWaitInvalidationNotice} (see
- * docs/CLI.md, "Offline invitation").
+ * The hint logged after an offline invitation is written, saying how to
+ * withdraw it: delete the key at `keyPath`, a key file or, with `inKeyStore`,
+ * a Vault secret, and keep the configuration. The offline counterpart to
+ * {@link onlineWaitInvalidationNotice} (see docs/CLI.md, "Abandoning a pending
+ * offline invitation").
  *
  * @internal exported for testing
  */
@@ -2217,17 +2220,12 @@ export function offlineAbandonNotice(
   keyPath: string,
   inKeyStore = false,
 ): string {
-  if (inKeyStore)
-    return (
-      "To withdraw this invitation before it expires, delete the current " +
-      `version of ${shownPath(keyPath)} in Vault; without it the invitation can no longer complete a ` +
-      "handshake. Leave the configuration file in place."
-    );
+  const key = inKeyStore
+    ? `the current version of ${shownPath(keyPath)}`
+    : `the key file (${shownPath(keyPath)})`;
   return (
-    "To withdraw this invitation before it expires, delete the key file " +
-    `(${shownPath(keyPath)}); without it the invitation can no longer complete a ` +
-    "handshake. Delete only the key file. Leaving any configuration file in " +
-    "place keeps an existing recurring exchange undisturbed."
+    `To withdraw this invitation before it expires, delete ${key} and leave ` +
+    `the configuration file in place. ${WITHDRAWN_INVITATION_EFFECT}`
   );
 }
 

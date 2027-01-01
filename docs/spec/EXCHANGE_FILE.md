@@ -1098,16 +1098,27 @@ file, and each party provisions its own `.alcove.key` from the code:
   (`SHARED_SECRET_REGEX`: 43 base64url characters encoding 32 bytes,
   `packages/connection-settings/src/connection.ts`) is confidential and travels only on
   the encoded invitation code, over a trusted out-of-band channel.
-- **The three provisioning paths.** An offline `alcove invite` writes the
-  inviter's key file (secret plus expiry), while an online `invite` writes it
-  only at the terms exchange that follows the partner's handshake, once the
-  terms are agreed on, holding the rotated token with no expiry; `alcove accept`
-  writes the acceptor's copy (secret, with the invitation
-  expiry stripped); and
-  `alcove exchange --invitation CODE` provisions the key file for the party that
-  composed the exchange in the web app and downloaded a secret-free config,
-  writing the inviter-side copy (secret **and** expiry, matching `alcove
-  invite`) so the invitation's bounded lifetime is enforced at exchange time.
+- **The three provisioning paths.** Each that stores the invitation's secret
+  stores its `expires` with it, so the invitation's bounded lifetime is
+  enforced at exchange time on both sides:
+  - **`alcove invite`.** Offline, it writes the inviter's key file: secret and
+    expiry. Online, it writes the key file only at the terms exchange that
+    follows the partner's handshake, once the terms are agreed on, holding the
+    rotated token with no expiry.
+  - **`alcove accept`.** An acceptance that writes a first key before any
+    exchange writes the acceptor's copy, secret and expiry, to the key file or
+    the configuration's `key_store`. The expiry is the invitation's as stated,
+    whatever `authentication.token_max_age_days` a kept configuration sets. An
+    online acceptance with no key stored, and one that runs a new configuration
+    from the invitation's WebRTC endpoint, writes the rotated token at the terms
+    exchange, as an online `invite` does, with an expiry only where a kept
+    configuration sets `token_max_age_days`. An acceptance over a stored key
+    replaces it, with the earlier of the invitation's expiry and the
+    `token_max_age_days` bound.
+  - **`alcove exchange --invitation CODE`.** It provisions the key file for the
+    party that composed the exchange in the web app and downloaded a
+    secret-free config, writing the inviter-side copy: secret and expiry, as
+    `alcove invite` does.
 
 ### The key file schema
 

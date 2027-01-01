@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MockInstance } from "vitest";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { MATCHED_KEY_COLUMN } from "@alcove/exchange/payloadExchange";
@@ -156,11 +157,12 @@ async function provision(params: {
   saveConfig(partnerConfig, { connection, linkageTerms: partnerTerms });
   const partnerKey = path.join(work, "inviter.key");
   saveKeyFile(partnerKey, { sharedSecret: INVITED_SECRET });
+  const expires = new Date(Date.now() + 3_600_000).toISOString();
   const invitation = await encodeInvitation({
     version: "1",
     linkageTerms: partnerTerms,
     sharedSecret: INVITED_SECRET,
-    expires: new Date(Date.now() + 3_600_000).toISOString(),
+    expires,
   });
 
   const keyFile = path.join(work, "acceptor.key");
@@ -170,6 +172,15 @@ async function provision(params: {
     drop,
     config,
     keyFile,
+    expires,
+    acceptWithoutRunning: [
+      "accept",
+      invitation,
+      "--consent-to-terms",
+      ...files,
+      "--log-level",
+      "silent",
+    ],
     accept: (out: string, extra: string[] = [], logLevel = "silent") => [
       "accept",
       pathToFileURL(drop).href,
@@ -183,14 +194,14 @@ async function provision(params: {
       logLevel,
       ...extra,
     ],
-    exchange: (out: string) => [
+    exchange: (out: string, logLevel = "silent") => [
       "exchange",
       input,
       out,
       ...files,
       ...pace,
       "--log-level",
-      "silent",
+      logLevel,
     ],
     partner: (out: string) => [
       "exchange",
@@ -359,6 +370,65 @@ test("authentication.token_max_age_days of a kept file sets the expiry of the ke
   expect(Date.parse(expires ?? "")).toBeGreaterThanOrEqual(earliest);
   expect(Date.parse(expires ?? "")).toBeLessThan(earliest + 3_600_000);
 }, 90_000);
+
+test.each([{ tokenMaxAgeDays: 30 }, { tokenMaxAgeDays: undefined }])(
+  "the first exchange after an acceptance that ran none replaces the invitation's expiry, token_max_age_days: $tokenMaxAgeDays",
+  async ({ tokenMaxAgeDays }) => {
+    const { acceptWithoutRunning, exchange, partner, keyFile, expires } =
+      await provision({
+        settings:
+          tokenMaxAgeDays === undefined
+            ? {}
+            : { authentication: { tokenMaxAgeDays } },
+      });
+    await runCli(acceptWithoutRunning);
+    expect(loadKeyFile(keyFile)).toMatchObject({
+      sharedSecret: INVITED_SECRET,
+      expires,
+    });
+    const before = Date.now();
+
+    await runBoth(
+      exchange(path.join(work, "exchanged")),
+      partner(path.join(work, "partner")),
+    );
+
+    const rotated = loadKeyFile(keyFile);
+    expect(rotated?.sharedSecret).not.toBe(INVITED_SECRET);
+    if (tokenMaxAgeDays === undefined) {
+      expect(rotated?.expires).toBeUndefined();
+      return;
+    }
+    const stamped = Date.parse(rotated?.expires ?? "");
+    const limit = tokenMaxAgeDays * 86_400_000;
+    expect(stamped).toBeGreaterThanOrEqual(before + limit);
+    expect(stamped).toBeLessThanOrEqual(Date.now() + limit);
+  },
+  90_000,
+);
+
+test("a first exchange after the accepted invitation's expiry is refused before any connection", async () => {
+  const { acceptWithoutRunning, exchange, drop, keyFile, expires } =
+    await provision({ settings: {} });
+  await runCli(acceptWithoutRunning);
+  const stored = fs.readFileSync(keyFile, "utf8");
+  const stdio = captureStdio();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse(expires) + 1_000);
+  try {
+    await expect(
+      runCli(exchange(path.join(work, "exchanged"), "error")),
+    ).rejects.toThrow("exit:64");
+  } finally {
+    vi.useRealTimers();
+    stdio.restore();
+  }
+  expect(stdio.stderrWrites.join("")).toContain(
+    `expired ${localTimeText(expires)}, so no exchange was attempted.`,
+  );
+  expect(fs.readdirSync(drop)).toEqual([]);
+  expect(fs.readFileSync(keyFile, "utf8")).toBe(stored);
+}, 30_000);
 
 test.each<{
   setting: string;

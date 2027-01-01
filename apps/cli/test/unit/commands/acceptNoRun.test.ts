@@ -4763,6 +4763,7 @@ describe("handler: a write-only acceptance over a kept configuration whose key_s
       const stored = KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null"));
       expect(stored).toEqual({
         sharedSecret: token.sharedSecret,
+        expires: token.expires,
         invitationVerifier: await deriveHistoryVerifier(token.sharedSecret),
       });
       expect(stderr).toContain(

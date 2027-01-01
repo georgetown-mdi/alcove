@@ -448,19 +448,33 @@ test("onlineWaitInvalidationNotice: an expiry past the longest timer names the w
 
 // --- offlineAbandonNotice ----------------------------------------------------
 
-test("offlineAbandonNotice: names the key file as the early-abandonment path and spares the config", () => {
-  const keyPath = "/tmp/agency-a/.alcove.key";
-  const notice = offlineAbandonNotice(keyPath);
-  // The actionable path -- delete this specific key file -- is named verbatim.
-  expect(notice).toContain(keyPath);
-  expect(notice).toContain("delete the key file");
-  // The consequence: the abandoned invitation cannot complete a handshake.
-  expect(notice).toContain("can no longer complete a handshake");
-  // The config-safety promise (acceptance criterion: abandonment leaves an
-  // existing recurring exchange's configuration intact) is stated.
-  expect(notice).toContain("only the key file");
-  expect(notice).toContain("configuration");
-});
+test.each([
+  {
+    store: "a key file",
+    inKeyStore: false,
+    location: "/tmp/agency-a/.alcove.key",
+    deletes: "delete the key file (/tmp/agency-a/.alcove.key)",
+  },
+  {
+    store: "a Vault secret",
+    inKeyStore: true,
+    location: "the Vault secret secret/alcove/agency-a",
+    deletes:
+      "delete the current version of the Vault secret " +
+      "secret/alcove/agency-a",
+  },
+])(
+  "offlineAbandonNotice: says what withdrawing does, and does not do, with the key in $store",
+  ({ inKeyStore, location, deletes }) => {
+    expect(offlineAbandonNotice(location, inKeyStore)).toBe(
+      `To withdraw this invitation before it expires, ${deletes} and leave ` +
+        "the configuration file in place. Nobody can then use the " +
+        "invitation with you. If your partner has already accepted, ask " +
+        "them to delete their key too: it stays usable on their side until " +
+        "the invitation expires.",
+    );
+  },
+);
 
 // --- pre-existing config/key on the online path ------------------------------
 
