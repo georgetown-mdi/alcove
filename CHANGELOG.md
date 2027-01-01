@@ -32,6 +32,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ### Fixed
 
+- An SFTP run that fails while sending your columns, with no answer on whether they arrived (a stalled or lost connection), now writes an exchange record, since your partner may have them.
 - In the web app, the files of a recurring exchange you run yourself are no longer lost when you open another page: the exchange's page offers what is not in your folder until you close or reload the window, and the browser asks first while a file is not downloaded. Leaving the page while the run is still exchanging still stops it. See `docs/MANAGED_EXCHANGE.md`.
 - On the command line, an SFTP run whose connection is reset partway goes on: it connects again and repeats the step that was cut, as it does after a connection that is closed. Before, every attempt to connect again failed and the run ended.
 - In the web app, removing a recurring exchange while one of its runs is under way leaves nothing of that run in the browser. Before, the run could still store its results or its disclosure record after the removal; what such a run left is cleared when the app next starts.

@@ -33,6 +33,7 @@ import {
   TransportWriteIndeterminateError,
   errorMessage,
   markStatesItsOwnNextStep,
+  markWriteMayHaveArrived,
 } from "@alcove/errors/errors";
 import {
   failureCauseOf,
@@ -820,7 +821,10 @@ export class FileSyncMessageLoop {
           ? err
           : indeterminateWriteError(err, outPath);
         this.indeterminateWrite = { seq, error: renameErr };
-        if (!undetermined && !renameCutOffTwice(err)) throw err;
+        if (!undetermined && !renameCutOffTwice(err))
+          throw markWriteMayHaveArrived(
+            err instanceof Error ? err : new Error(errorMessage(err)),
+          );
         // The transport's own rejection is caller-neutral (it names a write
         // and prescribes nothing, since the several writes reaching it
         // share no remedy). This one is a catalog cause; the transport's
@@ -876,7 +880,8 @@ export class FileSyncMessageLoop {
           { cause: putErr },
         ),
       };
-      if (putErr instanceof HostKeyRefusedError) throw putErr;
+      if (putErr instanceof HostKeyRefusedError)
+        throw markWriteMayHaveArrived(putErr);
       throw messageWriteUnconfirmedError(
         (message) =>
           new TransportWriteIndeterminateError(message, { cause: putErr }),

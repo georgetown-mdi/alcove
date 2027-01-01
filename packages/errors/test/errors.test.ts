@@ -18,6 +18,7 @@ import {
   markPeerWaitTimeout,
   markPsiLibraryFailure,
   markStatesItsOwnNextStep,
+  markWriteMayHaveArrived,
   statesItsOwnNextStep,
   RoundSetLimitError,
   RoundCapacityError,
@@ -291,6 +292,19 @@ describe("isTransportWriteIndeterminate", () => {
 
     expect(isTransportWriteIndeterminate(wrapped)).toBe(true);
     expect(isTransportWriteIndeterminate(indeterminate())).toBe(true);
+  });
+
+  test("finds a marked error of another class through a cause chain, the error unchanged", () => {
+    const failure = new TransportOperationStalledError("the rename stalled");
+    const wrapped = new ConnectionError("the send failed", "transport", {
+      cause: failure,
+    });
+    expect(isTransportWriteIndeterminate(wrapped)).toBe(false);
+
+    expect(markWriteMayHaveArrived(failure)).toBe(failure);
+
+    expect(isTransportWriteIndeterminate(wrapped)).toBe(true);
+    expect(isTransportWriteIndeterminate(failure)).toBe(true);
   });
 
   test("is false for a write the transport settled, and for what holds no error", () => {

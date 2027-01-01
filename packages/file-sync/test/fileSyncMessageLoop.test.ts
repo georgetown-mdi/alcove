@@ -50,6 +50,7 @@ import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
+  isTransportWriteIndeterminate,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -578,6 +579,7 @@ describe("FileSyncMessageLoop counter commit points", () => {
       };
 
       await expect(f.loop.send({ a: 1 })).rejects.toBe(failure);
+      expect(isTransportWriteIndeterminate(failure)).toBe(true);
       const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
       expect(failureCauseOf(refused)).toEqual({
         kind: "message-write-unconfirmed",
@@ -600,6 +602,7 @@ describe("FileSyncMessageLoop counter commit points", () => {
       Promise.reject(Object.assign(new Error("not permitted"), answer));
     const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
     expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
+    expect(isTransportWriteIndeterminate(refused)).toBe(false);
 
     f.client.rename = realRename;
     await f.loop.send({ a: 2 });

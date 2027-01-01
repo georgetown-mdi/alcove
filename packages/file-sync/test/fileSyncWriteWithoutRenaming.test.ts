@@ -13,6 +13,7 @@ import {
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   HostKeyRefusedError,
+  isTransportWriteIndeterminate,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   statesItsOwnNextStep,
@@ -432,6 +433,7 @@ test("a direct write ended by a refused host key raises that refusal and still s
   conn.peerId = ID_B;
 
   await expect(conn.send({ m: 1 })).rejects.toBe(refusal);
+  expect(isTransportWriteIndeterminate(refusal)).toBe(true);
   await expect(conn.send({ m: 2 })).rejects.toThrow(
     /sequence number 0 was spent/,
   );

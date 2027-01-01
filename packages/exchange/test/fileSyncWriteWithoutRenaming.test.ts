@@ -12,6 +12,7 @@ import {
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 
 import {
+  TransportOperationStalledError,
   TransportWriteIndeterminateError,
   causeChainSome,
 } from "@alcove/errors/errors";
@@ -109,13 +110,14 @@ function party(
   return conn;
 }
 
-describe("a payload send whose put throws, through the message bridge", () => {
+describe("a payload send that fails, through the message bridge", () => {
   async function payloadSendReport(
     writeWithoutRenaming: boolean,
     failPutTo: (name: string) => boolean,
+    renameError?: Error,
   ): Promise<{ raised: unknown; reported: number }> {
     const files = new Map<string, Buffer>();
-    const a = recordingClient(files, { failPutTo });
+    const a = recordingClient(files, { failPutTo, renameError });
     const conn = party(ID_A, a.client, { writeWithoutRenaming });
     conn.peerId = ID_B;
     const messages = fromEventConnection(conn);
@@ -147,6 +149,33 @@ describe("a payload send whose put throws, through the message bridge", () => {
       ),
     ).toBe(true);
     expect(reported).toBe(1);
+  });
+
+  test("with the mode off, a rename that stalls opens it, the stall unchanged", async () => {
+    const stall = new TransportOperationStalledError("the rename stalled");
+    const { raised, reported } = await payloadSendReport(
+      false,
+      () => false,
+      stall,
+    );
+    expect(causeChainSome(raised, (link) => link === stall)).toBe(true);
+    expect(reported).toBe(1);
+  });
+
+  test("with the mode off, a rename the server refuses does not", async () => {
+    const { raised, reported } = await payloadSendReport(
+      false,
+      () => false,
+      Object.assign(new Error("Permission denied"), { code: 3 }),
+    );
+    expect(
+      causeChainSome(
+        raised,
+        (link) =>
+          link instanceof Error && link.message.includes("Permission denied"),
+      ),
+    ).toBe(true);
+    expect(reported).toBe(0);
   });
 
   test("with the mode off, a put of the temp before any rename does not", async () => {
