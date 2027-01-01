@@ -98,6 +98,7 @@ At a `connection_per_poll` cycle's start it ends the exchange rather than skippi
 A poll every few seconds would otherwise offer a refused credential until the inactivity limit, which can lock the account.
 Waiting for a changed password would gain nothing: the run reads its credential when it starts and offers that one on every re-dial, so a new password takes a new run.
 A sign-in that this side's key cannot sign ends the run in the same way, with the signing error and no cause.
+A read before the poll loop, of a partner's hello, ends the run at once on either cause, but repeats a failure that has no cause and after which the transport dials no more, such as that signing error, without a dial until the read's deadline.
 The adapter keeps the failure, and every later operation that would dial, teardown's included, gets it without a dial; the abort marker is then not written.
 Held by `apps/cli/test/integration/refusedSignIn.test.ts` and, against a real `sshd`, `apps/cli/test/integration/droppedSignIn.test.ts`.
 
@@ -239,7 +240,7 @@ The charge is made once for a session, so a drop that tears several operations c
 | 3, the default | switches at its third |
 | any, with `connection_per_poll` set | has the mode from the start, keeps its own poll interval, and says nothing about it |
 
-At 0 the run still signs in once more as it ends, where it has an abort marker to write ([the exemption of a teardown](#what-each-bound-protects)).
+At 0 the close can still sign in once more for the write of the abort marker, where one is set, and for each listing of the folder, such as the one that waits for the partner to read the last file ([the exemption of a teardown](#what-each-bound-protects)).
 
 The switch lasts for the rest of the run and is stored nowhere, so the next run holds its session again.
 A re-dial that fails at the switch ends the run as it did before, and one that fails at a later poll follows the mode's rules.
@@ -269,8 +270,9 @@ The host key is checked at every sign-in after the switch, before the credential
 A run that is closing can make a further round of dials over a session already dialed for in vain, one for each operation of its close, such as the write of the abort marker ([A sibling arm behind a failed round](#what-each-bound-protects)).
 
 **A step that no session is long enough for.**
-An operation cut off, repeated on the next session and cut off again is not tried a third time, and the message loop makes no second delete of its own after one: one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
-It rejects with an error holding the `sftp-sessions-cut-off` failure cause (`sessionLostAgainError`, `packages/file-sync/src/sftpOperationRecovery.ts`), before the switch or after it, and with `connection_per_poll` set.
+An operation cut off, repeated on the next session and cut off again is not tried a third time, by the transport or by a read or delete that tries other failures again (`endsRunAtOnce`, `packages/file-sync/src/sftpOperationRecovery.ts`): one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
+It rejects with an error holding the `sftp-sessions-cut-off` failure cause (`sessionLostAgainError`, in the same file), before the switch or after it, and with `connection_per_poll` set.
+A `--sweep-exchange-files` delete cut off in this way ends the run with the sweep's own error, which quotes this one and has no cause.
 The repeat's own failure, with any reason the server gave for its disconnect, is that error's `cause`, and the command line prints it beneath.
 Two kinds of failure of the repeat are returned as they are instead, because the callers act on their class: an [undetermined write](#re-issuing-an-operation) (`TransportWriteIndeterminateError`), which a send reports as a message that may have reached the partner, and a `UsageError`, such as a stall over an ended transport, which ends the run.
 The message of the cause says that the server keeps ending the connection, its remedy is to ask whoever runs the server about its limit, and it names no setting, since none helps.
@@ -303,7 +305,7 @@ A saved exchange records `sftp-sessions-cut-off` as a failure kind of its own ([
 One line, once, when the dial it waited for has landed: on the command line at info level and as a `warning` event whose `source` is `sessionPerPoll` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)), which the console shows as information; in the web app [on the run's page](#what-the-page-shows).
 Where that dial lands once the run is closing, nothing is said.
 
-**Held by**: `packages/file-sync/test/sftpSessionPerPoll.test.ts` (the rule and the intervals); `packages/session/test/kexSwitchedPolling.test.ts` (a key exchange with one side looking every 20 s, in either role); `apps/cli/test/integration/sessionLimitSwitch.test.ts` (a run on a server that ends every session, with the partner late; the count of sign-ins; a refused sign-in and another host key after the switch; a file that no session is long enough for; and a message whose rename is cut off twice, with the connections closed and with them held open, or cut off by a server then out of reach), in-process backend only; `packages/file-sync/test/fileSyncMessageLoop.test.ts` (which failed renames spend the sequence number, and a delete cut off twice); the adapter's and the browser transport's unit cases.
+**Held by**: `packages/file-sync/test/sftpSessionPerPoll.test.ts` (the rule and the intervals); `packages/session/test/kexSwitchedPolling.test.ts` (a key exchange with one side looking every 20 s, in either role); `apps/cli/test/integration/sessionLimitSwitch.test.ts` (a run on a server that ends every session, with the partner late; the count of sign-ins; a refused sign-in and another host key after the switch; a file that no session is long enough for; sessions that end, and a sign-in refused, from the first hello read on; and a message whose rename is cut off twice, with the connections closed and with them held open, or cut off by a server then out of reach), in-process backend only; `packages/file-sync/test/fileSyncMessageLoop.test.ts` (which failed renames spend the sequence number, and a delete cut off twice); `packages/file-sync/test/fileSyncRendezvous.test.ts` and `packages/file-sync/test/abortMarkerSubsystem.test.ts` (the reads that end at once); the adapter's and the browser transport's unit cases.
 
 ### Re-issuing an operation
 

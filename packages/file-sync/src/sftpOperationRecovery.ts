@@ -1,12 +1,14 @@
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   UsageError,
 } from "@alcove/errors/errors";
 
 import {
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
   type FailureCause,
@@ -92,9 +94,20 @@ export function sessionLostAgainError(lost: unknown): Error {
   );
 }
 
-/** Whether `error` is the rejection {@link sessionLostAgainError} makes. */
-export function operationCutOffTwice(error: unknown): boolean {
-  return error instanceof SessionLostAgainError;
+/**
+ * Whether `error` ends the run wherever another failed operation would be tried
+ * again or waited out: an operation cut off twice is not tried a third time
+ * ({@link sessionLostAgainError}), and after a refused host key or a failed
+ * sign-in the transport dials no more.
+ */
+export function endsRunAtOnce(error: unknown): boolean {
+  if (
+    error instanceof SessionLostAgainError ||
+    error instanceof HostKeyRefusedError
+  )
+    return true;
+  const kind = failureCauseOf(error)?.kind;
+  return kind === "sftp-sign-in-refused" || kind === "sftp-sign-in-unfinished";
 }
 
 /**

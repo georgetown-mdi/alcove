@@ -10,7 +10,10 @@ import {
   type FileTransportClient,
 } from "../src/fileSyncConnection.ts";
 
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseError,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
 import {
   HostKeyRefusedError,
   isTransportWriteIndeterminate,
@@ -439,20 +442,29 @@ test("a direct write ended by a refused host key raises that refusal and still s
   );
 });
 
-test("a lock joiner's sentinel delete ended by a refused host key ends the rendezvous", async () => {
-  const files = new Map<string, Buffer>();
-  files.set(`${DIR}/${helloName(ID_A)}`, LOCK_HELLO_BODY);
-  const b = recordingClient(files);
-  const refusal = new HostKeyRefusedError("refused key");
-  const performDelete = b.client.delete;
-  b.client.delete = (p) =>
-    baseName(p) === joiningName(ID_B)
-      ? Promise.reject(refusal)
-      : performDelete(p);
-  const conn = party(ID_B, b.client, { writeWithoutRenaming: true });
+test.each<[string, Error]>([
+  ["a refused host key", new HostKeyRefusedError("refused key")],
+  [
+    "a refused sign-in",
+    failureCauseError({ kind: "sftp-sign-in-refused", username: "alice" }),
+  ],
+  ["a second lost session", sessionLostAgainError(new Error("dropped"))],
+])(
+  "a lock joiner's sentinel delete ended by %s ends the rendezvous",
+  async (_name, refusal) => {
+    const files = new Map<string, Buffer>();
+    files.set(`${DIR}/${helloName(ID_A)}`, LOCK_HELLO_BODY);
+    const b = recordingClient(files);
+    const performDelete = b.client.delete;
+    b.client.delete = (p) =>
+      baseName(p) === joiningName(ID_B)
+        ? Promise.reject(refusal)
+        : performDelete(p);
+    const conn = party(ID_B, b.client, { writeWithoutRenaming: true });
 
-  await expect(conn.synchronize()).rejects.toBe(refusal);
-});
+    await expect(conn.synchronize()).rejects.toBe(refusal);
+  },
+);
 
 describe("with the mode off, a refused rename is the rename-refused cause", () => {
   const noSuchFile = (): Error =>

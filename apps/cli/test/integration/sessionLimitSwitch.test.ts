@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import { sizedControlName } from "@alcove/file-sync/fileSyncNames";
 import {
   ConnectionError,
   HostKeyRefusedError,
@@ -230,6 +231,57 @@ inProcessOnly.each([
         expect(failureCauseOf(failures[0])?.kind).toBe("sftp-sign-in-refused");
     } finally {
       await stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+inProcessOnly.each([
+  ["every session ends", "sftp-sessions-cut-off"],
+  ["the next sign-in is refused", "sftp-sign-in-refused"],
+] as const)(
+  "a run ends after one more sign-in where %s from its first hello read on",
+  async (_, kind) => {
+    const srv = await startInProcessSftpServer();
+    const { host, port, usera, remoteRoot, backingDir } = srv.handle;
+    const hello = JSON.stringify({
+      locklessRendezvous: false,
+      retainFiles: false,
+    });
+    await fsp.writeFile(
+      path.join(backingDir, sizedControlName("partner", "hello", hello.length)),
+      hello,
+    );
+    const adapter = new SSH2SFTPClientAdapter();
+    const run = new FileSyncConnection(adapter, {
+      verbose: -1,
+      pollingFrequency: 100,
+    });
+    run.on("error", () => {});
+    try {
+      await run.open({
+        channel: "sftp",
+        server: { host, port, ...serverAuth(usera), path: remoteRoot },
+        options: { inactivityTimeoutMs: 60_000, maxReconnectAttempts: 1 },
+      });
+      const get = adapter.get.bind(adapter);
+      let reads = 0;
+      adapter.get = (...args) => {
+        reads += 1;
+        srv.sessionControls.maxOps = 1;
+        if (kind === "sftp-sign-in-refused") srv.refuseSignIns();
+        return get(...args);
+      };
+      const offeredBefore = srv.passwordsOffered();
+      const [failure] = await withCapturedLogs(() =>
+        failureOf(run.synchronize()),
+      );
+      expect(failureCauseOf(failure)?.kind).toBe(kind);
+      expect(reads).toBe(1);
+      expect(srv.passwordsOffered() - offeredBefore).toBe(1);
+    } finally {
+      await run.close().catch(() => {});
+      await srv.stop();
     }
   },
   TEST_TIMEOUT_MS,

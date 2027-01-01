@@ -56,8 +56,8 @@ import { markUnencryptedMessageRefused } from "@alcove/connection/keyExchangeAbo
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
+  endsRunAtOnce,
   indeterminateWriteError,
-  operationCutOffTwice,
   renameCutOffTwice,
 } from "./sftpOperationRecovery.ts";
 import {
@@ -1323,15 +1323,10 @@ export class FileSyncMessageLoop {
             // and must not be swallowed: re-deleting would re-hit the same
             // stall, and emit("data") below would deliver a message whose
             // consume-delete never landed, so the next poll re-emits a
-            // duplicate. Rethrown to poll()'s outer catch, as is a delete
-            // the transport has already repeated. Any other failure gets one
-            // retry below.
-            if (
-              err instanceof UsageError ||
-              err instanceof HostKeyRefusedError ||
-              operationCutOffTwice(err)
-            )
-              throw err;
+            // duplicate. Rethrown to poll()'s outer catch, as is a failure
+            // that ends the run at once. Any other failure gets one retry
+            // below.
+            if (err instanceof UsageError || endsRunAtOnce(err)) throw err;
             // First delete failed (transiently); retry once after a
             // backoff. On abort (close() mid-poll) this.wait rejects here,
             // unwinding into poll()'s catch, where the !pollerActive guard
@@ -1342,11 +1337,7 @@ export class FileSyncMessageLoop {
             try {
               await deps.client().delete(inPath);
             } catch (deleteErr: unknown) {
-              if (
-                deleteErr instanceof UsageError ||
-                deleteErr instanceof HostKeyRefusedError ||
-                operationCutOffTwice(deleteErr)
-              )
+              if (deleteErr instanceof UsageError || endsRunAtOnce(deleteErr))
                 throw deleteErr;
               // The first attempt can take effect with its reply lost, so
               // an absent file on the retry means the message is consumed.
@@ -1606,17 +1597,15 @@ export class FileSyncMessageLoop {
         // message that fails to parse or validate, a partner on another wire
         // format, a body-seq/filename-NNN mismatch, or a duplicate NNN) -- so
         // the poller stops before emitting rather than reschedule and re-read
-        // the same file. A refused host key stops it too: a re-dial meets the
-        // same key. So does an operation cut off on two sessions, which is not
-        // tried a third time. Any other error -- a transport hiccup --
-        // reschedules instead, so the never-deleted retain message is
-        // reprocessed (I8).
+        // the same file. A failure that no later poll can get past
+        // (endsRunAtOnce) stops it too. Any other error -- a transport
+        // hiccup -- reschedules instead, so the never-deleted retain message
+        // is reprocessed (I8).
         if (
           err instanceof UsageError ||
           err instanceof ProtocolRefusalError ||
-          err instanceof HostKeyRefusedError ||
           err instanceof UnencryptedMessageRefusedError ||
-          operationCutOffTwice(err)
+          endsRunAtOnce(err)
         )
           this.pollerActive = false;
         deps.emit(

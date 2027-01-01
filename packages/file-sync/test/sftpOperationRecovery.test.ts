@@ -3,15 +3,20 @@ import { describe, expect, test, vi } from "vitest";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseError,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   FILE_HEAD_BYTES,
   attemptDelete,
+  endsRunAtOnce,
   failedByLosingItsSession,
   fileRead,
   indeterminateWriteError,
@@ -70,6 +75,40 @@ describe("a repeat that lost its session too", () => {
     ["a stall", new TransportOperationStalledError("stalled")],
   ])("%s, which the callers test for, is returned as it is", (_name, error) => {
     expect(sessionLostAgainError(error)).toBe(error);
+  });
+});
+
+describe("which failure ends the run at once", () => {
+  test.each<[string, unknown]>([
+    ["an operation cut off twice", sessionLostAgainError(lost)],
+    ["a refused host key", new HostKeyRefusedError("refused key")],
+    [
+      "a refused sign-in",
+      failureCauseError({ kind: "sftp-sign-in-refused", username: "a" }),
+    ],
+    [
+      "an unfinished sign-in",
+      failureCauseError({ kind: "sftp-sign-in-unfinished", username: "a" }),
+    ],
+  ])("%s does", (_name, error) => {
+    expect(endsRunAtOnce(error)).toBe(true);
+  });
+
+  test.each<[string, unknown]>([
+    ["a lost session", lost],
+    ["a missing file", withCode(2)],
+    [
+      "a server out of reach",
+      failureCauseError({
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      }),
+    ],
+  ])("%s does not", (_name, error) => {
+    expect(endsRunAtOnce(error)).toBe(false);
   });
 });
 

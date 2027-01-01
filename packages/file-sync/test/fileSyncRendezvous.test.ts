@@ -35,7 +35,11 @@ import type {
   FileTransportClient,
 } from "../src/fileSyncConnection.ts";
 import { messageFilename } from "../src/fileSyncMessageLoop.ts";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseError,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
+import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
@@ -62,6 +66,12 @@ import {
   HostKeyRefusedError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
+
+const signInRefused = failureCauseError({
+  kind: "sftp-sign-in-refused",
+  username: "alice",
+});
+const cutOffTwice = sessionLostAgainError(new Error("the session dropped"));
 
 // A FileTransportClient stub whose only meaningful method is get(); every other
 // method rejects, so a test that reaches one is a bug in the gate under test.
@@ -493,6 +503,8 @@ describe("readControlFileWithGate", () => {
   test.each([
     ["UsageError", new UsageError("frame too large")],
     ["refused host key", new HostKeyRefusedError("refused key")],
+    ["refused sign-in", signInRefused],
+    ["operation cut off twice", cutOffTwice],
   ])(
     "rethrows a terminal %s from get() without retrying",
     async (_, terminal) => {
@@ -1921,9 +1933,15 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
     expect(files.has(`${DIR}/${helloName("zzz", RETAIN_FLAGS)}`)).toBe(false);
   });
 
-  test.each(["get", "delete"] as const)(
-    "a refused host key at a sweep's %s ends the run as itself",
-    async (operation) => {
+  const refusedKey = new HostKeyRefusedError("refused key");
+  test.each([
+    ["a refused host key", "get", refusedKey],
+    ["a refused host key", "delete", refusedKey],
+    ["a refused sign-in", "get", signInRefused],
+    ["an operation cut off twice", "get", cutOffTwice],
+  ] as const)(
+    "%s at a sweep's %s ends the run as itself",
+    async (_name, operation, refusal) => {
       const files = new Map<string, Buffer>();
       placePeerHello(files, "zzz", {
         locklessRendezvous: true,
@@ -1939,10 +1957,11 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
         },
         files,
       );
-      const refusal = new HostKeyRefusedError("refused key");
-      p.client[operation] = () => Promise.reject<never>(refusal);
+      const call = vi.fn(() => Promise.reject<never>(refusal));
+      p.client[operation] = call;
 
       await expect(p.rdv.run(p.scope)).rejects.toBe(refusal);
+      expect(call).toHaveBeenCalledOnce();
     },
   );
 
