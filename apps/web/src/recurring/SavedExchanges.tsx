@@ -40,7 +40,7 @@ import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { HOSTED_RELAY_POINTER, WebLobby } from "@web/WebLobby";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
-import { RECURRING_SETUP_HREF } from "@web/recurringSetup";
+import { RECURRING_SETUP_SEARCH } from "@web/recurringSetup";
 
 import {
   AFTER_FILE_DIALOG_MS,
@@ -392,7 +392,12 @@ function SavedExchangesList({
       </ul>
       <BetweenVisitNotifications />
       <div className={styles.savedListActions}>
-        <Button component="a" href={RECURRING_SETUP_HREF} variant="default">
+        <Button
+          variant="default"
+          renderRoot={(props) => (
+            <Link {...props} to="/exchange" search={RECURRING_SETUP_SEARCH} />
+          )}
+        >
           Set up a recurring exchange
         </Button>
         <Button
@@ -708,7 +713,11 @@ function SavedExchangesEmpty() {
         with the same partner, without a new invitation. You have none yet.
       </p>
       <p>
-        <Button component="a" href={RECURRING_SETUP_HREF}>
+        <Button
+          renderRoot={(props) => (
+            <Link {...props} to="/exchange" search={RECURRING_SETUP_SEARCH} />
+          )}
+        >
           Set up a recurring exchange
         </Button>
       </p>

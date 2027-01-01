@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Anchor, FileButton } from "@mantine/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import {
   listManagedExchanges,
@@ -36,6 +36,7 @@ export const HOSTED_RELAY_POINTER =
  * list lives at `/saved`, which this screen links to.
  */
 export function WebLobby() {
+  const navigate = useNavigate();
   const invitation = useLobbyInvitation();
   const resetFileChoice = useRef<() => void>(null);
 
@@ -88,10 +89,10 @@ export function WebLobby() {
           </FileButton>
         </p>
       }
-      // A full navigation, not the SPA Link: the inviter reads `?demo=1` from
-      // the real URL on mount, and the route has no typed search schema to
-      // hold it.
-      onExampleData={() => window.location.assign("/exchange?demo=1")}
+      // The inviter reads `?demo=1` from the page's own URL on mount.
+      onExampleData={() =>
+        void navigate({ to: "/exchange", search: { demo: 1 } })
+      }
       exampleDataNote="This opens the invite screen with sample data loaded. To run both sides, open the invitation in another tab of this browser, where accepting it offers the sample partner file. To accept it in a different browser, download the partner CSV from the invite screen and choose it there."
       howItRuns={`${HOSTED_FILE_ASSURANCE} A coordination server helps the two sides find each other. It never sees your data.`}
       otherWaysToRun={
