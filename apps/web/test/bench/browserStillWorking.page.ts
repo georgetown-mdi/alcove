@@ -7,7 +7,12 @@ import { partyLog, runStillWorkingRound, wrapAsApp } from "./stillWorkingParty";
 import { dial } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
-import type { PartyLog, PartyResult } from "./stillWorkingParty";
+import type {
+  EngineUnderWay,
+  FrameTime,
+  PartyResult,
+  StepTime,
+} from "./stillWorkingParty";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 import type { PsiEngine } from "@alcove/psi/psiEngine";
@@ -21,12 +26,24 @@ import type { RoundSide } from "./wrappedRoundParty";
 // thread, its page lifecycle events, and its visibility on a timer of its own,
 // which a hidden page's throttling slows as it slows the layer's.
 
-/** What the page recorded beside the round. */
-export interface PageTelemetry {
-  readonly log: PartyLog;
+/** The lists of the page's record, which only grow. */
+export interface PageLists {
+  readonly sent: Array<FrameTime>;
+  readonly steps: Array<StepTime>;
   readonly longTasks: Array<{ startMs: number; durationMs: number }>;
   readonly lifecycle: Array<{ event: string; atMs: number }>;
   readonly visibility: Array<{ atMs: number; state: DocumentVisibilityState }>;
+}
+
+/** How many entries of each list the bench already holds. */
+export type PageListCounts = { readonly [Name in keyof PageLists]: number };
+
+/** The page's record as one read finds it. */
+export interface PageRecord extends PageLists {
+  readonly atMs: number;
+  readonly underWay?: EngineUnderWay;
+  readonly phaseStartMs?: number;
+  readonly phaseEndMs?: number;
   readonly wasDiscarded: boolean;
 }
 
@@ -43,15 +60,17 @@ export interface StillWorkingProbe {
     elements: number,
     overlap: number,
   ) => Promise<PartyResult>;
-  telemetry: () => PageTelemetry;
+  /** The record, each list holding only the entries past `held`; `sample`
+   * adds a visibility sample first. */
+  flush: (held: PageListCounts, sample: boolean) => PageRecord;
 }
 
 const VISIBILITY_SAMPLE_MS = 10_000;
 
 const log = partyLog();
-const longTasks: PageTelemetry["longTasks"] = [];
-const lifecycle: PageTelemetry["lifecycle"] = [];
-const visibility: PageTelemetry["visibility"] = [];
+const longTasks: PageLists["longTasks"] = [];
+const lifecycle: PageLists["lifecycle"] = [];
+const visibility: PageLists["visibility"] = [];
 
 new PerformanceObserver((list) => {
   for (const entry of list.getEntries())
@@ -107,13 +126,19 @@ const probe: StillWorkingProbe = {
       log,
     );
   },
-  telemetry() {
-    sampleVisibility();
+  flush(held, sample) {
+    if (sample) sampleVisibility();
+    const { underWay, phaseStartMs, phaseEndMs } = log;
     return {
-      log,
-      longTasks,
-      lifecycle,
-      visibility,
+      atMs: Date.now(),
+      sent: log.sent.slice(held.sent),
+      steps: log.steps.slice(held.steps),
+      longTasks: longTasks.slice(held.longTasks),
+      lifecycle: lifecycle.slice(held.lifecycle),
+      visibility: visibility.slice(held.visibility),
+      underWay,
+      phaseStartMs,
+      phaseEndMs,
       wasDiscarded:
         (document as unknown as { wasDiscarded?: boolean }).wasDiscarded ===
         true,
