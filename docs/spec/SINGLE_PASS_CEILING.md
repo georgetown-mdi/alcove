@@ -166,8 +166,7 @@ The two rounds at 8,388,608 values a side, on four workers, were measured 2026-1
 | Starter | 1,729.4 s | 406.0 s | 2,278 s | 994 MB | 89.0 s |
 | Joiner | 441.2 s | 1,552.7 s | 2,130 s | 804 MB | 88.3 s |
 
-- **Progress.** The longest gap came while the browser masked its own set, in both roles. It is about the time one worker takes for a chunk of 51,200 elements at that step's measured rate, 88.5 s for the starter and 90.3 s for the joiner by calculation, and about a seventh of the progress timeout.
-- **Which steps are split.** The starter's own setup and the joiner's match run on one worker, and take most of each round.
+- **Progress.** The longest gap came while the browser masked its own set, in both roles. It is about the time one worker takes for a chunk of 50,000 elements at that step's measured rate, 86.5 s for the starter and 88.2 s for the joiner by calculation, and about a seventh of the progress timeout.
 
 **The cap where a browser is a party: a (key, record) cell-count budget plus a derived byte cap.** The single-pass ceiling where a browser is a party is gated on the parties' memory, which the exchanged record counts and the agreed key count bound -- never on a static frame size. (A "cell" is one (key, record) pair; a party's cell count `keyCount * recordCount` is the worst-case upper bound on its count of distinct (deduplicated) linkage-key values `D`, which is itself never computed or exchanged.) Two quantities, both in `packages/psi/src/singlePassSizing.ts`, computed identically on both parties:
 
