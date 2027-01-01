@@ -6,10 +6,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { loadavg, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
 
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
@@ -23,15 +23,17 @@ import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 
 import {
   ALIGNMENT_SPAN_MS,
+  PageMemorySampler,
   V8_TRACE_FLAGS,
   WASM_MEMORY_CAPTURE,
   browserPidFile,
   bundle,
   chromiumWritingTraceTo,
   disableFeaturesSwitchWith,
+  flagValue,
   loadPartnerLibrary,
+  pageHtml,
   parseHeapTrace,
-  rendererRssBytes,
   startBenchServer,
 } from "./browserRoundMemory.ts";
 import { exposeNodePartnerEngine } from "./nodePartnerEngine.ts";
@@ -41,8 +43,12 @@ import type {
   MeasuredProbe,
   PageMemorySamples,
 } from "./browserWrappedRound.page.ts";
+import type {
+  PhasePeaks,
+  StepWindow,
+  WorkerHeapStep,
+} from "./browserRoundMemory.ts";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty.ts";
-import type { StepWindow, WorkerHeapStep } from "./browserRoundMemory.ts";
 import type { Worker as PageWorker } from "playwright";
 import type { PartnerProbe } from "./browserWrappedRound.partner.page.ts";
 import type { PsiEngineMode } from "@alcove/psi/psiEngine";
@@ -96,14 +102,6 @@ const PARTNER_ENTRY = fileURLToPath(
 
 const SAMPLE_INTERVAL_MS = 1000;
 
-function pageHtml(title: string, script: string): string {
-  return `<!doctype html>
-<meta charset="utf-8" />
-<title>${title}</title>
-<script type="module" src="${script}"></script>
-`;
-}
-
 interface StepRecord {
   readonly ms: number;
   readonly peakRendererRssBytes: number;
@@ -111,17 +109,6 @@ interface StepRecord {
   /** The PSI workers alive as the operation ended. */
   readonly workers: number;
   readonly longestProgressGapMs: number;
-}
-
-/** The measured page's peaks in one phase of the round. */
-interface PhasePeaks {
-  peakRendererRssBytes?: number;
-  /** DevTools' `usedSize`: the page's V8 heap in use. */
-  peakV8HeapUsedBytes?: number;
-  /** DevTools' `backingStorageSize`: the bytes the page's ArrayBuffers hold. */
-  peakArrayBufferBytes?: number;
-  /** The page's own `performance.memory.usedJSHeapSize`. */
-  peakUsedJSHeapSizeBytes?: number;
 }
 
 interface WrappedRoundRecord {
@@ -157,23 +144,6 @@ interface WrappedRoundRecord {
 // text, so a call to one in a page function resolves in that page.
 declare function measuredProbe(): MeasuredProbe;
 declare function partnerProbe(): PartnerProbe;
-
-function flagValue(name: string, fallback: string): string {
-  const index = process.argv.indexOf(`--${name}`);
-  return index >= 0 ? (process.argv[index + 1] ?? fallback) : fallback;
-}
-
-// MemAvailable from /proc/meminfo, or undefined where the host has none.
-function hostMemAvailableBytes(): number | undefined {
-  try {
-    const match = /^MemAvailable:\s+(\d+) kB$/m.exec(
-      readFileSync("/proc/meminfo", "utf8"),
-    );
-    return match ? Number(match[1]) * 1024 : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 function matchesOverlap(outcome: RoundOutcome, overlap: number): boolean {
   return (
@@ -270,55 +240,12 @@ async function main(): Promise<void> {
   );
   partnerPage.on("crash", () => pageErrors.push("the partner's page crashed"));
 
-  let phase = "connect";
-  const phases = new Map<string, PhasePeaks>();
-  // A phase no sample landed in holds no figure, rather than a zero.
-  const raise = (name: string, figure: keyof PhasePeaks, bytes: number) => {
-    const peaks = phases.get(name) ?? {};
-    peaks[figure] = Math.max(peaks[figure] ?? 0, bytes);
-    phases.set(name, peaks);
-  };
-  let stepPeak = 0;
-  let runPeak = 0;
-  let peakV8PlusArrayBufferBytes = 0;
-  let hostMemAvailableMinBytes: number | undefined;
-  let loadAverageOneMinuteMax = loadavg()[0];
-  const noteRss = (bytes: number): void => {
-    // No renderer to read, as for a sample in flight when the browser closes.
-    if (bytes === 0) return;
-    stepPeak = Math.max(stepPeak, bytes);
-    runPeak = Math.max(runPeak, bytes);
-    raise(phase, "peakRendererRssBytes", bytes);
-  };
-
-  const cdp = await page.context().newCDPSession(page);
-  let sampling = false;
-  const sampler = setInterval(() => {
-    if (sampling) return;
-    sampling = true;
-    const available = hostMemAvailableBytes();
-    if (available !== undefined)
-      hostMemAvailableMinBytes = Math.min(
-        hostMemAvailableMinBytes ?? available,
-        available,
-      );
-    loadAverageOneMinuteMax = Math.max(loadAverageOneMinuteMax, loadavg()[0]);
-    void Promise.all([
-      rendererRssBytes(measuredBrowserPid).then(noteRss),
-      cdp.send("Runtime.getHeapUsage").then((usage) => {
-        raise(phase, "peakV8HeapUsedBytes", usage.usedSize);
-        raise(phase, "peakArrayBufferBytes", usage.backingStorageSize);
-        peakV8PlusArrayBufferBytes = Math.max(
-          peakV8PlusArrayBufferBytes,
-          usage.usedSize + usage.backingStorageSize,
-        );
-      }),
-    ])
-      .catch(() => undefined)
-      .finally(() => {
-        sampling = false;
-      });
-  }, SAMPLE_INTERVAL_MS);
+  const memory = new PageMemorySampler(
+    await page.context().newCDPSession(page),
+    measuredBrowserPid,
+    "connect",
+    SAMPLE_INTERVAL_MS,
+  );
 
   let psiWorker: PageWorker | undefined;
   // The worker's clock just after a collection forced in it.
@@ -347,9 +274,8 @@ async function main(): Promise<void> {
         const name = seen === 1 ? operation : `${operation} ${seen}`;
         const window: StepWindow = { name, fromMs: await collectInWorker() };
         stepWindows.push(window);
-        phase = name;
-        stepPeak = 0;
-        noteRss(await rendererRssBytes(measuredBrowserPid));
+        memory.phase = name;
+        await memory.sampleRendererRss();
         openStep = { name, window, startedAt: performance.now() };
         return name;
       }
@@ -358,7 +284,7 @@ async function main(): Promise<void> {
       openStep = undefined;
       const ms = performance.now() - startedAt;
       const workers = page.workers().length;
-      noteRss(await rendererRssBytes(measuredBrowserPid));
+      await memory.sampleRendererRss();
       window.toMs = await collectInWorker();
       const workerWasmBytes = psiWorker
         ? await psiWorker.evaluate(
@@ -372,14 +298,15 @@ async function main(): Promise<void> {
         : 0;
       steps[name] = {
         ms,
-        peakRendererRssBytes: stepPeak,
+        peakRendererRssBytes:
+          memory.phases.get(name)?.peakRendererRssBytes ?? 0,
         workerWasmBytes,
         workers,
         longestProgressGapMs,
       };
       console.error(name, JSON.stringify(steps[name]));
-      phase = `after ${name}`;
-      return phase;
+      memory.phase = `after ${name}`;
+      return memory.phase;
     },
   );
 
@@ -454,7 +381,7 @@ async function main(): Promise<void> {
         ),
       ),
     ]);
-    phase = "before the first operation";
+    memory.phase = "before the first operation";
     const [outcome] = await Promise.all([
       stopOnFailure(
         page.evaluate(
@@ -476,7 +403,7 @@ async function main(): Promise<void> {
   } catch (caught) {
     error = [String(caught), ...pageErrors].join("\n").slice(0, 4000);
   } finally {
-    clearInterval(sampler);
+    memory.stop();
     partner.dispose();
   }
   const wallMs = Date.now() - started;
@@ -492,9 +419,8 @@ async function main(): Promise<void> {
   if (traceOut) copyFileSync(traceLog, traceOut);
   rmSync(traceDir, { recursive: true, force: true });
   for (const [name, peak] of Object.entries(pageMemory?.peakBytesByPhase ?? {}))
-    raise(name, "peakUsedJSHeapSizeBytes", peak);
-  const peakOverPhases = (figure: keyof PhasePeaks): number =>
-    Math.max(0, ...[...phases.values()].map((peaks) => peaks[figure] ?? 0));
+    memory.raise(name, "peakUsedJSHeapSizeBytes", peak);
+  const runPeak = memory.peakOverPhases("peakRendererRssBytes");
   const record: WrappedRoundRecord = {
     date: new Date().toISOString(),
     role,
@@ -521,16 +447,16 @@ async function main(): Promise<void> {
     pageHeapPeakMiB: heap.pageHeapPeakMiB,
     pagePeaks: {
       peakRendererRssBytes: runPeak,
-      peakV8HeapUsedBytes: peakOverPhases("peakV8HeapUsedBytes"),
-      peakArrayBufferBytes: peakOverPhases("peakArrayBufferBytes"),
-      peakV8PlusArrayBufferBytes,
+      peakV8HeapUsedBytes: memory.peakOverPhases("peakV8HeapUsedBytes"),
+      peakArrayBufferBytes: memory.peakOverPhases("peakArrayBufferBytes"),
+      peakV8PlusArrayBufferBytes: memory.peakV8PlusArrayBufferBytes,
       peakUsedJSHeapSizeBytes: pageMemory?.peakBytes,
     },
     pageUsedJSHeapSizeSamples: pageMemory?.samples ?? 0,
-    phases: Object.fromEntries(phases),
+    phases: Object.fromEntries(memory.phases),
     peakRendererRssBytes: runPeak,
-    hostMemAvailableMinBytes,
-    loadAverageOneMinuteMax,
+    hostMemAvailableMinBytes: memory.hostMemAvailableMinBytes,
+    loadAverageOneMinuteMax: memory.loadAverageOneMinuteMax,
     ...(error === undefined ? {} : { error }),
   };
   console.log(JSON.stringify(record));
