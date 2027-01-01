@@ -183,7 +183,7 @@ Every run writes into the folder you name as its output (`./` on these pages). E
 | `alcove-results-<time>.csv` | One row per matched record: your ID column, `partner_row` (your partner's row number for that record, counting from 0), then the columns your partner sends. With no ID column, the first column is `your_row`, your own row number. | Keep private |
 | `alcove-record-<time>.json` | The exchange record: both parties' full terms, both names, the method, the columns sent and received, your record count, and the match count when the terms give both of you the result. You wrote it; your partner did not sign it. | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
-| `alcove-receipt-<time>.json` | A receipt signed by both of you. Written only when the exchange is set up to sign (`signing.mode: certificate`). | Keep; share only with people who may see your partner's terms |
+| `alcove-receipt-<time>.json` | A receipt signed by both of you, with a copy of your partner's terms. Written only when the exchange is set up to sign (`signing.mode: certificate`). | Keep; share only with people who may see your partner's terms |
 | `alcove.yaml` | This exchange's configuration. | Keep; not secret if credentials are `@` file references |
 | `.alcove.key` | The shared secret. It changes after every run. | Keep private |
 
