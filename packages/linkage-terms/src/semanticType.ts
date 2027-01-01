@@ -40,7 +40,6 @@ export const HELD_BACK_TYPES = [
   "physical_zip",
   "birth_city",
   "person_detail",
-  "mothers_maiden_name",
   "relative_detail",
   "id_number",
 ] as const;
