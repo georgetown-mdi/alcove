@@ -21,6 +21,7 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. An update the 
 | `otherTerms` | array of string | Always present. The diagnostic for each other term that differs, as `termsChange` states it. |
 | `stated` | array of string | Always present. A line for each change the fields above leave out, in order; a line in a column list is indented. |
 | `summary` | object | Always present from a CLI that knows the field; an earlier one leaves it out. The sentences step 1 of the apply's consent display ([CLI.md](../CLI.md#applying-an-update)) shows ([The summary of a terms change](#the-summary-of-a-terms-change)). |
+| `fieldWarnings` | array of string | Always present from a CLI that knows the field; an earlier one leaves it out. The sentences the command warns in of fields the next run reads with no cleaning, empty where there is none ([The field warnings](#the-field-warnings)). |
 
 The four fields `received`, `sent`, `partnerDeduplicate` and `otherTerms` are `termsChange` without `proposalWritten`, since a dry run writes nothing, and without `partnerDeduplicateOn`, since `stated` has a line for a `deduplicate` the configuration does not record. They compare the two parties' terms. `summary` compares the configuration with what the apply would write into it, and is what a reader shows a person: it states every change the other fields do.
 
@@ -49,6 +50,30 @@ The `summary` of the apply dry-run line, and of an `error` event's [`termsChange
 **The bound.** One part's sentences take at most 65,536 code units, each counted as its JSON string and one comma (`TERMS_SUMMARY_PART_MAX_LENGTH`). Where `sent` or `received` would take more, the CLI leaves the columns' descriptions out of its sentences, and where that is still too long, each sentence lists as many names as fit and says how many more there are. Each sentence so shortened says that part of it is not shown. Where another part would take more, the CLI leaves out the sentences that do not fit and ends the part with the sentence that says part of the change is not shown. The terminal shows every part whole. All seven parts at the bound take less than half of the 1 MiB a consumer may hold an event line to. A reader refuses a summary that lacks a part, holds a sentence that is empty or not printable ASCII, or is over the bound, and shows none of it (`termsSummaryFromUntrusted`). A part the reader does not know is left out without a word, which takes a console and a command line of different versions.
 
 The field is additive: a CLI from before it prints no `summary`, and a reader then shows the change from the other fields.
+
+### The field warnings
+
+The `fieldWarnings` of the apply dry-run line holds the sentences `alcove terms apply` warns in (`termsFieldWarnings`, `apps/cli/src/termsFieldWarnings.ts`): one for each field it names, then one or more in a single string on what may not match and how to add the cleaning.
+The same strings are the warning on stderr, a line each.
+
+**Which fields.** A linkage field is named where all of these are so:
+
+- a linkage key of the new terms reads it, as an element or in its condition;
+- the configuration has a `standardization` block, and no entry there has the field as its `output`;
+- the binding rule a run uses ([Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)) gives it a column of the `metadata` block, or, where there is no such block, would give it one from an input with one column of each type;
+- a run under the terms before did not already read a field of that name and type, from that column, with no cleaning.
+
+Such a field keeps the identity transformation ([A field no stated column serves](DEFAULT_STANDARDIZATION.md#a-field-no-stated-column-serves)).
+The sentence names the field's column where the `metadata` block gives one, and otherwise the type its column has.
+A field the block lists no column for is not named: a run finds its column by name and cleans it, or stops.
+
+**What is not checked.** The configuration holds no input file's name, and the command reads none, so no sentence says whether the input has a column for a field.
+
+**The text and the bound.** Each field name, column name and type is redacted, escaped to printable ASCII, and cut at the display length; a name is in quotes, a quote within it escaped.
+The strings together take at most 65,536 code units, counted as one part of `summary` is.
+Where they would take more, the sentences that do not fit are left out, and the sentence that says part of this is not shown comes before the last string.
+Stderr has every sentence.
+The field is additive under the same `version`.
 
 ## The terms update line
 

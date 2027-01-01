@@ -1447,6 +1447,7 @@ describe("alcove terms apply --dry-run", () => {
         results: [],
         other: [],
       },
+      fieldWarnings: [],
     });
     expect(filesUnder(partnership.dir)).toEqual(before);
   });

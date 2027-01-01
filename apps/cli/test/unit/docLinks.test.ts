@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 
 import {
+  CLEANING_DOC_URL,
   DECLARE_COLUMN_TYPE_DOC_URL,
   NATIVE_FILE_SERVER_DOC_URL,
   OUT_OF_SYNC_TOKENS_DOC_URL,
@@ -90,6 +91,15 @@ describe("the CLI's documentation links are full URLs", () => {
       expect(headingsOf("docs/NATIVE_INSTALL.md")).toContain(heading);
     },
   );
+
+  test("the cleaning of a field is a section docs/EXCHANGE_REFERENCE.md has", () => {
+    expect(CLEANING_DOC_URL).toBe(
+      "https://alcoveproject.org/docs/EXCHANGE_REFERENCE#data-standardizing-transformations",
+    );
+    expect(headingsOf("docs/EXCHANGE_REFERENCE.md")).toContain(
+      "Data standardizing transformations",
+    );
+  });
 
   test("the re-invite steps are a section docs/WHEN_A_RUN_FAILS.md has", () => {
     expect(OUT_OF_SYNC_TOKENS_DOC_URL).toBe(

@@ -23,6 +23,7 @@ import {
   payloadSendStatedFromMetadata,
 } from "@alcove/linkage-terms/metadata";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { AcceptedInvitationTerms } from "./acceptedTermsRecords";
 import type { ConsentSurfaceSink } from "./invitationDisplay";
@@ -103,27 +104,37 @@ export function displayTermsSummary(
 }
 
 /**
- * `summary` as the command line's JSON carries it. Where a part's sentences
- * take more than {@link TERMS_SUMMARY_PART_MAX_LENGTH}, the ones that do not
- * fit are left out and the part ends by saying so.
+ * `sentences` and then `ending` within {@link TERMS_SUMMARY_PART_MAX_LENGTH}:
+ * where they take more, the sentences that do not fit are left out and the
+ * ones kept are followed by `notShown`, which says so.
  */
+export function withinPartBound(
+  sentences: ReadonlyArray<Displayable>,
+  notShown: Displayable,
+  ending: ReadonlyArray<Displayable> = [],
+): Displayable[] {
+  const all = [...sentences, ...ending];
+  if (partFits(all)) return all;
+  const last = [notShown, ...ending];
+  let left = TERMS_SUMMARY_PART_MAX_LENGTH - partLength(last);
+  const kept = sentences.filter((sentence) => {
+    const length = termsSummarySentenceLength(sentence);
+    if (length > left) return false;
+    left -= length;
+    return true;
+  });
+  return [...kept, ...last];
+}
+
+/** `summary` as the command line's JSON carries it, each part by
+ * {@link withinPartBound}. */
 export function termsSummaryOutput(
   summary: TermsChangeSummary,
 ): TermsSummaryOutput {
-  const fitted = (sentences: TermsSummaryOutput["added"]) => {
-    if (partFits(sentences)) return sentences;
-    let left =
-      TERMS_SUMMARY_PART_MAX_LENGTH -
-      termsSummarySentenceLength(PART_NOT_SHOWN);
-    const kept = sentences.filter((sentence) => {
-      const length = termsSummarySentenceLength(sentence);
-      if (length > left) return false;
-      left -= length;
-      return true;
-    });
-    return [...kept, PART_NOT_SHOWN];
-  };
   return Object.fromEntries(
-    TERMS_SUMMARY_PARTS.map((part) => [part, fitted(summary[part])]),
+    TERMS_SUMMARY_PARTS.map((part) => [
+      part,
+      withinPartBound(summary[part], PART_NOT_SHOWN),
+    ]),
   ) as TermsSummaryOutput;
 }

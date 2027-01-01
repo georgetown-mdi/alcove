@@ -358,6 +358,7 @@ describe("the pasted terms preview child", () => {
           ["x".repeat(TERMS_SUMMARY_PART_MAX_LENGTH - 3)],
         ]),
       ),
+      fieldWarnings: ["x".repeat(TERMS_SUMMARY_PART_MAX_LENGTH - 3)],
     });
     expect(line.length).toBeLessThanOrEqual(MAX_TERMS_PREVIEW_STDOUT_LENGTH);
     expect(termsPreviewOfStdout(line)).toBeDefined();

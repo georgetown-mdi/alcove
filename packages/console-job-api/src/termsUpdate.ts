@@ -279,7 +279,8 @@ export const MAX_TERMS_PREVIEW_STDOUT_LENGTH =
     jsonStringElementLength(PREVIEW_STATED_LINE_MAX_LENGTH) +
   PREVIEW_MAX_DIFFERENCES *
     jsonStringElementLength(PREVIEW_DIFFERENCE_MAX_LENGTH) +
-  TERMS_SUMMARY_PARTS.length * TERMS_SUMMARY_PART_MAX_LENGTH;
+  // The summary's parts, and `fieldWarnings`.
+  (TERMS_SUMMARY_PARTS.length + 1) * TERMS_SUMMARY_PART_MAX_LENGTH;
 
 /** The cap on a `POST /api/jobs/config/preview-terms` answer without the
  * CLI's warning, for which the page adds its own bound: the preview, which is
@@ -416,10 +417,11 @@ export type JobTermsPreviewResponse =
     };
 
 /** The `changes` of a `preview` answer: the fields `alcove terms apply
- * --dry-run` prints but its `version`, an absent part left out. */
+ * --dry-run` prints but its `version` and its `fieldWarnings`, which the
+ * answer's `cliWarning` holds, an absent part left out. */
 export type JobTermsPreviewChanges = Omit<
   ApplyDryRunOutput,
-  "version" | "summary"
+  "version" | "summary" | "fieldWarnings"
 > &
   Partial<Pick<ApplyDryRunOutput, "summary">>;
 
