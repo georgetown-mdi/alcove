@@ -7,6 +7,9 @@
 #
 #   - an ELF shared object (ET_DYN) that exports napi_register_module_v1 -- i.e.
 #     actually a loadable Node addon, not a static executable or a stray object;
+#   - built with stack protection (-fstack-protector-strong,
+#     engine/CMakeLists.txt): __stack_chk_fail, which a protected function calls
+#     when its stack was overwritten, is among its undefined names;
 #   - free of any dynamic C++ runtime: no GLIBCXX_/CXXABI_ versioned symbols; no
 #     re-exported operator new/delete (which would let the host libstdc++
 #     interpose the addon's statically linked libc++ -- the `free(): invalid
@@ -58,6 +61,12 @@ if ! echo "$exported" | grep -qx 'napi_register_module_v1'; then
   say "FAIL: does not export napi_register_module_v1 -- not a Node addon"; fail=1
 fi
 
+# One protected function is enough to pass: readelf reads an addon of any
+# architecture, but cannot count the functions that make the call.
+if ! echo "$undef" | grep -qx '__stack_chk_fail'; then
+  say "FAIL: does not name __stack_chk_fail -- built without -fstack-protector-strong"; fail=1
+fi
+
 # ...and ONLY that, apart from the linker-synthesized section-boundary markers
 # __start_<sec>/__stop_<sec>. napi.lds binds every other symbol local (local: *),
 # so the addon's statically linked BoringSSL/libc++ can never interpose the host
@@ -105,8 +114,9 @@ fi
 # Every other undefined name must be a Node-API function or a libc one. This
 # machine's glibc lists the libc names for both legs, musl's being among them. A
 # missing BoringSSL function would otherwise come from node's OpenSSL.
-# __stack_chk_guard is named apart: glibc and musl supply it on arm64 alone, and
-# the machine that runs this can be x64.
+# __stack_chk_guard is named apart: the list is from the glibc of the machine
+# that runs this, and x64 glibc lacks the name, which musl and arm64 glibc
+# supply.
 libc_names=$(for lib in libc.so.6 libm.so.6 'ld-linux*.so.*'; do
   # shellcheck disable=SC2086  # the loader's name differs by architecture
   readelf --dyn-syms --wide /lib/"$(uname -m)"-linux-gnu/$lib

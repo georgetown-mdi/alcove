@@ -2,6 +2,11 @@
 
 Chore:
 
+- The addons and the WebAssembly bundle are built with CMake instead of Bazel,
+  from the same pinned sources and BoringSSL patches. The macOS addons export
+  `napi_register_module_v1` alone, the `win32-x64` addon is linked against the
+  Node-API functions alone, and a build step on every platform fails an addon
+  that would take any other function from node. No engine source changed.
 - The four Linux addons are compiled with stack protection
   (`-fstack-protector-strong`), and the two glibc ones with
   `_FORTIFY_SOURCE=3` too. A function that finds its stack overwritten ends the
