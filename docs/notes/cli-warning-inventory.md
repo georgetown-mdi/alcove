@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L130 are sites added after the first sweep.
+L110 to L134 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 L59 was removed: `alcove accept` refuses the case it warned of ([Applied](#applied)).
 L118 and L119 were removed: no run moves a pin to a partner's new certificate, so there is no move to report.
@@ -27,18 +27,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 | --- | --- |
 | keep | 57 |
 | shorten or reword, stays a warning | 12 |
-| information | 42 |
+| information | 46 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 125 |
+| Total | 129 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 125 for 124 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 129 for 128 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
 - 69 still raise a warning after the dispositions: the 57 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
-- **Rows the console relays.** A console run raises 27 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L33, L116, L120, L121, L124, L125, L126, and L130.
-  Of these, 17 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L33, L116, L120, L121, L124, and L126) and 10 are information (L1, L3, L5, L6, L8, L10, L14, L30, L125, and L130).
+- **Rows the console relays.** A console run raises 31 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L33, L116, L120, L121, L124, L125, L126, and L130 to L134.
+  Of these, 17 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L33, L116, L120, L121, L124, and L126) and 14 are information (L1, L3, L5, L6, L8, L10, L14, L30, L125, and L130 to L134).
   The console shows one of the 17, L22, as information all the same: it rebuilds that text as the list of columns the partner sent, and a run that finished asks nothing of the operator over it. The CLI's own line is unchanged.
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
@@ -78,7 +78,7 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L60, L61, L62, L76 and L109.
-- L110 to L130, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L134, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L30 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
@@ -358,6 +358,10 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L128 | `optionDefinitions.ts`, `warnUnusedConnectionFlags` | "--server-... is not used: the exchange runs over a shared folder, which has no server to sign in to. Leave the flag out.", and "--ignore-files-older-than is not used: the run does not keep exchange files, so it ignores none by age. Leave the flag out, or add --retain-files." | A server sign-in flag or `--server-port` given for a shared folder; `--ignore-files-older-than` without retain mode | Leave it out, or add `--retain-files` | Nothing; the flag does nothing | terminal | keep: the operator may have meant an SFTP server, or a run that keeps its files |
 | L129 | `commands/invite.ts`, `createModeNotice` | "Alcove no longer makes a new server for an invitation, so `mode: create` in ... has no effect: this configuration uses the server in connection.server. To take the setting out of the file, run: alcove config set ... --unset connection.server.provision" | An offline invitation from a configuration whose `connection.server.provision` states `mode: create` | Remove the block with the command | The invitation names the server in `connection.server`, and nothing calls the block's endpoint | terminal | keep: the operator may expect a new server, and the partner is sent the address in the file |
 | L130 | `connection/ssh2SftpAdapter.ts`; `connection/sftpAdapterWarnings.ts` | `sessionPerPollSwitchNotice`: "The SFTP server has ended this run's connection N times ... it now signs in again when it looks at the folder, and looks less often ..." | The last session the budget allows was lost | Nothing; `connection_per_poll` from the start, if wanted | The run takes longer | both (`sessionPerPoll`) | information: the run goes on by itself |
+| L131 | `run/prepare.ts`; `run/notices.ts` | `readAsTypedNotice`: "This run matches on this field as typed, no cleaning: ... The standardization block of your configuration does not name it. ..." and how to clean it | A linkage key reads a field the configuration's `standardization` block does not clean | Give the field an entry with steps | Values written differently do not match | the event alone (`fieldsReadAsTyped`); the terminal has the mark on the `matched on` line | information: it states the operator's own setting |
+| L132 | `run/prepare.ts`; `run/notices.ts` | `unreadDatesNotices`: "In the column dob, read for date of birth, N of M values are not dates in the layout ..., so this run does not match on them. ..." | A date column a key reads holds values that are not dates in its layout | Correct the values, or set the layout | Those records match on other keys only | both (`datesNotRead`) | information: most files have a few, and the run goes on |
+| L133 | `protocol.ts`; `run/notices.ts` | `foundColumnsWithNoMatchNotice`: "This run matched nobody, and read this field from a column it found by name, because your configuration lists none for it: ..." | A run matched nobody and found a field's column by its name | List the right column in the configuration | The next run reads the same column | both (`foundColumnsWithNoMatch`) | information, as the line on no match it follows: it does not say that the column is wrong |
+| L134 | `runColumns.ts` | "the cleaning is not saved: ..." and why | A completed run could not tell a date layout, saved columns its cleaning does not cover, or matched nobody in a quick exchange with `--save` | Set the layout, where the one it names is wrong | Later runs clean by the defaults | both (`cleaningNotSaved`) | information: nothing is lost |
 
 ## The console's relayed-warning frame (row E5a)
 
@@ -394,7 +398,7 @@ Neither is row E5a:
 
 ### The split, as applied
 
-- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the ten sources whose rows are information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming`, `invitationRelayEnrollment`, `networkProxy`, `slowerMatching` and `sessionPerPoll`, rows L1, L3, L5, L6, L8, L10, L14, L125, L30 and L130) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
+- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the fourteen sources whose rows are information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming`, `invitationRelayEnrollment`, `networkProxy`, `slowerMatching`, `sessionPerPoll`, `fieldsReadAsTyped`, `datesNotRead`, `foundColumnsWithNoMatch` and `cleaningNotSaved`, rows L1, L3, L5, L6, L8, L10, L14, L125, L30 and L130 to L134) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
   The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
 - No copy is added: the information notice has no title, so it is shorter than the warning frame's, which keeps its title, and its lines do not count toward the warnings the polite region announces.
 - The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

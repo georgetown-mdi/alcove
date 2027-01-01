@@ -95,7 +95,9 @@ import {
   payloadSendBeyondConfigurationNotice,
   WRITE_WITHOUT_RENAMING_NOTICE,
   SIGNING_WITHOUT_RECORD_WARNING,
+  readAsTypedNotice,
   undeclaredColumnsNotice,
+  unreadDatesNotices,
   type UndeclaredColumnsRun,
 } from "./notices";
 
@@ -395,6 +397,29 @@ export function warnUndeclaredColumns(params: {
 }
 
 /**
+ * Report how this run reads its input where that can cost it matches: the
+ * fields matched on with no cleaning ({@link readAsTypedNotice}), on the
+ * machine-interface stream alone since the display before the run marks them,
+ * and the dates it cannot read ({@link unreadDatesNotices}), on stderr too. A
+ * caller that runs it passes `inputReadingReported` to `runProtocol` so a later
+ * pass of the same run does not repeat it.
+ */
+function reportInputReading(params: {
+  prepared: PreparedExchange;
+  log: ReturnType<typeof getLogger>;
+  emit: (fn: (e: EventStreamEmitter) => void) => void;
+}): void {
+  const { prepared, log, emit } = params;
+  const asTyped = readAsTypedNotice(prepared);
+  if (asTyped !== undefined)
+    emit((e) => e.warning("fieldsReadAsTyped", asTyped));
+  for (const notice of unreadDatesNotices(prepared)) {
+    log.info(redactAndRenderWarning(notice));
+    emit((e) => e.warning("datesNotRead", notice));
+  }
+}
+
+/**
  * Log the memory that matching this party's input and holding it need against
  * what the process has, at info level where the run may need more. The
  * machine-interface stream then takes the warning. The input's read warned on
@@ -600,6 +625,13 @@ export interface PreflightRunResult {
    */
   undeclaredColumnsWarned: boolean;
   /**
+   * Whether this preflight already reported how the run reads its input
+   * ({@link reportInputReading}). The caller passes it back to `runProtocol`
+   * (`inputReadingReported`) so `prepareTransport`'s own pass does not repeat
+   * it.
+   */
+  inputReadingReported: boolean;
+  /**
    * Whether this preflight already logged the run's memory statement
    * ({@link reportRunMemory}). The caller passes it back to
    * `runProtocol` (`memoryBudgetReported`) so `prepareTransport`'s own pass
@@ -680,6 +712,7 @@ export async function preflightRun(options: {
     emit,
     ...(configuration !== undefined && { configuration }),
   });
+  reportInputReading({ prepared, log, emit });
   try {
     await checkRunLocalInputs({
       connection,
@@ -700,6 +733,7 @@ export async function preflightRun(options: {
     eventStream,
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
+    inputReadingReported: true,
     memoryBudgetReported: true,
   };
 }
@@ -785,6 +819,7 @@ export async function prepareTransport(
     writeRecord: boolean;
     signingWithoutRecordWarned: boolean;
     undeclaredColumnsWarned: boolean;
+    inputReadingReported: boolean;
     memoryBudgetReported: boolean;
     verbosity: number;
     logFile: string | undefined;
@@ -808,6 +843,7 @@ export async function prepareTransport(
     writeRecord,
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
+    inputReadingReported,
     memoryBudgetReported,
     verbosity,
     logFile,
@@ -887,6 +923,7 @@ export async function prepareTransport(
     log,
     emit,
   });
+  if (!inputReadingReported) reportInputReading({ prepared, log, emit });
   const payloadSendNotice = payloadSendBeyondConfigurationNotice(prepared);
   if (payloadSendNotice !== undefined) {
     log.warn(redactAndRenderWarning(payloadSendNotice));

@@ -46,6 +46,10 @@ export interface ColumnSettingsToSave {
   /** The date columns whose values do not settle their layout, which keep the
    * cleaning out of `add`; empty where the configuration states a cleaning. */
   unsettledDates: UnsettledDates[];
+  /** The columns listed to match on that the run's cleaning does not clean,
+   * which keep the cleaning out of `add`; empty where the configuration states
+   * a cleaning. */
+  uncleanedColumns: UncleanedColumn[];
 }
 
 /** A date column whose values do not show that the layout the run read them
@@ -53,6 +57,14 @@ export interface ColumnSettingsToSave {
 export interface UnsettledDates {
   column: string;
   readAs: string;
+}
+
+/** A column listed to match on that no field of its type is cleaned from. */
+export interface UncleanedColumn {
+  column: string;
+  /** Whether a field of another type is read from it: an `ssn4` field takes
+   * the last four digits of an `ssn` column. */
+  readForAnotherType: boolean;
 }
 
 /**
@@ -102,14 +114,16 @@ export function columnSettingsToSave(
     stated.metadata === undefined
       ? columnsToSave(terms, used, cleaning, rawRows, listEveryColumn)
       : undefined;
+  const uncleaned =
+    stated.standardization === undefined && cleaning.length > 0
+      ? ((metadata ?? stated.metadata)?.filter(isUncleaned) ?? [])
+      : [];
   const add: StatedColumnSettings = {
     ...(metadata !== undefined && metadata.length > 0 && { metadata }),
     ...(stated.standardization === undefined &&
       unsettled.size === 0 &&
       cleaning.length > 0 &&
-      !(metadata ?? stated.metadata)?.some(isUncleaned) && {
-        standardization: cleaning,
-      }),
+      uncleaned.length === 0 && { standardization: cleaning }),
   };
   const next = { ...stated, ...add };
   return {
@@ -124,6 +138,10 @@ export function columnSettingsToSave(
       ].filter(([field]) => !foundFields.has(field)),
     ),
     unsettledDates: [...unsettled.values()],
+    uncleanedColumns: uncleaned.map(({ name: column }) => ({
+      column,
+      readForAnotherType: cleaning.some(({ input }) => input === column),
+    })),
   };
 }
 

@@ -4,7 +4,8 @@ import type { WarningSource } from "@alcove/cli-contract";
  * The `source` values of the fd-3 `warning` events the console shows as
  * information: lines the CLI logs at that level
  * (docs/notes/cli-warning-inventory.md, What information means for a relayed
- * row), and `payloadReceiveTaken`, which asks nothing of the operator. The
+ * row), `fieldsReadAsTyped`, which the CLI's display before a run marks, and
+ * `payloadReceiveTaken`, which asks nothing of the operator. The
  * console tells them by `source`, never by parsing `message`.
  */
 const RELAYED_INFORMATION_SOURCES = [
@@ -18,6 +19,10 @@ const RELAYED_INFORMATION_SOURCES = [
   "networkProxy",
   "slowerMatching",
   "sessionPerPoll",
+  "fieldsReadAsTyped",
+  "datesNotRead",
+  "foundColumnsWithNoMatch",
+  "cleaningNotSaved",
   "payloadReceiveTaken",
 ] as const satisfies ReadonlyArray<WarningSource>;
 

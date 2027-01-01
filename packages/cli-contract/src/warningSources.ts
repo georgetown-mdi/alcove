@@ -40,6 +40,10 @@ export const WARNING_SOURCES = [
   "networkProxyUnusable",
   "slowerMatching",
   "sessionPerPoll",
+  "fieldsReadAsTyped",
+  "datesNotRead",
+  "foundColumnsWithNoMatch",
+  "cleaningNotSaved",
 ] as const;
 
 /** One {@link WARNING_SOURCES} value; see that list. */

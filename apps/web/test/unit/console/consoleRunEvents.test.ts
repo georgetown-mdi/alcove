@@ -534,6 +534,10 @@ describe("buildRunEvents", () => {
       "line from networkProxy",
       "line from slowerMatching",
       "line from sessionPerPoll",
+      "line from fieldsReadAsTyped",
+      "line from datesNotRead",
+      "line from foundColumnsWithNoMatch",
+      "line from cleaningNotSaved",
     ]);
     expect(state.warnings).toEqual([
       ...WARNING_SOURCES.filter(

@@ -114,6 +114,12 @@ const COMPACT_FIELD_TYPE_LABELS: Record<LinkageField["type"], Displayable> = {
   county: displayText`county`,
 };
 
+/** The compact label of a field of `type`, for text that names the field by
+ * its column: it holds none of the terms' own words. */
+export function compactFieldTypeLabel(type: LinkageField["type"]): Displayable {
+  return COMPACT_FIELD_TYPE_LABELS[type];
+}
+
 /** One linkage field's {@link FIELD_TYPE_LABELS} and
  * {@link COMPACT_FIELD_TYPE_LABELS} labels as shown for that field. */
 interface FieldLabels {
@@ -969,7 +975,8 @@ const PRESENCE_ONLY_MARKER = displayText`only whether it is present`;
  * exactly one for a common ID. */
 interface MatchedFieldGroup {
   label: Displayable;
-  /** {@link PRESENCE_ONLY_MARKER} where only a key condition reads the fields. */
+  /** {@link PRESENCE_ONLY_MARKER} where only a key condition reads the fields,
+   * then the caller's note on them. */
   marker?: Displayable;
   fields: Array<string>;
 }
@@ -979,7 +986,8 @@ export interface MatchedFieldColumns {
   label: Displayable;
   /**
    * Present where only a key's missing-field condition reads these fields,
-   * stating that only whether a value is present is used.
+   * stating that only whether a value is present is used, and where the caller
+   * gave a note on them, which follows.
    */
   marker?: Displayable;
   columns: Array<string>;
@@ -1012,11 +1020,14 @@ export function matchedFieldEntry(
  * The fields the keys read grouped by compact label, in order of first
  * appearance: each label with the names of the fields that share it. A field
  * only a key's missing-field condition reads takes
- * {@link PRESENCE_ONLY_MARKER} and a group of its own, and each `common_id`
- * field is a group of its own. An unresolved reference falls back to its
- * sanitized name.
+ * {@link PRESENCE_ONLY_MARKER} and a group of its own, as does a field with a
+ * note in `notes`, and each `common_id` field is a group of its own. An
+ * unresolved reference falls back to its sanitized name.
  */
-function matchedFieldGroups(terms: LinkageTerms): Array<MatchedFieldGroup> {
+function matchedFieldGroups(
+  terms: LinkageTerms,
+  notes: ReadonlyMap<string, Displayable> = new Map(),
+): Array<MatchedFieldGroup> {
   const fieldByName = new Map(
     terms.linkageFields.map((field) => [field.name, field.type]),
   );
@@ -1031,9 +1042,12 @@ function matchedFieldGroups(terms: LinkageTerms): Array<MatchedFieldGroup> {
     for (const field of linkageKeyFieldNames(key)) {
       const label =
         labels.get(field)?.compact ?? redactAndSanitizeForDisplay(field);
+      const note = notes.get(field);
       const marker = elementFields.has(field)
-        ? undefined
-        : PRESENCE_ONLY_MARKER;
+        ? note
+        : note === undefined
+          ? PRESENCE_ONLY_MARKER
+          : displayText`${PRESENCE_ONLY_MARKER}; ${note}`;
       const groupKey = JSON.stringify([
         matchedFieldEntry({ label, marker }),
         fieldByName.get(field) === "common_id" ? field : null,
@@ -1055,13 +1069,15 @@ function matchedFieldGroups(terms: LinkageTerms): Array<MatchedFieldGroup> {
  * marker and the input columns its fields read, given the field-to-column
  * binding of {@link matchedFieldColumns}. A column shared by two fields of one
  * label is listed once; a label whose fields read no column lists none.
+ * `notes` holds what to say of a field, by its name.
  * {@link matchedFieldEntry} composes an entry from it.
  */
 export function matchedFieldsWithColumns(
   terms: LinkageTerms,
   columnByField: ReadonlyMap<string, string>,
+  notes?: ReadonlyMap<string, Displayable>,
 ): Array<MatchedFieldColumns> {
-  return matchedFieldGroups(terms).map(({ label, marker, fields }) => ({
+  return matchedFieldGroups(terms, notes).map(({ label, marker, fields }) => ({
     label,
     ...(marker !== undefined && { marker }),
     columns: [

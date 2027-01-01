@@ -410,6 +410,7 @@ export async function runOnlineBootstrap(
     eventStream,
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
+    inputReadingReported,
     memoryBudgetReported,
   } = await preflightRun({
     connection: params.connection,
@@ -506,6 +507,7 @@ export async function runOnlineBootstrap(
     }),
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
+    inputReadingReported,
     memoryBudgetReported,
     arrivalWait: issued === undefined ? "exchange" : "online-invitation",
     invitationWaitEnd: issued?.waitEnd,
@@ -543,6 +545,7 @@ export async function runOnlineBootstrap(
             prepared: params.prepared,
             result,
             writeLine: writeOutcomeLine,
+            eventStream,
             log: getLogger(params.loggerName),
           }),
       }),

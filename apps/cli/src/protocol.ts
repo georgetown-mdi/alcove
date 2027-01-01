@@ -238,6 +238,7 @@ import {
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
   partnerCertificatePinnedNotice,
+  foundColumnsWithNoMatchNotice,
   slowerMatchingNotice,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
@@ -2353,6 +2354,13 @@ export interface RunProtocolOptions {
    */
   undeclaredColumnsWarned?: boolean;
   /**
+   * Whether a caller's own {@link preflightRun} call already reported how this
+   * run reads its input ({@link PreflightRunResult.inputReadingReported}), so
+   * `runProtocol`'s own pass does not repeat it. Omit when the caller did not
+   * run `preflightRun`.
+   */
+  inputReadingReported?: boolean;
+  /**
    * Whether the caller already ran {@link reportRunMemory} for this run,
    * through {@link preflightRun}
    * ({@link PreflightRunResult.memoryBudgetReported}) or its own call, so
@@ -2414,6 +2422,7 @@ export async function runProtocol(
     unsentColumnsContext,
     signingWithoutRecordWarned = false,
     undeclaredColumnsWarned = false,
+    inputReadingReported = false,
     memoryBudgetReported = false,
     arrivalWait = "exchange",
     invitationWaitEnd,
@@ -2501,6 +2510,7 @@ export async function runProtocol(
       writeRecord,
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
+      inputReadingReported,
       memoryBudgetReported,
       verbosity,
       logFile,
@@ -2890,6 +2900,12 @@ export async function runProtocol(
       log.warn(kept);
       emit((e) => e.warning("previousSecretKept", kept));
     }
+    const foundColumns = foundColumnsWithNoMatchNotice(
+      prepared,
+      delivered.result,
+    );
+    if (foundColumns !== undefined)
+      emit((e) => e.warning("foundColumnsWithNoMatch", foundColumns));
 
     // configWriteError is set only when the configuration step failed but
     // the exchange above still succeeded (a step failure followed by an
@@ -2950,6 +2966,8 @@ export async function runProtocol(
     }
     const noMatch = zeroMatchWarning(delivered.result);
     if (noMatch !== undefined) log.info(noMatch);
+    if (foundColumns !== undefined)
+      log.info(redactAndRenderWarning(foundColumns));
     writeOutcomeLine(
       describeExchangeOutcome({
         result: delivered.result,
