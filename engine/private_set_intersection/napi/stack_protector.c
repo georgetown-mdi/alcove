@@ -16,9 +16,10 @@
 
 // What -fstack-protector-strong and _FORTIFY_SOURCE call, for the addons zig
 // links. Without this file the link takes them from zig's compiler_rt
-// (lib/compiler_rt/ssp.zig) ahead of libc's. Those, in an optimized build, do
-// not end the process, copy without comparing the sizes, and give arm64 code
-// the same guard in every process. They are weak, so these replace them.
+// (lib/compiler_rt/ssp.zig) ahead of libc's. By that source, those in an
+// optimized build do not end the process, copy without comparing the sizes,
+// and give arm64 code the same guard in every process. They are weak, so these
+// replace them.
 //
 // The linker drops a function here that nothing calls, and its message with
 // it: check-libc-floor.sh looks for the messages in the built addon.

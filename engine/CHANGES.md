@@ -13,11 +13,11 @@ Chore:
   message to standard error and ends the process, as does, in the two glibc
   addons, a libc copy that would write past the end of a buffer whose size the
   compiler knows. `napi/stack_protector.c` does this, in place of zig's own
-  functions, which would let the process go on. It also
-  gives the `linux-arm64` addons a random stack guard in each process; if the
+  functions, which by zig's source would let the process go on. It also gives
+  the `linux-arm64` addons a random stack guard in each process; if the
   system gives no random bytes, loading the addon ends the process. Before,
   only the macOS and Windows addons had stack protection. A build step fails if
-  a Linux addon lacks it.
+  nothing in a Linux addon is protected; it does not look at each function.
 
 # Version 2.0.6-alcove.8
 
