@@ -125,7 +125,7 @@ const WRITERS: readonly Writer[] = [
       persistTermsUpdate(configPath, {
         linkageTerms: {
           ...getDefaultLinkageTerms("Agency A"),
-          date: "2027-01-01",
+          date: "2020-01-01",
         },
         expectedPartnerDeduplicate: "unchanged",
       }),
