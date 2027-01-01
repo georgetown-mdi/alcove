@@ -937,7 +937,7 @@ Where every exchange under the terms an update leaves you with would be refused,
 
 An update that passes is a consent event, shown as an [offline acceptance](#offline-acceptance) shows an invitation:
 
-1. **What changes.** A sentence for each difference between your configuration and the update, in the same words the web app shows for a saved exchange. They stand under **Added**, **Removed** and **Changed** for what is matched on, then **What you send**, **What you receive**, **Who gets the results** and **Other terms**. A part that stays the same says "No change", or is left out where it is **Other terms**. For example:
+1. **What changes.** A sentence for each difference between your configuration and the update, in the same words the web app shows for a saved exchange. They stand under **Added**, **Removed** and **Changed** for what is matched on, then **What you send**, **What you receive**, **Who gets the results** and **Other terms**. **What is matched on** takes the place of the first three where none has a sentence, and says "No change", as each of the next three does where it stays the same. **Other terms** is shown only where one changes. For example:
 
    ```text
    Changes this update makes to alcove.yaml:
