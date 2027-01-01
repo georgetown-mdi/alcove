@@ -11,7 +11,9 @@
  * rotation-in-flight marker, and the run checks for one inside the lock at
  * that point ({@link ManagedWindowRun.enterKeyExchange}), whatever its role.
  * Both the check and the stop are synchronous, so a stop asked before the
- * check ends the run and one asked after it is refused.
+ * check ends the run and one asked after it is refused. The removal of an
+ * exchange that said it stops the run is the one act that also cuts a run past
+ * that point ({@link cutManagedWindowRun}).
  */
 
 /** Raised by a run a stop ended before it started its key exchange, or a
@@ -102,4 +104,10 @@ export function stopWaitingManagedWindowRun(
   state.stopRequested = true;
   state.stop.abort(new ManagedRunStoppedError(id));
   return "stopped";
+}
+
+/** Cut this window's run of `id` at whatever stage it stands, as **Stop this
+ * run** cuts one that is exchanging: the partner's run ends too. */
+export function cutManagedWindowRun(id: string): void {
+  windowRuns.get(id)?.stop.abort();
 }

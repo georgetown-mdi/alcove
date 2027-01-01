@@ -738,7 +738,53 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       expect(read(refused).success).toBe(false);
   });
 
+  test("holds a file-handling mismatch and a matched count, and refuses any other shape", () => {
+    const read = (fields: Record<string, unknown>) =>
+      safeParseManagedExchangeRecord({
+        ...buildManagedExchangeRecord(newExchange()),
+        lastRun: {
+          at: "2026-07-14T09:00:00.000Z",
+          outcome: "succeeded",
+          ...fields,
+        },
+      });
+    for (const held of [
+      { fileHandling: { setting: "retain-files", thisSideOn: false } },
+      {
+        fileHandling: {
+          setting: "retain-files",
+          thisSideOn: true,
+          separateFolders: true,
+        },
+      },
+      { matchedRecords: { count: 0 } },
+      { matchedRecords: { count: 41, reportedByPartner: true } },
+      { stoppedAtTerms: true },
+    ])
+      expect(read(held)).toMatchObject({
+        success: true,
+        data: { lastRun: held },
+      });
+    for (const refused of [
+      { fileHandling: { setting: "peer-timeout", thisSideOn: false } },
+      {
+        fileHandling: {
+          setting: "retain-files",
+          thisSideOn: true,
+          folder: "/out",
+        },
+      },
+      { matchedRecords: { count: -1 } },
+      { matchedRecords: { count: 1.5 } },
+      { matchedRecords: { count: 1, rows: ["a"] } },
+      { matchedRecords: { count: 1, reportedByPartner: false } },
+      { stoppedAtTerms: false },
+    ])
+      expect(read(refused).success).toBe(false);
+  });
+
   test.each([
+    "file-handling-mismatch",
     "partner-channel-not-reliable",
     "shared-name",
     "message-write-unconfirmed",
@@ -4241,6 +4287,7 @@ describe("the rotation-in-flight marker", () => {
     "sftp-sign-in-key-unusable": false,
     "sftp-sign-in-missing": false,
     "sftp-server-key-changed": false,
+    "file-handling-mismatch": false,
     "other-run-files": false,
     "no-direct-connection": false,
     "partner-data-unusable": false,

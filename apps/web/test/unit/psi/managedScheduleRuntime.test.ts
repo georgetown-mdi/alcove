@@ -845,10 +845,45 @@ describe("the exchange record of a scheduled run", () => {
     expect(mockedPark).toHaveBeenCalledTimes(2);
     for (const [, kept] of mockedPark.mock.calls)
       expect(kept).not.toHaveProperty("recordFiles");
+    expect(mockedPark.mock.calls[0][1].recordWritten).toEqual(IN_FOLDER);
+    expect(mockedPark.mock.calls[1][1]).not.toHaveProperty("recordWritten");
     expect(mockedWrittenNote).toHaveBeenCalledTimes(1);
-    expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
-      "recordFiles",
+    for (const field of ["recordFiles", "recordWritten"])
+      expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(field);
+    warn.mockRestore();
+  });
+
+  const IN_FOLDER = {
+    fileName: RECORD_FILES[1],
+    directoryName: "Riverbend results",
+  };
+
+  test("is said to be in the folder where no copy of the results could be kept", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    mockedTooLarge.mockResolvedValue(undefined);
+    const resultsRefused = () =>
+      grantedFolder({
+        write: (fileName) =>
+          fileName.startsWith("alcove-results-")
+            ? Promise.reject(new Error("the disk is full"))
+            : Promise.resolve(),
+      }).record;
+    disclosing((config) =>
+      Promise.resolve(sizedRun(config, MAX_PARKED_RESULT_BYTES + 1)),
     );
+    await runAttempt(resultsRefused());
+    expect(mockedTooLarge.mock.calls.at(-1)?.[1]).toMatchObject({
+      recordWritten: IN_FOLDER,
+    });
+
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    mockedPark.mockRejectedValue(new Error("quota exceeded"));
+    await runAttempt(resultsRefused());
+    expect(mockedRefusal.mock.calls[0][1]).toEqual({
+      kind: "storage-refused",
+      runAt: RUN_AT,
+      recordWritten: IN_FOLDER,
+    });
     warn.mockRestore();
   });
 

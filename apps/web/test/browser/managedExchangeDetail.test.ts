@@ -74,6 +74,7 @@ import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { MANAGED_REINVITE_FAILURE_ALERTS } from "@recurring/managedRunRecoveryModel";
 import { MANAGED_SCHEDULE_SECTION_ID } from "@recurring/managedSectionIds";
 import { RELAY_REGISTRATION_TITLE } from "@recurring/ManagedRelayRegistration";
+import { SUCCEEDED_DISCLOSURE } from "@recurring/managedDetailModel";
 import { dateTimeLabel } from "@psi/formatting";
 
 import {
@@ -2248,6 +2249,47 @@ describe("managed exchange detail recent runs, partner schedule, and relay secti
       .toBeInTheDocument();
   });
 
+  test("says once, above the list, what the runs that succeeded disclosed, and how many records each matched", async () => {
+    const runs = [41, 7].reduce(
+      (stored, count, index) =>
+        applyManagedExchangeLastRun(
+          stored,
+          {
+            at: `2026-07-2${String(index)}T09:00:00.000Z`,
+            outcome: "succeeded",
+            matchedRecords: { count },
+          },
+          Date.parse(`2026-07-2${String(index)}T09:00:00.000Z`),
+        ),
+      recordWithRuns(1),
+    );
+    renderDetail(runs);
+
+    const line = page.getByText(
+      `Each run that succeeded: ${SUCCEEDED_DISCLOSURE}`,
+      { exact: true },
+    );
+    await expect.element(line).toBeInTheDocument();
+    const list = page.getByRole("list", { name: "Recent runs" }).element();
+    expect(
+      line.element().compareDocumentPosition(list) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    expect(list.textContent).not.toContain(SUCCEEDED_DISCLOSURE);
+    const items = historyItems();
+    expect(items[0].textContent).toContain("7 matched records");
+    expect(items[1].textContent).toContain("41 matched records");
+    expect(items[2].textContent).toContain("did not complete");
+  });
+
+  test("says nothing of runs that succeeded where none has", async () => {
+    renderDetail(recordWithRuns(2));
+    await expect
+      .element(page.getByRole("list", { name: "Recent runs" }))
+      .toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("Each run that succeeded");
+  });
+
   test("a record without recentRuns shows the one run it holds", async () => {
     renderDetail(
       record("inviter", {
@@ -2552,9 +2594,7 @@ describe("managed exchange detail accounting of disclosures", () => {
 
     // The run the record remembers is on the same screen, which is what makes the
     // flat claim false here.
-    await expect
-      .element(page.getByText("Succeeded", { exact: false }))
-      .toBeInTheDocument();
+    await expect.element(page.getByText(/^Succeeded - /)).toBeInTheDocument();
     expect(
       page
         .getByText("No run has filed a disclosure here yet", {

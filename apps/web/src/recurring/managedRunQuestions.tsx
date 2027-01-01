@@ -10,9 +10,12 @@ import styles from "@styles/app.module.css";
 import { TermsChangeQuestion } from "./ManagedTermsChange";
 import { withUnverifiedPartnerName } from "./managedDetailModel";
 
+import type {
+  ManagedTermsChanged,
+  ManagedTermsWeighed,
+} from "@psi/managed/managedTermsDecision";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ManagedTermsWeighed } from "@psi/managed/managedTermsDecision";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
@@ -22,6 +25,8 @@ export interface ManagedTermsChangeQuestion {
   change: TermsChange;
   /** What accepting them does, where the run stops for the change. */
   weighed: ManagedTermsWeighed | undefined;
+  /** What the change does to the exchange, where the run continues under it. */
+  continuesAs: ManagedTermsChanged | undefined;
   /** Whether the change is stored for the exchange's page, where the run only
    * stops. */
   kept: boolean;

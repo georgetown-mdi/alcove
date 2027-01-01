@@ -475,6 +475,12 @@ export function partnerStoppedRespondingCopy(
 export const TERMS_MAY_BE_DISCLOSED =
   "No linkage key or payload was sent. Your partner may have your terms and record count.";
 
+/** What became of the record of a run that stopped after it sent, where the
+ * accounting of disclosures refused it. What to do follows it. */
+export const STOPPED_DISCLOSURE_NOT_FILED =
+  "This run sent your columns and then stopped, and its record could not be " +
+  "saved to this exchange's accounting of disclosures.";
+
 /** The copy for a run whose partner did not arrive and that took a file of
  * the partner's for an earlier exchange's (the catalog's
  * `partner-never-arrived` cause holding `ignoredHello`). The web app has no
@@ -588,7 +594,8 @@ export function earlierAttemptFileCopy(
  * are. */
 const LISTED_FILE_NAMES = 6;
 
-function folderOnServer(folder: string): string {
+/** A folder of an SFTP server by its path, as part of a sentence. */
+export function folderOnServer(folder: string): string {
   return folder === ""
     ? "the account's home folder"
     : `the folder ${redactAndSanitizeForDisplay(folder)}`;

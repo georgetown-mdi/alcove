@@ -2241,7 +2241,7 @@ describe("a saved SFTP exchange's folders", () => {
         await expectTold(
           id,
           cliId,
-          "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent. Your partner may use one folder while you use two. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.",
+          `This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent. Your partner may use one folder while you use two. This exchange reads from the folder ${shared} and writes to the folder ${toThem}. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.`,
           CLI_NO_PARTNER,
         );
         await toOne(id, shared);
@@ -2250,7 +2250,7 @@ describe("a saved SFTP exchange's folders", () => {
         await expectTold(
           id,
           cliId,
-          "Your partner may use two folders while you use one. Ask them to change back to one and not keep the files, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
+          `Your partner may use two folders while you use one. This exchange uses the folder ${shared}. Ask them to change back to one and not keep the files, or choose Use separate folders under Connection settings on this page. Then run the exchange again.`,
           CLI_NO_PARTNER,
           () => commands.waitForSharedDirectoryHello(target.id),
         );

@@ -97,6 +97,14 @@ export type RunReceiptDelivery =
   | { kind: "written"; fileName: string; directoryName: string }
   | { kind: "kept"; fileName: string; receipt: Blob };
 
+/** Where the granted folder took a run's exchange record and its keys, held by
+ * an entry whose results the folder refused: the record's file name and the
+ * folder's own name. */
+export interface RunRecordWritten {
+  fileName: string;
+  directoryName: string;
+}
+
 /** One scheduled run with no results file that signed a receipt: a count-only
  * run, or one whose agreed terms give this party no output. */
 export interface RunReceiptOnly extends ParkedRunEntry {
@@ -124,6 +132,8 @@ export interface ParkedRunResults extends ParkedRunEntry {
    * show which rows matched, so only this shape and {@link WrittenRunResults},
    * whose results are kept, have this field. */
   recordFiles?: KeptRecordFiles;
+  /** Where the folder took the run's record, though not its results. */
+  recordWritten?: RunRecordWritten;
 }
 
 /** One scheduled run's results as written into the folder the operator granted.
@@ -157,6 +167,8 @@ export interface RefusedRunResults extends ParkedRunEntry {
   /** Set where the run signed a receipt that was to be kept here and this
    * browser would not store it either, so it is gone with the results. */
   receiptNotKept?: true;
+  /** As {@link ParkedRunResults.recordWritten}. */
+  recordWritten?: RunRecordWritten;
 }
 
 /** A scheduled run whose results were larger than this browser keeps
@@ -179,6 +191,8 @@ export interface TooLargeRunResults extends ParkedRunEntry {
   /** Where the run's signed receipt went, where it signed one: it is kept
    * here whatever the results weighed. */
   receipt?: RunReceiptDelivery;
+  /** As {@link ParkedRunResults.recordWritten}. */
+  recordWritten?: RunRecordWritten;
 }
 
 /** A run that left neither results nor a receipt here and whose exchange record
@@ -288,6 +302,10 @@ const receiptDeliverySchema: ZodType<RunReceiptDelivery> = z.discriminatedUnion(
   ],
 );
 
+const recordWrittenSchema: ZodType<RunRecordWritten> = z
+  .object({ fileName: z.string().min(1), directoryName: z.string().min(1) })
+  .strict();
+
 const recordFileSchema: ZodType<ExchangeRecordFile> = z
   .object({ fileName: z.string().min(1), content: z.string().min(1) })
   .strict();
@@ -329,6 +347,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       fallback: fallbackSchema.optional(),
       receipt: receiptDeliverySchema.optional(),
       recordFiles: keptRecordFilesSchema.optional(),
+      recordWritten: recordWrittenSchema.optional(),
     })
     .strict(),
   z
@@ -355,6 +374,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       kind: z.literal("storage-refused"),
       receipt: receiptDeliverySchema.optional(),
       receiptNotKept: z.literal(true).optional(),
+      recordWritten: recordWrittenSchema.optional(),
     })
     .strict(),
   z
@@ -365,6 +385,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       matchedRecordCount: z.int().min(0).optional(),
       fallback: fallbackSchema.optional(),
       receipt: receiptDeliverySchema.optional(),
+      recordWritten: recordWrittenSchema.optional(),
     })
     .strict(),
   z

@@ -11,6 +11,10 @@
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
+  STOPPED_DISCLOSURE_NOT_FILED_WARNING,
+  runManagedExchangeInBrowser,
+} from "@psi/managed/managedRunDriver";
+import {
   matchingKeyTurnedOffBy,
   matchingKeyTurnedOffByWrite,
 } from "@psi/managed/managedRecordTerms";
@@ -26,8 +30,8 @@ import { ManagedExchangeHeldError } from "@psi/managed/managedExchangeRun";
 import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { managedRunHold } from "@psi/managed/managedRunHold";
+import { managedRunTermsChanged } from "@psi/managed/managedTermsDecision";
 import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
-import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchange } from "@psi/managed/managedExchangeRecord";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -49,9 +53,12 @@ import {
   stoppedRunFailure,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
+import {
+  stoppedRunNotFiledWarning,
+  stoppedRunRecordNote,
+} from "./attendedFolderWriteModel";
 import { lastRunPartnerName } from "./managedDetailModel";
 import { managedRunInProgress } from "./managedRunModel";
-import { stoppedRunRecordNote } from "./attendedFolderWriteModel";
 
 import type { AttendedRun, RunFile } from "./attendedRuns";
 import type {
@@ -111,7 +118,14 @@ async function conduct(
   // run's own bookkeeping stamp cannot be in it. A rejected read, or one that
   // finds no record, leaves the page's held record standing in for this run.
   let launched: RunnableManagedExchangeRecord = record;
-  const disclosed: { audit?: BuiltExchangeRecord; filed?: boolean } = {};
+  // `refused` once the accounting would not take the record of a run that
+  // stopped: said when the folder has answered, since which files to keep is
+  // where they are.
+  const disclosed: {
+    audit?: BuiltExchangeRecord;
+    filed?: boolean;
+    refused?: boolean;
+  } = {};
   // Every run that disclosed leaves its record in the folder, or in this
   // window where the folder did not take it.
   const writeRecord = async (): Promise<AttendedFolderDeliveries["record"]> => {
@@ -169,6 +183,10 @@ async function conduct(
         },
       },
       onWarning: (message) => {
+        if (message === STOPPED_DISCLOSURE_NOT_FILED_WARNING) {
+          disclosed.refused = true;
+          return;
+        }
         const [escapedWarning] = appendSanitizedRunWarning([], message);
         dispatch({ type: "warning-raised", escapedWarning });
       },
@@ -193,12 +211,16 @@ async function conduct(
         attended.questionsWithdrawn,
       ),
       // Asked in a dialog while the partner's run waits at the terms exchange.
-      decideTermsChange: (change, weighed, kept) =>
+      decideTermsChange: (change, weighed, kept, input) =>
         askAboutTermsChange(
           asked,
           {
             change,
             weighed,
+            continuesAs:
+              weighed === undefined && input !== undefined
+                ? managedRunTermsChanged(input, change)
+                : undefined,
             kept,
             matchingKeyTurnedOff: matchingKeyTurnedOffByWrite(
               launched,
@@ -311,9 +333,23 @@ async function conduct(
       });
     }
     const recordWrite = await writeRecord();
-    if (recordWrite !== undefined) {
+    const directoryName = launched.workingDirectoryHandle?.name ?? "";
+    const inFolder = recordWrite?.kind === "written";
+    if (disclosed.refused === true) {
+      const [escapedWarning] = appendSanitizedRunWarning(
+        [],
+        audit === undefined
+          ? STOPPED_DISCLOSURE_NOT_FILED_WARNING
+          : stoppedRunNotFiledWarning(inFolder ? directoryName : undefined),
+      );
+      dispatch({ type: "warning-raised", escapedWarning });
+    }
+    if (
+      recordWrite !== undefined &&
+      !(disclosed.refused === true && inFolder)
+    ) {
       const note = stoppedRunRecordNote(
-        launched.workingDirectoryHandle?.name ?? "",
+        directoryName,
         recordWrite,
         disclosed.filed === true,
       );
@@ -392,7 +428,7 @@ async function conduct(
       type: "run-failed",
       failure: stopped
         ? {
-            alert: stoppedRunFailure(dataExchangeStarted),
+            alert: stoppedRunFailure(dataExchangeStarted, error),
             runNumber: attended.key,
           }
         : {

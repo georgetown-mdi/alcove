@@ -98,6 +98,7 @@ import {
   PREVIOUS_SECRET_KEPT_RUN_NOTICE,
   managedHealNote,
 } from "./managedHealNote";
+import { STOPPED_DISCLOSURE_NOT_FILED } from "./managedFailureCopy";
 import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
@@ -151,9 +152,9 @@ import type {
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
 import type {
-  ManagedTermsChangeAsk,
-  ManagedTermsRunInput,
-} from "./managedTermsProposal";
+  ManagedMatchedRecords,
+  RunnableManagedExchangeRecord,
+} from "./managedExchangeRecord";
 import type { RunAbortMarker, RunConnection } from "../transport/runConnection";
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
@@ -161,9 +162,10 @@ import type { GivenSftpSignIn } from "./managedSftpRun";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRerunOptions } from "./managedRun";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
+import type { ManagedTermsChangeAsk } from "./managedTermsProposal";
+import type { ManagedTermsRunInput } from "./managedTermsDecision";
 import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { PeerCloseOutcome } from "../transport/waitForPeerClose";
-import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 const log = getLogger("managedRunDriver");
 
@@ -875,6 +877,7 @@ export function runManagedExchangeInBrowser(
           await registerRotatedKey(carried);
         }
       },
+      matchedRecords: matchedRecordsOf,
     },
     {
       ...config.options,
@@ -1053,6 +1056,26 @@ export function runManagedExchangeInBrowser(
   }
 }
 
+/** How many records a completed run matched, as its outputs give it to this
+ * party: the rows of its result table, or the count of a count-only run. */
+export function matchedRecordsOf(
+  outputs: RunOutputs,
+): ManagedMatchedRecords | undefined {
+  switch (outputs.kind) {
+    case "matched":
+      return outputs.matchedRecordCount === undefined
+        ? undefined
+        : { count: outputs.matchedRecordCount };
+    case "counted":
+      return {
+        count: outputs.intersectionCount,
+        ...(outputs.countReportedByPartner && { reportedByPartner: true }),
+      };
+    case "withheld":
+      return undefined;
+  }
+}
+
 /** Takes the record a run built, and whether the accounting of disclosures
  * took it ({@link ManagedRunDriverConfig.onDisclosureRecord}). */
 type OnDisclosureRecord = (audit: BuiltExchangeRecord, filed: boolean) => void;
@@ -1074,11 +1097,10 @@ export const DISCLOSURE_RECORD_UNBUILT_WARNING =
   "This run sent your columns, and no record of it could be built, so this exchange's accounting of disclosures has no entry for it. Note this run's time and partner if you keep an account of disclosures.";
 
 /** The notice a run that stopped after sending raises when its disclosure could
- * not be filed. It offers no download: the run has no results surface, so nothing
- * remains for the operator to take, and what is left to do is record the
- * disclosure outside this browser. */
-export const STOPPED_DISCLOSURE_NOT_FILED_WARNING =
-  "This run sent your columns and then stopped, and its record could not be saved to this exchange's accounting of disclosures. Note this run's time and partner if you keep an account of disclosures.";
+ * not be filed. It names no file, since the driver keeps none: an attended run
+ * shows where its record files are in place of the last sentence
+ * (`stoppedRunNotFiledWarning`, `../../recurring/attendedFolderWriteModel.ts`). */
+export const STOPPED_DISCLOSURE_NOT_FILED_WARNING = `${STOPPED_DISCLOSURE_NOT_FILED} Note this run's time and partner if you keep an account of disclosures.`;
 
 /** The notice a run that stopped after sending raises when the record of that
  * disclosure could not be built, so nothing reached the accounting to be saved.

@@ -678,7 +678,7 @@ test(
     await chooseInput();
     const partnerRun = partner.run(sharedSecret, async () => {
       await deleteManagedExchange(id);
-      dropRunsOfRemovedExchange(id);
+      dropRunsOfRemovedExchange(id, false);
       app.unmount();
     });
     await pressRun();
@@ -690,6 +690,30 @@ test(
     const stored = await storedText();
     expect(stored).not.toContain(id);
     for (const value of ROW_VALUES) expect(stored).not.toContain(value);
+  },
+);
+
+test(
+  "a removal that said it stops the run ends one that met its partner since",
+  { timeout: 120_000 },
+  async (ctx) => {
+    if (!(await reachable())) return ctx.skip(unreachable);
+    const { id, sharedSecret } = await openPage(await folderWithInput());
+    let stageAsRemoved: string | undefined;
+    points.exchanging = () => {
+      stageAsRemoved = managedWindowRunStage(id);
+      void deleteManagedExchange(id);
+      dropRunsOfRemovedExchange(id, true);
+    };
+    const ended = expect(partner.run(sharedSecret)).rejects.toThrow();
+    await pressRun();
+
+    await ended;
+    expect(stageAsRemoved).toBe("exchanging");
+    await expect.poll(() => managedWindowRunStage(id)).toBeUndefined();
+    await flushPendingUpdates();
+    expect(heldRuns(id)).toEqual([]);
+    expect(await storedText()).not.toContain(id);
   },
 );
 
@@ -727,6 +751,9 @@ async function runUntilItAsksAboutTerms(): Promise<string> {
 describe("a run that asks about its partner's terms", () => {
   test("is recorded as cancelled where it is stopped as it asks", async () => {
     const id = await runUntilItAsksAboutTerms();
+    await expect
+      .element(page.getByRole("dialog").getByText("Added", { exact: true }))
+      .toBeInTheDocument();
 
     // The dialog covers the page's own stop control.
     stopAttendedRun(id);
@@ -737,16 +764,20 @@ describe("a run that asks about its partner's terms", () => {
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("Some of your columns may have been sent.", {
-          exact: false,
-        }),
+        page
+          .getByText(
+            "No linkage key or payload was sent. Your partner may have your terms and record count.",
+          )
+          .first(),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("may have been sent");
     expect(page.getByRole("dialog").query()).toBeNull();
     const stored = await getManagedExchange(id);
     expect(stored?.lastRun).toMatchObject({
       outcome: "failed",
       failureKind: "cancelled",
+      stoppedAtTerms: true,
     });
     expect(stored?.rotationInFlightSince).toBeUndefined();
   });

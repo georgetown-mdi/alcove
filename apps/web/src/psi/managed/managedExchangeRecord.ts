@@ -23,6 +23,11 @@
  */
 
 import {
+  FILE_HANDLING_SETTINGS,
+  MATCHING_VALUE_TYPES,
+  NO_DIRECT_CONNECTION_RELAYS,
+} from "@alcove/failure-causes/failureCause";
+import {
   HOST_KEY_FINGERPRINT_REGEX,
   MAX_RELAY_LOCATOR_URLS,
   RelayRegistrarSchema,
@@ -33,10 +38,6 @@ import {
   splitRelayUrlValue,
   tokenMaxAgeDaysSchema,
 } from "@alcove/connection-settings/connection";
-import {
-  MATCHING_VALUE_TYPES,
-  NO_DIRECT_CONNECTION_RELAYS,
-} from "@alcove/failure-causes/failureCause";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   sftpRelayUrlRefusal,
@@ -69,6 +70,7 @@ import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
 
 import type {
   BlankMatchingColumn,
+  FailureCauseOfKind,
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import type {
@@ -587,6 +589,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "sftp-sign-in-missing",
   "sftp-server-key-changed",
   "other-run-files",
+  "file-handling-mismatch",
   "no-direct-connection",
   "terms-change",
   "cancelled",
@@ -618,13 +621,29 @@ export interface ManagedChangedServerKey {
   acceptedBefore?: true;
 }
 
+/** How the two sides' handling of the exchange files differed: the catalog's
+ * `file-handling-mismatch` cause without its channel. It names no folder; the
+ * document holds this side's. */
+export type ManagedFileHandlingMismatch = Pick<
+  FailureCauseOfKind<"file-handling-mismatch">,
+  "setting" | "thisSideOn" | "separateFolders"
+>;
+
+/** How many records a completed run matched, as its output told this party. */
+export interface ManagedMatchedRecords {
+  count: number;
+  /** Present where the count is the partner's report of a count-only run, not
+   * one this browser computed. */
+  reportedByPartner?: true;
+}
+
 /** Run bookkeeping the failure tiers and the run history read. Every field is a
- * timestamp, a duration, a closed enum, a marker present only as `true`, a
- * fingerprint of a signing certificate or an SFTP server's key, or a name of
- * this party's own input column,
- * which the document's metadata holds too -- so no field holds a match result,
- * a count, or a row value. What each
- * optional member changes in what is shown:
+ * timestamp, a duration, a closed enum, a boolean setting of this side's, a
+ * marker present only as `true`, a fingerprint of a signing certificate or an
+ * SFTP server's key, a name of this party's own input column, which the
+ * document's metadata holds too, or the count of matched records a completed
+ * run gave this party. No field holds a row value or says which records
+ * matched. What each optional member changes in what is shown:
  * docs/spec/MANAGED_EXCHANGE_RUNS.md, "The other members of an entry". */
 export interface ManagedExchangeLastRun {
   /** ISO 8601 UTC instant of the run. */
@@ -686,6 +705,15 @@ export interface ManagedExchangeLastRun {
    * age, in milliseconds, past which a run ignores the files that stopped it.
    * No field holds a file's or a folder's name. */
   filesIgnoredPastAgeMs?: number;
+  /** Present on a `"file-handling-mismatch"` failure. */
+  fileHandling?: ManagedFileHandlingMismatch;
+  /** Present on a `"succeeded"` run whose output told this party how many
+   * records matched, zero included. Absent where only the partner receives the
+   * result, and in an entry an earlier build wrote. */
+  matchedRecords?: ManagedMatchedRecords;
+  /** Present only on a `"cancelled"` run stopped over the partner's changed
+   * terms, which a run meets before any linkage key or payload. */
+  stoppedAtTerms?: true;
   /** Present on a `"no-direct-connection"` failure: what the run had of a
    * relay. */
   noDirectConnectionRelay?: NoDirectConnectionRelay;
@@ -1024,7 +1052,8 @@ export function parseStoredInstant(value: string): number {
  * this reader does not know is refused whole rather than read with the value
  * dropped -- the reader-rejects-unknown rule. `singleColumnInput`,
  * `oversizedInput`, `missingInput`, `appNotRunning`, `setUncounted`,
- * `refusedInRound`, `healedCutRotation`, `nextRunHeals`, and `defaultRelayOff`
+ * `refusedInRound`, `healedCutRotation`, `nextRunHeals`, `stoppedAtTerms`, and
+ * `defaultRelayOff`
  * are admitted only as `true`, so none can hold a reading its absence already
  * states. */
 export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
@@ -1076,6 +1105,20 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
     })
     .optional(),
   filesIgnoredPastAgeMs: z.int().positive().optional(),
+  fileHandling: z
+    .strictObject({
+      setting: z.enum(FILE_HANDLING_SETTINGS),
+      thisSideOn: z.boolean(),
+      separateFolders: z.literal(true).optional(),
+    })
+    .optional(),
+  matchedRecords: z
+    .strictObject({
+      count: z.int().min(0),
+      reportedByPartner: z.literal(true).optional(),
+    })
+    .optional(),
+  stoppedAtTerms: z.literal(true).optional(),
   noDirectConnectionRelay: z.enum(NO_DIRECT_CONNECTION_RELAYS).optional(),
   defaultRelayOff: z.literal(true).optional(),
 });

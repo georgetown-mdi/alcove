@@ -36,6 +36,14 @@ export async function managedExchangeRunLockHeld(id: string): Promise<boolean> {
   return snapshot.held?.some((lock) => lock.name === name) === true;
 }
 
+const heldHere = new Set<string>();
+
+/** Whether this window holds the run+rotate lock for `id`, for a run or for any
+ * other operation that takes it. */
+export function managedExchangeLockHeldHere(id: string): boolean {
+  return heldHere.has(id);
+}
+
 /**
  * Raised on the `ifAvailable` path when another same-origin context holds the
  * lock: a run, or a re-invite, relay enrollment, import replace or removal of a
@@ -74,7 +82,12 @@ export async function withManagedExchangeLock<T>(
   return globalThis.navigator.locks.request(name, request, async (lock) => {
     // Null only under `ifAvailable` when held: never run `critical` unguarded.
     if (lock === null) throw new ManagedExchangeLockUnavailableError(id);
-    return critical();
+    heldHere.add(id);
+    try {
+      return await critical();
+    } finally {
+      heldHere.delete(id);
+    }
   });
 }
 

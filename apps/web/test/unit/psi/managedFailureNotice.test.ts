@@ -240,6 +240,15 @@ const TIERS: Record<
       "administrator for the current one, then open this exchange's page in " +
       "this app.",
   ],
+  // The evidence stores no setting; entries that do: the test below.
+  "file-handling-mismatch": [
+    ["Your partner handles the exchange files differently", "none"],
+    ["failed", "missed"],
+    "Your partner's run does not handle the exchange files the way this side " +
+      "does, so the exchange stopped before any of your data was sent. Check " +
+      "with your partner: one of you may use one folder and the other two, or " +
+      "only one of you may keep the files. Then run the exchange again.",
+  ],
   "other-run-files": [
     RUN_AGAIN,
     ["failed", "missed"],
@@ -322,6 +331,44 @@ describe("a failure's notice", () => {
         );
         expect(notice.body).toBe(`${record.label}: ${notification}`);
       }
+    },
+  );
+
+  test.each([
+    [
+      "this side uses one folder",
+      false,
+      "Your partner may use two folders while you use one. Ask them, and open " +
+        "this exchange's page in this app for what to change.",
+    ],
+    [
+      "this side's folders have changed since",
+      true,
+      "You have since changed this exchange's folders, so open this app and " +
+        "run it again.",
+    ],
+  ])(
+    "of a partner that handles the files differently names no folder on a screen that may be locked, where %s",
+    (_name, thisSideOn, step) => {
+      const record = {
+        ...MANAGED_FAILURE_TIER_EVIDENCE["sftp-server-key-changed"][0],
+        lastRun: {
+          at: "2026-07-14T09:00:00.000Z",
+          outcome: "failed" as const,
+          failureKind: "file-handling-mismatch" as const,
+          fileHandling: { setting: "retain-files" as const, thisSideOn },
+        },
+      };
+      const notice = betweenVisitNotice({
+        record,
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      });
+      expect(notice?.body).toContain(step);
+      expect(notice?.body).toContain("before any of your data was sent");
+      expect(notice?.body).not.toContain("/exchange");
     },
   );
 

@@ -234,6 +234,19 @@ export function managedRunStoppable(state: ManagedRunState): boolean {
   return state.phase.kind === "running" && !state.exchangeEnded;
 }
 
+/** Whether the run has reported nothing of the partner yet and is not waiting to
+ * connect to the server again. The key exchange is not reported, so this stays
+ * true during it. */
+export function managedRunAwaitingPartner(state: ManagedRunState): boolean {
+  return (
+    state.phase.kind === "running" &&
+    !state.partnerReached &&
+    !state.partnerMet &&
+    !state.exchangeEnded &&
+    state.serverRefusalWait === undefined
+  );
+}
+
 /** Whether the run has reached the partner and is still connecting to it. */
 export function managedRunConnectingToPartner(state: ManagedRunState): boolean {
   return (

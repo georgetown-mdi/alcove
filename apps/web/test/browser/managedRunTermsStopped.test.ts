@@ -56,6 +56,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
           { continuable: false } as TermsChange,
           { error: new Error("not covered") },
           true,
+          undefined,
         ),
       );
       throw new Error("the run was stopped");

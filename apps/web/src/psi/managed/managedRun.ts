@@ -103,6 +103,7 @@ import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
+  ManagedMatchedRecords,
   RunnableManagedExchangeRecord,
   TooLargeReading,
 } from "./managedExchangeRecord";
@@ -159,6 +160,9 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
     partnerMayHoldNextSecret: (mayHold: boolean) => void,
     partnerStored: () => Promise<void>,
   ) => Promise<TExchange>;
+  /** How many records the completed exchange matched, kept on its run entry;
+   * `undefined` where its output gives this party no count. */
+  matchedRecords?: (exchange: TExchange) => ManagedMatchedRecords | undefined;
 }
 
 /** How a re-run launches, plus the clock. `attendance` is the run path (attended
@@ -333,6 +337,9 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
           partnerMayHoldNextSecret,
           partnerStored,
         ),
+      ...(seams.matchedRecords !== undefined
+        ? { matchedRecords: seams.matchedRecords }
+        : {}),
       onDataExchangeStart: () => {
         dataExchangeStarted = true;
         options.onDataExchangeStart?.();
@@ -604,7 +611,8 @@ export class ManagedPartnerDataUnusableError extends Error {
  *
  * - The refusals read before the `aborted` check are ones a teardown cannot
  *   raise. A `TermsChangeRefusedError` records `terms-change`, or `cancelled`
- *   where `aborted`, which covers a question a stop withdrew; one
+ *   with `stoppedAtTerms` where `aborted`, which covers a question a stop
+ *   withdrew; one
  *   {@link termsChangeAnswered} holds for records `terms-change` either way.
  *   {@link isPartnerProtocolRefusal} is read after the `aborted` check, since a
  *   stopped run's teardown can cut a frame short and raise that refusal.
@@ -613,8 +621,9 @@ export class ManagedPartnerDataUnusableError extends Error {
  * - {@link isPartnerStoppedSigning} is read before
  *   {@link isRefusedPartnerCertificate}, which holds for it too.
  * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`,
- *   `sftp-connections-refused`, `sftp-sign-in`, `sftp-sign-in-key-unusable`,
- *   `sftp-sign-in-missing`, and `no-direct-connection` require
+ *   `file-handling-mismatch`, `sftp-connections-refused`, `sftp-sign-in`,
+ *   `sftp-sign-in-key-unusable`, `sftp-sign-in-missing`, and
+ *   `no-direct-connection` require
  *   `!dataExchangeStarted`: each tells the operator nothing left this device.
  *   Past it, each records `transport`.
  *
@@ -685,11 +694,9 @@ export function rerunFailureLastRun(
       ...tooLargeReadingOf(error),
     };
   if (error instanceof TermsChangeRefusedError)
-    return failedRun(
-      at,
-      "failed",
-      aborted && !termsChangeAnswered(error) ? "cancelled" : "terms-change",
-    );
+    return aborted && !termsChangeAnswered(error)
+      ? { ...failedRun(at, "failed", "cancelled"), stoppedAtTerms: true }
+      : failedRun(at, "failed", "terms-change");
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return {
       ...failedRun(at, "failed", "partner-set-too-large"),
@@ -745,6 +752,17 @@ export function rerunFailureLastRun(
   if (signInFailure !== undefined && !dataExchangeStarted)
     return failedRun(at, "failed", SIGN_IN_FAILURE_KINDS[signInFailure]);
   const cause = failureCauseOf(error);
+  if (cause?.kind === "file-handling-mismatch" && !dataExchangeStarted)
+    return {
+      ...failedRun(at, "failed", "file-handling-mismatch"),
+      fileHandling: {
+        setting: cause.setting,
+        thisSideOn: cause.thisSideOn,
+        ...(cause.separateFolders !== undefined && {
+          separateFolders: cause.separateFolders,
+        }),
+      },
+    };
   return {
     ...(cause?.kind === "no-direct-connection" && !dataExchangeStarted
       ? {

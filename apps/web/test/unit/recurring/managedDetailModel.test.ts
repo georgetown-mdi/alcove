@@ -14,6 +14,7 @@ import {
 import {
   DELIVERY_NOT_RECORDED,
   SIDE_LABELS,
+  SUCCEEDED_DISCLOSURE,
   completedRunRecorded,
   connectionRows,
   defaultRelayRefusalLine,
@@ -506,7 +507,7 @@ describe("runHistoryEntries renders each kept run", () => {
     expect(runHistoryEntries(record("inviter"))).toEqual([]);
   });
 
-  test("a succeeded run discloses the agreed terms and names the record file", () => {
+  test("a succeeded run leaves its disclosure to the line above the list, and states no count it has not", () => {
     const lastRun: ManagedExchangeLastRun = {
       at: "2026-07-01T09:00:00.000Z",
       outcome: "succeeded",
@@ -514,9 +515,85 @@ describe("runHistoryEntries renders each kept run", () => {
     const entries = runHistoryEntries(record("inviter", { lastRun }));
     expect(entries).toHaveLength(1);
     expect(entries[0].outcome).toBe("Succeeded");
-    expect(entries[0].disclosure).toContain("agreed terms");
-    // No fabricated count or match result -- the bookkeeping has none.
-    expect(entries[0].disclosure).not.toMatch(/\d+ (rows|matches|records)/);
+    expect(entries[0]).not.toHaveProperty("disclosure");
+    expect(entries[0]).not.toHaveProperty("matched");
+    expect(SUCCEEDED_DISCLOSURE).toContain("agreed terms");
+  });
+
+  test.each([
+    [{ count: 0 }, "0 matched records"],
+    [{ count: 1 }, "1 matched record"],
+    [{ count: 1240 }, "1,240 matched records"],
+    [
+      { count: 41, reportedByPartner: true as const },
+      "41 matched records, reported by your partner",
+    ],
+  ])("a succeeded run shows how many records matched: %o", (stored, shown) => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "succeeded",
+      matchedRecords: stored,
+    };
+    const [entry] = runHistoryEntries(record("inviter", { lastRun }));
+    expect(entry.matched).toBe(shown);
+  });
+
+  test("a completed run whose data could not be used keeps its disclosure on its own row", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "partner-data-unusable",
+    };
+    expect(
+      runHistoryEntries(record("inviter", { lastRun }))[0].disclosure,
+    ).toBe(SUCCEEDED_DISCLOSURE);
+  });
+
+  test("a run stopped while it asked about changed terms says no key or column was sent", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "cancelled",
+      stoppedAtTerms: true,
+    };
+    const stored = record("inviter", { lastRun });
+    expect(runHistoryEntries(stored)[0].disclosure).toBe(
+      "No linkage key or payload was sent. Your partner may have your terms and record count.",
+    );
+    expect(lastRunMayHaveSentPayload(stored)).toBe(false);
+  });
+
+  test("a run whose input file read as one column names the separator and the setting", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "terms-shortfall",
+    };
+    const label = (run: ManagedExchangeLastRun) =>
+      runHistoryEntries(record("inviter", { lastRun: run }))[0].failure;
+    expect(label({ ...lastRun, singleColumnInput: true })).toBe(
+      "your input file was read as a single column; the file may use a " +
+        "different separator, so save it with this exchange's separator, or " +
+        'change "How your file separates fields" under the exchange\'s Local ' +
+        "settings",
+    );
+    expect(label(lastRun)).toBe(
+      "your input file does not cover every agreed key",
+    );
+  });
+
+  test("a partner that handles the files differently is named, and nothing was sent", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "file-handling-mismatch",
+      fileHandling: { setting: "retain-files", thisSideOn: false },
+    };
+    const [entry] = runHistoryEntries(record("inviter", { lastRun }));
+    expect(entry.failure).toBe(
+      "your partner handles the exchange files differently",
+    );
+    expect(entry.disclosure).toContain("Nothing was disclosed");
   });
 
   test.each([

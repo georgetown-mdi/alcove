@@ -21,7 +21,7 @@ import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
 
-import { createAppMount } from "./renderApp";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { listenForStatus } from "./spokenStatus";
 
@@ -119,7 +119,7 @@ describe("opening a saved exchange", () => {
 });
 
 describe("the actions of a saved exchange's page", () => {
-  test("starting a run is announced, and its button keeps the focus and takes no second press", async () => {
+  test("starting a run is announced, and its button, which then stops the run, keeps the focus", async () => {
     expectConsole("error", "Error: the test ended the run");
     await openSaved({ workingDirectoryHandle: await folder("spoken-run") });
     const run = page.getByRole("button", { name: "Run exchange" });
@@ -129,17 +129,33 @@ describe("the actions of a saved exchange's page", () => {
 
     await expect
       .poll(status.heard)
-      .toContain(
-        "Connecting to your partner and running the exchange. Keep this tab open.",
-      );
-    await expect.element(run).toHaveAccessibleName("Run exchange (working)");
-    await expect.element(run).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
-    expect(runs.started).toBe(1);
+      .toContain("Waiting for your partner. Keep this tab open.");
+    const stop = page.getByRole("button", { name: "Stop this run" });
+    await expect.element(stop).toHaveFocus();
+    expect(run.query()).toBeNull();
 
     endRun();
-    await expect.element(run).toHaveAccessibleName("Run exchange");
     await expect.element(run).toHaveFocus();
+    expect(stop.query()).toBeNull();
+    expect(runs.started).toBe(1);
+  });
+
+  test("a double click starts a run and does not stop it", async () => {
+    expectConsole("error", "Error: the test ended the run");
+    await openSaved({ workingDirectoryHandle: await folder("double-click") });
+    const run = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(run).toBeEnabled();
+    const button = run.element() as HTMLButtonElement;
+    await userEvent.click(run);
+    const endRun = await liveRun.started;
+    const stop = page.getByRole("button", { name: "Stop this run" });
+    await expect.element(stop).toBeInTheDocument();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    await flushPendingUpdates();
+    await expect.element(stop).toBeInTheDocument();
+    expect(page.getByText("This run was stopped").query()).toBeNull();
+    endRun();
+    await expect.element(run).toBeInTheDocument();
   });
 
   test("saving the settings is announced each time, and its button keeps the focus", async () => {

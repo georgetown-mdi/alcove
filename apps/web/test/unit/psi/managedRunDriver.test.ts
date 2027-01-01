@@ -39,6 +39,7 @@ import {
   DISCLOSURE_RECORD_UNBUILT_WARNING,
   STOPPED_DISCLOSURE_NOT_FILED_WARNING,
   STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING,
+  matchedRecordsOf,
   runManagedExchangeInBrowser,
 } from "../../../src/psi/managed/managedRunDriver.js";
 import {
@@ -2615,6 +2616,35 @@ describe("naming what the agreed terms resolved to", () => {
     expect(onResolvedMatching).not.toHaveBeenCalled();
     expect(onPairTableFactors).not.toHaveBeenCalled();
   });
+});
+
+test.each<[string, RunOutputs, ReturnType<typeof matchedRecordsOf>]>([
+  [
+    "a result table gives its rows",
+    { kind: "matched", resultsUrl: "blob:results", matchedRecordCount: 0 },
+    { count: 0 },
+  ],
+  [
+    "a count this browser computed",
+    { kind: "counted", intersectionCount: 41 } as RunOutputs,
+    { count: 41 },
+  ],
+  [
+    "a count the partner reported",
+    {
+      kind: "counted",
+      intersectionCount: 41,
+      countReportedByPartner: true,
+    },
+    { count: 41, reportedByPartner: true },
+  ],
+  [
+    "a result only the partner receives gives none",
+    { kind: "withheld" },
+    undefined,
+  ],
+])("the matched records kept of a run: %s", (_name, outputs, kept) => {
+  expect(matchedRecordsOf(outputs)).toEqual(kept);
 });
 
 describe("filing the run's disclosure", () => {

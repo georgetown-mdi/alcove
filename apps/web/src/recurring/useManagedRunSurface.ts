@@ -85,6 +85,7 @@ import { useManagedRunInFlight } from "./useManagedRunInFlight";
 
 import {
   MANAGED_RUN_INITIAL,
+  managedRunAwaitingPartner,
   managedRunCompletion,
   managedRunInProgress,
   managedRunLiveFailure,
@@ -143,6 +144,10 @@ export interface ManagedRunSurfaceHost {
   /** Which run holds the exchange, as the last reading saw it; `undefined`
    * where none does. The re-invite and relay controls state it. */
   runHolder: ManagedRunHolder | undefined;
+  /** Which run this page did not start is going; `undefined` where none is. */
+  otherRun: ManagedRunHolder | undefined;
+  /** Whether the run this page shows has not met the partner yet. */
+  waitingForPartner: boolean;
   /** Re-read the run lock now, for a control acting on {@link runHolder}. */
   recheckRunLock: () => Promise<boolean>;
   /** Report that an operation taking the run lock found it held. */
@@ -307,6 +312,8 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     inFlight: runInFlight,
     lockHeld: runLockHeld,
     holder: runHolder,
+    otherRun,
+    windowStage,
     recheckLock,
     lockRefused,
   } = useManagedRunInFlight(id, running);
@@ -849,6 +856,9 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     runInFlight,
     runLockHeld,
     runHolder,
+    otherRun,
+    waitingForPartner:
+      windowStage !== "exchanging" && managedRunAwaitingPartner(runState),
     recheckRunLock: recheckLock,
     runLockRefused: lockRefused,
     running,

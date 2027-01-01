@@ -15,6 +15,7 @@ import { rotatedKeyExpires } from "@alcove/session/keyFile";
 import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
+  ManagedMatchedRecords,
 } from "./managedExchangeRecord";
 
 /**
@@ -59,15 +60,18 @@ export function rotationWriteBack(
 }
 
 /** Record a run that completed the data exchange, marked where its key
- * exchange healed a cut rotation. */
+ * exchange healed a cut rotation, with the records it matched where its output
+ * gave this party a count. */
 export function succeededRun(
   at: number,
   healedCutRotation = false,
+  matchedRecords?: ManagedMatchedRecords,
 ): ManagedExchangeLastRun {
   return {
     at: new Date(at).toISOString(),
     outcome: "succeeded",
     ...(healedCutRotation && { healedCutRotation: true as const }),
+    ...(matchedRecords !== undefined && { matchedRecords }),
   };
 }
 

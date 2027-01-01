@@ -29,6 +29,8 @@ import { turnServerEntries } from "@alcove/connection-settings/connection";
 import {
   BLANK_COLUMN_UNNAMED_CLAUSE,
   MISSING_INPUT_CLAUSE,
+  SINGLE_COLUMN_INPUT_CLAUSE,
+  SINGLE_COLUMN_INPUT_STEP,
   recordedRelayStep,
 } from "@psi/managed/managedFailureNotice";
 import {
@@ -63,6 +65,7 @@ import {
   scheduleDueness,
   unchangedInputNote,
 } from "./scheduleSurfacingModel";
+import { matchedRecordPhrase } from "./parkedResultsModel";
 
 import type {
   ManagedExchangeFailureKind,
@@ -567,10 +570,13 @@ interface RunHistoryEntry {
   /** What stopped a run on its TURN key, and the step
    * ({@link turnKeyFailureText}). */
   failureDetail?: string;
-  /** The plain, accurate disclosure line for this entry. The run bookkeeping holds
-   * no match result, count, or row value (it is closed enums and a timestamp), so
-   * this states what the record can accurately say, not a fabricated disclosure. */
-  disclosure: string;
+  /** The plain, accurate disclosure line for this entry, as far as the run
+   * bookkeeping shows it. Absent on a run that succeeded, whose line
+   * ({@link SUCCEEDED_DISCLOSURE}) is above the list. */
+  disclosure?: string;
+  /** How many records the run matched, where its output told this party, and
+   * that the partner reported the count where it did. */
+  matched?: string;
   /** The heal note of a completed run that healed a cut rotation
    * ({@link recordedHealNote}); absent otherwise. */
   healNote?: string;
@@ -655,6 +661,8 @@ const FAILURE_KIND_LABELS: Record<
     "the SFTP server presented a fingerprint other than the one saved with " +
     "this exchange",
   "other-run-files": "files from another run were in the exchange folder",
+  "file-handling-mismatch":
+    "your partner handles the exchange files differently",
   "no-direct-connection": "your networks did not allow a direct connection",
   "terms-change": "your partner's terms and yours differ",
   cancelled: "you stopped the run",
@@ -669,6 +677,8 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
     return OVERSIZED_INPUT_CLAUSE;
   if (kind === "input" && entry.missingInput === true)
     return MISSING_INPUT_CLAUSE;
+  if (kind === "terms-shortfall" && entry.singleColumnInput === true)
+    return `${SINGLE_COLUMN_INPUT_CLAUSE}; ${SINGLE_COLUMN_INPUT_STEP}`;
   if (kind === "matching-column-blank" && entry.blankColumns !== undefined)
     return blankColumnsClause(entry.blankColumns);
   if (kind === "too-large") return tooLargeFailureClause(entry);
@@ -678,8 +688,9 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
     : `${FAILURE_KIND_LABELS[kind]}; ${relayStep}`;
 }
 
-/** The disclosure line for a run that completed. */
-const SUCCEEDED_DISCLOSURE =
+/** The disclosure line for a run that completed: once above the list for every
+ * run that succeeded, and on the row of a completed run that did not. */
+export const SUCCEEDED_DISCLOSURE =
   "Disclosed the agreed terms; the accounting of disclosures below records exactly what this run sent.";
 
 /** The disclosure line for a run that provably stopped before the terms
@@ -748,6 +759,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // (`acceptedBefore`, {@link disclosurePosition}).
   "sftp-server-key-changed": "nothing-sent",
   "other-run-files": "nothing-sent",
+  "file-handling-mismatch": "nothing-sent",
   "no-direct-connection": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
   "partner-channel-not-reliable": "nothing-sent",
@@ -803,6 +815,7 @@ function disclosurePosition(
     lastRun.changedServerKey?.acceptedBefore === true
   )
     return "send-not-ruled-out";
+  if (lastRun.stoppedAtTerms === true) return "terms-may-be-sent";
   return FAILURE_DISCLOSURE_POSITIONS[lastRun.failureKind];
 }
 
@@ -833,7 +846,7 @@ export function runHistoryEntries(
   return recentRunsOf(record).map((entry) => {
     const disclosure =
       entry.outcome === "succeeded"
-        ? SUCCEEDED_DISCLOSURE
+        ? undefined
         : entry.outcome === "skipped" || entry.appNotRunning === true
           ? SKIPPED_DISCLOSURE
           : NON_SUCCEEDED_DISCLOSURES[disclosurePosition(entry)];
@@ -843,6 +856,7 @@ export function runHistoryEntries(
         ? turnKeyFailureText(entry.turnKeyFailure, "recorded")
         : undefined;
     const failure = turnKey === undefined ? failureLabel(entry) : undefined;
+    const matched = matchedRecordPhrase(entry.matchedRecords?.count);
     return {
       at: entry.at,
       when: dateTimeLabel(new Date(entry.at)),
@@ -851,7 +865,15 @@ export function runHistoryEntries(
       ...(turnKey !== undefined
         ? { failureDetail: `${turnKey.cause} ${turnKey.step}` }
         : {}),
-      disclosure,
+      ...(disclosure !== undefined ? { disclosure } : {}),
+      ...(matched !== undefined
+        ? {
+            matched:
+              entry.matchedRecords?.reportedByPartner === true
+                ? `${matched}, reported by your partner`
+                : matched,
+          }
+        : {}),
       ...(entry.outcome === "succeeded" && entry.healedCutRotation === true
         ? { healNote: recordedHealNote(record) }
         : {}),

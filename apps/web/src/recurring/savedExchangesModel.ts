@@ -7,6 +7,8 @@
  * in the components, so the display derivation is unit-testable in Node.
  */
 
+import { ONE_FOLDER_AGAINST_TWO } from "@alcove/failure-causes/failureCause";
+
 import {
   BLANK_COLUMN_LABEL,
   blankColumnsClause,
@@ -15,7 +17,10 @@ import {
 import {
   BLANK_COLUMN_UNNAMED_CLAUSE,
   MISSING_INPUT_CLAUSE,
+  SINGLE_COLUMN_INPUT_CLAUSE,
+  SINGLE_COLUMN_INPUT_STEP,
   changedServerKeyStands,
+  fileHandlingMismatchStep,
   recordedRelayStep,
   scheduledRunFollows,
 } from "@psi/managed/managedFailureNotice";
@@ -225,7 +230,10 @@ export function relayRegistrationPendingLine(
  * last run's relay needs, where its connection did not open for want of one;
  * `allowedBlankColumns` is the document's own. */
 function tierStatus(
-  tier: Exclude<ManagedFailureTier, "sftp-server-key-changed">,
+  tier: Exclude<
+    ManagedFailureTier,
+    "sftp-server-key-changed" | "file-handling-mismatch"
+  >,
   at: string,
   entry: Partial<ManagedExchangeLastRun>,
   termsProposalStored: boolean,
@@ -247,7 +255,9 @@ function tierStatus(
         ? `Last run stopped: ${OVERSIZED_INPUT_CLAUSE} (${at}); put a smaller file in place or use the command-line tool`
         : `Last run could not use your input file (${at}); check that it is a CSV file and, if this exchange has a folder, that this app can open it`;
     case "terms-shortfall":
-      return `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
+      return entry.singleColumnInput === true
+        ? `Last run stopped before connecting: ${SINGLE_COLUMN_INPUT_CLAUSE} (${at}); ${SINGLE_COLUMN_INPUT_STEP}`
+        : `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
     case "matching-column-blank":
       if (entry.blankColumns === undefined)
         return `Last run stopped before connecting: ${BLANK_COLUMN_UNNAMED_CLAUSE} (${at}); correct the input file`;
@@ -453,6 +463,15 @@ function changedServerKeyRowStep(record: ManagedExchangeRecord): string {
         "exchange again";
 }
 
+const FILE_HANDLING_ROW_STEPS: Readonly<
+  Record<ReturnType<typeof fileHandlingMismatchStep>, string>
+> = {
+  "changed-since":
+    "you have since changed this exchange's folders, so run it again",
+  folders: `${ONE_FOLDER_AGAINST_TWO}; see the exchange's page`,
+  other: "see the exchange's page",
+};
+
 /** The last-run status line for a record. A record that has never run is treated as
  * never-run; a succeeded run names its date; a non-succeeded outcome is tiered from the
  * record's own bookkeeping ({@link readManagedFailure}) into its specific,
@@ -502,6 +521,14 @@ function lastRunStatus(
     return (
       `Last run stopped: the SFTP server's fingerprint has changed (${at}); ` +
       changedServerKeyRowStep(record)
+    );
+  if (tier === "file-handling-mismatch")
+    return (
+      "Last run stopped: your partner handles the exchange files differently " +
+      `(${at}); ` +
+      FILE_HANDLING_ROW_STEPS[
+        fileHandlingMismatchStep(record, record.lastRun?.fileHandling)
+      ]
     );
   return tierStatus(
     tier,

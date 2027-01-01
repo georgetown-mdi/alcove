@@ -28,16 +28,11 @@ import type {
 } from "@alcove/consent/termsChangeSummary";
 import type { ConfigRow } from "@components/ConfigRowList";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
-
-type DecidedTerms = Pick<
-  ManagedTermsDecision,
-  "before" | "exchangeFile" | "write"
->;
+import type { ManagedTermsChanged } from "@psi/managed/managedTermsDecision";
 
 /** What accepting the terms `decision` is for changes. */
 export function managedTermsChangeSummary(
-  decision: DecidedTerms,
+  decision: ManagedTermsChanged,
   orderText?: KeyOrderText,
 ): TermsChangeSummary {
   const { before, exchangeFile } = decision;
@@ -78,7 +73,9 @@ const ownKeyOrderText: KeyOrderText = (before, after) =>
 
 /** What this party's own change `decision` does: to the terms, and to the
  * columns its fields are read from ({@link ownColumnChanges}). */
-export function ownChangeSummary(decision: DecidedTerms): OwnChangeSummary {
+export function ownChangeSummary(
+  decision: ManagedTermsChanged,
+): OwnChangeSummary {
   const { added, removed, changed, other } = managedTermsChangeSummary(
     decision,
     ownKeyOrderText,
@@ -98,7 +95,7 @@ function ownColumnChanges({
   before,
   exchangeFile,
   write,
-}: DecidedTerms): Array<Displayable> {
+}: ManagedTermsChanged): Array<Displayable> {
   const { header } = write;
   if (header === undefined) return [];
   const linesBefore = managedFieldLines(before, before.linkageTerms, header);

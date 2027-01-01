@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { managedExchangeRunLockHeld } from "@psi/managed/managedExchangeLock";
+import {
+  managedExchangeLockHeldHere,
+  managedExchangeRunLockHeld,
+} from "@psi/managed/managedExchangeLock";
 import { managedWindowRunStage } from "@psi/managed/managedWindowRuns";
 
 import {
@@ -8,7 +11,7 @@ import {
   managedRunLockReadingReducer,
   managedRunLockReadsHeld,
 } from "./managedRunLockReading";
-import { managedRunHolder } from "./managedRunHolder";
+import { managedRunHolder, runNotStartedHere } from "./managedRunHolder";
 
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedWindowRunStage } from "@psi/managed/managedWindowRuns";
@@ -32,6 +35,11 @@ interface ManagedRunInFlight {
   /** Which run holds the exchange, as the last reading saw it
    * ({@link managedRunHolder}); `undefined` where none does. */
   holder: ManagedRunHolder | undefined;
+  /** Which run this surface did not start is going
+   * ({@link runNotStartedHere}). */
+  otherRun: ManagedRunHolder | undefined;
+  /** Where this window's run of the exchange stood at the last reading. */
+  windowStage: ManagedWindowRunStage | undefined;
   /** Re-read the record's run lock right now, updating {@link inFlight} and resolving
    * what it read. A click handler takes this rather than trusting the poll, whose
    * last reading can be a beat old. */
@@ -39,6 +47,38 @@ interface ManagedRunInFlight {
   /** Report that an operation taking the lock found it held. {@link inFlight}
    * reads true until the next poll reading begun after it. */
   lockRefused: () => void;
+}
+
+/** What a reading of the lock saw of this window. */
+interface WindowReading {
+  windowStage: ManagedWindowRunStage | undefined;
+  heldHere: boolean;
+  readDuringOwnRun: boolean;
+}
+
+const NOTHING_READ: WindowReading = {
+  windowStage: undefined,
+  heldHere: false,
+  readDuringOwnRun: false,
+};
+
+/** Read the lock of `id` and this window's part in it. A query this browser will
+ * not answer reads as free. */
+async function readLock(
+  id: string,
+  runningHere: boolean,
+): Promise<{ held: boolean; window: WindowReading }> {
+  // The lock may be released between the query and its answer.
+  const heldHereBefore = managedExchangeLockHeldHere(id);
+  const held = await managedExchangeRunLockHeld(id).catch(() => false);
+  return {
+    held,
+    window: {
+      windowStage: managedWindowRunStage(id),
+      heldHere: heldHereBefore || managedExchangeLockHeldHere(id),
+      readDuringOwnRun: runningHere,
+    },
+  };
 }
 
 /**
@@ -68,9 +108,7 @@ export function useManagedRunInFlight(
     managedRunLockReadingReducer,
     MANAGED_RUN_LOCK_READING_INITIAL,
   );
-  const [windowStage, setWindowStage] = useState<
-    ManagedWindowRunStage | undefined
-  >(undefined);
+  const [windowReading, setWindowReading] = useState(NOTHING_READ);
   const refusals = useRef(0);
 
   const recheckLock = useCallback(async (): Promise<boolean> => {
@@ -78,11 +116,11 @@ export function useManagedRunInFlight(
     // A query this browser will not answer leaves the gate open rather than shut:
     // the reading is advisory either way, since the operation behind the gate takes
     // the lock itself and refuses what this could not see.
-    const held = await managedExchangeRunLockHeld(id).catch(() => false);
-    setWindowStage(managedWindowRunStage(id));
+    const { held, window: seen } = await readLock(id, runningHere);
+    setWindowReading(seen);
     dispatchReading({ type: "read", held, refusalsBefore });
     return held;
-  }, [id]);
+  }, [id, runningHere]);
 
   const lockRefused = useCallback(() => {
     refusals.current += 1;
@@ -93,13 +131,11 @@ export function useManagedRunInFlight(
     let live = true;
     const read = () => {
       const refusalsBefore = refusals.current;
-      void managedExchangeRunLockHeld(id)
-        .catch(() => false)
-        .then((held) => {
-          if (!live) return;
-          setWindowStage(managedWindowRunStage(id));
-          dispatchReading({ type: "read", held, refusalsBefore });
-        });
+      void readLock(id, runningHere).then(({ held, window: seen }) => {
+        if (!live) return;
+        setWindowReading(seen);
+        dispatchReading({ type: "read", held, refusalsBefore });
+      });
     };
     read();
     const poll = window.setInterval(read, RUN_LOCK_POLL_MS);
@@ -107,13 +143,16 @@ export function useManagedRunInFlight(
       live = false;
       window.clearInterval(poll);
     };
-  }, [id]);
+  }, [id, runningHere]);
 
   const lockHeld = managedRunLockReadsHeld(reading);
+  const { windowStage } = windowReading;
   return {
     inFlight: runningHere || lockHeld,
     lockHeld,
     holder: managedRunHolder(lockHeld, windowStage, runningHere),
+    otherRun: runNotStartedHere({ lockHeld, ...windowReading }, runningHere),
+    windowStage,
     recheckLock,
     lockRefused,
   };

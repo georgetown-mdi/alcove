@@ -23,6 +23,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { termsTakenOnByRun } from "@alcove/exchange/protocolSetup";
 import { termsDeltaSections } from "@alcove/exchange/termsDeltaDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -143,33 +144,6 @@ function displayTermsDelta(
         break;
     }
   }
-}
-
-/**
- * The terms `change` has the run take on, with the columns the partner asks for
- * as the ones sent: where its terms state none, a run keeps its own list. A
- * column the run would not list is named alone.
- */
-function termsTakenOnByRun({
-  partnerTerms,
-  adoptedTerms,
-}: TermsChange): LinkageTerms {
-  const { payload } = adoptedTerms;
-  if (payload === undefined) return adoptedTerms;
-  const asked = partnerTerms.payload?.receive?.map(({ name }) => name);
-  const listed = payload.send ?? [];
-  return {
-    ...adoptedTerms,
-    payload: {
-      ...payload,
-      send: asked && [
-        ...listed.filter(({ name }) => asked.includes(name)),
-        ...asked
-          .filter((name) => !listed.some((column) => column.name === name))
-          .map((name) => ({ name })),
-      ],
-    },
-  };
 }
 
 /**

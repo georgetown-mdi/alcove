@@ -117,7 +117,7 @@ describe("leaving the page during a managed re-run", () => {
     // guard must change in the same commit that renders the run starting and
     // ending, with no frame between them where the two disagree.
     await expect
-      .element(page.getByText(/Connecting to your partner/))
+      .element(page.getByText(/Keep this tab open\./))
       .toBeInTheDocument();
     expect(unloadWouldBeConfirmed()).toBe(true);
 
@@ -125,7 +125,7 @@ describe("leaving the page during a managed re-run", () => {
     endRun();
 
     await expect
-      .element(page.getByText(/Connecting to your partner/))
+      .element(page.getByText(/Keep this tab open\./))
       .not.toBeInTheDocument();
     expect(unloadWouldBeConfirmed()).toBe(false);
   });

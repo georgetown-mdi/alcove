@@ -18,6 +18,7 @@ import {
 import { describe, expect, test, vi } from "vitest";
 import { BrowserSftpFileHandlingMismatchError } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
+import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { sessionLostAgainError } from "@alcove/file-sync/sftpOperationRecovery";
 import { z } from "zod";
@@ -89,6 +90,7 @@ import { SftpSessionClosedError } from "@psi/transport/browserSsh/sftp/sftpError
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { applyManagedExchangeReplacedHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { changedServerKeyText } from "@psi/managed/managedFailureNotice";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
@@ -716,11 +718,30 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
   });
 
   test("a stop during the key exchange is that state too, and one during the data exchange is told from it by its kind", () => {
-    expect(stoppedRunFailure(false).kind).toBe("stopped");
-    const cut = stoppedRunFailure(true);
+    const cause = new Error("the run was aborted");
+    expect(stoppedRunFailure(false, cause).kind).toBe("stopped");
+    const cut = stoppedRunFailure(true, cause);
     expect(cut.kind).toBe("stopped-while-exchanging");
     expect(cut.recovery).toBe("none");
     expect(cut.message).not.toContain("Run it again");
+    expect(cut.message).toContain("columns may have been sent");
+  });
+
+  test("a stop while the run asked about changed terms says that no key or column was sent", () => {
+    const refused = stoppedRunFailure(
+      true,
+      new TermsChangeRefusedError("stopped", {
+        received: undefined,
+        sent: undefined,
+        partnerDeduplicate: undefined,
+        otherTerms: ["keys"],
+      }),
+    );
+    expect(refused.kind).toBe("stopped-while-exchanging");
+    expect(refused.message).toBe(
+      "Your partner's run ends too. No linkage key or payload was sent. Your " +
+        "partner may have your terms and record count.",
+    );
   });
 
   test("a partner who never arrived is the benign no-show state, not the transport copy", () => {
@@ -1113,23 +1134,42 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     },
   );
 
-  test("a recorded no-show beside another failure names no import", () => {
-    const fields = { lastRun: missedRun(NOW) };
-    expect(
-      managedRunTierFailure(
-        "missed",
-        record({ ...SFTP_RECORD_FIELDS, ...fields }),
-        undefined,
-        NOW,
-      ),
-    ).toEqual(
-      managedRunTierFailure(
-        "transport",
-        record({ ...SFTP_RECORD_FIELDS, ...fields }),
-        undefined,
-        NOW,
-      ),
+  const RECORDED_NO_SHOW: ManagedRunFailure = {
+    kind: "transport",
+    title: "Your partner did not arrive",
+    message:
+      "Your partner did not connect during this exchange's last run. If they " +
+      "were running it too, one of you may use one folder and the other two: " +
+      "check Connection settings on this page. This exchange uses the folder " +
+      "/exchange. Otherwise, agree on a time with your partner and run it " +
+      "again.",
+    recovery: "retry",
+  };
+
+  test("recorded, says on a later visit that the folders may differ and names this side's", () => {
+    const stored = record({ ...SFTP_RECORD_FIELDS, lastRun: missedRun(NOW) });
+    expect(recordedRunFailure(stored, undefined, NOW, false)).toEqual(
+      RECORDED_NO_SHOW,
     );
+    expect(
+      recordedRunFailure(
+        record({ lastRun: missedRun(NOW) }),
+        undefined,
+        NOW,
+        false,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("recorded for a window this app was closed for, says nothing of folders", () => {
+    const stored = record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: { ...missedRun(NOW), appNotRunning: true },
+    });
+    expect(recordedRunFailure(stored, undefined, NOW, false)).toBeUndefined();
+    expect(
+      managedRunTierFailure("missed", stored, undefined, NOW).message,
+    ).not.toContain("folder");
   });
 });
 
@@ -2009,6 +2049,34 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
 });
 
 describe("classifyManagedRunFailure: a partner that handles the files differently", () => {
+  const sftpFields = (
+    retainFiles: boolean,
+    twoFolders: boolean,
+    path = "/exchange",
+  ) => ({
+    sftpRelayUrl: SFTP_RECORD_FIELDS.sftpRelayUrl,
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          username: "riverbend",
+          hostKeyFingerprint: [SFTP_RECORD_FINGERPRINT],
+          ...(twoFolders
+            ? { inboundPath: "/in", outboundPath: "/out" }
+            : { path }),
+        },
+        ...(retainFiles && {
+          options: {
+            retainFiles: true,
+            locklessRendezvous: true,
+            timestampInFilename: true,
+          },
+        }),
+      },
+      linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+    }),
+  });
   const refusal = (
     setting: "retain-files" | "lockless-rendezvous",
     thisSideOn: boolean,
@@ -2028,14 +2096,14 @@ describe("classifyManagedRunFailure: a partner that handles the files differentl
       "retain-files",
       true,
       { separateFolders: true },
-      "Your partner may use one folder while you use two. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.",
+      "Your partner may use one folder while you use two. This exchange reads from the folder /in and writes to the folder /out. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.",
     ],
     [
       "one folder",
       "retain-files",
       false,
       {},
-      "Your partner may use two folders while you use one. Ask them to change back to one and not keep the files, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
+      "Your partner may use two folders while you use one. This exchange uses the folder /exchange. Ask them to change back to one and not keep the files, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
     ],
     [
       "one folder whose files it keeps",
@@ -2059,27 +2127,73 @@ describe("classifyManagedRunFailure: a partner that handles the files differentl
       "Ask your partner to use the same file handling as this side, then run the exchange again.",
     ],
   ] as const)(
-    "with %s (%s, this side's: %s), says what differs and the step, and names no temporary problem",
+    "with %s (%s, this side's: %s), says what differs and the step after the run and on a later visit, and names no temporary problem",
     (_, setting, thisSideOn, folders, step) => {
       const error = refusal(setting, thisSideOn, folders);
       const lastRun = rerunFailureLastRun(error, NOW, false, false);
-      expect(lastRun).toMatchObject({ failureKind: "transport" });
-      expect(
-        classifyAgainstOneRecord(
-          error,
-          record({ ...SFTP_RECORD_FIELDS, lastRun }),
-          undefined,
-          NOW,
-          false,
+      expect(lastRun).toEqual({
+        at: new Date(NOW).toISOString(),
+        outcome: "failed",
+        failureKind: "file-handling-mismatch",
+        fileHandling: { setting, thisSideOn, ...folders },
+      });
+      const stored = record({
+        ...sftpFields(
+          setting === "retain-files" && thisSideOn,
+          "separateFolders" in folders,
         ),
-      ).toEqual({
+        lastRun,
+      });
+      const shown = {
         kind: "file-handling-mismatch",
         title: "Your partner handles the exchange files differently",
         message: `${error.message} ${step}`,
         recovery: "none",
-      });
+      };
+      expect(
+        classifyAgainstOneRecord(error, stored, undefined, NOW, false),
+      ).toEqual(shown);
+      expect(recordedRunFailure(stored, undefined, NOW, false)).toEqual(shown);
     },
   );
+
+  test("is a general failure once the data exchange began, since the cause says nothing was sent", () => {
+    expect(
+      rerunFailureLastRun(refusal("retain-files", false, {}), NOW, false, true),
+    ).toMatchObject({ failureKind: "transport" });
+  });
+
+  test("says to run again where the folders have changed since", () => {
+    const error = refusal("retain-files", false, {});
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    const shown = recordedRunFailure(
+      record({ ...sftpFields(true, true), lastRun }),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(shown).toMatchObject({
+      title: "Your partner handles the exchange files differently",
+      message:
+        `${error.message} You have since changed this exchange's folders, so ` +
+        "run it again.",
+      recovery: "retry",
+    });
+  });
+
+  test("escapes a folder's name, which an invitation can set", () => {
+    const error = refusal("retain-files", false, {});
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    const { message } = recordedRunFailure(
+      record({ ...sftpFields(false, false, "/ex\u202echange"), lastRun }),
+      undefined,
+      NOW,
+      false,
+    ) ?? { message: "" };
+    expect(message).toContain(
+      "This exchange uses the folder /ex\\u202echange.",
+    );
+  });
 });
 
 describe("classifyManagedRunFailure: another run's files in the folder", () => {

@@ -564,6 +564,7 @@ describe("the run's answer to a partner terms change", () => {
       expect.anything(),
       { error: expect.any(Error) },
       true,
+      undefined,
     );
     expect(keep).toHaveBeenCalledOnce();
     expect(persist).not.toHaveBeenCalled();
@@ -726,6 +727,7 @@ describe("the run's answer to a partner terms change", () => {
           }),
         },
         true,
+        { record, header },
       );
       expect(keep).toHaveBeenCalledWith(
         "id",
@@ -738,6 +740,7 @@ describe("the run's answer to a partner terms change", () => {
   test("attended, a change that cannot be accepted or kept is asked about as not kept, and refused naming the store failure", async () => {
     keep.mockRejectedValueOnce(new Error("the quota is exhausted"));
     const { record, change } = phoneChange();
+    const header = headerOver(record, LINKAGE_COLUMNS);
     const ask = vi.fn(() => Promise.resolve(false));
     await expect(
       managedTermsChangeHandler(
@@ -745,7 +748,7 @@ describe("the run's answer to a partner terms change", () => {
         ask,
         undefined,
         undefined,
-        () => ({ record, header: headerOver(record, LINKAGE_COLUMNS) }),
+        () => ({ record, header }),
       )(change),
     ).rejects.toThrow(
       `${TERMS_CHANGE_NOT_SUPPLIED_REASON}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
@@ -755,6 +758,7 @@ describe("the run's answer to a partner terms change", () => {
       change,
       expect.anything(),
       false,
+      { record, header },
     );
   });
 
@@ -777,6 +781,7 @@ describe("the run's answer to a partner terms change", () => {
       change,
       { decision: expect.objectContaining({ acceptable: true, missing: [] }) },
       false,
+      { record, header },
     );
     const [, write] = persist.mock.calls[0];
     expect(
@@ -833,9 +838,11 @@ describe("the run's bookkeeping", () => {
       partnerDeduplicate: undefined,
       otherTerms: [],
     });
-    expect(rerunFailureLastRun(refusal, at, aborted, true)).toMatchObject({
+    expect(rerunFailureLastRun(refusal, at, aborted, true)).toEqual({
+      at: new Date(at).toISOString(),
       outcome: "failed",
       failureKind,
+      ...(aborted && { stoppedAtTerms: true }),
     });
   });
 

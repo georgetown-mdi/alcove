@@ -15,6 +15,7 @@ import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { columnSending } from "@alcove/consent/termsChangeSummary";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
+import { termsTakenOnByRun } from "@alcove/exchange/protocolSetup";
 
 import {
   changesMatching,
@@ -28,14 +29,24 @@ import { persistManagedExchangeTermsChange } from "./managedExchangeStore";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { readManagedInputHeader } from "./managedInputHandle";
 
+import type {
+  ManagedTermsChangeWrite,
+  ManagedTermsOverInput,
+} from "./managedRecordTerms";
 import type { ColumnSending } from "@alcove/consent/termsChangeSummary";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedInputHeader } from "./managedTermsColumns";
 import type { ManagedInputSource } from "./managedInputHandle";
-import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import type { UnsatisfiedFieldColumn } from "@alcove/standardization/linkageSatisfiability";
+
+/** The record a run in progress reads, and its input file's header. */
+export interface ManagedTermsRunInput {
+  record: ManagedExchangeRecord;
+  header: ManagedInputHeader;
+}
 
 /** A terms change applied between runs, or by a run it cannot continue. */
 export type ManagedTermsApplyWrite = Exclude<
@@ -43,13 +54,19 @@ export type ManagedTermsApplyWrite = Exclude<
   { scope: "run" }
 >;
 
-/** What taking changed terms on does to a saved exchange. */
-export interface ManagedTermsDecision {
-  write: ManagedTermsApplyWrite;
+/** Two documents of a saved exchange a terms change is shown between. */
+export interface ManagedTermsChanged {
+  /** What the change is made over, and this party's choices over it. */
+  write: ManagedTermsOverInput | ManagedTermsApplyWrite;
   /** The document the exchange holds. */
   before: ExchangeSpec;
   /** The document accepting the change stores. */
   exchangeFile: ExchangeSpec;
+}
+
+/** What taking changed terms on does to a saved exchange. */
+export interface ManagedTermsDecision extends ManagedTermsChanged {
+  write: ManagedTermsApplyWrite;
   /** Whether the change cannot be decided on until the input file is read. */
   inputNeeded: boolean;
   /** Whether the dates of a column the operator chose are still to be read. */
@@ -162,6 +179,26 @@ export function decideManagedTermsChange(
   };
 }
 
+/** What a run that goes on under `change` changes in the exchange it read,
+ * shown as the command line's run shows the same change. It is not what
+ * accepting writes: a partner's own duplicate setting, which the run keeps no
+ * record of, is stated too. */
+export function managedRunTermsChanged(
+  { record, header }: ManagedTermsRunInput,
+  change: Pick<TermsChange, "adoptedTerms" | "partnerTerms">,
+): ManagedTermsChanged {
+  const before = record.exchangeFile;
+  return {
+    write: { header },
+    before,
+    exchangeFile: {
+      ...before,
+      linkageTerms: termsTakenOnByRun(change),
+      expectedPartnerDeduplicate: change.partnerTerms.deduplicate,
+    },
+  };
+}
+
 /** The columns of this party's that taking the terms on starts or stops
  * sending the partner, and those it sends either way. The choice of columns
  * stays as stored, and the terms' `output` and algorithm decide whether a run
@@ -170,10 +207,7 @@ export function managedSendingChange({
   before,
   exchangeFile,
   write,
-}: Pick<
-  ManagedTermsDecision,
-  "before" | "exchangeFile" | "write"
->): ColumnSending {
+}: ManagedTermsChanged): ColumnSending {
   const sentUnder = ({ linkageTerms, metadata }: ExchangeSpec) =>
     payloadSendStatedFromMetadata(linkageTerms)
       ? disclosedColumnNames(

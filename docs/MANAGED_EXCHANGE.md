@@ -830,10 +830,13 @@ how far it is, or how it ended.
   accept your partner's changed terms, and names the exchange. Opening another
   page, or clicking outside the question, does not answer it. Two questions are
   asked one after the other.
-- **Stop this run**, on the exchange's page, ends the run. While the run still
-  waits for your partner, nothing was sent, and nothing is recorded. Once it is
-  exchanging data, your partner's run ends too, and some of your columns may
-  have been sent: check the [accounting of
+- **Stop this run** takes the place of **Run exchange** on the exchange's page
+  while the run goes on, and ends it. While the run still
+  waits for your partner, which the page says, nothing was sent, and nothing is
+  recorded. Stopped at the question about your partner's changed terms, it sent
+  no linkage key or payload, and your partner may have your terms and record
+  count. Once it is exchanging data, your partner's run ends too, and some of
+  your columns may have been sent: check the [accounting of
   disclosures](#the-accounting-of-disclosures).
 
 **If you leave the page of a run you started**, the files that are not in the
@@ -931,7 +934,11 @@ A failed run's title is one of these:
   can lose or reorder messages, which this browser refused before anything was
   sent; or their data [did not follow the exchange
   protocol](#partner-data-that-does-not-follow-the-protocol) or their run
-  stopped as matching started.
+  stopped as matching started; or, over SFTP, their run handles the exchange
+  files differently, which can mean that one of you uses one folder and the
+  other two. The exchange's page names this exchange's folders. The side that
+  does not see the other's files reports that its partner did not arrive, so the
+  page then names the folders too.
 - **Your partner's data could not be used.** Your records were sent, but there
   is no result. The text says to contact your partner, and names the next
   scheduled run, which sends your records again (see [Partner data that does not
@@ -1107,8 +1114,9 @@ both files supply. The run control stays enabled. The message names no key or
 field, since that detail is partner-authored.
 
 Where the file read as a single column, the usual result of a field separator
-other than the one the exchange reads it by, the next visit and the notification
-name the separator as the fix instead. The separator is one of the exchange's
+other than the one the exchange reads it by, the next visit, the
+saved-exchanges list, the run history and the notification name the separator as
+the fix instead. The separator is one of the exchange's
 **Local settings**; choosing another re-reads the input file and says whether it
 then covers every agreed key, before the change is saved.
 
@@ -2000,6 +2008,10 @@ control creates an invitation either, and the page says where the run is:
 
 This lifts on its own once the run finishes, whatever it finished with.
 
+The top of the exchange's page also says where a run you did not start from that
+page is, and **Run exchange** is off until it ends. For a scheduled run that is
+waiting in this window, it says to turn off the schedule to stop it.
+
 ### Expiry is its own state, never routed through attack framing
 
 An expired shared secret (`expires` in the past) is detected **before** any
@@ -2376,9 +2388,9 @@ next run (below). How each write is stored:
 A partner that changed its terms since your last run, most often by adding or
 dropping a payload column, just runs. Your run meets the change at the terms
 exchange, after the handshake and before any linkage key or payload moves. A
-change the run can go on under is shown as the command line shows it ([When your
-partner's terms change](CLI.md#when-your-partners-terms-change)), and one that
-stops the run is shown as a terms update is.
+change is shown as a terms update is, by what it changes for this exchange. Terms
+this exchange cannot take are shown as the command line shows them ([When your
+partner's terms change](CLI.md#when-your-partners-terms-change)).
 
 - **A run you started from this page** asks, on whichever page of the app is
   open. **Accept** saves your partner's
@@ -2765,7 +2777,9 @@ exchange. Removing the exchange stops a run of it that still waits for your
 partner, and nothing is sent after the removal. In another window that run ends
 once your partner connects. A run already exchanging data goes on: it may still
 send data to your partner, and this browser keeps no record of it. While a run
-is under way, in this tab or another, the confirmation says which.
+is under way, in this tab or another, the confirmation says which. If your
+partner connects after the confirmation said that removing stops the run,
+removing still stops it, and your partner's run ends too.
 Removal is local: it does not notify your partner, whose copy stands
 until they remove it or a re-invite replaces it. It is not secret expiry: it
 erases this party's stored information whatever the secret's state. Removal

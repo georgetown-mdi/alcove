@@ -328,7 +328,7 @@ describe("the run action while the browser reports a network no request reaches"
     },
   );
 
-  const runningLine = () => page.getByText(/Connecting to your partner/);
+  const runningLine = () => page.getByText(/Waiting for your partner/);
 
   test.each(SAVED_EXCHANGES)(
     "on a $channel exchange, a press whose request fails starts no run and says why",
