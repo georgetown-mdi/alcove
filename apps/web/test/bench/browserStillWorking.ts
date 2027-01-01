@@ -582,7 +582,7 @@ async function main(): Promise<void> {
   if (
     record.error !== undefined ||
     !record.outcome.matched ||
-    record.visibility?.hiddenThroughLongestStep === false
+    record.visibility?.hiddenThroughLongestStep !== true
   )
     process.exitCode = 1;
 

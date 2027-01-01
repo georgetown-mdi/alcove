@@ -13,11 +13,10 @@ import type { AddressInfo } from "node:net";
 import type { CDPSession } from "playwright";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-// What the browser memory benches (browserSameSizeRound.ts,
-// browserWrappedRound.ts and browserFullQueue.ts) share: bundling a page or the
-// shipped PSI worker, the local server set bytes move through, the renderer's
-// resident set, the page's memory sampled through a run, and the worker's V8
-// heap read from V8's collection trace.
+// What the browser benches share: bundling a page or the shipped PSI worker,
+// the local server set bytes move through, the renderer's resident set, the
+// page's memory sampled through a run, and the worker's V8 heap read from V8's
+// collection trace.
 
 /** The value after `--name` on the bench's command line, or `fallback`. */
 export function flagValue(name: string, fallback: string): string {
