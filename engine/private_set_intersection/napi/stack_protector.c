@@ -60,7 +60,8 @@ __attribute__((constructor(0), no_stack_protector)) static void set_guard(
     void) {
   if (getentropy(&__stack_chk_guard, sizeof __stack_chk_guard) != 0) {
     STOP("The PSI engine stopped this program because the system gave it no "
-         "random bytes.\n");
+         "random bytes. Check that its sandbox or container allows the "
+         "getrandom system call.\n");
   }
   // As in glibc, the first byte is zero, so that a string read past its end
   // stops before the guard.
