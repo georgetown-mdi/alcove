@@ -995,6 +995,8 @@ The command names each entry before it asks, and under `--dry-run`, for example:
 Linkage field "ssn" has another type in the new terms, so its entry in your standardization block is replaced by the built-in cleaning for SSN (last 4), from your column "ssn".
 ```
 
+Where an update is too large to show whole, the output says that part of it is not shown.
+
 A replaced entry does not keep steps you added to the old one. Where it reads dates, the sentence names the layout: if yours are in another, set `input_format` in that entry after you apply the update. The rule in full: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#what-applying-writes).
 
 ## Recurring exchange

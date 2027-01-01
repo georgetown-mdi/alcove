@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -116,4 +116,61 @@ test("the warning names each field cleaned as another type, and only those", () 
   ]);
   expect(cleanedAsAnotherTypeWarning([born], terms, config)).toBeUndefined();
   expect(cleanedAsAnotherTypeWarning(undefined, terms, config)).toBeUndefined();
+});
+
+describe("a value in an entry's sentence that is not shown whole", () => {
+  const LONG = "n".repeat(300);
+  const KEY_HEADER = "-----BEGIN PRIVATE KEY-----";
+  const CUT = "Part of this is not shown here.";
+  const ASK = `${CUT} Ask your partner for the rest.`;
+
+  const removed = (field: string): string | undefined =>
+    sentences(
+      [{ ...SSN, output: field }, SSN],
+      termsOver({ [field]: "ssn", id: "ssn" }),
+      termsOver({ id: "ssn" }),
+    )[0];
+
+  const replaced = (column: string): string | undefined =>
+    cleaningChangeSentences(
+      configuredCleaningChange(
+        {
+          metadata: [{ ...METADATA[0]!, name: column }],
+          standardization: [SSN],
+        },
+        termsOver({ id: "ssn" }),
+        termsOver({ id: "date_of_birth" }),
+      ),
+    )[0];
+
+  test.each([
+    { name: "over the display length", field: LONG },
+    { name: "redacted", field: KEY_HEADER },
+  ])(
+    "a field name $name is followed by the statement and who to ask",
+    ({ field }) => {
+      expect(removed(field)).toMatch(
+        new RegExp(`is removed\\. ${ASK.replaceAll(".", "\\.")}$`),
+      );
+      expect(removed(field)).not.toContain(field);
+    },
+  );
+
+  test("a short name has no such statement", () => {
+    expect(removed("stray")).toMatch(/is removed\.$/);
+    expect(replaced("born")).toMatch(/set input_format in that entry\.$/);
+  });
+
+  test.each([
+    { name: "over the display length", column: LONG },
+    { name: "redacted", column: KEY_HEADER },
+  ])(
+    "a column of this party's own $name is stated with no partner to ask",
+    ({ column }) => {
+      expect(replaced(column)).toMatch(
+        new RegExp(`in that entry\\. ${CUT.replaceAll(".", "\\.")}$`),
+      );
+      expect(replaced(column)).not.toContain(column);
+    },
+  );
 });

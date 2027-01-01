@@ -8,6 +8,13 @@ import {
   compactFieldTypeLabel,
   inDisplayQuotes,
 } from "@alcove/consent/invitationSummary";
+import {
+  quoted,
+  shown,
+  shownSentence,
+  withoutAskingPartner,
+} from "@alcove/consent/termsChangeSummary";
+import type { Shown } from "@alcove/consent/termsChangeSummary";
 import { changedPartnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -50,27 +57,35 @@ export function configuredCleaningChange(
     : undefined;
 }
 
-function entryChangeSentence({
-  field,
-  type,
-  hadField,
-  replacement,
-}: CleaningEntryChange): Displayable {
-  const name = nameInQuotes(field);
+/** What happens to the entry for the field `name`. */
+function entryChangeLine(
+  name: Shown,
+  { type, hadField, replacement }: CleaningEntryChange,
+): Shown {
   const why =
     type === undefined
-      ? displayText`The new terms do not have linkage field ${name}`
+      ? shown`The new terms do not have linkage field ${name}`
       : hadField
-        ? displayText`Linkage field ${name} has another type in the new terms`
-        : displayText`Your current terms do not have linkage field ${name}`;
-  const entry = displayText`${why}, so its entry in your standardization block is`;
+        ? shown`Linkage field ${name} has another type in the new terms`
+        : shown`Your current terms do not have linkage field ${name}`;
+  const entry = shown`${why}, so its entry in your standardization block is`;
   if (type === undefined || replacement === undefined)
-    return displayText`${entry} removed.`;
-  const replaced = displayText`${entry} replaced by the built-in cleaning for ${compactFieldTypeLabel(type)}, from your column ${nameInQuotes(replacement.input)}.`;
+    return shown`${entry} removed.`;
+  const cleaning = { words: compactFieldTypeLabel(type), cut: false };
+  const replaced = shown`${entry} replaced by the built-in cleaning for ${cleaning}, from your column ${quoted(replacement.input)}.`;
   const layout = statedDateInputFormat(replacement.steps ?? []);
   return layout === undefined
     ? replaced
-    : displayText`${replaced} Its dates are read as ${nameInQuotes(layout)}. If yours are in another layout, set input_format in that entry.`;
+    : shown`${replaced} Its dates are read as ${quoted(layout)}. If yours are in another layout, set input_format in that entry.`;
+}
+
+/** {@link entryChangeLine}, saying so where part of it is not shown. The
+ * partner is asked for the rest only where the field's name is what is cut:
+ * the column and the layout are this party's own. */
+function entryChangeSentence(change: CleaningEntryChange): Displayable {
+  const name = quoted(change.field);
+  const sentence = shownSentence(entryChangeLine(name, change));
+  return name.cut ? sentence : withoutAskingPartner(sentence);
 }
 
 /** What `change` does to the cleaning, a sentence for each entry. */
