@@ -7,6 +7,10 @@ import { describe, expect, test } from "vitest";
 
 import { FileSyncConnection } from "../src/fileSyncConnection.ts";
 import { makeMockClient } from "../src/testing/memoryFileTransport.ts";
+import {
+  renameRejection,
+  sessionLostAgainError,
+} from "../src/sftpOperationRecovery.ts";
 
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { FileTransportClient } from "../src/fileSyncConnection.ts";
@@ -171,6 +175,24 @@ describe("delete mode", () => {
     await expect(
       second.conn.clearInterruptedRun(interruptedRun(first)),
     ).rejects.toThrow("delete not supported");
+  });
+
+  test("a stop message whose rename is cut off twice ends the clearing with the server's limit", async () => {
+    const files: Files = new Map();
+    const first = await openParty(files);
+    first.conn.synchronize().catch(() => {});
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    first.interrupt();
+    const partner = await openParty(files);
+    await partner.conn.synchronize();
+    const cutOff = sessionLostAgainError(new Error("the session dropped"));
+    const second = await openParty(files, {}, undefined, {
+      renameError: renameRejection(cutOff, `${DIR}/stop.json`) as Error,
+    });
+    await expect(
+      second.conn.clearInterruptedRun(interruptedRun(first)),
+    ).rejects.toBe(cutOff);
+    await partner.conn.close();
   });
 
   // The partner that joined a waiting hello has written its own and waits for

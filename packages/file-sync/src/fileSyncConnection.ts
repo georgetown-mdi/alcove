@@ -59,7 +59,7 @@ import {
   type InterruptedRunOutcome,
 } from "./internal/interruptedRun.ts";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
-import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
+import { renameOwnControlTemp } from "./internal/fileSyncWrite.ts";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -1579,7 +1579,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         flags: "w",
         encoding: null,
       });
-      await renameOwnTemp(this.client, tempPath, finalPath, name);
+      await renameOwnControlTemp(this.client, tempPath, finalPath, name);
     } catch (err) {
       await this.client.safeDelete(tempPath);
       throw err instanceof Error ? err : new Error(errorMessage(err));

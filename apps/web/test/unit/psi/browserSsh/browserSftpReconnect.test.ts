@@ -353,6 +353,24 @@ describe("an operation a dropped session cuts off", () => {
     },
   );
 
+  test.each(["none", "done"] as const)(
+    "a rename cut off again at its repeat, its effect %s, is undetermined, over the server's limit",
+    async (effect) => {
+      const server = await connected();
+      server.files.set(TEMP, bytes(4));
+      server.live.cuts = [{ operation: "rename", effect: "none" }];
+      server.laterCuts = [{ operation: "rename", effect }];
+      const error = await failure(server.transport.rename(TEMP, MESSAGE));
+      expect(error).toBeInstanceOf(TransportWriteIndeterminateError);
+      expect((error as Error).message).toContain(`Destination: ${MESSAGE}`);
+      expect(failureCauseOf((error as Error).cause)).toEqual({
+        kind: "sftp-sessions-cut-off",
+      });
+      expect(server.live.count("stat")).toBe(0);
+      expect(server.dials).toBe(2);
+    },
+  );
+
   describe("a delete of the message last read", () => {
     const read = Uint8Array.of(1, 0, 0, 4, ...bytes(200));
     const next = Uint8Array.of(1, 0, 0, 5, ...bytes(200));

@@ -18,6 +18,7 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
+  renameRejection,
   sessionLostAgainError,
 } from "@alcove/file-sync/sftpOperationRecovery";
 import {
@@ -1444,7 +1445,9 @@ export class BrowserSftpTransport implements FileTransportClient {
           exists: (path) =>
             this.tracked(session, (sftp) => this.existsOn(sftp, path)),
         }),
-    );
+    ).catch((error: unknown) => {
+      throw renameRejection(error, toPath);
+    });
   }
 
   /**

@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, expect, vi } from "vitest";
+import { TransportWriteIndeterminateError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
@@ -121,6 +122,25 @@ inProcessOnly.for([
 
     await quietly(() => party.adapter.delete(party.remoteFile));
     expect(await isThere(party.file)).toBe(false);
+  },
+);
+
+inProcessOnly(
+  "a rename and its repeat, each cut off by a disconnect with reason 2, are undetermined",
+  async () => {
+    const party = await partyWithMessage();
+    const failure = await quietly(async () => {
+      const renaming = failureOf(
+        party.adapter.rename(party.remoteFile, `${party.remote}/renamed.json`),
+      );
+      for (const op of ["RENAME", "RENAME"] as const)
+        await disconnectAt(party, op, PROTOCOL_ERROR);
+      return renaming;
+    });
+    expect(failure).toBeInstanceOf(TransportWriteIndeterminateError);
+    const rendered = renderFailureForOperator(failure);
+    expect(rendered).toMatch(/\ncaused by: .*keeps ending the connection/);
+    expect(rendered).toMatch(/\ncaused by: .*PROTOCOL_ERROR/);
   },
 );
 

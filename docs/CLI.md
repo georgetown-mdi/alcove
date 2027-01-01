@@ -1260,7 +1260,7 @@ Some SFTP servers close a session after a set time, such as ten minutes, however
 
 To run this way from the start, use `--connection-per-poll`, or set `connection_per_poll: true` under `connection.options`. Both are described in [SFTP-only options](EXCHANGE_REFERENCE.md#sftp-only-options).
 
-A run ends (exit 69), saying that the server keeps ending the connection, where one step of it, such as sending a large file, takes longer than the server allows a session. Ask whoever runs the server whether that limit can be raised. With [`--write-without-renaming`](#a-server-that-does-not-allow-renames), a run cut off in this way while sending says instead that the message may or may not have reached the partner and to start again in a clean directory, and names the server's limit only in a `caused by` line below.
+A run ends (exit 69), saying that the server keeps ending the connection, where one step of it, such as sending a large file, takes longer than the server allows a session. Ask whoever runs the server whether that limit can be raised. Where that step was renaming a written message into place or, with [`--write-without-renaming`](#a-server-that-does-not-allow-renames), sending a message, the run says instead that the message may or may not have reached the partner and to start again in a clean directory, and names the server's limit only in a `caused by` line below.
 
 ### A server that does not allow renames
 

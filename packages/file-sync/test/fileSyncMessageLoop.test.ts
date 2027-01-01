@@ -39,6 +39,7 @@ import { abortMarkerName } from "../src/abortMarker.ts";
 import { cancellableDelay } from "../src/internal/fileSyncConstants.ts";
 import {
   reissueRename,
+  renameRejection,
   sessionLostAgainError,
 } from "../src/sftpOperationRecovery.ts";
 import {
@@ -482,6 +483,45 @@ describe("FileSyncMessageLoop counter commit points", () => {
     await expect(f.loop.send({ a: 1 })).rejects.toBeInstanceOf(
       TransportWriteIndeterminateError,
     );
+    const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+    expect(failureCauseOf(refused)).toEqual({
+      kind: "message-write-unconfirmed",
+      failure: "sequence-spent",
+      seq: 0,
+    });
+    expect(renames).toBe(1);
+    expect([...files.keys()]).toEqual([]);
+  });
+
+  test("a rename cut off twice spends its seq slot and names the server's limit beneath", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    let renames = 0;
+    // The first write lands and is consumed before its reply, and the repeat
+    // loses its session too.
+    f.client.rename = async (from: string, to: string) => {
+      renames += 1;
+      await realRename(from, to);
+      if (renames > 1) return;
+      files.delete(to);
+      throw renameRejection(
+        sessionLostAgainError(new Error("the session dropped")),
+        to,
+      );
+    };
+
+    const rejected = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+    expect(rejected).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(failureCauseOf(rejected)).toEqual({
+      kind: "message-write-unconfirmed",
+      failure: "rename-unconfirmed",
+    });
+    const [first, ...beneath] =
+      sanitizeErrorForDisplay(rejected).split("\ncaused by: ");
+    expect(first).toContain("may or may not have reached the partner");
+    expect(beneath.join("\n")).toContain("keeps ending the connection");
+
     const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
     expect(failureCauseOf(refused)).toEqual({
       kind: "message-write-unconfirmed",

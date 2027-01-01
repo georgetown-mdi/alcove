@@ -21,6 +21,10 @@ import {
 import { makeMockClient } from "../src/testing/memoryFileTransport.ts";
 import { abortMarkerName } from "../src/abortMarker.ts";
 import {
+  renameRejection,
+  sessionLostAgainError,
+} from "../src/sftpOperationRecovery.ts";
+import {
   LOCK_HELLO_BODY,
   helloBodyFor,
   helloName,
@@ -560,6 +564,52 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
     const conn = party(ID_A, a.client, {});
 
     await expect(conn.synchronize()).rejects.toBe(hostDenied);
+  });
+});
+
+describe("with the mode off, a rename cut off twice names the server's limit first", () => {
+  const locklessHello = helloBodyFor({
+    locklessRendezvous: true,
+    retainFiles: false,
+  });
+
+  test.each<{
+    file: string;
+    name: string;
+    partnerHello?: [string, Buffer];
+    options?: PartyOptions;
+  }>([
+    { file: "the first party's hello", name: helloName(ID_B) },
+    {
+      file: "the joining party's sentinel",
+      name: joiningName(ID_B),
+      partnerHello: [helloName(ID_A), LOCK_HELLO_BODY],
+    },
+    {
+      file: "the joining party's hello",
+      name: helloName(ID_B),
+      partnerHello: [helloName(ID_A), LOCK_HELLO_BODY],
+    },
+    {
+      file: "an ack",
+      name: locklessHelloAckName(ID_B, ID_A),
+      partnerHello: [helloName(ID_A, locklessHello), locklessHello],
+      options: { locklessRendezvous: true },
+    },
+  ])("at $file", async ({ name, partnerHello, options }) => {
+    const files = new Map<string, Buffer>();
+    if (partnerHello !== undefined)
+      files.set(`${DIR}/${partnerHello[0]}`, partnerHello[1]);
+    const b = recordingClient(files);
+    const cutOff = sessionLostAgainError(new Error("the session dropped"));
+    const performRename = b.client.rename;
+    b.client.rename = (from, to) =>
+      baseName(to) === name
+        ? Promise.reject(renameRejection(cutOff, to) as Error)
+        : performRename(from, to);
+    const conn = party(ID_B, b.client, options ?? {});
+
+    await expect(conn.synchronize()).rejects.toBe(cutOff);
   });
 });
 

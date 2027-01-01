@@ -22,7 +22,7 @@ import {
 } from "../fileSyncNames.ts";
 import { messageFilename } from "../fileSyncMessageLoop.ts";
 import { joinFileSyncPath } from "./fileSyncPath.ts";
-import { renameOwnTemp } from "./fileSyncWrite.ts";
+import { renameOwnControlTemp } from "./fileSyncWrite.ts";
 
 import type { FileTransportClient } from "../fileSyncConnection.ts";
 import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
@@ -178,7 +178,7 @@ async function publish(
   const tempPath = joinFileSyncPath(outboundPath, `temp-${uuidv4()}.tmp`);
   try {
     await write(tempPath);
-    await renameOwnTemp(client, tempPath, finalPath, name);
+    await renameOwnControlTemp(client, tempPath, finalPath, name);
   } catch (err) {
     await deps.discardTemp(tempPath);
     throw err;

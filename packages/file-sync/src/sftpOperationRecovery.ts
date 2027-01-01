@@ -67,6 +67,8 @@ export function failedByLosingItsSession(error: unknown): boolean {
   );
 }
 
+class SessionLostAgainError extends Error {}
+
 /**
  * The rejection of an operation whose repeat lost its session too, `lost` being
  * the repeat's own failure. It is not tried a third time: a step longer than
@@ -84,7 +86,7 @@ export function sessionLostAgainError(lost: unknown): Error {
     return lost;
   const cause: FailureCause = { kind: "sftp-sessions-cut-off" };
   return markFailureCause(
-    new Error(failureCauseSentence(cause), { cause: lost }),
+    new SessionLostAgainError(failureCauseSentence(cause), { cause: lost }),
     cause,
   );
 }
@@ -267,6 +269,31 @@ export function reissueRename(
     }
     throw indeterminateWriteError(error, toPath);
   });
+}
+
+/**
+ * What a transport rejects a rename to `toPath` with, `error` being what the
+ * rename and its repeat came to. A repeat that lost its session too leaves the
+ * write undetermined, since either attempt may have taken effect. One the
+ * server answered with a status first, its session then lost, is unchanged.
+ */
+export function renameRejection(error: unknown, toPath: string): unknown {
+  return error instanceof SessionLostAgainError &&
+    typeof codeOf(error.cause) !== "number"
+    ? indeterminateWriteError(error, toPath)
+    : error;
+}
+
+/**
+ * `error`, or the one naming the server's limit where {@link renameRejection}
+ * made `error` from it: for a file with no sequence number to keep from being
+ * used again, whose reader is better told of the limit first.
+ */
+export function sessionLimitFirst(error: unknown): unknown {
+  return error instanceof TransportWriteIndeterminateError &&
+    error.cause instanceof SessionLostAgainError
+    ? error.cause
+    : error;
 }
 
 /**

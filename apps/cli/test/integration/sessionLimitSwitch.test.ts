@@ -4,7 +4,10 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
-import { HostKeyRefusedError } from "@alcove/errors/errors";
+import {
+  HostKeyRefusedError,
+  TransportWriteIndeterminateError,
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
@@ -258,6 +261,45 @@ inProcessOnly.each([[1], [3]])(
     } finally {
       await adapter.end().catch(() => {});
       await srv.stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+inProcessOnly(
+  "a message whose rename is cut off twice is unconfirmed, and its number is not used again",
+  async () => {
+    const { srv, run, stop } = await switchedRun(20);
+    const tear = srv.sessionControls.renameTear;
+    try {
+      // The first rename does nothing; the repeat lands, and the message is
+      // taken before its reply.
+      tear.tearBeforeRenameLands = true;
+      tear.tearAfterRenameLands = true;
+      tear.consumeDestinationAtTear = true;
+      const [failure] = await withCapturedLogs(() =>
+        failureOf(run.send({ message: "one" })),
+      );
+      expect(tear.tearAfterRenameLands).toBe(false);
+      expect(failure).toBeInstanceOf(TransportWriteIndeterminateError);
+      expect(failureCauseOf(failure)).toEqual({
+        kind: "message-write-unconfirmed",
+        failure: "rename-unconfirmed",
+      });
+      const unconfirmed = (failure as Error).cause as Error;
+      expect(failureCauseOf(unconfirmed.cause)).toEqual({
+        kind: "sftp-sessions-cut-off",
+      });
+      expect(
+        failureCauseOf(await failureOf(run.send({ message: "two" }))),
+      ).toEqual({
+        kind: "message-write-unconfirmed",
+        failure: "sequence-spent",
+        seq: 0,
+      });
+    } finally {
+      tear.reset();
+      await stop();
     }
   },
   TEST_TIMEOUT_MS,

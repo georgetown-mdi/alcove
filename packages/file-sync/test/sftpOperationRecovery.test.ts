@@ -21,6 +21,8 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
+  renameRejection,
+  sessionLimitFirst,
   sessionLostAgainError,
 } from "../src/sftpOperationRecovery.ts";
 
@@ -69,6 +71,50 @@ describe("a repeat that lost its session too", () => {
     ["a stall", new TransportOperationStalledError("stalled")],
   ])("%s, which the callers test for, is returned as it is", (_name, error) => {
     expect(sessionLostAgainError(error)).toBe(error);
+  });
+});
+
+describe("a rename cut off twice", () => {
+  const toPath = "/out/1.json";
+
+  test.each([
+    ["no code", lost],
+    ["a code of this side's own", withCode("ERR_NOT_CONNECTED")],
+  ])(
+    "is undetermined, over the error that names the server's limit: %s",
+    async (_name, again) => {
+      const cutOff = sessionLostAgainError(again);
+      const rejection = renameRejection(cutOff, toPath);
+      await expectUndetermined(
+        Promise.reject(rejection as Error),
+        cutOff,
+        toPath,
+      );
+      expect(sessionLimitFirst(rejection)).toBe(cutOff);
+    },
+  );
+
+  test.each([2, 3, 4])(
+    "status %i, answered before the session was lost, is no unknown outcome",
+    (code) => {
+      const cutOff = sessionLostAgainError(withCode(code));
+      expect(renameRejection(cutOff, toPath)).toBe(cutOff);
+    },
+  );
+
+  test.each<[string, unknown]>([
+    ["a first loss", lost],
+    ["a refusal", withCode(4)],
+    ["a stall", new TransportOperationStalledError("stalled")],
+    ["an undetermined write", indeterminateWriteError(lost, toPath)],
+    // A host key refused over the loss ends the run by its own class.
+    [
+      "an error over a second loss",
+      new Error("refused", { cause: sessionLostAgainError(lost) }),
+    ],
+  ])("%s is returned as it is", (_name, error) => {
+    expect(renameRejection(error, toPath)).toBe(error);
+    expect(sessionLimitFirst(error)).toBe(error);
   });
 });
 
