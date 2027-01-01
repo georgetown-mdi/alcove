@@ -34,7 +34,15 @@ it waits on a stated trigger -- and counts them. Re-test their triggers with
 - node .claude/scripts/parked-triggers.mjs 9 10
 which prints fired, not fired or cannot answer per parked item. A fired item
 is a candidate like any other, its line ending "trigger fired -- <the
-trigger>"; do not list or fetch the rest.
+trigger>"; do not list or fetch the rest, except for an owed brief, next.
+
+Find every open item owed a handoff brief, whatever its rank and parked ones
+included: a line of its body starts "Brief owed since", after a list marker or
+none. This prints the open items holding those words:
+  node .claude/scripts/find-rulings.mjs --fresh --section board Brief owed since |
+    grep -E '^((9|10)/|could not search board)' | grep -v '\[Done\]'
+Fetch each one's body and keep those with the line. On "could not search
+board", run it again once, then report the board as not searched.
 
 Read the bodies of every In Progress item and of the plausible next
 candidates with node .claude/scripts/fetch-issues.mjs <board> <itemId>... --
@@ -55,9 +63,9 @@ the route once: /etc/alcove-egress-proxy/filter lists .internal names, and that
 section's status command, with -o BatchMode=yes -o ConnectTimeout=10, prints a
 guest's state. If either fails, it is a host step like any other.
 
-Before listing an In Progress item or a candidate (the up-to-10 pool you
-would otherwise list; not every item on the boards), check whether merged work
-already delivered it:
+Before listing an item owed a brief, an In Progress item or a candidate (the
+up-to-10 pool you would otherwise list; not every item on the boards), check
+whether merged work already delivered it:
 - Its body: a "Delivered by:" line, naming merged PRs or a host result
   path; a merged PR cited as landing the work
   ("done, #N", "merged as #N", "Implemented by #N", "Settled in #N",
@@ -85,7 +93,8 @@ already delivered it:
   count it only when it does what the item's acceptance criteria ask.
 
 Return ONLY this, as raw text (it is data for the caller, not a message):
-1. In Progress items first, then up to 10 candidates, one line each:
+1. Every item owed a brief, then In Progress items, then up to 10
+   candidates, one line each:
    <board> <itemId> [<status>] [<epic>/<order>] <title> -- <why now, or the
    blocker>
    A candidate a "Part of" PR partly delivered says so: "partly delivered by
@@ -126,7 +135,9 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    body already cites its Decision item or host-session seed is listed with
    that citation and no action tag. One whose body has a "Decision item owed
    since <date>: ..." line is listed with that line in place of a new action
-   tag; a "Brief owed since" line changes no tag. One whose body cites a
+   tag. An item owed a brief ends "action: handoff -- write the owed brief:
+   <the host step its line names>", or takes the host-session tag when one of
+   the conditions above applies. One whose body cites a
    handoff brief and no result: when a file named like the brief but ending
    .result.md stands beside it, the run has started, so the line ends "action:
    handoff -- read <the result's path>"; otherwise it ends "action: handoff --
@@ -140,7 +151,8 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    Every line here cites a merged PR or the host result path a "Delivered
    by:" line names; an item with neither stays a candidate.
 3. A closing 1-2 line recommendation naming the 2-4 picks for the next
-   session, handoffs included, by user value and unblocking power.
+   session, handoffs included, by user value and unblocking power. Name here
+   any board not searched for owed briefs.
 Do not include issue bodies or full board listings in your return.
 ```
 
@@ -162,13 +174,14 @@ of this session's work and seed its host session as
 `.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions,
 sets out, giving the owner its launch line as soon as the seed is written,
 never behind container work. Then record it on the candidate item with
-`.claude/scripts/edit-issue.mjs` -- a dated line naming the brief's path or
-the Decision item's id, written under the whole-body rule in
+`.claude/scripts/edit-issue.mjs` -- a dated line naming the brief's or seed's
+path or the Decision item's id, in place of any "Brief owed since" line once its
+brief or seed is written, under the whole-body rule in
 `.claude/pm/ruleset.md`, Filing and updating items; a "ruled --" line is no action, but record its board item id the same way. The next shortlist
 keys off a body citing it, so a brief is not written twice. A decision
 line the session does not take becomes a docket entry in the follow-ups pass
-(step 5 of `.claude/commands/follow-ups.md`), as a listed "owed since" line
-already is. Fetch only the chosen items' bodies yourself
+(step 5 of `.claude/commands/follow-ups.md`), as a listed "Decision item
+owed since" line already is. Fetch only the chosen items' bodies yourself
 (`node .claude/scripts/fetch-issues.mjs <board> <itemId>`) or hand an item
 id straight to /start-issue. Do not re-list the boards in the calling
 session; if the shortlist looks stale or wrong, re-spawn the agent instead.

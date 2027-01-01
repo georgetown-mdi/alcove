@@ -1,69 +1,13 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { closedBrief, owedBriefLine, owedBriefs } from "./close-session.mjs";
-import { runBoardScript, STUB_FIRST_ID } from "./lib/stubbedBoardRun.mjs";
+import { closedBrief } from "./close-session.mjs";
 
-const OWED = "Brief owed since 2026-12-04: write or schedule.";
-
-describe("owedBriefLine", () => {
-  it("reads the line alone or as a list item, anywhere in the body", () => {
-    expect(owedBriefLine(`${OWED}\n\n## Summary`)).toBe(OWED);
-    expect(owedBriefLine(`## Summary\r\n\r\n- ${OWED}\r\nMore.`)).toBe(
-      `- ${OWED}`,
-    );
-  });
-
-  it("reads no other line that names the words", () => {
-    for (const body of [
-      null,
-      "",
-      "Decision item owed since 2026-12-04: write, schedule or drop.",
-      'This answers the "Brief owed since 2026-10-26" line, removed.',
-      "The host brief owed since 2026-12-16 was run on 2026-12-24.",
-    ])
-      expect(owedBriefLine(body)).toBeNull();
-  });
-});
-
-describe("owedBriefs", () => {
-  const item = (id, { status = "Todo", body = OWED } = {}) => ({
-    board: 9,
-    id,
-    title: `Item ${id}`,
-    body,
-    fields: status === null ? {} : { Status: status },
-  });
-
-  it("keeps an open item the records name, with the line, with or without a Status", () => {
-    const owed = owedBriefs(
-      [item(345861006), item(345861217, { status: null })],
-      "9/345861006 and 345861217 updated",
-    );
-    expect(owed.map((o) => o.id)).toEqual([345861006, 345861217]);
-    expect(owed[0]).toEqual({
-      board: 9,
-      id: 345861006,
-      title: "Item 345861006",
-      line: OWED,
-    });
-  });
-
-  it("leaves out a Done item, one without the line, and one the records do not name", () => {
-    expect(
-      owedBriefs(
-        [
-          item(345861006, { status: "Done" }),
-          item(345861217, { body: "Brief: scratch/handoffs/x.md" }),
-          item(347359789),
-        ],
-        "9/345861006, 9/345861217, run 53473597891",
-      ),
-    ).toEqual([]);
-  });
-});
+const SCRIPT = fileURLToPath(new URL("close-session.mjs", import.meta.url));
 
 describe("closedBrief", () => {
   it("puts the closing line first and keeps the rest", () => {
@@ -88,52 +32,32 @@ describe("close-session.mjs", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const close = (options) =>
-    runBoardScript("close-session.mjs", [brief], options);
+  const close = (path) =>
+    spawnSync(process.execPath, [SCRIPT, path], { encoding: "utf8" });
 
-  it.each([
-    ["the session log", `9/${STUB_FIRST_ID}`],
-    ["the pending file", `10/${STUB_FIRST_ID + 1}`],
-  ])(
-    "refuses while an item named in %s has the line, and leaves the brief open",
-    async (_source, owedItem) => {
-      const run = await close({ bodies: { [owedItem]: `- ${OWED}` } });
-      expect(run.code).toBe(1);
-      expect(run.stderr).toContain("Not closed: 1 item");
-      expect(run.stderr).toContain(owedItem);
-      expect(run.stderr).toContain(OWED);
-      expect(readFileSync(brief, "utf8")).toBe(BRIEF);
-    },
-  );
-
-  it("closes when only an item in the brief's queue has the line", async () => {
-    const run = await close({
-      bodies: { [`9/${STUB_FIRST_ID + 2}`]: OWED },
-    });
+  it("closes the brief and keeps its text", () => {
+    const run = close(brief);
     expect(run.stderr).toBe("");
-    expect(run.code).toBe(0);
+    expect(run.status).toBe(0);
     const text = readFileSync(brief, "utf8");
     expect(text).toMatch(/^Closed out \d{4}-\d{2}-\d{2}: the board alone/);
     expect(text.endsWith(BRIEF)).toBe(true);
   });
 
-  it("leaves the brief open when a board listing is incomplete", async () => {
-    const run = await close({ listing: "short" });
-    expect(run.code).toBe(1);
-    expect(run.stderr).toContain("Not closed: could not confirm a complete");
-    expect(readFileSync(brief, "utf8")).toBe(BRIEF);
-  }, 20_000);
+  it.each(["session-log-2026-12-25b.md", "pending-2026-12-25b.md"])(
+    "exits 2 without %s, and leaves the brief open",
+    (file) => {
+      rmSync(join(dir, file));
+      const run = close(brief);
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain(file);
+      expect(readFileSync(brief, "utf8")).toBe(BRIEF);
+    },
+  );
 
-  it("exits 2 without the session's log, or on a path that is no brief", async () => {
-    rmSync(join(dir, "session-log-2026-12-25b.md"));
-    const noLog = await close();
-    expect(noLog.code).toBe(2);
-    expect(noLog.stderr).toContain("session-log-2026-12-25b.md");
-    const noBrief = await runBoardScript("close-session.mjs", [
-      join(dir, "pending-2026-12-25b.md"),
-    ]);
-    expect(noBrief.code).toBe(2);
-    expect(noBrief.stderr).toMatch(/^Usage:/);
-    expect(readFileSync(brief, "utf8")).toBe(BRIEF);
+  it("exits 2 on a path that is no brief", () => {
+    const run = close(join(dir, "pending-2026-12-25b.md"));
+    expect(run.status).toBe(2);
+    expect(run.stderr).toMatch(/^Usage:/);
   });
 });

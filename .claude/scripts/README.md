@@ -24,8 +24,7 @@ push:
   listing was read; `--fresh` lists both boards again and replaces the kept
   listings
 - `close-session.mjs`, run at the end of `/follow-ups`: it marks the session's
-  continuation brief closed, and refuses while an open item the session log or
-  the pending file names has a "Brief owed since" line
+  continuation brief closed
 - `list-scratch-leftovers.mjs`, run in the `/follow-ups` housekeeping: it lists
   each entry of `scratch/` that no keep rule covers, with its literal path and
   size, then what it keeps and why. It deletes nothing
