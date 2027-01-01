@@ -27,6 +27,7 @@ See [sftp-adapter-state-machine.md](../notes/sftp-adapter-state-machine.md) for 
 **Trigger, by post-state not error text.**
 Recovery re-dials only on a clean loss, read off the connection state after an operation rejects: ssh2-sftp-client clears its internal `sftp` session property on a clean close/end (both its per-operation temp listeners and its global `'close'`/`'end'` listener null it), so a cleared property is the reliable "the session dropped" signal.
 It unifies the adapter's own `!sftp` throw in `list()`/`createExclusive()` with ssh2-sftp-client's `ERR_NOT_CONNECTED` ("No SFTP connection available") on a high-level `get`/`put`/`delete`/`rename`/`exists` issued against a session already gone, and with the `Unexpected end event` those same per-operation listeners deliver when a drop tears one in flight.
+A connection that is reset (TCP RST) is the same loss as one that is closed: the listeners then deliver the socket's `read ECONNRESET`, and the recovery, its rules and its limits do not differ.
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
 A failure that comes with a lost session loses a numeric `code` (`withoutDisconnectReason` in `apps/cli/src/connection/ssh2SftpAdapter.ts`), and its message stays: ssh2 puts the reason number of a server's `SSH_MSG_DISCONNECT` there, and reason 2, a protocol error, would otherwise read as `SSH_FX_NO_SUCH_FILE` (`apps/cli/test/integration/disconnectReason.test.ts`).
@@ -36,8 +37,9 @@ Which errors are terminal over a session that is gone is decided in `packages/fi
 
 **Where the lifecycle readings in this section are driven.**
 The trigger above and the three paragraphs below it rest on how the pinned ssh2 / ssh2-sftp-client deliver a drop, and each reading is driven against the in-process harness server (`apps/cli/test/sftpServer/`) rather than taken from the libraries' source: a clean drop tearing a high-level or a raw-wrapper operation, at a sweep of cut positions, by `apps/cli/test/integration/inflightDropRecovery.test.ts`; a drop with the close withheld by `heldSessionWithheldClose.test.ts`; a drop tearing several operations at once by `concurrentOpDropRecovery.test.ts`; and the socket every re-dial is issued over by `dialDeferral.test.ts`.
+A reset connection, before the server has an operation and after it carried one out, is driven by `sessionReset.test.ts` through a TCP relay.
 Those suites assert the adapter's outcome -- the recovery, the count, the dial -- not the libraries' error text, which is why the trigger reads post-state.
-Only the in-process backend can cut a session or withhold its close, so none of these readings is verified against a native `sshd`; the shapes measured and what a version bump re-checks are in [SFTP_STACK.md](SFTP_STACK.md#session-release-and-close).
+Only the in-process backend can cut a session or withhold its close, so of these readings only the reset, which the relay makes, is verified against a native `sshd`; the shapes measured and what a version bump re-checks are in [SFTP_STACK.md](SFTP_STACK.md#session-release-and-close).
 
 **A session still set over an ended transport is a loss, not a live session.**
 The session property alone does not determine the reading, because one partner class leaves it set over a session that is gone.
@@ -51,7 +53,7 @@ The internals and the measurements are in [SFTP_STACK.md](SFTP_STACK.md#session-
 **The two operation routes are torn a full event apart, and at the pinned versions both read as the clean loss they are.**
 A raw-wrapper operation (`list`, `createExclusive`, which drive the `SFTPWrapper` directly) is failed by ssh2, which fails outstanding channel requests only from the socket's `'close'` handler -- the socket's `'end'` emits and cleans the protocol up but leaves them outstanding.
 It does so after its own `emit('close')` has already run, by which point both ssh2-sftp-client listeners that emit reaches (the per-operation temporary `closeListener` and the constructor's global one) have cleared the `sftp` property; such an operation therefore reaches recovery with the whole sequence run.
-One of ssh2-sftp-client's own high-level operations (`get`, `put`, `delete`, `rename`, `exists`) does not wait for any of that: its per-operation listeners settle the operation, and clear the same property, from the `Client`'s `'end'`, so it is treated as the clean loss it is a full event earlier, with the transport's `'close'` still owed.
+One of ssh2-sftp-client's own high-level operations (`get`, `put`, `delete`, `rename`, `exists`) does not wait for any of that: its per-operation listeners settle the operation, and clear the same property, from the `Client`'s `'end'`, or from its `'error'` where the connection was reset, so it is treated as the clean loss it is a full event earlier, with the transport's `'close'` still owed.
 Which side of the `'close'` an operation lands on is a property of the route rather than of the drop, and a route can still settle late -- the chunked `put`'s bounded source is a further hop, which can settle past the `'close'`.
 A tear of a counted outstanding operation is the partner's doing or the terminal close's, never a boundary's, and this ordering determines how the loss is treated, never what a dial may safely follow.
 The terminal "not a loss" readings -- the adapter's own stall deadline over a session and a transport both still live, and a stall on a cleared session whatever the transport reads -- stay reachable by both routes; what the idle boundary's own precondition closes is the boundary case, which rests on the ordering not at all.
@@ -59,7 +61,9 @@ The terminal "not a loss" readings -- the adapter's own stall deadline over a se
 **A cleared session can still leave a transport a re-dial must not be issued over.**
 A dial issued while the `'close'` is owed is failed by ssh2-sftp-client's own connect-time listeners -- they fail a dial on any lifecycle event that reaches them mid-handshake -- while the handshake it started keeps running, unowned, at the server, whose later events fail the next dial in turn.
 So the re-dial retires the transport whether or not the session property is still set: the same forced close as above, then a wait for the `'close'` to land, and only then the dial.
-Nothing on the socket separates the two states -- a torn high-level operation rejects over a socket that already reads destroyed with both halves ended, which is what it reads once the whole sequence has run too -- so the reading comes from the `Client`'s own `'end'`/`'close'` pair, watched by one listener pair attached once per adapter.
+Nothing on the socket separates the two states -- a torn high-level operation rejects over a socket that already reads destroyed with both halves ended, which is what it reads once the whole sequence has run too -- so the reading comes from the `Client`'s own events, watched by listeners attached once per adapter: a `'close'` is owed from the connection's `'ready'` until it is delivered.
+The `'end'` alone does not give that reading, because a reset connection emits none.
+A `connection_per_poll` cycle's start, which has no operation to recover, closes a transport that still owes its `'close'` in the same way before it dials: a cleanup delete, which never re-dials, can leave one.
 Where nothing is owed the retirement drives nothing and returns, so the raw-wrapper class pays no wait for it.
 A transport that cannot be retired refuses the dial and leaves the operation the loss it already had, logging its own cause, on the same terms as the withheld-close paragraph above.
 A `Client` that exposes no `on()` to watch leaves no reading to take at all, which the retirement treats as *cannot tell* rather than as *nothing owed* -- the flag's unwritten default is the same value a delivered sequence leaves, so the two are separated by whether the watch attached.
@@ -88,7 +92,7 @@ Held by `apps/cli/test/integration/sftpHostKeyChangeMidRun.test.ts`, in both ses
 
 **A failed sign-in ends the run, in either session mode.**
 The re-dial makes no further attempt, whatever `max_reconnect_attempts` is, and the operation that needed it rejects with the cause a first connection has ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)): `sftp-sign-in-refused` where the server refused the sign-in, and `sftp-sign-in-unfinished` where the connection ended after the key exchange and before the sign-in had succeeded.
-A re-dial lost before the key exchange completes offered no credential and is tried again.
+A re-dial lost before the key exchange completes, closed or reset, offered no credential and is tried again, as one failed attempt under `max_reconnect_attempts`.
 At a `connection_per_poll` cycle's start it ends the exchange rather than skipping the cycle.
 A poll every few seconds would otherwise offer a refused credential until the inactivity limit, which can lock the account.
 Waiting for a changed password would gain nothing: the run reads its credential when it starts and offers that one on every re-dial, so a new password takes a new run.

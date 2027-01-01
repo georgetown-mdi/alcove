@@ -66,7 +66,7 @@ export interface Ssh2SftpClientInternals {
         finish: (answers: string[]) => void,
       ) => void,
     ): void;
-    on?(event: "end" | "close", listener: () => void): void;
+    on?(event: "ready" | "end" | "close", listener: () => void): void;
     /** A server's request to change the password (./sftpDialEnding). */
     on?(event: "change password", listener: (prompt?: unknown) => void): void;
     /**

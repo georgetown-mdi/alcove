@@ -31,6 +31,9 @@ export interface ConnectPartyOptions {
   adapter?: SSH2SFTPClientAdapter;
   pollingFrequency?: number;
   maxReconnectAttempts?: number;
+  /** The server path to open in place of the party's own directory, for a
+   * second party of an exchange. */
+  remote?: string;
   /** Capture the dial's log lines instead of letting them reach the console. */
   quietOpen?: boolean;
 }
@@ -52,7 +55,8 @@ export async function connectParty(
       path.join(server.backingDir, options.dirPrefix),
     );
     allocatedDir = localDir;
-    const remote = `${server.remoteRoot}/${path.basename(localDir)}`;
+    const remote =
+      options.remote ?? `${server.remoteRoot}/${path.basename(localDir)}`;
     const adapter =
       options.adapter ?? new SSH2SFTPClientAdapter({ verbosity: -1 });
     const conn = new FileSyncConnection(adapter, {
