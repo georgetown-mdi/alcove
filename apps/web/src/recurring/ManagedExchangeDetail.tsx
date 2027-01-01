@@ -117,6 +117,7 @@ import {
   PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
+  keptRecordFiles,
   parkedResultsRows,
   projectedResultSizeWarning,
 } from "./parkedResultsModel";
@@ -1198,11 +1199,7 @@ export function ParkedResultsView({
     !scheduled && (read === undefined || read.kind === "none");
   if (emptyForNow && !shownBefore.current) return null;
   shownBefore.current = true;
-  const keptRecords = rows.flatMap((row) =>
-    row.entry.kind === "results" && row.entry.recordFiles !== undefined
-      ? [row.entry.recordFiles]
-      : [],
-  );
+  const keptRecords = rows.flatMap((row) => keptRecordFiles(row.entry) ?? []);
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Results from earlier runs</h2>
@@ -1241,6 +1238,7 @@ export function ParkedResultsView({
       ) : (
         rows.map((row) => {
           const parked = row.entry.kind === "results" ? row.entry : undefined;
+          const recordFiles = keptRecordFiles(row.entry);
           const receipt =
             "receipt" in row.entry && row.entry.receipt?.kind === "kept"
               ? row.entry.receipt
@@ -1258,8 +1256,8 @@ export function ParkedResultsView({
                   Download result
                 </Button>
               )}
-              {parked?.recordFiles !== undefined && (
-                <KeptRecordDownloads files={parked.recordFiles} />
+              {recordFiles !== undefined && (
+                <KeptRecordDownloads files={recordFiles} />
               )}
               {receipt !== undefined && (
                 <Button
@@ -1273,7 +1271,9 @@ export function ParkedResultsView({
                 </Button>
               )}
               <p className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
-                {parked !== undefined || receipt !== undefined
+                {parked !== undefined ||
+                recordFiles !== undefined ||
+                receipt !== undefined
                   ? `Kept until ${row.until}.`
                   : `Recorded here until ${row.until}.`}
               </p>
@@ -1303,7 +1303,7 @@ export function ParkedResultsView({
   );
 }
 
-/** The files of a run's record kept with its results, under the labels a
+/** The files of a run's record kept in this browser, under the labels a
  * completed run offers them by. */
 function KeptRecordDownloads({ files }: { files: KeptRecordFiles }) {
   return [

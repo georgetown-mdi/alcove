@@ -104,7 +104,10 @@ describe("the rows a returning operator reads", () => {
         "you chose (Riverbend results).",
     );
     expect(kept.summary).toBe(
-      "Results ready to download. Its signed receipt is ready to download.",
+      "Results ready to download. Its signed receipt is ready to download. " +
+        "Its record and the record's keys were not kept, so you may be unable " +
+        "to check this run later. The accounting of disclosures shows what the " +
+        "run disclosed.",
     );
     expect(alone.summary).toBe(
       "This run left no results file for you. Its signed receipt is ready " +
@@ -196,8 +199,67 @@ describe("the rows a returning operator reads", () => {
         "the record's keys were not both written to the folder you chose, so they were kept here too.",
     );
     expect(kept("ungranted", "write-failed")).toContain(
-      "so they were kept here too. Check that the folder still exists",
+      "so they were kept here too. The folder may hold a copy of the keys. " +
+        "Check that the folder still exists",
     );
+  });
+
+  test("say where the results are and that the record files are here, for a folder that took only some", () => {
+    const file = { fileName: "alcove-record-a.json", content: "{}" };
+    const kept = (recordNotWritten: ParkedResultsFallback) =>
+      parkedResultsRows({
+        version: PARKED_RESULTS_VERSION,
+        entries: [
+          {
+            kind: "written",
+            runAt: LATER,
+            fileName: "alcove-results-b.csv",
+            directoryName: "Riverbend results",
+            recordNotWritten,
+            recordFiles: { record: file, keys: file },
+          },
+        ],
+      })[0].summary;
+    const where =
+      "Results were written to alcove-results-b.csv in the folder you chose " +
+      "(Riverbend results). Nothing of them is kept in this browser. Its " +
+      "record and the record's keys were not both written to the folder you " +
+      "chose, so both were kept in this browser, ready to download. ";
+    expect(kept("write-failed")).toBe(
+      where +
+        "The folder may hold a copy of the keys. Check that the folder still " +
+        "exists and has room, or choose a different one.",
+    );
+    expect(kept("ungranted")).toBe(
+      where + "Choose the folder again so later runs can write there.",
+    );
+  });
+
+  test("say whether the record files of a run with no folder are here with its results", () => {
+    const file = { fileName: "alcove-record-a.json", content: "{}" };
+    const summary = (extra: object) =>
+      parkedResultsRows({
+        version: PARKED_RESULTS_VERSION,
+        entries: [
+          {
+            kind: "results",
+            runAt: LATER,
+            fileName: "alcove-results-b.csv",
+            csv: new Blob(["id\n1\n"], { type: "text/csv" }),
+            ...extra,
+          },
+        ],
+      })[0].summary;
+    expect(summary({ recordFiles: { record: file, keys: file } })).toBe(
+      "Results ready to download. Its record and the record's keys are ready " +
+        "to download too.",
+    );
+    expect(summary({ disclosureNotFiled: true })).toBe(
+      "Results ready to download. Its record and the record's keys were not " +
+        "kept, so you may be unable to check this run later.",
+    );
+    // Results the folder refused alone: it holds the record files.
+    expect(summary({ fallback: "write-failed" })).not.toContain("record's");
   });
 
   test("claim nothing of the accounting for a run whose record it refused", () => {
@@ -519,7 +581,8 @@ describe("the row shown for a run written to the granted folder", () => {
 
   test("says nothing about a folder for results kept here with no grant held", () => {
     const row = parkedResultsRows(results())[1];
-    expect(row.summary).toBe("42 matched records, ready to download.");
+    expect(row.summary).toContain("42 matched records, ready to download.");
+    expect(row.summary).not.toContain("folder");
   });
 });
 
@@ -678,7 +741,8 @@ describe("what the operator is told about keeping results here", () => {
     // The folder is where a scheduled run writes; this statement is what
     // happens whenever the granted folder cannot be written to.
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
-      "When your folder cannot be written to",
+      "When your folder does not take a scheduled run's results, or its " +
+        "record and keys, this browser keeps those files",
     );
   });
 
@@ -706,13 +770,9 @@ describe("what the operator is told about keeping results here", () => {
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain("unencrypted");
   });
 
-  test("both statements name the record files kept with the results", () => {
-    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
-      "the run's record with both parties' full terms, and its keys",
-    );
-    expect(PARKED_RESULTS_RETENTION_NOTE).toContain(
-      "any record files kept with them",
-    );
+  test("both statements name the record files kept here", () => {
+    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain("both parties' full terms");
+    expect(PARKED_RESULTS_RETENTION_NOTE).toContain("record files kept here");
   });
 
   test("the unreadable statement says what is stored is unknown, not that results are", () => {

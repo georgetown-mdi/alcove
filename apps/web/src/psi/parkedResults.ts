@@ -10,9 +10,9 @@
  * write of its own, so the receipt and the results can land in different
  * places; the run's entry says where each went. A run's exchange record goes to
  * the folder too, and where the folder did not take it the entry says so; its
- * files are kept here only on an entry that holds the run's results. No
- * file of a run the operator started is kept here: an entry names the files
- * only the window that ran it holds.
+ * files are then kept here only on the entry of a completed run whose results
+ * are here or in the folder. No file of a run the operator started is kept
+ * here: an entry names the files only the window that ran it holds.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -119,16 +119,17 @@ export interface ParkedRunResults extends ParkedRunEntry {
   fallback?: ParkedResultsFallback;
   /** Where the run's signed receipt went, where it signed one. */
   receipt?: RunReceiptDelivery;
-  /** The run's exchange record and its verification keys, where the folder did
-   * not take them both and this browser stored them. With
-   * the input the keys can show which rows matched, so no other shape has this
-   * field: the files are here only while the results are. */
+  /** The run's exchange record and its verification keys, where no folder holds
+   * them both and this browser stored them. With the input the keys can show
+   * which rows matched, so only this shape and {@link WrittenRunResults}, whose
+   * results are kept, have this field. */
   recordFiles?: KeptRecordFiles;
 }
 
 /** One scheduled run's results as written into the folder the operator granted.
  * The rows are in that folder and nothing of them is kept here: this entry is the
- * note that says where they went, so the operator's next visit can say it. */
+ * note that says where they went, so the operator's next visit can say it. It
+ * holds the run's record files where the folder did not take them both. */
 export interface WrittenRunResults extends ParkedRunEntry {
   kind: "written";
   /** The name the results were written under. */
@@ -140,6 +141,8 @@ export interface WrittenRunResults extends ParkedRunEntry {
   matchedRecordCount?: number;
   /** Where the run's signed receipt went, where it signed one. */
   receipt?: RunReceiptDelivery;
+  /** As {@link ParkedRunResults.recordFiles}. */
+  recordFiles?: ExchangeRecordFiles;
 }
 
 /** A scheduled run whose results this browser would not store: the run itself
@@ -289,12 +292,14 @@ const recordFileSchema: ZodType<ExchangeRecordFile> = z
   .object({ fileName: z.string().min(1), content: z.string().min(1) })
   .strict();
 
-const recordFilesSchema: ZodType<KeptRecordFiles> = z
-  .object({
-    record: recordFileSchema,
-    keys: recordFileSchema,
-    terms: recordFileSchema.optional(),
-  })
+const recordFilesFields = { record: recordFileSchema, keys: recordFileSchema };
+
+const recordFilesSchema: ZodType<ExchangeRecordFiles> = z
+  .object(recordFilesFields)
+  .strict();
+
+const keptRecordFilesSchema: ZodType<KeptRecordFiles> = z
+  .object({ ...recordFilesFields, terms: recordFileSchema.optional() })
   .strict();
 
 /** The fields every entry holds, spread into each shape below: the union is
@@ -323,7 +328,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       matchedRecordCount: z.int().min(0).optional(),
       fallback: fallbackSchema.optional(),
       receipt: receiptDeliverySchema.optional(),
-      recordFiles: recordFilesSchema.optional(),
+      recordFiles: keptRecordFilesSchema.optional(),
     })
     .strict(),
   z
@@ -334,6 +339,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       directoryName: z.string().min(1),
       matchedRecordCount: z.int().min(0).optional(),
       receipt: receiptDeliverySchema.optional(),
+      recordFiles: recordFilesSchema.optional(),
     })
     .strict(),
   z

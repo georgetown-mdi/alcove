@@ -215,10 +215,12 @@ export async function parkRunResults(
  * Record that a run's results went into the folder the operator granted, so the
  * next visit says where they are. The entry holds no rows -- the rows are in that
  * folder -- which is what keeps the folder route from leaving a second copy at
- * rest here.
+ * rest here. It holds the run's record files where the folder did not take them
+ * both.
  *
  * @throws if the note cannot be written; the results themselves are in the folder
- *   either way, so the caller reports the lost note to the diagnostic log.
+ *   either way, so the caller tries it without the record files, or reports the
+ *   lost note to the diagnostic log.
  */
 export async function recordResultsWrittenToFolder(
   id: string,

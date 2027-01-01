@@ -717,7 +717,7 @@ Results kept in the browser:
   keeps results. There is no timer, so an exchange nobody opens and that never
   runs again keeps them past 30 days.
 - **Are removed at once** by removing the exchange, or by the page's clear
-  control, which removes the kept results, any record files kept with them, and
+  control, which removes the kept results, any kept record files, and
   the notes about where results went without removing the exchange, files
   already in a folder, or the accounting of disclosures. It also drops the files
   this window holds of [runs you started](#where-a-scheduled-runs-results-go).
@@ -768,17 +768,18 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
   kept as usual, and the exchange's page says so at your next visit. A run you
   start says so when it ends, and its page offers the files.
   A folder that already holds a file under either name takes neither.
-- **Where this browser keeps the two files.** Where the folder took neither a
-  scheduled run's results nor both files, this browser keeps the files with
-  the results. The exchange's page offers each to download, and they go when the
-  results go. They are in no backup. Protect the keys here too: with your input,
-  they can show which rows matched.
-- **When the keys are lost.** The keys are written first, so they are in the
-  folder where only the record failed. Where the keys did not reach
-  the folder, a scheduled run loses them unless this browser keeps them with its
-  results: it keeps none where you chose no folder, where the folder took the
-  results, where the run left no results file or failed, or where the results
-  were too large or this browser had no room. A run you
+- **Where this browser keeps the two files.** Where the folder did not take both
+  files of a completed scheduled run, this browser keeps both, whether the results
+  are in the folder or here. The exchange's page says where the results are and
+  offers each of the two files to download, for the same 30 days and under the
+  same clear control as kept results. They are in no backup. Protect the keys here
+  too: with your input, they can show which rows matched. The keys are written to
+  the folder first, so a folder that refused only the record holds a copy of them
+  too.
+- **When the keys are lost.** Where the keys did not reach the folder, a scheduled
+  run loses them unless this browser keeps them: it keeps none where the run left
+  no results file or failed, where the folder did not take the results and they
+  were too large to keep here, or where this browser had no room. A run you
   started offers them to download until you close or reload its window, also
   where it stopped after sending. Without the keys, the run's record cannot be
   checked against its files.
