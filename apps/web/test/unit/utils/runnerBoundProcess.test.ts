@@ -121,7 +121,7 @@ test("a command that ends by itself passes its exit code on", async () => {
 /** More than the pipes between the command and its reader hold. */
 const OUTPUT_BYTES = 250_000;
 
-/** More than the wrapper takes in while nobody reads, so the command cannot
+/** More than the pipe and a paused reader's buffer hold, so the command cannot
  * finish writing it. */
 const UNWRITABLE_BYTES = 5_000_000;
 
@@ -158,7 +158,6 @@ test("a reader that starts late gets all a command wrote", async () => {
 });
 
 test.each([
-  ["has ended", 0, process.execPath, ["-e", writing(OUTPUT_BYTES)]],
   [
     "is still writing",
     128 + 15,

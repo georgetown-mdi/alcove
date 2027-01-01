@@ -65,13 +65,28 @@ test("a command ends with a test runner that is killed", async () => {
   await closed;
 });
 
-test("a command past its time limit is ended, and the run says so", async () => {
+/** More than a pipe holds. */
+const OUTPUT_BYTES = 250_000;
+
+/** Long enough for the command to start and write on a loaded machine. */
+const TIME_LIMIT_MS = 5_000;
+
+test("a command past its time limit is ended, and the run keeps what it wrote", async () => {
   const { port } = await listen();
+  const [program, flag, script] = COMMAND;
   const run = await startCli({
-    command: COMMAND,
+    command: [
+      program,
+      flag,
+      `process.stdout.write("#".repeat(${OUTPUT_BYTES}));
+      process.stderr.write("%".repeat(${OUTPUT_BYTES}));
+      ${script}`,
+    ],
     args: [String(port)],
     cwd: process.cwd(),
-    timeoutMs: 1_000,
+    timeoutMs: TIME_LIMIT_MS,
   });
   expect(run.timedOut).toBe(true);
+  expect(run.output.split("#").length - 1).toBe(OUTPUT_BYTES);
+  expect(run.output.split("%").length - 1).toBe(OUTPUT_BYTES);
 });

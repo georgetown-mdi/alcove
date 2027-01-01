@@ -2,57 +2,45 @@ import { constants } from "node:os";
 import { spawn } from "node:child_process";
 
 /**
- * Runs a command in a process group of its own, and exits only once that group
- * is gone and all it wrote has been handed on, with the command's exit code.
- * `spawnRunnerBound`
+ * Runs a command in a process group of its own, writing to this process's
+ * stdout and stderr, and exits with its exit code once that group is gone, or
+ * has stayed visible too long after a SIGKILL. `spawnRunnerBound`
  * (`runnerBoundProcess.ts`) starts it, with stdin a pipe only the test runner
  * holds, which the operating system closes however the runner ends: the group
  * is then killed. A SIGTERM stops the group, and kills what is left of it after
  * the time in the first argument.
  */
 
+// A system whose first process does not clear ended orphans keeps their group
+// visible for ever.
+const GONE_WAIT_MS = 5_000;
+const GONE_POLL_MS = 20;
+
 const [stopTimeoutMs, command = "", ...args] = process.argv.slice(2);
 
 let stopping = false;
-let stopTimeUp = false;
-// Set once the command's output has closed.
-let exitCode: number | undefined;
+let groupGone = false;
+let killedAt: number | undefined;
 process.on("SIGTERM", () => {
   if (stopping) return;
   stopping = true;
   signalGroup("SIGTERM");
-  setTimeout(() => {
-    signalGroup("SIGKILL");
-    stopTimeUp = true;
-    // Nobody may be reading what is still to be handed on.
-    if (exitCode !== undefined) process.exit(exitCode);
-    // `close` waits for the output to be read, which a pipe nobody reads holds
-    // back.
-    for (const [source, sink] of [
-      [child.stdout, process.stdout],
-      [child.stderr, process.stderr],
-    ] as const)
-      source
-        .unpipe()
-        .on("data", (chunk: Buffer) => sink.write(chunk))
-        .resume();
-  }, Number(stopTimeoutMs));
+  setTimeout(() => signalGroup("SIGKILL"), Number(stopTimeoutMs));
 });
 
 const child = spawn(command, args, {
   detached: true,
-  stdio: ["ignore", "pipe", "pipe"],
+  stdio: ["ignore", "inherit", "inherit"],
 });
-child.stdout.pipe(process.stdout);
-child.stderr.pipe(process.stderr);
 
-function signalGroup(signal: NodeJS.Signals): void {
-  // The group is gone by then, and its id may be given to another.
-  if (child.pid === undefined || exitCode !== undefined) return;
+function signalGroup(signal: NodeJS.Signals | 0): void {
+  // A group that is gone may have its id given to another.
+  if (child.pid === undefined || groupGone) return;
+  if (signal === "SIGKILL") killedAt ??= Date.now();
   try {
     process.kill(-child.pid, signal);
-  } catch {
-    // already gone
+  } catch (error) {
+    groupGone = (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 }
 
@@ -61,28 +49,21 @@ const runnerGone = (): void => {
   process.exit(1);
 };
 process.stdin.on("close", runnerGone).on("error", runnerGone).resume();
-process.stdout.on("error", runnerGone);
-process.stderr.on("error", runnerGone);
 
 child.once("error", (error) => {
   console.error(error.message);
   process.exit(1);
 });
-child.once("exit", () => {
+child.once("exit", (code, signal) => {
   if (!stopping) signalGroup("SIGKILL");
-});
-// Fires once every process holding the command's output has ended, which is
-// later than the command's own exit where it leaves others behind.
-child.once("close", (code, signal) => {
-  signalGroup("SIGKILL");
-  exitCode = code ?? 128 + (signal === null ? 0 : constants.signals[signal]);
-  if (stopTimeUp) process.exit(exitCode);
-  // process.exit() drops what a stream still holds; a write's callback runs
-  // once the stream has handed on everything before it.
-  let unflushed = 2;
-  for (const stream of [process.stdout, process.stderr])
-    stream.write("", () => {
-      unflushed -= 1;
-      if (unflushed === 0) process.exit(exitCode);
-    });
+  const exitCode =
+    code ?? 128 + (signal === null ? 0 : constants.signals[signal]);
+  const exitOnceGone = (): void => {
+    signalGroup(0);
+    const waitedOut =
+      killedAt !== undefined && Date.now() - killedAt >= GONE_WAIT_MS;
+    if (groupGone || waitedOut) process.exit(exitCode);
+    setTimeout(exitOnceGone, GONE_POLL_MS);
+  };
+  exitOnceGone();
 });
