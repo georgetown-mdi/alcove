@@ -2843,7 +2843,7 @@ describe("a console run that failed on a catalog cause", () => {
           setting: "retain-files",
           thisSideOn: layout !== "one",
           channel,
-          ...(layout === "two" ? { separateFolders: true } : {}),
+          ...(layout === "two" ? { separateFolders: true as const } : {}),
         } as const;
         const failure = failureFor(
           "exchange",
