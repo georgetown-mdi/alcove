@@ -18,7 +18,7 @@ Alcove, in the version this report is published with. The first release to inclu
 
 ## Report Date
 
-December 31, 2026
+January 1, 2027
 
 ## Product Description
 
@@ -37,9 +37,9 @@ Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "eva
 This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been used for it. The main faults they found are fixed in this version and some smaller ones are left. Many of the fixes were heard with the same screen reader; the others were checked by tests only.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
-- **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and with VoiceOver and Safari 27.2 on macOS 27.2.1. They completed exchanges by keyboard and speech with each. On December 29, 2026, they checked later fixes with VoiceOver. They read a record of what the screen reader said; no person listened.
+- **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and with VoiceOver and Safari 27.2 on macOS 27.2.1. They completed exchanges by keyboard and speech with each. On December 29, 2026, and January 1, 2027, they checked later fixes with VoiceOver. They read a record of what the screen reader said; no person listened.
 - **Screens not heard.** Neither pass completed an SFTP exchange in the web application. An exchange that was accepted there and stopped on a blank matching column was heard with VoiceOver only, in a build whose own check of the file was turned off to reach that stop.
-- **Faults found.** Many of the fixes were heard the same day or the next, with the screen reader that found the fault. The other fixes rest on automated tests. A criterion that a remaining fault fails is rated Partially Supports, and its remark in Table 1 or 2 names the fault.
+- **Faults found.** Many of the fixes were heard the same day or the next, with the screen reader that found the fault; the one for error notices with a title was heard on January 1, 2027, though one such notice, for a file with an unnamed column, was recorded in 1 of 3 runs. The other fixes rest on automated tests. A criterion that a remaining fault fails is rated Partially Supports, and its remark in Table 1 or 2 names the fault.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says which it is: a known fault, or what has not been shown.
 - **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application was assessed against WCAG 2.0 only, and the documentation has not been assessed against each criterion.
 - **WCAG versions.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.1, which include those of WCAG 2.0. WCAG 2.2 is not included, and the template's rows for the criteria it added are left out. 4.1.1 Parsing has the level and remark the template sets for WCAG 2.0 and 2.1.
@@ -60,7 +60,7 @@ This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been use
   - resuming an open invitation;
   - an exchange's connection settings, the SFTP relay setting, and signing key, and giving an SFTP password or key file again after a failed run;
   - the optional matching and data cleaning screens, other than opening them and turning matching keys on and off.
-- **Passes with two screen readers**, NVDA and VoiceOver, on December 28, 2026, and a check with VoiceOver on December 29, 2026, as Notes describes.
+- **Passes with two screen readers**, NVDA and VoiceOver, on December 28, 2026, and checks with VoiceOver on December 29, 2026, and January 1, 2027, as Notes describes.
 - **A measurement of two texts** that the pass with NVDA met cut off, on December 28, 2026, in Chromium at windows 1280, 640, 390, and 320 pixels wide. Neither is cut off in this version.
 - **Reading the code**, for a criterion no automated check can decide.
 
@@ -125,7 +125,7 @@ Notes: This table answers for the web application and the console only.
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
 | 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step, and the step changes only when the user presses a button. |
-| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. VoiceOver spoke the error on entering a field, and the reason a chosen file was refused. When the console's SFTP form was saved with every field empty, it did not speak the error of the field that takes the focus. That has been changed since, and VoiceOver then spoke that field's error. |
+| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. VoiceOver spoke the error on entering a field, and the reason a chosen file was refused. When the console's SFTP form was saved with every field empty, it did not speak the error of the field that takes the focus. That has been changed since, and VoiceOver then spoke that field's error. It also spoke the title and the reason of the error notices tried on January 1, 2027, whether or not they take the focus, except one. The notice for a file with an unnamed column, on the page that creates an invitation, shows its reason in text and takes the focus, and was recorded in 1 of 3 runs. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) / WCAG 2.0 and 2.1 - Always answer 'Supports' / WCAG 2.2 (obsolete and removed) - Does not apply | Supports | For WCAG 2.0 and 2.1, the September 2023 errata update indicates this criterion is always supported. See the WCAG 2.0 Editorial Errata and the WCAG 2.1 Editorial Errata. |
 | 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in some menus. |
@@ -155,7 +155,7 @@ Notes: This table answers for the web application and the console only.
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | Error messages say what happened and what to do about it. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
-| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, a finished run and its number of matches, failures, saved settings, a new signing key, and copying are announced without moving focus or by moving it to the message, and NVDA spoke them. VoiceOver spoke most of those it had missed, after they were fixed, the title and the reason of a stopped run among them. It did not speak a new signing key made on the web application's page that creates an invitation. That has been fixed since, and VoiceOver then spoke it. Of some other error notices, those that appear without taking the focus, it spoke the title and not the reason, which is in the text below it. That has been changed since and checked by tests only, so it has not been shown that a screen reader speaks the reason. |
+| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, a finished run and its number of matches, failures, saved settings, a new signing key, and copying are announced without moving focus or by moving it to the message, and NVDA spoke them. VoiceOver spoke most of those it had missed, after they were fixed, the title and the reason of a stopped run among them. It did not speak a new signing key made on the web application's page that creates an invitation. That has been fixed since, and VoiceOver then spoke it. Of some other error notices, those that appear without taking the focus, it spoke the title and not the reason, which is in the text below it. That has been changed since, and VoiceOver then spoke the title and the reason in both applications. Of notes with a title that appear without taking the focus, neither the title nor the text was recorded, for the three tried, so it has not been shown that a screen reader speaks them. No warning with a title was tried on January 1, 2027. |
 
 ## Evidence
 
