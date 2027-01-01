@@ -80,6 +80,7 @@ import {
   SFTP_STALL_DEADLINE_MS,
   createBoundedPutSource,
   transportOperationStalledError,
+  unusableOpenReplyError,
   withSftpOperationDeadline,
   withSlowOperationNotice,
 } from "./sftpLivenessGuard";
@@ -580,6 +581,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
   private readonly stallDeadlineMs: number;
+  // The deadlines of operations the server has not answered yet. Each holds the
+  // process open until it settles or end() releases it.
+  private readonly armedDeadlines = new Set<NodeJS.Timeout>();
   // Keeps an idle session alive past a server's SFTP-command idle timeout by
   // issuing a periodic no-op realPath. Created here (never null) so the op-bracket
   // helper can call opStarted/opSettled unconditionally; armed by connect() on
@@ -1203,13 +1207,17 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     path: string,
     response: string,
   ): Promise<T> {
-    return withSftpOperationDeadline(promise, this.stallDeadlineMs, () =>
-      transportOperationStalledError(
-        operation,
-        path,
-        `did not complete within ${this.stallDeadlineMs} ms (the server ` +
-          `withheld the ${response} response)`,
-      ),
+    return withSftpOperationDeadline(
+      promise,
+      this.stallDeadlineMs,
+      () =>
+        transportOperationStalledError(
+          operation,
+          path,
+          `did not complete within ${this.stallDeadlineMs} ms (the server ` +
+            `withheld the ${response} response)`,
+        ),
+      this.armedDeadlines,
     );
   }
 
@@ -2331,6 +2339,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // close above waits the drain out first, so what is dropped here is only
       // what a transport this side could not close still had to say.
       this.wireTrace?.detach();
+      // An operation still unanswered here was given up by its caller, so its
+      // deadline no longer holds a finished process open.
+      for (const deadline of this.armedDeadlines) deadline.unref();
       // No operation may have followed a refused key, so it is read here too.
       await this.hostKeyRefusal();
     }
@@ -3115,6 +3126,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             if (settled) return;
             settled = true;
             clearTimeout(deadline);
+            this.armedDeadlines.delete(deadline);
             // Settle BEFORE closing, and never gate the settlement on the close
             // callback: a hostile server can withhold the close callback exactly as
             // it withholds a readdir, so awaiting close() here would restore the
@@ -3131,7 +3143,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // batch ever arrives to count -- so only elapsed time can fail that case.
           // Armed before opendir so it also bounds an opendir that never calls back;
           // settle() clears it on every terminal path so a completed listing leaves
-          // no pending timer.
+          // no pending timer. It holds the process open: on a session already gone
+          // nothing else does, and the process would end before it fired.
           const deadline = setTimeout(
             () =>
               settle(() =>
@@ -3141,10 +3154,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               ),
             this.stallDeadlineMs,
           );
-          // The deadline is the safety bound, not real work: cleared on every
-          // terminal path, so unref'ing it only matters if the process is winding
-          // down with a listing still in flight, where it must not block exit.
-          deadline.unref();
+          this.armedDeadlines.add(deadline);
           sftp.opendir(path, (openErr, openedHandle) => {
             // The deadline may have already fired (the server withheld the opendir
             // callback past the bound, then delivered it late); settle() already
@@ -3153,11 +3163,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             // opendir is only now handing back -- close it here best-effort so this
             // late handle does not leak until session teardown.
             if (settled) {
-              if (!openErr) sftp.close(openedHandle, () => {});
+              if (!openErr && Buffer.isBuffer(openedHandle))
+                sftp.close(openedHandle, () => {});
               return;
             }
             if (openErr) {
               settle(() => reject(explainFolderOpenFailure(openErr, path)));
+              return;
+            }
+            // ssh2 hands over whatever a reply of another type held, and throws
+            // from a readdir or close given anything but a Buffer.
+            if (!Buffer.isBuffer(openedHandle)) {
+              settle(() =>
+                reject(unusableOpenReplyError("directory listing", path)),
+              );
               return;
             }
             handle = openedHandle;
@@ -3670,6 +3689,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               return;
             }
             reject(openErr);
+            return;
+          }
+          // ssh2 hands over whatever a reply of another type held, and throws
+          // from a close given anything but a Buffer.
+          if (!Buffer.isBuffer(handle)) {
+            reject(unusableOpenReplyError("exclusive create", path));
             return;
           }
           sftp.close(handle, (closeErr) => {

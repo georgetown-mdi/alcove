@@ -15,12 +15,16 @@ import {
   TransportOperationStalledError,
   UsageError,
 } from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { MAX_FILENAME_BYTES } from "../../../src/connection/listingGuard";
 import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
 import { serverAuth } from "../../sftpServer/testContext";
-import type { InProcessSftpServer } from "../../sftpServer/types";
+import type {
+  InjectedAnswer,
+  InProcessSftpServer,
+} from "../../sftpServer/types";
 
 // In-process fault-injection harness for the malformed-in-flight-reply path.
 //
@@ -97,6 +101,7 @@ describe("malformed in-flight SFTP reply", () => {
     // Reset every fault field, not just the ones this suite drives today, so a
     // later test setting withholdOn/renameFailuresRemaining/readdirBatchSize
     // cannot leak into the next test on the shared server instance.
+    srv.inject.answerInstead = null;
     srv.inject.malformedNameOnNextReaddir = false;
     srv.inject.malformedDataOnNextRead = false;
     srv.inject.malformedHandleOnNextOpen = false;
@@ -184,5 +189,77 @@ describe("malformed in-flight SFTP reply", () => {
     srv.inject.oversizeNameOnNextReaddir = "x".repeat(MAX_FILENAME_BYTES + 1);
     const err = await adapter.list(remote()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DirectoryListingBoundsError);
+  });
+
+  describe("an open answered with a well-formed reply of another type", () => {
+    const WRONG_TYPES = ["name", "attrs", "ok"] as const;
+
+    const answerOnce = (op: "OPEN" | "OPENDIR", answer: InjectedAnswer) => {
+      srv.inject.answerInstead = (request) => {
+        if (request.op !== op) return undefined;
+        srv.inject.answerInstead = null;
+        return answer;
+      };
+    };
+
+    const expectUnusableReply = (err: unknown, suffix = ""): void => {
+      expect(err).toBeInstanceOf(TransportOperationStalledError);
+      const shown = sanitizeErrorForDisplay(err);
+      expect(shown).toContain("a reply this run cannot use");
+      expect(shown).toContain(remote(suffix));
+    };
+
+    // The default 60 s deadline is in force, so only the check on the reply
+    // can settle these within the test's own timeout.
+    test.each(WRONG_TYPES)(
+      "list() rejects at once on %s and the session stays usable",
+      async (answer) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        answerOnce("OPENDIR", answer);
+        expectUnusableReply(
+          await adapter.list(remote()).catch((e: unknown) => e),
+        );
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
+
+    test.each(WRONG_TYPES)(
+      "createExclusive() rejects at once on %s and the session stays usable",
+      async (answer) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        answerOnce("OPEN", answer);
+        expectUnusableReply(
+          await adapter
+            .createExclusive(remote("/wrong-type-lock.json"))
+            .catch((e: unknown) => e),
+          "/wrong-type-lock.json",
+        );
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
+
+    test.each(WRONG_TYPES)(
+      "a %s that arrives after the listing's deadline leaves the session usable",
+      async (answer) => {
+        const adapter = await connectAdapter(srv, 150);
+        adapters.push(adapter);
+        let release!: () => void;
+        const released = new Promise<InjectedAnswer>((resolve) => {
+          release = () => resolve(answer);
+        });
+        srv.inject.answerInstead = ({ op }) => {
+          if (op !== "OPENDIR") return undefined;
+          srv.inject.answerInstead = null;
+          return released;
+        };
+        const err = await adapter.list(remote()).catch((e: unknown) => e);
+        expect(sanitizeErrorForDisplay(err)).toContain("withheld");
+        release();
+        // Answered on the same connection after the late reply.
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
   });
 });
