@@ -533,6 +533,7 @@ describe("buildRunEvents", () => {
       "line from invitationRelayEnrollment",
       "line from networkProxy",
       "line from slowerMatching",
+      "line from sessionPerPoll",
     ]);
     expect(state.warnings).toEqual([
       ...WARNING_SOURCES.filter(

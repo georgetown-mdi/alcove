@@ -48,7 +48,7 @@ const makeRecord = (options?: {
   const issued: string[] = [];
   const debug: string[] = [];
   const record = new DeferredCleanupDeletes({
-    enabled: options?.enabled ?? true,
+    enabled: () => options?.enabled ?? true,
     log: { debug: (message: string) => debug.push(message) },
     issueDelete: (path: string) => {
       issued.push(path);

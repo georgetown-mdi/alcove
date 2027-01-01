@@ -322,6 +322,7 @@ function makeLoop(
       throughStep: false,
     }),
     inactivityBudgetMs: () => budget.ms,
+    pollIntervalMs: () => options.pollingFrequency,
     path: () => DIR,
     outbound: () => undefined,
     peerId: () => state.peerId,

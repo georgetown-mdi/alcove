@@ -5,6 +5,12 @@ import {
   TransportWriteIndeterminateError,
 } from "@alcove/errors/errors";
 
+import {
+  failureCauseSentence,
+  markFailureCause,
+  type FailureCause,
+} from "@alcove/failure-causes/failureCause";
+
 import { isProtocolTempName } from "./fileSyncNames.ts";
 
 import type { PutOptions } from "./fileSyncConnection.ts";
@@ -57,6 +63,19 @@ export function failedByLosingItsSession(error: unknown): boolean {
   return (
     !isReadSizeRefusal(error) &&
     !(error instanceof TransportOperationStalledError)
+  );
+}
+
+/**
+ * The rejection of an operation whose repeat lost its session too, `lost` being
+ * the repeat's own failure. It is not tried a third time: a step longer than
+ * the server's limit on a session fails however often it is repeated.
+ */
+export function sessionLostAgainError(lost: unknown): Error {
+  const cause: FailureCause = { kind: "sftp-sessions-cut-off" };
+  return markFailureCause(
+    new Error(failureCauseSentence(cause), { cause: lost }),
+    cause,
   );
 }
 

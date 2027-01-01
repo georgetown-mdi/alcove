@@ -18,8 +18,10 @@ import {
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";
+import { sessionPerPollSwitchNotice } from "../../../src/connection/sftpAdapterWarnings";
 import {
   REFUSING_HOST_KEY,
+  adapterLog,
   captureAdapterLog,
   installClient,
   notConnected,
@@ -193,10 +195,7 @@ describe("session recovery", () => {
   });
 
   // A client that dials once and refuses every dial after it, so a drop's recovery
-  // is stranded. That is what leaves an arm at the cumulative budget's check with
-  // the session still gone, which is the only state the check refuses in: an arm
-  // arriving over a session a re-dial restored finds it live and re-issues on it
-  // without reaching the check at all.
+  // is stranded.
   function undialableAfterFirst() {
     const wrapper = sessionWrapper();
     const state = { live: true };
@@ -218,145 +217,52 @@ describe("session recovery", () => {
     return { client, connect, state };
   }
 
-  test("refuses a sibling arm at the cap boundary, on the unit their shared drop spent", async () => {
-    // The cap boundary reached by a FAN rather than a serial run. One drop tears
-    // two operations; the arm that reaches the transition first charges the loss
-    // and takes the last unit, and when its re-dial fails the sibling behind it
-    // arrives with no session to re-issue on and reads the budget its own loss
-    // just filled. The refusal is fail-closed: the sibling raises the terminal
-    // error rather than being given a dial the budget cannot pay for, so the whole
-    // fan buys exactly the one re-dial their single lost session paid for. The
-    // reading and what it costs an operator are in
-    // docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting counts"; the case
-    // below is its serial counterpart.
-    vi.useFakeTimers();
-    const { client, connect, state } = undialableAfterFirst();
-    const adapter = new SSH2SFTPClientAdapter();
-    captureAdapterLog(adapter);
-    installClient(adapter, client);
+  test.each([
+    ["short of the last loss allowed", 3],
+    ["at the last loss allowed", 1],
+  ])(
+    "a fan torn by one drop runs one re-dial round, %s",
+    async (_, allowed) => {
+      // One lost session buys one round: each sibling behind a failed one fails
+      // with the loss it had and dials nothing.
+      vi.useFakeTimers();
+      const { client, connect, state } = undialableAfterFirst();
+      const adapter = new SSH2SFTPClientAdapter();
+      captureAdapterLog(adapter);
+      installClient(adapter, client);
 
-    try {
-      // A budget of one puts the boundary at the first drop: charging it leaves
-      // nothing for the sibling.
-      await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
-      state.live = false;
+      try {
+        await adapter.connect({ host: "h", maxReconnectAttempts: allowed });
+        state.live = false;
 
-      // Both arms are torn by the one drop and enter recovery over it; the
-      // transition queue admits them one at a time.
-      const arms = Promise.all([
-        adapter.list("/remote/a").catch((e: unknown) => e),
-        adapter.list("/remote/b").catch((e: unknown) => e),
-      ]);
-      // Past the 1 s dialing-retry delay of BOTH arms, so an arm the budget let
-      // dial would settle inside this window too and be read as an outcome rather
-      // than as a test that ran out of time.
-      await vi.advanceTimersByTimeAsync(5_000);
-      const outcomes = await arms;
+        const arms = Promise.all(
+          ["a", "b", "c", "d"].map((name) =>
+            adapter.list(`/remote/${name}`).catch((e: unknown) => e),
+          ),
+        );
+        await vi.advanceTimersByTimeAsync(30_000);
+        const outcomes = await arms;
 
-      const refused = outcomes.filter((o) => o instanceof UsageError);
-      expect(refused).toHaveLength(1);
-      expect((refused[0] as Error).message).toContain(
-        "no reconnections are left",
-      );
-      // The arm that charged fails with its dial, not with the budget: it spent
-      // the unit and got the re-dial the unit bought.
-      const charging = outcomes.filter((o) => !(o instanceof UsageError));
-      expect(charging).toHaveLength(1);
-      expect((charging[0] as Error).message).toContain("connection refused");
-      // One session lost is one unit, however many arms it tore: the sibling's
-      // refusal charges nothing of its own.
-      expect(adapter.midExchangeReconnectCount).toBe(1);
-      // The initial dial plus the charging arm's two attempts. The refused
-      // sibling adds none: no dial is issued past the budget.
-      expect(connect).toHaveBeenCalledTimes(3);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        expect(outcomes.every((o) => o instanceof Error)).toBe(true);
+        expect(outcomes.some((o) => o instanceof UsageError)).toBe(false);
+        const refusedDial = outcomes.filter((o) =>
+          (o as Error).message.includes("connection refused"),
+        );
+        expect(refusedDial).toHaveLength(1);
+        expect(adapter.midExchangeReconnectCount).toBe(1);
+        // The initial dial plus the one round's first attempt and its re-attempts.
+        expect(connect).toHaveBeenCalledTimes(2 + allowed);
 
-  test("reaches that boundary serially on the same loss and with the same dials", async () => {
-    // The serial counterpart of the fan above, and what says the sibling's
-    // refusal costs the operator nothing: with the last unit charged and its
-    // re-dial failed, the NEXT operation raises the same terminal error over that
-    // same charged loss and dials nothing further. Both shapes therefore end the
-    // exchange on the loss the budget's last unit paid for, having spent the same
-    // dials; what the fan changes is only which operation hears it.
-    vi.useFakeTimers();
-    const { client, connect, state } = undialableAfterFirst();
-    const adapter = new SSH2SFTPClientAdapter();
-    captureAdapterLog(adapter);
-    installClient(adapter, client);
-
-    try {
-      await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
-      state.live = false;
-
-      const charging = adapter.list("/remote/a").catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(5_000);
-      const chargingError = await charging;
-      expect(chargingError).not.toBeInstanceOf(UsageError);
-      expect((chargingError as Error).message).toContain("connection refused");
-      expect(adapter.midExchangeReconnectCount).toBe(1);
-      const dialsSpent = connect.mock.calls.length;
-      expect(dialsSpent).toBe(3);
-
-      const next = adapter.list("/remote/b").catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(5_000);
-      const nextError = await next;
-      expect(nextError).toBeInstanceOf(UsageError);
-      expect((nextError as Error).message).toContain(
-        "no reconnections are left",
-      );
-      // The same lost session, charged once and no more, and no dial past the
-      // budget: the operation that hears the refusal buys nothing either.
-      expect(adapter.midExchangeReconnectCount).toBe(1);
-      expect(connect).toHaveBeenCalledTimes(dialsSpent);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("below the cap, a fan torn by one drop runs one re-dial round", async () => {
-    // With units left in the budget, the siblings behind a failed round are not
-    // refused by the budget, so this holds the other half of "one lost session
-    // buys one round": each fails with the loss it had and dials nothing.
-    vi.useFakeTimers();
-    const { client, connect, state } = undialableAfterFirst();
-    const adapter = new SSH2SFTPClientAdapter();
-    captureAdapterLog(adapter);
-    installClient(adapter, client);
-
-    try {
-      await adapter.connect({ host: "h", maxReconnectAttempts: 3 });
-      state.live = false;
-
-      const arms = Promise.all(
-        ["a", "b", "c", "d"].map((name) =>
-          adapter.list(`/remote/${name}`).catch((e: unknown) => e),
-        ),
-      );
-      await vi.advanceTimersByTimeAsync(30_000);
-      const outcomes = await arms;
-
-      expect(outcomes.every((o) => o instanceof Error)).toBe(true);
-      expect(outcomes.some((o) => o instanceof UsageError)).toBe(false);
-      const refusedDial = outcomes.filter((o) =>
-        (o as Error).message.includes("connection refused"),
-      );
-      expect(refusedDial).toHaveLength(1);
-      expect(adapter.midExchangeReconnectCount).toBe(1);
-      // The initial dial plus the one round's first attempt and three re-attempts.
-      expect(connect).toHaveBeenCalledTimes(5);
-
-      const next = adapter.list("/remote/e").catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(await next).toBeInstanceOf(Error);
-      expect(connect).toHaveBeenCalledTimes(5);
-      expect(adapter.midExchangeReconnectCount).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        const next = adapter.list("/remote/e").catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(await next).toBeInstanceOf(Error);
+        expect(connect).toHaveBeenCalledTimes(2 + allowed);
+        expect(adapter.midExchangeReconnectCount).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   test("fails immediately on a host-key mismatch during the recovery re-dial", async () => {
     // A host-key mismatch on the re-dial must not spend the reconnect budget
@@ -814,13 +720,8 @@ describe("session recovery", () => {
     //     interval holds the session open less often (it does not: one session is
     //     held open for the whole exchange regardless of poll cadence)
     expect(message).not.toContain("held open less often");
-    // (d) states what is left of the cumulative budget, so "the exchange
-    //     continues" is not read as an open-ended survival guarantee: one of the
-    //     two re-dials is spent, and exhausting the budget is terminal.
-    expect(message).toContain(
-      "1 further mid-exchange re-dial is allowed by max_reconnect_attempts=2",
-    );
-    expect(message).toContain("before the exchange fails");
+    // (d) states when the run goes over to a session for each poll
+    expect(message).toContain("After the next drop (max_reconnect_attempts=2)");
   });
 
   test("escalates by rate, not one warn line per mid-exchange drop", async () => {
@@ -875,11 +776,10 @@ describe("session recovery", () => {
     const escalation = warn.mock.calls[1][0] as string;
     expect(escalation).toContain(`${SFTP_REDIAL_WARN_INTERVAL} times`);
     expect(escalation).toContain("the exchange continues");
-    // Each line reports the budget REMAINING at that point, so a rising count is
-    // clear as an approach to the terminal failure, not just as a tally.
-    expect(first).toContain("99 further mid-exchange re-dials are allowed");
+    // Each line reports the budget REMAINING at that point.
+    expect(first).toContain("After another 99 drops");
     expect(escalation).toContain(
-      `${100 - SFTP_REDIAL_WARN_INTERVAL} further mid-exchange re-dials are allowed`,
+      `After another ${100 - SFTP_REDIAL_WARN_INTERVAL} drops`,
     );
     // The escalation names the same conditional remedy as the first-drop message.
     expect(escalation).toContain(
@@ -1326,122 +1226,105 @@ describe("session recovery", () => {
       close: (_h: Buffer, cb: (e: Error | null) => void) => cb(null),
     });
 
-  test("recovers up to the cap, then fails the next drop terminally (default mode)", async () => {
-    // max_reconnect_attempts caps the CUMULATIVE number of mid-exchange
-    // reconnections in the default held-session mode. With a budget of 3, three
-    // drops each recover; the fourth exhausts the budget and fails the exchange
-    // terminally with the actionable message rather than re-dialing again.
+  test.each([1, 3])(
+    "at the last of %i losses allowed, goes on with a session for each poll and says so once",
+    async (allowed) => {
+      const { client, connect, state } = droppable(emptyDirWrapper());
+      const notices: string[] = [];
+      const adapter = new SSH2SFTPClientAdapter({
+        onSessionPerPoll: (notice) => notices.push(notice),
+      });
+      captureAdapterLog(adapter);
+      installClient(adapter, client);
+
+      await adapter.connect({ host: "h", maxReconnectAttempts: allowed });
+      for (let lost = 1; lost <= allowed; lost += 1) {
+        expect(adapter.switchedToSessionPerPoll()).toBe(false);
+        // An operation that meets no drop does not give a loss back.
+        await adapter.list("/remote/dir");
+        state.live = false;
+        await adapter.list("/remote/dir");
+        expect(adapter.midExchangeReconnectCount).toBe(lost);
+      }
+      expect(adapter.switchedToSessionPerPoll()).toBe(true);
+      expect(notices).toEqual([sessionPerPollSwitchNotice(allowed)]);
+      const log = adapterLog(adapter);
+      expect(log.info.mock.calls).toEqual([notices]);
+      // The warning of the first drop, where that was not the last allowed.
+      expect(log.warn).toHaveBeenCalledTimes(allowed === 1 ? 0 : 1);
+
+      // Each loss after it is recovered, whatever the limit, and not told again.
+      for (let more = 1; more <= 4; more += 1) {
+        state.live = false;
+        await adapter.list("/remote/dir");
+      }
+      expect(connect).toHaveBeenCalledTimes(1 + allowed + 4);
+      expect(notices).toHaveLength(1);
+    },
+  );
+
+  test("two operations that lose the last session allowed count once and switch once", async () => {
     const { client, connect, state } = droppable(emptyDirWrapper());
-    const adapter = new SSH2SFTPClientAdapter();
+    const notices: string[] = [];
+    const adapter = new SSH2SFTPClientAdapter({
+      onSessionPerPoll: (notice) => notices.push(notice),
+    });
     captureAdapterLog(adapter);
     installClient(adapter, client);
-
-    await adapter.connect({ host: "h", maxReconnectAttempts: 3 });
-    for (let i = 0; i < 3; i += 1) {
-      state.live = false;
-      await adapter.list("/remote/dir");
-    }
-    // Three survived drops: budget spent exactly to the cap.
-    expect(adapter.midExchangeReconnectCount).toBe(3);
-    expect(connect).toHaveBeenCalledTimes(4); // initial + 3 recoveries
-
-    // The fourth drop is refused: terminal UsageError, no further re-dial.
-    state.live = false;
-    const err = await adapter.list("/remote/dir").catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(UsageError);
-    expect((err as Error).message).toContain("max_reconnect_attempts=3");
-    // Names the partner-server drop and both remedies, each by the name the
-    // operator can actually reach: the flag and the config field.
-    expect((err as Error).message).toContain("session-duration or idle limit");
-    expect((err as Error).message).toContain("--connection-per-poll");
-    expect((err as Error).message).toContain("connection_per_poll: true");
-    // No re-dial for the refused drop, and the drop itself still counted: the
-    // budget bounds sessions lost, and this one was lost.
-    expect(connect).toHaveBeenCalledTimes(4);
-    expect(adapter.midExchangeReconnectCount).toBe(4);
-  });
-
-  test("the cumulative budget does not reset on a successful op (no reset on progress)", async () => {
-    // The budget is STRICTLY cumulative: a successful op between drops does not
-    // reset the count. A session-capping server makes progress every cycle, so a
-    // reset-on-progress budget would never bound it. Prove it by interleaving
-    // drop-free (progressing) list()s between the drops and showing the cap is
-    // still reached at the same cumulative drop count.
-    const { client, state } = droppable(emptyDirWrapper());
-    const adapter = new SSH2SFTPClientAdapter();
-    captureAdapterLog(adapter);
-    installClient(adapter, client);
-
     await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
 
-    // Drop #1 recovers.
-    state.live = false;
-    await adapter.list("/remote/dir");
-    expect(adapter.midExchangeReconnectCount).toBe(1);
-    // Progress: a successful op with no drop must NOT reset the count.
-    await adapter.list("/remote/dir");
-    expect(adapter.midExchangeReconnectCount).toBe(1);
-
-    // Drop #2 recovers -- now at the cap.
-    state.live = false;
-    await adapter.list("/remote/dir");
+    for (const switched of [false, true]) {
+      state.live = false;
+      await Promise.all([adapter.list("/remote/a"), adapter.list("/remote/b")]);
+      expect(adapter.switchedToSessionPerPoll()).toBe(switched);
+    }
     expect(adapter.midExchangeReconnectCount).toBe(2);
-    // More progress between the drop and the exhausting drop.
-    await adapter.list("/remote/dir");
-
-    // Drop #3 exhausts the budget: reachable only because the intervening
-    // successful ops did NOT reset the cumulative count.
-    state.live = false;
-    const err = await adapter.list("/remote/dir").catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(UsageError);
-    expect((err as Error).message).toContain("no reconnections are left");
-    // Two recovered and the third refused, all three counted as the sessions the
-    // partner took.
-    expect(adapter.midExchangeReconnectCount).toBe(3);
+    expect(connect).toHaveBeenCalledTimes(3);
+    expect(notices).toHaveLength(1);
   });
 
-  test("warns on the last permitted re-dial, even below the escalation interval", async () => {
-    // The rate cadence alone leaves a hole at any budget under
-    // SFTP_REDIAL_WARN_INTERVAL -- the default 3 included: the first drop warns,
-    // the escalation step never fires, and the operator's next signal would be the
-    // terminal error. So the last re-dial the budget permits always warns, saying
-    // plainly that the next drop ends the exchange.
-    const { client, state } = droppable(emptyDirWrapper());
-    const adapter = new SSH2SFTPClientAdapter();
-    const warn = vi.fn();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = {
-      warn,
-      trace: vi.fn(),
-      error: vi.fn(),
-      debug: vi.fn(),
-    };
+  test("a switch whose re-dial failed is told at the next dial that lands", async () => {
+    const { client, connect, state } = droppable(emptyDirWrapper());
+    const notices: string[] = [];
+    const adapter = new SSH2SFTPClientAdapter({
+      onSessionPerPoll: (notice) => notices.push(notice),
+    });
+    captureAdapterLog(adapter);
     installClient(adapter, client);
+    vi.useFakeTimers();
+    try {
+      await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
+      state.live = false;
+      connect.mockRejectedValueOnce(new Error("connection refused"));
+      connect.mockRejectedValueOnce(new Error("connection refused"));
+      const lost = adapter.list("/remote/dir").catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await lost).toBeInstanceOf(Error);
+      expect(notices).toEqual([]);
 
-    // The shipped default: a budget well below the escalation interval.
-    await adapter.connect({ host: "h", maxReconnectAttempts: 3 });
-    for (let i = 0; i < 3; i += 1) {
+      await expect(adapter.ensureConnected()).resolves.toBe(true);
+      expect(notices).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a configured connection-per-poll run never reports a switch", async () => {
+    const { client, state } = droppable(emptyDirWrapper());
+    const onSessionPerPoll = vi.fn();
+    const adapter = new SSH2SFTPClientAdapter({
+      ephemeralSessions: true,
+      onSessionPerPoll,
+    });
+    captureAdapterLog(adapter);
+    installClient(adapter, client);
+    await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
+    for (let lost = 1; lost <= 3; lost += 1) {
       state.live = false;
       await adapter.list("/remote/dir");
     }
-
-    // Two lines: the first drop and the last permitted re-dial, not one per drop
-    // and not silence after the first.
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(warn.mock.calls[0][0]).toContain(
-      "2 further mid-exchange re-dials are allowed",
-    );
-    const last = warn.mock.calls[1][0] as string;
-    expect(last).toContain(
-      "That was the last re-dial allowed by max_reconnect_attempts=3",
-    );
-    expect(last).toContain("the next mid-exchange drop ends the exchange");
-
-    // And the warning told the truth: the next drop is terminal.
-    state.live = false;
-    await expect(adapter.list("/remote/dir")).rejects.toBeInstanceOf(
-      UsageError,
-    );
+    expect(adapter.switchedToSessionPerPoll()).toBe(false);
+    expect(onSessionPerPoll).not.toHaveBeenCalled();
   });
 
   test("a teardown re-dial is exempt from the cap, uncounted and unwarned, and still lands", async () => {
@@ -1674,7 +1557,7 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(message).not.toContain("idle release");
   });
 
-  test("charges the drop to max_reconnect_attempts, and an exhausted budget is terminal", async () => {
+  test("charges the drop to max_reconnect_attempts, whose last unit turns on connection-per-poll mode", async () => {
     const { client, connect, state, socket, dropWithholdingClose } =
       withholdingPartner();
     // Every attempt stalls the way the drop does; only the re-dial restores the
@@ -1692,15 +1575,12 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(adapter.midExchangeReconnectCount).toBe(1);
     expect(connect).toHaveBeenCalledTimes(2);
 
-    // The budget is spent, so the next such drop fails terminally with the
-    // existing actionable message and no further re-dial.
+    // The last loss allowed has turned on connection-per-poll mode, whose
+    // re-dials no budget bounds.
+    expect(adapter.switchedToSessionPerPoll()).toBe(true);
     dropWithholdingClose();
-    const err = await adapter.delete("/remote/x.json").catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(UsageError);
-    expect((err as Error).message).toContain("max_reconnect_attempts=1");
-    expect((err as Error).message).toContain("--connection-per-poll");
-    expect(connect).toHaveBeenCalledTimes(2);
-    // The refused drop was still a session lost, and the budget bounds those.
+    await expect(adapter.delete("/remote/x.json")).resolves.toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(3);
     expect(adapter.midExchangeReconnectCount).toBe(2);
     expect(state.live).toBe(true);
   });

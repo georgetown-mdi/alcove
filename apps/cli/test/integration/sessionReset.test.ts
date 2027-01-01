@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   HostKeyRefusedError,
   TransportWriteIndeterminateError,
-  UsageError,
 } from "@alcove/errors/errors";
 import { FILE_HEAD_BYTES } from "@alcove/file-sync/sftpOperationRecovery";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
@@ -416,18 +415,15 @@ test.each(RESETS_WHILE_DIALING)(
   },
 );
 
-test("sessions reset one after another end at the limit", async () => {
+test("sessions reset one after another do not end the run at the limit", async () => {
   const party = await connectThroughRelay({ maxReconnectAttempts: 2 });
   const exists = () => party.adapter.exists(`${party.remote}/a`);
-  for (let lost = 1; lost <= 2; lost += 1) {
+  for (let lost = 1; lost <= 3; lost += 1) {
     party.relay.resetBeforeReply(() => true);
     expect(await quietly(exists)).toBe(false);
+    expect(party.adapter.switchedToSessionPerPoll()).toBe(lost >= 2);
   }
-  party.relay.resetBeforeReply(() => true);
-  const failure = await failureOf(exists);
-  expect(failure).toBeInstanceOf(UsageError);
-  expect((failure as Error).message).toContain("max_reconnect_attempts=2");
-  expect(party.relay.connections()).toBe(1 + 2);
+  expect(party.relay.connections()).toBe(1 + 3);
 });
 
 async function ownServer(): Promise<InProcessSftpServer> {

@@ -15,9 +15,12 @@ import {
   SFTP_RECONNECT_DELAY_MS,
   SFTP_STALL_DEADLINE_MS,
 } from "@alcove/file-sync/transportOperationBounds";
+import {
+  failureCauseOf,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import {
   BrowserSshAuthenticationRefusedError,
@@ -369,9 +372,9 @@ describe("an operation a dropped session cuts off", () => {
     test("leaves the next message when the exchange repeats a delete whose repeat was cut too", async () => {
       const server = await cutDelete("done");
       server.laterCuts = [{ operation: "open", effect: "none" }];
-      expect(await failure(server.transport.delete(MESSAGE))).toBeInstanceOf(
-        SftpSessionClosedError,
-      );
+      expect(
+        failureCauseOf(await failure(server.transport.delete(MESSAGE)))?.kind,
+      ).toBe("sftp-sessions-cut-off");
       server.files.set(MESSAGE, next);
       await server.transport.delete(MESSAGE);
       expect(server.files.get(MESSAGE)).toBe(next);
@@ -446,9 +449,9 @@ describe("one reconnect", () => {
     const server = await connected();
     server.live.cuts = [{ operation: "opendir", effect: "none" }];
     server.laterCuts = [{ operation: "opendir", effect: "none" }];
-    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
-      SftpSessionClosedError,
-    );
+    const again = await failure(server.transport.list(ROOT));
+    expect(failureCauseOf(again)).toEqual({ kind: "sftp-sessions-cut-off" });
+    expect((again as Error).cause).toBeInstanceOf(SftpSessionClosedError);
     expect(server.dials).toBe(2);
     expect(await names(server.transport)).toEqual([]);
     expect(server.dials).toBe(3);
@@ -472,9 +475,9 @@ describe("one reconnect", () => {
       },
     ];
     await cutTwice.drop();
-    expect(await failure(cutTwice.transport.list(ROOT))).toBeInstanceOf(
-      SftpSessionClosedError,
-    );
+    expect(
+      failureCauseOf(await failure(cutTwice.transport.list(ROOT)))?.kind,
+    ).toBe("sftp-sessions-cut-off");
     expect(cutTwice.dials).toBe(3);
   });
 
@@ -628,19 +631,90 @@ describe("what ends the run instead", () => {
 });
 
 describe("the limits", () => {
-  test("a run may lose as many sessions as it may retry a dial, and no more", async () => {
-    const server = await connected();
-    for (let lost = 1; lost <= DEFAULT_MAX_RECONNECT_ATTEMPTS; lost++) {
+  test.each([1, DEFAULT_MAX_RECONNECT_ATTEMPTS])(
+    "at the last of the %i sessions it may lose, a run goes over to a session for each poll",
+    async (allowed) => {
+      const server = await connected({ maxReconnectAttempts: allowed });
+      for (let lost = 1; lost <= allowed; lost++) {
+        // The mode is off until then.
+        await server.transport.releaseForIdle();
+        expect(server.live.count("end")).toBe(0);
+        expect(server.transport.switchedToSessionPerPoll()).toBe(false);
+        // Two operations of the one loss count it once.
+        const cut = Promise.all([
+          names(server.transport),
+          server.transport.exists(MESSAGE),
+        ]);
+        await server.drop();
+        expect(await cut).toEqual([[], false]);
+        expect(server.dials).toBe(1 + lost);
+      }
+      expect(server.transport.switchedToSessionPerPoll()).toBe(true);
+      expect(server.states.slice(-2)).toEqual(["started", "switched"]);
+
+      for (let more = 1; more <= 4; more++) {
+        await server.transport.releaseForIdle();
+        expect(server.live.count("end")).toBe(1);
+        expect(await server.transport.ensureConnected()).toBe(true);
+        await server.drop();
+        expect(await afterTheWaits(names(server.transport))).toEqual([]);
+      }
+      // One for each poll and one for each loss.
+      expect(server.dials).toBe(1 + allowed + 2 * 4);
+      expect(server.states.filter((state) => state === "switched")).toEqual([
+        "switched",
+      ]);
+    },
+  );
+
+  test("the setting itself is no switch, whatever is lost", async () => {
+    const server = await polling({ maxReconnectAttempts: 1 });
+    for (let lost = 1; lost <= 3; lost++) {
       await server.drop();
-      expect(await names(server.transport)).toEqual([]);
-      expect(server.dials).toBe(1 + lost);
+      await afterTheWaits(names(server.transport));
     }
-    await server.drop();
-    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
-      SftpSessionClosedError,
-    );
-    expect(server.dials).toBe(1 + DEFAULT_MAX_RECONNECT_ATTEMPTS);
+    expect(server.transport.switchedToSessionPerPoll()).toBe(false);
+    expect(server.states).not.toContain("switched");
   });
+
+  test.each([
+    [
+      "a changed host key",
+      0,
+      (server: Server): void => {
+        server.hostKey = OTHER_KEY;
+      },
+    ],
+    [
+      "a refused sign-in",
+      1,
+      (server: Server): void => {
+        server.redials = [failing(new BrowserSshPasswordRefusedError("alice"))];
+      },
+    ],
+  ] as const)(
+    "%s at a poll after the switch ends the run with no further dial",
+    async (_, signInsAfter, refuse) => {
+      const server = await connected({ maxReconnectAttempts: 1 });
+      await server.drop();
+      await names(server.transport);
+      await server.transport.releaseForIdle();
+      const signIns = server.signIns;
+      refuse(server);
+      const refusal = await failure(server.transport.ensureConnected());
+      expect(server.signIns - signIns).toBe(signInsAfter);
+      const { dials } = server;
+      for (let poll = 1; poll <= 3; poll++) {
+        expect(
+          await failure(afterTheWaits(server.transport.ensureConnected())),
+        ).toBe(refusal);
+        expect(await failure(afterTheWaits(server.transport.list(ROOT)))).toBe(
+          refusal,
+        );
+      }
+      expect(server.dials).toBe(dials);
+    },
+  );
 
   test("a reconnect dials once and as many times more, and is made once for a lost session", async () => {
     const server = await connected();

@@ -157,8 +157,9 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "milliseconds; 30 seconds when unset. It has no effect on webrtc.",
   "connection.options.max_reconnect_attempts":
     "How many times to try a failed connection again, and on sftp how many " +
-    "dropped sessions one run may recover from; 3 when unset, and 0 for " +
-    "none. Raise it for an unreliable link; it has no effect on webrtc.",
+    "dropped sessions a run has before it signs in for each check of the " +
+    "folder; 3 when unset. At 0 the first dropped session ends the run. " +
+    "Raise it for an unreliable link; it has no effect on webrtc.",
   "connection.options.poll_interval_ms":
     "How long to wait between checks for the partner's next file, in " +
     "milliseconds; 5 seconds on sftp and a quarter of a second on filedrop " +
@@ -191,9 +192,9 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "wait for the partner to arrive.",
   "connection.options.connection_per_poll":
     "Whether to open a new SFTP session for each check of the folder rather " +
-    "than keep one open; false when unset. Turn it on for a server that " +
-    "limits how long a session lasts, with a " +
-    "connection.options.poll_interval_ms of a minute or more.",
+    "than keep one open; false when unset. A run does this by itself once " +
+    "the server has dropped several sessions; turn it on to do so from the " +
+    "start, with a connection.options.poll_interval_ms of a minute or more.",
   "connection.options.write_without_renaming":
     "Whether to write each file directly under its final name, for a server " +
     "that does not allow renames; false when unset. Turn it on only where " +

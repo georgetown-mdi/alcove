@@ -141,6 +141,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     shape: "http",
   },
   "sftp-connections-refused": { kind: "sftp-connections-refused" },
+  "sftp-sessions-cut-off": { kind: "sftp-sessions-cut-off" },
   "sftp-server-unreachable": {
     kind: "sftp-server-unreachable",
     host: "sftp.example.org",

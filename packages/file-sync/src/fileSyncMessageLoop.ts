@@ -439,6 +439,8 @@ export interface MessageLoopDeps {
   role: () => string;
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => MessageLoopOptions;
+  // Until the next look at the folder (Connection.inboundPollIntervalMs).
+  pollIntervalMs: () => number;
   partnerWait: () => PartnerWait;
   // The inactivity budget, which a partner's PSI step does not lengthen.
   inactivityBudgetMs: () => number;
@@ -712,7 +714,7 @@ export class FileSyncMessageLoop {
                 deps.options().inactivityTimeoutSettable === true,
               );
             }
-            await deps.wait(deps.options().pollingFrequency);
+            await deps.wait(deps.pollIntervalMs());
           }
         }
       } else {
@@ -730,7 +732,7 @@ export class FileSyncMessageLoop {
                 deps.options().inactivityTimeoutSettable === true,
               );
             }
-            await deps.wait(deps.options().pollingFrequency);
+            await deps.wait(deps.pollIntervalMs());
           }
         }
       }
@@ -1620,10 +1622,7 @@ export class FileSyncMessageLoop {
         }
         // stop() may have run during the release await above.
         if (this.pollerActive) {
-          this.poller = setTimeout(
-            () => this.poll(),
-            deps.options().pollingFrequency,
-          );
+          this.poller = setTimeout(() => this.poll(), deps.pollIntervalMs());
         }
       }
     }

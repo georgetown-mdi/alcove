@@ -726,10 +726,9 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
       type: "string",
       describe:
         "how many times to retry a failed connection; default: 3. A failed " +
-        "sign-in is not retried. It also " +
-        "caps mid-exchange reconnections in the default held-session mode: " +
-        "past that many session drops the exchange fails, and " +
-        "--connection-per-poll is not charged against it.",
+        "sign-in is not retried. On sftp it also sets after how many dropped " +
+        "sessions the run goes on as with --connection-per-poll; at 0 the " +
+        "first one ends the run",
     });
 }
 
@@ -800,8 +799,10 @@ export function addFileHandlingOptions(
       type: "boolean",
       describe:
         "open a fresh SFTP session for each poll cycle instead of holding one " +
-        "for the whole exchange. Use it when the partner's SFTP server caps " +
-        "session lifetime, and pair it with a long --polling-frequency. It " +
+        "for the whole exchange. A run does this by itself once the server has " +
+        "ended several sessions; use it to do so from the start, when the " +
+        "SFTP server limits how long a session lasts, with a long " +
+        "--polling-frequency. It " +
         "applies to the sftp channel only and each party sets it " +
         "independently",
     })

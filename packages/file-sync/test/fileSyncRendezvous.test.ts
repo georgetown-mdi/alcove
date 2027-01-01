@@ -843,6 +843,7 @@ function makeParty(
     outbound: () => undefined,
     log: () => log,
     options: () => options,
+    pollIntervalMs: () => options.pollingFrequency,
     channel: () => "filedrop",
     arrivalBudgetMs: () => undefined,
     signal: () => controller.signal,

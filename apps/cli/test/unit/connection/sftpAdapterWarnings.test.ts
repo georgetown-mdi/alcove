@@ -15,7 +15,7 @@ import {
   idleReleaseDidNotCloseWarning,
   midExchangeReconnectBudgetExhaustedError,
   partnerDropAtIdleBoundaryWarning,
-  remainingMidExchangeRedials,
+  sessionPerPollSwitchNotice,
   sessionRecoveredEphemeralNotice,
   sessionRecoveredHeldWarning,
   transitionWaitExpiredError,
@@ -71,6 +71,7 @@ const WARNING_BUILDERS: ReadonlyArray<
     "sessionRecoveredEphemeralNotice",
     (n) => sessionRecoveredEphemeralNotice(n),
   ],
+  ["sessionPerPollSwitchNotice", (n) => sessionPerPollSwitchNotice(n)],
   ["sessionRecoveredHeldWarning", (n) => sessionRecoveredHeldWarning(n, 3)],
   [
     "unreadableTransportLifecycleWarning",
@@ -169,55 +170,32 @@ describe("the dead-session refusal", () => {
   });
 });
 
-describe("the exhausted mid-exchange reconnection budget", () => {
-  test("states the exhaustion in sessions lost, singular at one", () => {
-    expect(midExchangeReconnectBudgetExhaustedError(1, 1).message).toContain(
-      "no reconnections are left: 1 session was lost over the whole " +
-        "exchange and max_reconnect_attempts=1 allows 1.",
-    );
-  });
-
-  test("pluralizes the sessions lost past one", () => {
-    expect(midExchangeReconnectBudgetExhaustedError(3, 3).message).toContain(
-      "no reconnections are left: 3 sessions were lost over the whole " +
-        "exchange and max_reconnect_attempts=3 allows 3.",
-    );
-  });
-
-  test("a budget of zero names the first drop terminal instead of an allowance spent", () => {
-    // There is no allowance to describe as spent, so quoting one would
-    // misdescribe an exchange that never reconnected at all.
-    const message = midExchangeReconnectBudgetExhaustedError(1, 0).message;
-    expect(message).toContain(
+describe("a session lost where the run may lose none", () => {
+  test("is terminal, and names both remedies by their operator-reachable names", () => {
+    const err = midExchangeReconnectBudgetExhaustedError();
+    expect(err).toBeInstanceOf(UsageError);
+    expect(err.message).toContain(
       "max_reconnect_attempts=0 permits no mid-exchange reconnection, so this " +
         "first drop is terminal and the exchange cannot continue",
     );
-    expect(message).not.toContain("no reconnections are left");
-    expect(message).not.toContain("1 session was lost");
-  });
-
-  test("is terminal, and names both remedies by their operator-reachable names", () => {
-    const err = midExchangeReconnectBudgetExhaustedError(2, 2);
-    expect(err).toBeInstanceOf(UsageError);
     expect(err.message).toContain("Raise max_reconnect_attempts");
     expect(err.message).toContain("--connection-per-poll");
     expect(err.message).toContain("connection_per_poll: true");
   });
 });
 
-describe("the remaining-redials reading", () => {
-  test("is the budget less the losses charged so far", () => {
-    expect(remainingMidExchangeRedials(3, 1)).toBe(2);
-    expect(remainingMidExchangeRedials(3, 3)).toBe(0);
-  });
-
-  test("clamps at zero rather than reporting a negative allowance", () => {
-    // The budget bounds sessions LOST, and a teardown-exempt or unbudgeted loss
-    // can push the tally past it; the line that reads this must still say the
-    // last re-dial has been spent rather than quoting a negative.
-    expect(remainingMidExchangeRedials(3, 5)).toBe(0);
-    expect(remainingMidExchangeRedials(0, 1)).toBe(0);
-  });
+test.each([
+  [1, "once"],
+  [3, "3 times"],
+])("the switch to a session for each poll, at %i lost", (lost, times) => {
+  expect(sessionPerPollSwitchNotice(lost)).toBe(
+    `The SFTP server has ended this run's connection ${times}, usually ` +
+      "because it limits how long one may last. The run goes on: it now signs " +
+      "in again when it looks at the folder, and looks less often, so it can " +
+      "take longer. To run this way from the start, set " +
+      "connection_per_poll: true in the connection options, or use " +
+      "--connection-per-poll.",
+  );
 });
 
 describe("the recovered-session line, connection-per-poll", () => {
@@ -272,32 +250,16 @@ describe("the recovered-session line, held session", () => {
     );
   });
 
-  test("states the budget left, pluralized past one further re-dial", () => {
-    expect(sessionRecoveredHeldWarning(1, 3)).toContain(
-      "2 further mid-exchange re-dials are allowed by max_reconnect_attempts=3 " +
-        "before the exchange fails.",
-    );
-    expect(sessionRecoveredHeldWarning(2, 3)).toContain(
-      "1 further mid-exchange re-dial is allowed by max_reconnect_attempts=3 " +
-        "before the exchange fails.",
-    );
-  });
-
-  test("the last permitted re-dial says so rather than counting zero of them", () => {
-    const message = sessionRecoveredHeldWarning(3, 3);
-    expect(message).toContain(
-      "That was the last re-dial allowed by max_reconnect_attempts=3: the next " +
-        "mid-exchange drop ends the exchange.",
-    );
-    expect(message).not.toContain("0 further mid-exchange re-dial");
-  });
-
-  test("states the condition, the re-dials left, and the mode switch, in that order", () => {
-    expect(sessionRecoveredHeldWarning(1, 3)).toBe(
-      "The SFTP session dropped mid-exchange and was transparently " +
-        "re-dialed; the exchange continues. 2 further mid-exchange re-dials " +
-        "are allowed by max_reconnect_attempts=3 before the exchange fails. " +
-        "If the server limits session length, use --connection-per-poll.",
+  test.each([
+    [1, "After another 2 drops (max_reconnect_attempts=3)"],
+    [2, "After the next drop (max_reconnect_attempts=3)"],
+  ])("states what follows, with %i lost", (lost, after) => {
+    expect(sessionRecoveredHeldWarning(lost, 3)).toMatch(
+      new RegExp(
+        `the exchange continues\\. ${after.replace(/[()]/g, "\\$&")} the run ` +
+          "goes on by signing in for each look at the folder\\. If the server " +
+          "limits session length, use --connection-per-poll\\.$",
+      ),
     );
   });
 });

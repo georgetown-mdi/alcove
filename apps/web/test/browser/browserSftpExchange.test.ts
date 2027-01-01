@@ -22,6 +22,7 @@ import { prepareForExchange } from "@alcove/exchange/exchange";
 import { HOST_KEY_MISMATCH_TITLE, failureFor } from "@exchange/runFailure";
 import {
   SFTP_RECONNECTING_RUN_NOTICE,
+  SFTP_SESSION_PER_POLL_RUN_NOTICE,
   sftpReconnectNotices,
 } from "@psi/transport/sftpReconnectNotice";
 import {
@@ -857,6 +858,81 @@ function recordValues(): Array<string> {
     .flatMap((row) => row.split(","))
     .filter((value) => value.length >= 5);
 }
+
+describe("an exchange on a server that ends every session after a set time", () => {
+  const SESSION_LIFETIME_MS = 1_500;
+
+  /** A transport whose every session ends that long after it starts. */
+  const limited = (target: SshTarget) => {
+    const sessions = { started: 0 };
+    return {
+      sessions,
+      transport: (options: BrowserSftpTransportOptions) =>
+        new BrowserSftpTransport({
+          ...options,
+          startSftp: async (channel) => {
+            const sftp = await SftpClient.start(channel);
+            sessions.started += 1;
+            const limit = setTimeout(
+              () => void commands.dropRelayedSessions(target.id),
+              SESSION_LIFETIME_MS,
+            );
+            void sftp.ended.then(() => clearTimeout(limit));
+            return sftp;
+          },
+        }),
+    };
+  };
+
+  sshTest(
+    "completes with the partner late, and says once that it signs in for each look",
+    async () => {
+      const party = await browserParty({ captureRelayBytes: true });
+      const { target } = party;
+      const minted = await inviteAsBrowser(target);
+      const { sessions, transport } = limited(target);
+      const running = runBrowserParty(party, {
+        sharedSecret: minted.sharedSecret,
+        expires: minted.expires,
+        prepared: inviterPrepared(minted),
+        // A switched run looks at least four times within this limit.
+        fileOptions: { inactivityTimeoutMs: 8_000 },
+        transport,
+      });
+      // Five sessions lost, which is more than the three a run may lose.
+      await Promise.race([
+        vi.waitFor(() => expect(sessions.started).toBeGreaterThan(5), {
+          timeout: 30_000,
+        }),
+        running.then(({ failure }) => {
+          throw new Error(
+            `the browser party ended: ${reportedChain(failure?.error)}`,
+          );
+        }),
+      ]);
+      const cli = await startCliParty(target, {
+        seat: "acceptor",
+        invitation: minted.encoded,
+      });
+      const browser = await running;
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        target,
+        minted.sharedSecret,
+      );
+      expect(browser.reconnectNotices.shown).toEqual([
+        SFTP_SESSION_PER_POLL_RUN_NOTICE,
+      ]);
+      expect(
+        browser.reconnectNotices.raised.filter(
+          (line) => line !== SFTP_RECONNECTING_RUN_NOTICE,
+        ),
+      ).toEqual([SFTP_SESSION_PER_POLL_RUN_NOTICE]);
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+});
 
 describe("what the SFTP relay forwards during a browser run", () => {
   sshTest(

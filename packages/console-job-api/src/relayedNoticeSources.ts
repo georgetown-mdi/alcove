@@ -17,6 +17,7 @@ const RELAYED_INFORMATION_SOURCES = [
   "invitationRelayEnrollment",
   "networkProxy",
   "slowerMatching",
+  "sessionPerPoll",
   "payloadReceiveTaken",
 ] as const satisfies ReadonlyArray<WarningSource>;
 

@@ -2,10 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "vitest";
-import {
-  TransportOperationStalledError,
-  UsageError,
-} from "@alcove/errors/errors";
+import { TransportOperationStalledError } from "@alcove/errors/errors";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -563,8 +560,8 @@ inProcessOnly(
 // The budget of drops the operator configured, spent at a fan-out width well
 // above it. The last drop the budget permits is the wide fan, by design, so the
 // boundary is reached with a fan-out tearing at it: an accounting that charged per
-// torn operation would refuse the exchange partway through this sequence rather
-// than at its end.
+// torn operation would switch the adapter to a session for each poll partway
+// through this sequence rather than at its end.
 const SPENDABLE_DROPS = 3;
 
 for (const [shape, width] of [
@@ -573,7 +570,8 @@ for (const [shape, width] of [
 ] as const)
   inProcessOnly(
     `a mid-exchange reconnect budget of ${SPENDABLE_DROPS} survives ` +
-      `${SPENDABLE_DROPS} drops tearing ${shape} and refuses the next`,
+      `${SPENDABLE_DROPS} drops tearing ${shape}, and the last switches to a ` +
+      `session for each poll`,
     async () => {
       const party = await connectPartyOnOwnServer({
         maxReconnectAttempts: SPENDABLE_DROPS,
@@ -585,7 +583,11 @@ for (const [shape, width] of [
 
         const [progress, logs] = await withCapturedLogs(
           async () => {
-            const spent: { counted: number; handshakes: number }[] = [];
+            const spent: {
+              counted: number;
+              handshakes: number;
+              switched: boolean;
+            }[] = [];
             // Alternating widths, so the budget is spent by drops of both shapes
             // and the LAST one it permits is the wide fan: the boundary is reached
             // by the number of drops rather than by any one drop's width.
@@ -608,6 +610,7 @@ for (const [shape, width] of [
               spent.push({
                 counted: party.adapter.midExchangeReconnectCount,
                 handshakes: controls.handshakeCount(),
+                switched: party.adapter.switchedToSessionPerPoll(),
               });
             }
             return spent;
@@ -618,45 +621,19 @@ for (const [shape, width] of [
         // Each drop spent exactly one unit, and each unit bought exactly one
         // handshake.
         expect(progress).toEqual([
-          { counted: 1, handshakes: 1 },
-          { counted: 2, handshakes: 2 },
-          { counted: 3, handshakes: 3 },
+          { counted: 1, handshakes: 1, switched: false },
+          { counted: 2, handshakes: 2, switched: false },
+          { counted: 3, handshakes: 3, switched: true },
         ]);
-        // Paced, as the cadence intends: the first re-dial and the last one the
-        // budget permits, the every-tenth escalation never firing at a budget this
-        // small. Charging per torn operation instead would reach the last-allowed
-        // line on the first drop and then repeat it for every further member.
-        expect(recoveryWarnings(logs)).toHaveLength(2);
-        expect(
-          recoveryWarnings(logs).filter((message) =>
-            message.includes("was the last re-dial allowed"),
-          ),
-        ).toHaveLength(1);
+        // The first re-dial alone: the one that switches is reported at info.
+        expect(recoveryWarnings(logs)).toHaveLength(1);
 
-        // With the budget spent, the next drop is terminal -- on the budget,
-        // naming it and its remedies, rather than on a dial or a stall.
+        // The next drop is counted and recovered, and spends no budget.
         const [beyond] = await plantDeletables(party, "beyond", 1);
         controls.dropActiveAfterOps(1);
-        const refused = await withCapturedLogs(
-          async () =>
-            party.adapter.delete(beyond).then(
-              () => undefined,
-              (error: unknown) => error,
-            ),
-          (level) => level === "WARN" || level === "ERROR",
-        ).then(([result]) => result);
-
-        expect(refused).toBeInstanceOf(UsageError);
-        expect((refused as Error).message).toContain(
-          `max_reconnect_attempts=${SPENDABLE_DROPS}`,
-        );
-        expect((refused as Error).message).toContain("--connection-per-poll");
-        // Refused rather than dialed: the budget bought no handshake past the
-        // ones it allowed. The refused drop is still counted -- the budget bounds
-        // sessions LOST rather than re-dials made -- so the counter runs one
-        // ahead of the handshakes at exactly the point of refusal.
-        expect(controls.handshakeCount()).toBe(SPENDABLE_DROPS);
-        expect(party.dials).toHaveLength(SPENDABLE_DROPS);
+        await party.adapter.delete(beyond);
+        expect(controls.handshakeCount()).toBe(SPENDABLE_DROPS + 1);
+        expect(party.dials).toHaveLength(SPENDABLE_DROPS + 1);
         expect(party.adapter.midExchangeReconnectCount).toBe(
           SPENDABLE_DROPS + 1,
         );
@@ -668,17 +645,14 @@ for (const [shape, width] of [
   );
 
 inProcessOnly(
-  "a fan-out against a server that drops every session it opens spends no more " +
-    "of the budget than the handshakes it served",
+  "a fan-out against a server that drops every session it opens signs in once",
   async () => {
-    // The other side of the accounting. Every arm of the fan reads the budget
-    // before the first of them has spent any of it, so what stops the fan
-    // from dialing past the cap is the coalescing, not that reading: the arms
-    // drain the transition queue in one microtask cascade behind the one
-    // dial, with no window for a further drop to land between them. Driven
-    // against a partner that drops EVERY session after its first operation,
-    // so the bound is measured, not reasoned about. What is asserted is only
-    // that the budget bought no more handshakes than it allowed.
+    // The one loss the budget permits also takes the budget away, so what stops
+    // the fan from dialing once for each arm is the coalescing: the arms drain
+    // the transition queue in one microtask cascade behind the one dial, and
+    // none repeats its operation twice. Driven against a partner that drops
+    // EVERY session after its first operation, so the bound is measured, not
+    // reasoned about.
     const budget = 1;
     const party = await connectPartyOnOwnServer({
       maxReconnectAttempts: budget,
@@ -702,13 +676,8 @@ inProcessOnly(
       // Each member was settled by its own tear rather than left for the liveness
       // deadline, which is what says the recovery arms all ran.
       expect(settled.filter(stalled)).toEqual([]);
-      // One handshake per re-dial, and no more re-dials than the budget allowed.
-      // The bound is read on the HANDSHAKES rather than on the counter: against a
-      // server that drops every session it opens, the sessions lost exceed the
-      // re-dials the budget bought, and it is the re-dials the budget bounds.
-      expect(controls.handshakeCount()).toBe(party.dials.length);
-      expect(controls.handshakeCount()).toBeLessThanOrEqual(budget);
-      expect(controls.handshakeCount()).toBeGreaterThan(0);
+      expect(party.dials).toHaveLength(1);
+      expect(controls.handshakeCount()).toBe(1);
       expect(party.adapter.midExchangeReconnectCount).toBeGreaterThanOrEqual(
         controls.handshakeCount(),
       );

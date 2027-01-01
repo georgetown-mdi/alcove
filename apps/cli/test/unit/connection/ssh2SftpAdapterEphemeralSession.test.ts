@@ -1406,6 +1406,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     | "releaseForIdle"
     | "ensureConnected"
     | "lastReconnectFailure"
+    | "switchedToSessionPerPoll"
     | "beginTeardown"
     // The never-reject cleanup delete. It swallows every outcome instead of being
     // recovery-wrapped, so it never reaches this table's chokepoint: it neither
@@ -1594,12 +1595,12 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapter.midExchangeReconnectCount).toBe(0);
   });
 
-  test("the default held-session mode is untouched: drops still counted, warned, and capped", async () => {
+  test("the default held-session mode is untouched until the last loss it may have", async () => {
     // The release path is mode-gated at every point it touches, so the default
     // whole-exchange model behaves as though the mode did not exist: calling the
     // boundary methods changes nothing, and a genuine drop is still counted,
     // warned, and charged against the cumulative max_reconnect_attempts budget
-    // whose exhaustion is terminal. What the default mode does share is the
+    // whose last unit turns this mode on. What the default mode does share is the
     // transition lock -- its connect() and its end() take it too -- and the two
     // orderings that follow from that are pinned separately (the first dial
     // acquiring, so teardown cannot run the client down under it; and a connect
@@ -1627,28 +1628,32 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     };
     installClient(adapter, client);
 
-    await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
+    await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
     // Both boundary methods are no-ops here and leave no release behind.
     await adapter.releaseForIdle();
     await expect(adapter.ensureConnected()).resolves.toBe(true);
     expect(rawClient.end).not.toHaveBeenCalled();
     expect(connect).toHaveBeenCalledTimes(1);
 
-    // The one drop the budget allows: recovered, counted, and warned.
+    // A drop short of the last: recovered, counted, and warned.
     state.live = false;
     await expect(adapter.list("/remote/dir")).resolves.toEqual([]);
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain("dropped mid-exchange");
-    expect(warn.mock.calls[0][0]).toContain("max_reconnect_attempts=1");
+    expect(warn.mock.calls[0][0]).toContain("max_reconnect_attempts=2");
+    await adapter.releaseForIdle();
+    expect(rawClient.end).not.toHaveBeenCalled();
 
-    // The next drop exhausts the cumulative budget and is terminal.
+    // At the last one the budget allows, the boundary methods take effect.
     state.live = false;
-    const error = await adapter.list("/remote/dir").catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(UsageError);
-    expect((error as Error).message).toContain("no reconnections are left");
-    // Two sessions lost, one of them recovered: the budget bounds the losses.
+    await expect(adapter.list("/remote/dir")).resolves.toEqual([]);
+    expect(adapter.midExchangeReconnectCount).toBe(2);
+    await adapter.releaseForIdle();
+    expect(rawClient.end).toHaveBeenCalledTimes(1);
+    await expect(adapter.ensureConnected()).resolves.toBe(true);
+    expect(connect).toHaveBeenCalledTimes(4);
     expect(adapter.midExchangeReconnectCount).toBe(2);
 
     await adapter.end();

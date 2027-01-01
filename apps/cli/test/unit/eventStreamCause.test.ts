@@ -654,6 +654,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "tls-alert" },
     { kind: "sftp-connections-refused" },
+    { kind: "sftp-sessions-cut-off" },
     {
       kind: "sftp-server-unreachable",
       host: "sftp.example.org",

@@ -20,6 +20,7 @@ import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  SFTP_SESSIONS_CUT_OFF_REMEDY,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
@@ -435,6 +436,7 @@ const SAMPLES: {
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "unrecognized" },
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-sessions-cut-off": [{ kind: "sftp-sessions-cut-off" }],
   "sftp-server-unreachable": [
     {
       kind: "sftp-server-unreachable",
@@ -1970,6 +1972,12 @@ test("an SFTP server refusing connections takes the remedy every app states", ()
   expect(remedyForCause({ kind: "sftp-connections-refused" })).toBe(
     SFTP_CONNECTIONS_REFUSED_REMEDY,
   );
+});
+
+test("an SFTP server that keeps ending sessions takes the remedy every app states, which names no setting", () => {
+  const remedy = remedyForCause({ kind: "sftp-sessions-cut-off" });
+  expect(remedy).toBe(SFTP_SESSIONS_CUT_OFF_REMEDY);
+  expect(remedy).not.toMatch(/connection.per.poll|max.reconnect/i);
 });
 
 test("an SFTP host key that was not trusted, or a lock file the server could not create, takes the remedy every app states", () => {

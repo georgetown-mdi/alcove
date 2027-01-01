@@ -56,6 +56,7 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
   "shared-name": failed("shared-name"),
   "message-write-unconfirmed": failed("message-write-unconfirmed"),
   "sftp-connections-refused": failed("sftp-connections-refused"),
+  "sftp-sessions-cut-off": failed("sftp-sessions-cut-off"),
   "sftp-sign-in": failed("sftp-sign-in"),
   "sftp-sign-in-key-unusable": failed("sftp-sign-in-key-unusable"),
   "sftp-sign-in-missing": failed("sftp-sign-in-missing"),

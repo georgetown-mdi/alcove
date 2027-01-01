@@ -508,6 +508,7 @@ export function recordedRunFailure(
     tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused" ||
+    tier === "sftp-sessions-cut-off" ||
     tier === "sftp-sign-in" ||
     tier === "sftp-sign-in-key-unusable" ||
     tier === "sftp-sign-in-missing" ||
@@ -723,6 +724,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "earlier-attempt-file": "withheld",
   "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
+  "sftp-sessions-cut-off": "withheld",
   "sftp-sign-in": "withheld",
   "sftp-sign-in-key-unusable": "withheld",
   "sftp-sign-in-missing": "withheld",
@@ -1099,8 +1101,12 @@ function classifyLaunchState(
   const liveTransport =
     shownTier === "transport" || shownTier === "partner-stopped-responding";
   const cause = failureCauseOf(error);
-  if (liveTransport && cause?.kind === "sftp-connections-refused")
-    return recorded("sftp-connections-refused");
+  if (
+    liveTransport &&
+    (cause?.kind === "sftp-connections-refused" ||
+      cause?.kind === "sftp-sessions-cut-off")
+  )
+    return recorded(cause.kind);
   // The live error says which way the sign-in ended, which no record holds.
   const signInFailure =
     liveTransport ||

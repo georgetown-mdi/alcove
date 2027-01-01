@@ -1137,6 +1137,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
 
   test.each([
     "sftp-connections-refused",
+    "sftp-sessions-cut-off",
     "sftp-sign-in",
     "sftp-sign-in-key-unusable",
     "sftp-sign-in-missing",
@@ -4235,6 +4236,7 @@ describe("the rotation-in-flight marker", () => {
     "shared-name": false,
     "message-write-unconfirmed": false,
     "sftp-connections-refused": false,
+    "sftp-sessions-cut-off": false,
     "sftp-sign-in": false,
     "sftp-sign-in-key-unusable": false,
     "sftp-sign-in-missing": false,

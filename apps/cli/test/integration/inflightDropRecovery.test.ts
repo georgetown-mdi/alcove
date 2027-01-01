@@ -337,13 +337,10 @@ inProcessOnly(
 );
 
 inProcessOnly(
-  "an exhausted mid-exchange budget reports the session loss and its remedies",
+  "a mid-exchange budget of zero reports the session loss and its remedies",
   async () => {
-    // The same statement one drop later: the budget's last re-dial is spent on the
-    // first cut, so the second is terminal -- and terminal on the budget, with the
-    // remedies, rather than on a dial.
     const party = await connectPartyOnOwnServer({
-      maxReconnectAttempts: 1,
+      maxReconnectAttempts: 0,
       stallDeadlineMs: STALL_DEADLINE_MS,
     });
     try {
@@ -351,32 +348,20 @@ inProcessOnly(
       const controls = party.srv.sessionControls;
       controls.resetHandshakeCount();
 
-      const error = await withCapturedLogs(
-        async () => {
-          controls.dropActiveAfterOps(3);
-          expect(
-            await party.adapter.get(remoteFile, { maxBytes: READ_CAP_BYTES }),
-          ).toHaveLength(TRANSFER_BYTES);
-          controls.dropActiveAfterOps(3);
-          return party.adapter
-            .get(remoteFile, { maxBytes: READ_CAP_BYTES })
-            .then(
-              () => undefined,
-              (e: unknown) => e,
-            );
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      ).then(([result]) => result);
+      controls.dropActiveAfterOps(3);
+      const error = await party.adapter
+        .get(remoteFile, { maxBytes: READ_CAP_BYTES })
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
 
       expect(error).toBeInstanceOf(UsageError);
-      expect((error as Error).message).toContain("max_reconnect_attempts=1");
+      expect((error as Error).message).toContain("max_reconnect_attempts=0");
       expect((error as Error).message).toContain("--connection-per-poll");
-      // Two sessions lost: the one the budget's single re-dial recovered and the
-      // one it refused.
-      expect(party.adapter.midExchangeReconnectCount).toBe(2);
-      // The re-dial the budget did allow, and no dial beyond it.
-      expect(controls.handshakeCount()).toBe(1);
-      expect(party.dials).toHaveLength(1);
+      expect(party.adapter.midExchangeReconnectCount).toBe(1);
+      expect(controls.handshakeCount()).toBe(0);
+      expect(party.dials).toHaveLength(0);
     } finally {
       await party.stop();
     }

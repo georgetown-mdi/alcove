@@ -431,6 +431,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           shape: cause.shape,
         },
   "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
+  "sftp-sessions-cut-off": () => ({ kind: "sftp-sessions-cut-off" }),
   "sftp-server-unreachable": (cause) => ({
     kind: "sftp-server-unreachable",
     host: redactAndSanitizeForDisplay(cause.host, {

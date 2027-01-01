@@ -39,6 +39,7 @@ export const WARNING_SOURCES = [
   "networkProxy",
   "networkProxyUnusable",
   "slowerMatching",
+  "sessionPerPoll",
 ] as const;
 
 /** One {@link WARNING_SOURCES} value; see that list. */

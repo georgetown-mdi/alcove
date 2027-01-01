@@ -720,6 +720,8 @@ export function rerunFailureLastRun(
   if (isShardStalled(error)) return failedRun(at, "failed", "shard-stalled");
   if (failureCauseOf(error)?.kind === "message-write-unconfirmed")
     return failedRun(at, "failed", "message-write-unconfirmed");
+  if (failureCauseOf(error)?.kind === "sftp-sessions-cut-off")
+    return failedRun(at, "failed", "sftp-sessions-cut-off");
   if (
     failureCauseOf(error)?.kind === "sftp-connections-refused" &&
     !dataExchangeStarted

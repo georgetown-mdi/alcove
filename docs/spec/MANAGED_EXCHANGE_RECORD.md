@@ -982,7 +982,9 @@ invalidate it:
   `sftp-sign-in-missing` values of `lastRun.failureKind`, with no literal of
   their own. v14 takes a literal of its own because it admits the
   `sftp-server-key-changed` value of `lastRun.failureKind`, which a v13 reader
-  refuses, with its `lastRun.changedServerKey`. A served reader names a
+  refuses, with its `lastRun.changedServerKey`. v14 also takes the
+  `sftp-sessions-cut-off` value of `lastRun.failureKind`, with no literal of
+  its own. A served reader names a
   record at a later version as a newer version's rather than an unreadable one.
   Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and

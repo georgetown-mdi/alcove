@@ -901,6 +901,8 @@ export interface RendezvousDeps {
   outbound: () => string | undefined;
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => RendezvousOptions;
+  // Until the next look at the folder (Connection.inboundPollIntervalMs).
+  pollIntervalMs: () => number;
   // The configured channel and arrival budget, for the partner-never-arrived
   // sentence; either is unset when the connection has no config to read it
   // from, and the sentence then leaves that part out.
@@ -2258,7 +2260,7 @@ export class FileSyncRendezvous {
 
       if (peerHellos.length === 0) {
         deps.log().trace(`[${deps.role()}] no peer hello found; polling`);
-        await deps.wait(deps.options().pollingFrequency);
+        await deps.wait(deps.pollIntervalMs());
         continue;
       }
 
@@ -2367,7 +2369,7 @@ export class FileSyncRendezvous {
             `[${deps.role()}] waiting for peer ack ` +
               `${redactAndSanitizeForDisplay(peerAckName)}`,
           );
-        await deps.wait(deps.options().pollingFrequency);
+        await deps.wait(deps.pollIntervalMs());
         continue;
       }
 
@@ -2505,7 +2507,7 @@ export class FileSyncRendezvous {
           joiningSeenName = undefined;
           deps.log().trace(`[${deps.role()}] no peer hello found; polling`);
         }
-        await deps.wait(deps.options().pollingFrequency);
+        await deps.wait(deps.pollIntervalMs());
         continue;
       }
 

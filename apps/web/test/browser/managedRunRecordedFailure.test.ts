@@ -162,6 +162,11 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       "Wait a few minutes, then try again.",
     ],
     [
+      "sftp-sessions-cut-off",
+      "The run could not be completed",
+      "Ask whoever runs the server whether it limits how long one connection may last",
+    ],
+    [
       "sftp-sign-in",
       "Could not sign in to the SFTP server",
       "replace it under SFTP sign-in on this page",
