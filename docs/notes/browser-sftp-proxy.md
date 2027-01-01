@@ -4,7 +4,7 @@ title: "The Browser SFTP Path and its WebSocket-to-TCP Proxy"
 
 # The browser SFTP path, and the WebSocket-to-TCP proxy it needs
 
-_Status: built, but for a proxy token (fork 5 under [Forks](#forks)), which stays open.
+_Status: built. The relay checks the `Origin` and takes no token; a per-exchange proof is a later option for a deployment that asks (fork 5 under [Forks](#forks)).
 The proxy is built as the SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)), and the rulings on the forks are in [web-websocket-transport.md](web-websocket-transport.md#the-forks-and-their-rulings).
 The relay is first-party and fixed-target, by the maintainer's ruling of 2026-10-29 on fork 5, after spike S7 found no off-the-shelf relay, of three tried, that both refuses by `Origin` and holds backpressure in both directions.
 Spike S8 drove three browser SSH clients: `@microsoft/dev-tunnels-ssh` passed with three additions in the spike's own code, `ssh2` bundled for the browser passed only against a server that also offers an ECDSA host key, and `@verdigris/libssh2.js` failed.
@@ -96,7 +96,7 @@ The SFTP server's own SSH authentication applies through any raw relay, so the p
   ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation)).
   It scopes access to one exchange's parties, and a quick exchange, which has no shared secret, cannot use it.
 
-The recommendation is the origin check on every proxy shape; whether to add a token is open.
+The recommendation is the origin check on every proxy shape. The ruling took it, with a per-exchange proof a later option for a deployment that asks ([web-websocket-transport.md, fork 5](web-websocket-transport.md#the-forks-and-their-rulings)).
 
 ### How the target is chosen and restricted
 
@@ -368,7 +368,7 @@ Each is left open for the maintainer; the linked section carries the argument.
 4. **How the target is chosen**: fixed per endpoint, or per request against an allowlist.
    Fixed per endpoint ([How the target is chosen and restricted](#how-the-target-is-chosen-and-restricted)).
 5. **How the browser authenticates to the proxy**: origin check, static token, or per-exchange credential.
-   Origin check always; a token is open ([Authentication of the browser to the proxy](#authentication-of-the-browser-to-the-proxy)).
+   Origin check only; a per-exchange proof is a later option for a deployment that asks ([Authentication of the browser to the proxy](#authentication-of-the-browser-to-the-proxy)).
 6. **Where the proxy setting lives**: the exchange file, or a browser-local setting.
    Browser-local ([Which client reads the proxy setting](#which-client-reads-the-proxy-setting)). Built with two additions: an invitation can name a relay (`alcove invite --sftp-relay`, or `connection.sftp_relay`) and the browser's own setting overrides it, and a saved exchange keeps the relay its runs dial.
 7. **The browser SSH client**: `ssh2` bundled, a WebAssembly C library, or another JavaScript client.
