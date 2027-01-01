@@ -43,7 +43,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { ManagedExchangeRunResult } from "@psi/managed/managedExchangeRun";
 import type { ManagedRunDriverConfig } from "@psi/managed/managedRunDriver";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunOutputs } from "@psi/runOutputs";
 
 // A run keeps going through the store errors it does not need to stop for: a
