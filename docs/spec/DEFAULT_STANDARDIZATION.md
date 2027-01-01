@@ -2716,7 +2716,9 @@ It writes a common ID column that indexed the run's records with
 `standardization` out. Terms that later match on the column then
 find no column for the field, and the run stops before it connects, where
 `role: linkage` beside the saved `standardization` would match on the column
-uncleaned.
+uncleaned. Where the input has since gained one other common ID column, which the
+block does not list, the field takes that one and the run does not stop
+([A field no stated column serves](#a-field-no-stated-column-serves)).
 
 A second field of a type that a saved transformation already covers, agreed
 later, keeps the identity transformation: add its entry to the `standardization`

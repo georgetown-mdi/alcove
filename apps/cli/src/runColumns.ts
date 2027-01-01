@@ -108,7 +108,8 @@ export function saveRunColumns(params: {
  *
  * A common ID column that labelled the rows is listed as the record
  * identifier, so it does not keep the cleaning out. Terms that later match on
- * it stop the run until its role is changed, rather than match on it uncleaned.
+ * it do not match on it uncleaned: the run stops until its role is changed,
+ * unless the input has gained one other common ID column, which it then takes.
  *
  * Never throws: the save still has a shared secret to keep, so a failure here
  * is a warning.
