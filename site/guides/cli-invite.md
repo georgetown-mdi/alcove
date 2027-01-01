@@ -315,7 +315,7 @@ More detail: [How host-key pinning works](../../docs/CLI.md#sftp-host-key-trust)
 | `alcove.yaml` | The terms and connection. | Keep; not secret if credentials are `@` file references |
 | `.alcove.key` | The shared secret. It changes after every run. | Keep private |
 | `alcove-results-<time>.csv` | Your matched records: your ID, `partner_row` (your partner's row number for that record, counting from 0), then the columns your partner sends. | Keep private |
-| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; not secret |
+| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
 
 A count-only run writes no results CSV. All files: [Install and run](./cli-install.md#what-you-get).

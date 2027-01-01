@@ -82,7 +82,7 @@ Later runs use `alcove exchange input.csv ./` from the same folder, at a time yo
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<time>.csv` | Your matched records: your ID, `partner_row` (your partner's row number for that record, counting from 0), then the columns your partner sent. With no ID column, the first column is `your_row`, your own row number. In `./results` for a quick exchange. | Keep private |
-| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; not secret |
+| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
 | `link.txt` | The browser invitation's accept link, with its one-time secret. | Send to your partner only |
 | `alcove.yaml` | After a browser invitation: the terms and the coordination server. A quick exchange writes none. | Keep; not secret |

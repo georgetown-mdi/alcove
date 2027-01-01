@@ -117,7 +117,7 @@ Each scheduled run that succeeds writes into the folder:
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<label>-<date and time>.csv` | This run's matched records. Each run writes a new file, so earlier results stay. | Keep private |
-| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; not secret |
+| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
 | `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret, and its accounting of disclosures, unless that is too large for the file. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |

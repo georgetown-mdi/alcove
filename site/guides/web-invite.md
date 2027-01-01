@@ -177,7 +177,7 @@ You should see: **Exchange complete** with the downloads below.
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `results.csv` (**Download result**) | One row per matched record: your ID, `partner_row` (your partner's row number for that record, counting from 0, so row 0 is the first data row, row 2 in Excel), and the columns your partner sends. With no ID column set, the first column is `your_row`, your own row number, counted the same way. | Keep private |
-| `alcove-record-<time>.json` (**Download record (holds both parties' full terms)**) | Both parties' full terms, what you disclosed, and the match count when you both get the result; no rows. For your disclosure log | Keep; not secret |
+| `alcove-record-<time>.json` (**Download record (holds both parties' full terms)**) | Both parties' full terms, what you disclosed, and the match count when you both get the result; no rows. For your disclosure log | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-app-->
 
 Use your ID to join the result back to your file; you can ignore `partner_row`.
