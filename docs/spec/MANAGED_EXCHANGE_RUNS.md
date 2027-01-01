@@ -743,14 +743,35 @@ did not land. It leaves neither the results nor a written note here. An
 attended run of an exchange holding no grant writes nothing to a folder and
 offers the downloads alone.
 
-**An attended run holds its files in its window.** Leaving the page aborts a
-run only while it is exchanging with the partner (`onExchangeEnded`,
-`apps/web/src/psi/managed/managedRunDriver.ts`). From the end of the exchange,
-completed or failed, the run's closing steps and its folder writes finish
-whatever page is shown. A store outside the page
-(`apps/web/src/recurring/attendedRuns.ts`) holds each run's files in memory: the
-results, the record, the keys and the signed receipt of a run that completed, and
-the record and the keys of one that stopped or failed after it built a record.
+**An attended run belongs to its window.** It runs outside the page that started
+it (`apps/web/src/recurring/attendedRunLauncher.ts`), so opening another page
+stops it at no point. A store outside the pages
+(`apps/web/src/recurring/attendedRuns.ts`) holds its state in memory, and pages
+read it.
+
+- **What the pages show.** The exchange's page shows the run as it stands, and
+  the saved-exchanges list says "Running now." How it ended is held until the
+  exchange's page has shown it and is left.
+- **What ends it early.** [Stop this
+  run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run) on the exchange's
+  page; the exchange's removal, while the run waits for the partner; and the end
+  of the window, which the browser asks about first.
+- **One at a time.** The window starts no second run of an exchange while one is
+  in progress. The run+rotate lock keeps out another window's run and a scheduled
+  one.
+- **Its questions show over every page.** The partner's changed terms and an SFTP
+  server's key are asked in a dialog that the app's root draws on whichever page
+  is open (`apps/web/src/utils/questionOverPages.ts`), and the dialog names the
+  exchange. Its buttons, its Close button and Escape answer it, and the last two
+  answer no. Opening another page does not answer it, and neither does a click
+  outside it. A question waits for the one asked before it, of whichever run.
+  The end of the run's exchange with the partner, a stop, and the exchange's
+  removal each withdraw the question, which answers no.
+
+**An attended run holds its files in its window.** The same store holds each
+run's files in memory: the results, the record, the keys and the signed receipt
+of a run that completed, and the record and the keys of one that stopped or
+failed after it built a record.
 
 - **What is offered.** Every file the folder did not take, or that had no folder,
   on the exchange's page, until the window is closed or reloaded. A file the
@@ -1029,14 +1050,24 @@ its own transaction, and writes nothing where the record is gone. The removal
 deletes the record and everything beside it in one transaction, so whichever of
 the two commits first, nothing stays under the removed id. The record is looked
 for by its key and is not parsed, so an exchange this build cannot read still
-takes a run's writes. A run whose exchange is removed before it stores its next
-secret fails, at that write at the latest. A first run also fails at the store of
-the partner's certificate or of the filled list of columns to receive. A run past
-those writes ends as it would have, and raises no notice that a write failed.
-The confirmation of a removal says, while a run holds the exchange's lock in any
-context, that the run may still send data and that this browser will hold no
-record of it. The page reads the lock on opening the question and every 400 ms
-after, and says nothing where the browser does not answer that query.
+takes a run's writes.
+
+A removal stops this window's run where it waits for the partner, and a run
+whose exchange another window removed ends before its key exchange ([Stopping a
+waiting run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)). A run whose
+exchange is removed after that point and before it stores its next secret fails,
+at that write at the latest. A first run also fails at the store of the
+partner's certificate or of the filled list of columns to receive. A run past
+those writes ends as it would have, and raises no notice that a write failed. An
+attended run that fails once its exchange is gone shows no failure: where its
+page is open, the page says that the exchange was not found.
+
+The confirmation of a removal says, where this window's run waits for the
+partner, that the removal stops it. While any other run holds the exchange's
+lock, in any context, it says that the run may still send data and that this
+browser will hold no record of it. The page reads the lock on opening the
+question and every 400 ms after, and says nothing where the
+browser does not answer that query.
 
 ### What is cleared at app start
 

@@ -652,7 +652,8 @@ armed, the browser may ask the user before that page loads again.
   downloaded, or an invite or accept form with a file loaded and not yet
   sent). Nothing is applied either while a view in the runner's own window
   shows what that page holds only in memory: a finished run's downloads or
-  failure, a minted re-invitation, an unsaved edit to a saved exchange's
+  failure, which for an attended run also counts until its exchange's page has
+  shown it, a minted re-invitation, an unsaved edit to a saved exchange's
   settings, an import waiting on the operator's answer, a one-off exchange from
   its file onward, or a receipt check with anything loaded. A view in another
   window does not hold it back, since only the runner's window is reloaded. A
@@ -666,8 +667,9 @@ armed, the browser may ask the user before that page loads again.
     file not yet sent, or a view holding an invitation, a loaded file, or an
     import waiting on the operator's answer.
   - `"results"`: a leave-page prompt armed by a file of an attended run not
-    downloaded, or a view showing a finished run's downloads or failure, or a
-    minted re-invitation.
+    downloaded, an attended run's outcome its exchange's page has not shown, or
+    a view showing a finished run's downloads or failure, or a minted
+    re-invitation.
   - `"edits"`: a view holding an unsaved edit.
 - **What the app states.** The update notice names each holder it finds,
   across windows and in its own, with how to release it, and states that
