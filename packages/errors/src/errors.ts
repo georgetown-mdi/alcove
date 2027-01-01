@@ -652,7 +652,7 @@ export class TransportWriteIndeterminateError extends Error {
   }
 }
 
-const WRITE_MAY_HAVE_ARRIVED = new WeakSet<object>();
+const WRITE_MAY_HAVE_ARRIVED = annotationKey<true>("write may have arrived");
 
 /**
  * `error`, marked as the rejection of a write that may have reached the
@@ -660,8 +660,7 @@ const WRITE_MAY_HAVE_ARRIVED = new WeakSet<object>();
  * its class and message.
  */
 export function markWriteMayHaveArrived<E extends object>(error: E): E {
-  WRITE_MAY_HAVE_ARRIVED.add(error);
-  return error;
+  return annotate(error, WRITE_MAY_HAVE_ARRIVED, true);
 }
 
 /**
@@ -671,11 +670,12 @@ export function markWriteMayHaveArrived<E extends object>(error: E): E {
  * by `MessageConnection.send` and by the message loop.
  */
 export function isTransportWriteIndeterminate(error: unknown): boolean {
-  return causeChainSome(
-    error,
-    (link) =>
-      link instanceof TransportWriteIndeterminateError ||
-      WRITE_MAY_HAVE_ARRIVED.has(link),
+  return (
+    annotationOf(error, WRITE_MAY_HAVE_ARRIVED) === true ||
+    causeChainSome(
+      error,
+      (link) => link instanceof TransportWriteIndeterminateError,
+    )
   );
 }
 
