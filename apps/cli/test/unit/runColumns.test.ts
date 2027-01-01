@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 
@@ -18,7 +19,10 @@ import {
 import { prepareForOnlineExchange } from "../../src/dataSpec";
 import { SAVED_COLUMNS_DOC_URL } from "../../src/docLinks";
 import type { ResultDelivery } from "../../src/exchangeOutcome";
-import { saveRunColumns } from "../../src/runColumns";
+import {
+  quickExchangeColumnsToSave,
+  saveRunColumns,
+} from "../../src/runColumns";
 
 const TERMS: LinkageTerms = {
   version: "1.0.0",
@@ -410,4 +414,83 @@ describe("what a completed run saves and prints", () => {
       });
     },
   );
+});
+
+describe("what a quick exchange saves of its columns", () => {
+  const MATCHED: ResultDelivery = { kind: "stdout", matchedRows: 1 };
+  const COLUMNS = ["ssn", "last_name", "first_name", "dob", "birth_date"];
+
+  function toSave(dob: string, result: ResultDelivery) {
+    const values = ["531247869", "SMITH", "JOHN", dob, "01/01/2000"];
+    const prepared = prepareForExchange(
+      {},
+      undefined,
+      [Object.fromEntries(COLUMNS.map((name, at) => [name, values[at]]))],
+      COLUMNS,
+      [],
+      "direct",
+    );
+    const warnings: string[] = [];
+    const saves = quickExchangeColumnsToSave(prepared, result, {
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings).toEqual([]);
+    return saves;
+  }
+
+  test("every column and the cleaning, where the dates show their layout", () => {
+    const { columns, lines } = toSave("25/12/1980", MATCHED);
+    expect(lines).toEqual([]);
+    expect(columns.metadata?.map(({ name }) => name)).toEqual(COLUMNS);
+    expect(JSON.stringify(columns.standardization)).toContain("DD/MM/YYYY");
+  });
+
+  test.each<{ result: ResultDelivery; listed: number | undefined }>([
+    { result: MATCHED, listed: COLUMNS.length },
+    { result: { kind: "stdout", matchedRows: 0 }, listed: undefined },
+  ])(
+    "no cleaning and a line on it, where they do not, after $result",
+    ({ result, listed }) => {
+      const { columns, lines } = toSave("02/03/1980", result);
+      expect(columns.metadata?.length).toBe(listed);
+      expect(columns.standardization).toBeUndefined();
+      expect(lines).toEqual([
+        expect.stringContaining(
+          "the cleaning is not saved: this run took the dates in dob to be " +
+            "MM/DD/YYYY",
+        ),
+      ]);
+    },
+  );
+
+  test("neither block after a run that matched nothing", () => {
+    expect(toSave("25/12/1980", { kind: "stdout", matchedRows: 0 })).toEqual({
+      columns: {},
+      lines: [],
+    });
+  });
+
+  test("both blocks where this party receives no result to count", () => {
+    const { columns } = toSave("25/12/1980", { kind: "withheld" });
+    expect(Object.keys(columns)).toEqual(["metadata", "standardization"]);
+  });
+
+  test("a failure warns and leaves the save to go on", () => {
+    const warnings: string[] = [];
+    const broken = {
+      linkageTerms: TERMS,
+      rawRows: [],
+      get columnSettingsUsed(): never {
+        throw new Error("unread");
+      },
+    };
+    expect(() =>
+      quickExchangeColumnsToSave(broken, MATCHED, {
+        warn: (message) => warnings.push(message),
+      }),
+    ).not.toThrow();
+    expect(warnings).toEqual([
+      expect.stringContaining("how it cleaned its columns could not be saved"),
+    ]);
+  });
 });

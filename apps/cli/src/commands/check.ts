@@ -81,6 +81,7 @@ import { pathForSystem } from "@alcove/party-files/realPath";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";
 import {
+  ignoredColumnsMarkedSent,
   repeatedPayloadSend,
   shownWarning,
   unusedAuthentication,
@@ -1060,6 +1061,7 @@ function unusedSettings({
       spec.keyStore === undefined ? "file" : "vault",
     ),
     ...repeatedPayloadSend(document),
+    ...ignoredColumnsMarkedSent(spec.metadata),
     ...unusedConnectionSettings(connection, document),
     ...(stun === undefined ? [] : [stun]),
   ];

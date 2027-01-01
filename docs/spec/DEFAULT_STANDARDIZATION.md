@@ -949,8 +949,9 @@ A run adds a `standardization` block to a configuration that has none
 only where every date column the block would name shows that it is in the
 layout the run read it by, and where the `metadata` beside it lists no
 [column that is not cleaned](#columns-a-run-saves). Otherwise no part of the block is added; a
-`metadata` block the configuration lacks is still added. A column shows its
-layout where all of these hold over the values inference scans:
+`metadata` block the configuration lacks is still added. The configuration a
+quick exchange writes under `--save` holds the block by the same rule. A column
+shows its layout where all of these hold over the values inference scans:
 
 - Inference yields that layout.
 - The layout parses more than half of the scanned values, those no candidate
@@ -2700,6 +2701,14 @@ treats it as follows:
   the date of birth would count every record as having none.
 - A `standardization` is saved only where the `metadata` beside it, authored or
   saved, lists no such column. Otherwise a later run cleans by the defaults.
+
+A quick exchange under `--save` applies these rules as under
+`include_own_columns: all`, so the `metadata` it writes lists every column of
+the input. It writes a column the run took as `role: ignored` with
+`role: payload` and `is_payload: false`: neither pair is matched on or sent,
+and `is_payload: true` then sends the column without a change of role. Where
+the result shows that nothing matched, it writes the `metadata` as inferred,
+with that one change, and no `standardization`.
 
 A second field of a type that a saved transformation already covers, agreed
 later, keeps the identity transformation: add its entry to the `standardization`

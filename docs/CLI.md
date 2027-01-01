@@ -233,6 +233,8 @@ Before it contacts the server, the run states what it will send and match on, wh
 
 Without `--save`, the run ends by explaining how to set up a recurring exchange with `alcove invite` and `alcove accept`. With `--save`, the intent is advertised to the partner in-band at the start, with the outcomes in [Bootstrapping a shared secret](SECURITY_DESIGN.md#bootstrapping-a-shared-secret). The configuration and key file are saved after the exchange completes and its result is written, so a save that cannot reach disk is a lost local write (exit 73, and a `warning` on the event stream), not a failed exchange ([Exit 73](WHEN_A_RUN_FAILS.md#exit-73-the-exchange-completed-a-local-write-did-not)). `--config-file` and `--key-file` set the paths it saves to.
 
+The saved configuration lists every column of your input file, and how the run cleaned the ones it matched on, so that `alcove exchange` reads, matches on, and sends the same columns ([what it holds, and when the cleaning is left out](#what-a-quick-exchange-saves)).
+
 Configuration or key files already present are ignored, with a warning to use `alcove exchange` if you meant to use them. With `--save` and no path argument, a file at the default path is an error instead; delete it or name another destination.
 
 ## Invitations
@@ -1087,6 +1089,14 @@ saved in ./alcove.yaml: the columns this run matched on and how it cleaned them.
 - **A configuration that cannot be written**, because it is read-only or uses a YAML anchor, alias, or merge key where the blocks would go, does not change the run's result or its exit code. A warning names the file and what was not saved, and each later run tries again. To stop the warning on a file you keep read-only, [add the blocks to it](#adding-the-blocks-to-a-read-only-configuration).
 
 To match on another column, or clean one differently, edit the blocks, or remove both and run again.
+
+#### What a quick exchange saves
+
+A [quick exchange](#quick-exchange) with `--save` writes both blocks into the configuration it creates, whether or not your partner also chose `--save`. The cleaning follows the rules above, with these differences:
+
+- **Every column of your input file is listed**, so the configuration sends the columns the quick exchange sent and no other. A column no field was read from, such as a second date of birth, is listed with `role: payload` and `is_payload: false`. To match on it later, set its role to `linkage` and add its entry to the `standardization` block. Do not remove the two blocks to do so: the next run would then stop sending the columns Alcove does not recognize.
+- **A column the run held back** is listed with `role: payload` and `is_payload: false`. To send it, set `is_payload: true`; nothing else in your configuration needs to change. If your partner's configuration already lists the columns it receives, as one it saved with `--save` does, its next run meets the added column as [a change to your terms](EXCHANGE_REFERENCE.md#when-your-partners-terms-change) and has to accept it.
+- **When the cleaning is left out.** Where the dates do not show their layout, or the result shows that nothing matched, the configuration lists the columns without the cleaning. The next successful `alcove exchange` that matches records and whose dates show their layout adds it.
 
 #### Setting the date layout yourself
 

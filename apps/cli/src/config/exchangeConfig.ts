@@ -59,6 +59,7 @@ import { resolveExchangeSpecRefsReadBy } from "../util/atSignRefs";
 
 import { loadConfigKeyStore } from "./loaders";
 import {
+  ignoredColumnsMarkedSent,
   repeatedPayloadSend,
   unusedAuthentication,
   unusedConnectionSettings,
@@ -365,7 +366,10 @@ function readExchangeConfig(
     },
   );
   const unread = unreadBy(parsedSpec);
-  reportUnused(repeatedPayloadSend(document));
+  reportUnused([
+    ...repeatedPayloadSend(document),
+    ...ignoredColumnsMarkedSent(parsedSpec.metadata),
+  ]);
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError

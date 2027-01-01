@@ -21,6 +21,10 @@ import {
   settingAsWritten,
 } from "@alcove/document-schema/unreadKeys";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  isDisclosedToPartner,
+  type Metadata,
+} from "@alcove/linkage-terms/metadata";
 import { providerOptionName } from "@alcove/party-files/configFilePaths";
 import {
   redactAndSanitizeForDisplay,
@@ -35,6 +39,7 @@ const PROVIDER_OPTIONS = "connection.provider_options";
 const PROVISION = "connection.server.provision";
 const PAYLOAD_SEND = "linkage_terms.payload.send";
 const ALLOWED_BLANK_COLUMNS = "allowed_blank_columns";
+const METADATA = "metadata";
 
 /** `message` as a terminal shows it. */
 export function shownWarning(message: string): string {
@@ -189,6 +194,27 @@ export function repeatedPayloadSend(document: unknown): CheckWarning[] {
         `${PAYLOAD_SEND} lists a column more than once, and the run reads ` +
         "it once. Remove the repeated entry. Listed again: " +
         `${listedColumnNames([...new Set(repeated)])}.`,
+    },
+  ];
+}
+
+/** The columns `metadata` marks `is_payload: true` that a run does not send,
+ * since their role is `ignored`. */
+export function ignoredColumnsMarkedSent(
+  metadata: Metadata | undefined,
+): CheckWarning[] {
+  const unsent = (metadata ?? [])
+    .filter((column) => column.isPayload && !isDisclosedToPartner(column))
+    .map(({ name }) => name);
+  if (unsent.length === 0) return [];
+  return [
+    {
+      setting: METADATA,
+      message:
+        `${METADATA} has is_payload: true on a column with role: ignored, ` +
+        "and the run does not send it. To send it, set its role to payload. " +
+        "To keep it back, set is_payload to false. Not sent: " +
+        `${listedColumnNames(unsent)}.`,
     },
   ];
 }

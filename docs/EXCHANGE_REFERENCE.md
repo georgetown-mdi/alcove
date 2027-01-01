@@ -1666,7 +1666,7 @@ about:
 
 ## Input metadata
 
-Optional field-level descriptions of the input dataset. If omitted, semantic types are inferred from column names, and the first successful `alcove exchange` saves the columns it inferred here ([The columns and cleaning a run saves](CLI.md#the-columns-and-cleaning-a-run-saves)). If no column is the record identifier (**Identifiers**, below), output row indices reference positions in the input file.
+Optional field-level descriptions of the input dataset. If omitted, semantic types are inferred from column names, and the first successful `alcove exchange` saves the columns it inferred here ([The columns and cleaning a run saves](CLI.md#the-columns-and-cleaning-a-run-saves)). A quick exchange with `--save` [lists every column](CLI.md#what-a-quick-exchange-saves). If no column is the record identifier (**Identifiers**, below), output row indices reference positions in the input file.
 
 What a party sends is exactly what its metadata declares:
 
@@ -1740,7 +1740,7 @@ The complete list of names that infer each type, with each one's role and payloa
 
 **`role` and `is_payload`.** A column used for linkage or as an identifier can also have `is_payload: true`: it is matched on *and* delivered to the partner for matched rows. In the web app's and console's column settings, **used to match - sent to your partner** is `role: linkage` with `is_payload: true`, and **record identifier - sent to your partner** is `role: identifier` with `is_payload: true`. Any other column is sent only when declared `role: payload` with `is_payload: true`, as a quick exchange declares it.
 
-**`role: ignored`** declares a column used for nothing: never matched, never an identifier, never sent, even with `is_payload: true`. Unlike an undeclared column, a transform naming it binds nothing, and it is dropped from the run's notice. Inference assigns `ignored` only on a quick exchange: to an `identifier`-typed column that is not the record identifier, to a short name column beside a fuller one or `#ssn` beside `ssn`, to a column with a held back name, such as `Full Name` or `Home Address`, and to one with the name of another identifier or a ZIP code behind a `#`, such as `#phone` or `#zip`; the column settings list an undeclared column as ignored so it can be chosen.
+**`role: ignored`** declares a column used for nothing: never matched, never an identifier, never sent, even with `is_payload: true`, which draws [a warning](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use). To send such a column, set `role: payload` as well. Unlike an undeclared column, a transform naming it binds nothing, and it is dropped from the run's notice. Inference assigns `ignored` only on a quick exchange: to an `identifier`-typed column that is not the record identifier, to a short name column beside a fuller one or `#ssn` beside `ssn`, to a column with a held back name, such as `Full Name` or `Home Address`, and to one with the name of another identifier or a ZIP code behind a `#`, such as `#phone` or `#zip`. The configuration `--save` writes lists these with `role: payload` and `is_payload: false` instead, so that `is_payload: true` alone sends one. The column settings list an undeclared column as ignored so it can be chosen.
 
 **What is matched on.** A column's standardized value enters a linkage key when it is roled `linkage` and its `type` matches a linkage field, or when a [data standardizing transformation](#data-standardizing-transformations) names it as `input` for that field. An undeclared column named by a transform is matched on as the transform states; a declared column so named binds only when it is roled `linkage`. A column roled `identifier`, `payload`, or `ignored` is never matched on. A linkage field with no column bound to it is reported as unsatisfiable before the exchange runs.
 
@@ -1762,7 +1762,7 @@ The web app does not look for a column this way: when a partner changes the term
 
 ## Data standardizing transformations
 
-Optional per-column transformations applied before linkage keys are built. Where the configuration has no `standardization` block, a run cleans each column by the default of its type, and a successful `alcove exchange` saves that cleaning here ([The columns and cleaning a run saves](CLI.md#the-columns-and-cleaning-a-run-saves)). Each transformation reads one input column, applies a sequence of steps, and writes the result under a linkage field name: its `output` must match the `name` of a field in `linkage_terms.linkage_fields`.
+Optional per-column transformations applied before linkage keys are built. Where the configuration has no `standardization` block, a run cleans each column by the default of its type, and a successful `alcove exchange`, or a quick exchange with `--save`, saves that cleaning here ([The columns and cleaning a run saves](CLI.md#the-columns-and-cleaning-a-run-saves)). Each transformation reads one input column, applies a sequence of steps, and writes the result under a linkage field name: its `output` must match the `name` of a field in `linkage_terms.linkage_fields`.
 
 ```yaml
 standardization:
