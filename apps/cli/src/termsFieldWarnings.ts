@@ -18,7 +18,7 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import {
   displayText,
-  firstPartyNote,
+  sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -93,12 +93,7 @@ function readAsTypedSentence({
   return displayText`With these terms, your next exchange reads linkage field ${inQuotes(name)} ${how}, because the standardization block of your configuration does not name it.`;
 }
 
-const HOW_TO_CLEAN = firstPartyNote(
-  "A value written differently, such as with other capitals, punctuation or " +
-    "date layout, may then not match. To clean a field, add an entry for it " +
-    "to that block: its name as output, its column as input, and its steps. " +
-    `See ${CLEANING_DOC_URL}`,
-);
+const HOW_TO_CLEAN = displayText`A value written differently, such as with other capitals, punctuation or date layout, may then not match. To clean a field, add an entry for it to that block: its name as output, its column as input, and its steps. See ${sanitizeForDisplay(CLEANING_DOC_URL)}`;
 
 /**
  * The warnings on writing `after` into a configuration that states

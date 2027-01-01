@@ -178,6 +178,7 @@ export const DISPLAYABLE_PRODUCERS = [
   "inDisplayQuotes",
   "shownSentence",
   "withoutAskingPartner",
+  "withinPartBound",
 ];
 const DISPLAYABLE_PRODUCER_PATTERN = DISPLAYABLE_PRODUCERS.join("|");
 const DISPLAYABLE_VALUE = [
