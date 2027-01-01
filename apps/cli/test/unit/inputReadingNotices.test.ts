@@ -124,6 +124,7 @@ describe("the notice of fields read with no cleaning", () => {
 });
 
 describe("the notice of dates not read", () => {
+  const CONFIGURATION = { path: "alcove.yaml", csvDelimiter: undefined };
   const dates = ["12/25/1980", "1980-12-25", "unknown", "", "01/30/1970"];
   const SAVED: StatedColumnSettings = {
     metadata: METADATA,
@@ -149,6 +150,7 @@ describe("the notice of dates not read", () => {
         stated,
         dates,
       ),
+      CONFIGURATION,
     );
     expect(notices).toEqual([
       "In the column dob, read for date of birth, 2 of 4 values are not " +
@@ -163,7 +165,10 @@ describe("the notice of dates not read", () => {
 
   test("states one value in the singular", () => {
     expect(
-      unreadDatesNotices(prepare([BORN], SAVED, ["12/25/1980", "unknown"]))[0],
+      unreadDatesNotices(
+        prepare([BORN], SAVED, ["12/25/1980", "unknown"]),
+        CONFIGURATION,
+      )[0],
     ).toContain(
       "1 of 2 values is not a date in the layout MM/DD/YYYY, so this run " +
         "does not match on it. Correct it in your file",

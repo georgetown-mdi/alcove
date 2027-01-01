@@ -282,13 +282,15 @@ export function readAsTypedNotice(
  * A notice for each column a linkage key reads dates from that holds values no
  * date in the layout this run reads them under, counted over the whole input
  * ({@link countUnreadDates}). It states how many and never one of the values.
- * Composed raw; each sink escapes it.
+ * `configuration` is the one the run read or writes: input_format is named only
+ * where there is one to set it in. Composed raw; each sink escapes it.
  */
 export function unreadDatesNotices(
   prepared: Pick<
     PreparedExchange,
     "columnSettingsUsed" | "linkageTerms" | "rawRows"
   >,
+  configuration?: ConfigurationFile,
 ): string[] {
   const { columnSettingsUsed: used, linkageTerms, rawRows } = prepared;
   const read = new Set(linkageTerms.linkageKeys.flatMap(linkageKeyFieldNames));
@@ -310,8 +312,11 @@ export function unreadDatesNotices(
         `${compactFieldTypeLabel(type)}, ${formatCount(unread)} of ` +
         `${formatCount(values)} ${values === 1 ? "value" : "values"} ${are} ` +
         `in the layout ${layout}, so this run does not match on ${them}. ` +
-        `Correct ${them} in your file, or, if its dates are in another ` +
-        `layout, set input_format: see ${DATE_LAYOUT_DOC_URL}`,
+        `Correct ${them} in your file` +
+        (configuration === undefined
+          ? "."
+          : ", or, if its dates are in another layout, set input_format: " +
+            `see ${DATE_LAYOUT_DOC_URL}`),
     );
   }
   return [...notices];

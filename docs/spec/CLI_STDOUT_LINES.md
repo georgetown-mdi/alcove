@@ -65,7 +65,7 @@ The same strings are the warning on stderr, a line each.
 
 Such a field keeps the identity transformation ([A field no stated column serves](DEFAULT_STANDARDIZATION.md#a-field-no-stated-column-serves)).
 The sentence names the field's column where its entry or the `metadata` block gives one, and otherwise the type its column has, and says which of the two reasons holds.
-A run marks the same fields by the same rule on its `matched on` line (`fieldsReadAsTyped`, `apps/cli/src/fieldsReadAsTyped.ts`).
+A run marks on its `matched on` line every field that meets the first three conditions under its own terms, whether or not a terms change brought it (`fieldsReadAsTyped`, `apps/cli/src/fieldsReadAsTyped.ts`).
 A field the block lists no column for is not named: a run finds its column by name and cleans it, or stops.
 
 **What is not checked.** The configuration holds no input file's name, and the command reads none, so no sentence says whether the input has a column for a field.

@@ -408,12 +408,14 @@ function reportInputReading(params: {
   prepared: PreparedExchange;
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
+  /** The configuration the run read or writes. */
+  configuration?: ConfigurationFile;
 }): void {
-  const { prepared, log, emit } = params;
+  const { prepared, log, emit, configuration } = params;
   const asTyped = readAsTypedNotice(prepared);
   if (asTyped !== undefined)
     emit((e) => e.warning("fieldsReadAsTyped", asTyped));
-  for (const notice of unreadDatesNotices(prepared)) {
+  for (const notice of unreadDatesNotices(prepared, configuration)) {
     log.info(redactAndRenderWarning(notice));
     emit((e) => e.warning("datesNotRead", notice));
   }
@@ -674,7 +676,8 @@ export async function preflightRun(options: {
   /** The stream the command opened, or the `--event-stream` flag to open it. */
   eventStream: boolean | EventStreamEmitter | undefined;
   /** The configuration the run read or writes, which
-   * {@link undeclaredColumnsNotice} names the edit to. */
+   * {@link undeclaredColumnsNotice} and {@link unreadDatesNotices} name an
+   * edit to. */
   configuration?: ConfigurationFile;
 }): Promise<PreflightRunResult> {
   const {
@@ -712,7 +715,12 @@ export async function preflightRun(options: {
     emit,
     ...(configuration !== undefined && { configuration }),
   });
-  reportInputReading({ prepared, log, emit });
+  reportInputReading({
+    prepared,
+    log,
+    emit,
+    ...(configuration !== undefined && { configuration }),
+  });
   try {
     await checkRunLocalInputs({
       connection,

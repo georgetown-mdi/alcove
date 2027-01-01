@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MockInstance } from "vitest";
@@ -100,9 +101,30 @@ const savedBlocks = () =>
     standardization?: unknown[];
   };
 
+const exchange = (party: Party) => [
+  "exchange",
+  at(`${party}.csv`),
+  at(`${party}-out`),
+  `--config-file=${at(`${party}.yaml`)}`,
+  `--key-file=${at(`${party}.key`)}`,
+  "--peer-timeout=30s",
+  "--no-record",
+];
+
+const quickExchange = (party: Party) => [
+  pathToFileURL(at("drop")).href,
+  at(`${party}.csv`),
+  at(`${party}-out`),
+  `--config-file=${at(`${party}.yaml`)}`,
+  `--key-file=${at(`${party}.key`)}`,
+  "--polling-frequency=50ms",
+  "--peer-timeout=30s",
+  "--no-record",
+];
+
 /** Run both parties: the lines on standard error, our warnings of
  * {@link SOURCES}, and the type of each event we sent, in order. */
-async function run(): Promise<{
+async function run(command = exchange): Promise<{
   lines: string[];
   warnings: Record<string, string>;
   types: unknown[];
@@ -115,13 +137,7 @@ async function run(): Promise<{
       Promise.allSettled(
         PARTIES.map((party) =>
           buildCli([
-            "exchange",
-            at(`${party}.csv`),
-            at(`${party}-out`),
-            `--config-file=${at(`${party}.yaml`)}`,
-            `--key-file=${at(`${party}.key`)}`,
-            "--peer-timeout=30s",
-            "--no-record",
+            ...command(party),
             ...(party === "ours" ? ["--event-stream"] : []),
           ])
             .exitProcess(false)
@@ -178,8 +194,31 @@ test("a saved layout: the first run states none of the facts, and a later one th
     "in the layout MM/DD/YYYY";
   expect(later.lines.filter((line) => line.includes(notice))).toHaveLength(1);
   expect(Object.keys(later.warnings)).toEqual(["datesNotRead"]);
-  expect(later.warnings.datesNotRead).toContain(notice);
+  expect(later.warnings.datesNotRead).toBe(
+    `${notice}, so this run does not match on them. Correct them in your ` +
+      "file, or, if its dates are in another layout, set input_format: see " +
+      "https://alcoveproject.org/docs/CLI#setting-the-date-layout-yourself",
+  );
   expect(later.lines.join("\n")).not.toContain("1975-02-03");
+}, 90_000);
+
+test("a quick exchange, which reads no configuration, names no setting for the dates it cannot read", async () => {
+  const columns = "client_id,ssn,last_name,first_name,dob";
+  writeInput(
+    "ours",
+    columns,
+    "a1,531-24-7869,Smith,Ann,01/25/1980",
+    "a2,212-09-9999,Jones,Bob,unknown",
+  );
+  writeInput("theirs", columns, "b1,531247869,SMITH,ANN,01/25/1980");
+  const { lines, warnings } = await run(quickExchange);
+  expect(matchedRows(lines)).toBe(2);
+  const notice =
+    "In the column dob, read for date of birth, 1 of 2 values is not a date " +
+    "in the layout MM/DD/YYYY, so this run does not match on it. Correct it " +
+    "in your file.";
+  expect(warnings.datesNotRead).toBe(notice);
+  expect(lines.filter((line) => line.endsWith(notice))).toHaveLength(1);
 }, 90_000);
 
 test("a run on SSN alone saves the columns and says why not the cleaning", async () => {
