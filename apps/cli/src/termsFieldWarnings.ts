@@ -94,9 +94,10 @@ function readAsTypedSentence({
 }
 
 const HOW_TO_CLEAN = firstPartyNote(
-  "A value with other capitals or extra spaces may then not match. To clean " +
-    "a field, add an entry for it to that block: its name as output, its " +
-    `column as input, and its steps. See ${CLEANING_DOC_URL}`,
+  "A value written differently, such as with other capitals, punctuation or " +
+    "date layout, may then not match. To clean a field, add an entry for it " +
+    "to that block: its name as output, its column as input, and its steps. " +
+    `See ${CLEANING_DOC_URL}`,
 );
 
 /**

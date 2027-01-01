@@ -79,9 +79,10 @@ const LISTED_SENTENCE =
   'your column "contact" as typed, no cleaning, because the standardization ' +
   "block of your configuration does not name it.";
 const WHAT_TO_DO =
-  "A value with other capitals or extra spaces may then not match. To clean " +
-  "a field, add an entry for it to that block: its name as output, its " +
-  "column as input, and its steps. See https://alcoveproject.org/docs/" +
+  "A value written differently, such as with other capitals, punctuation or " +
+  "date layout, may then not match. To clean a field, add an entry for it " +
+  "to that block: its name as output, its column as input, and its steps. " +
+  "See https://alcoveproject.org/docs/" +
   "EXCHANGE_REFERENCE#data-standardizing-transformations";
 
 describe("the fields a terms change is warned of", () => {

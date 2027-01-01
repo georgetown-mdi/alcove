@@ -418,7 +418,8 @@ export type JobTermsPreviewResponse =
 
 /** The `changes` of a `preview` answer: the fields `alcove terms apply
  * --dry-run` prints but its `version` and its `fieldWarnings`, which the
- * answer's `cliWarning` holds, an absent part left out. */
+ * answer's `cliWarning` holds as far as it keeps the command's stderr, an
+ * absent part left out. */
 export type JobTermsPreviewChanges = Omit<
   ApplyDryRunOutput,
   "version" | "summary" | "fieldWarnings"
