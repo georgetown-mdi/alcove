@@ -429,8 +429,42 @@ describe("the relayed terms change", () => {
     ).toEqual(termsChange);
   });
 
+  /** The CLI's sentences on a change, `parts` among them. */
+  const summaryOf = (parts: object) => ({
+    added: [],
+    removed: [],
+    changed: [],
+    sent: [],
+    received: [],
+    results: [],
+    other: [],
+    ...parts,
+  });
+
+  test("passes the CLI's sentences on as written, its escapes not doubled", () => {
+    const termsChange = {
+      proposalWritten: true,
+      otherTerms: [],
+      summary: summaryOf({
+        received: [
+          "With these terms, you also receive these columns from your " +
+            'partner: "caf\\xe9 \\" x".',
+        ],
+      }),
+    };
+    expect(
+      validateAndSanitizeEvent({ ...REFUSAL_EVENT, termsChange })?.termsChange,
+    ).toEqual(termsChange);
+  });
+
   test("drops a change that is not the shape the CLI emits", () => {
     for (const termsChange of [
+      { proposalWritten: true, otherTerms: [], summary: { added: [] } },
+      {
+        proposalWritten: true,
+        otherTerms: [],
+        summary: summaryOf({ added: ["a\u202eb"] }),
+      },
       "text",
       { proposalWritten: "yes", otherTerms: [] },
       { proposalWritten: true, otherTerms: [1] },

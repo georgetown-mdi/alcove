@@ -7751,6 +7751,43 @@ describe("the review step of an opened configuration's run", () => {
     await expect.element(applyButton()).toBeEnabled();
   });
 
+  test("the command line's sentences are shown in place of its comparison, as text", async () => {
+    await goToReview();
+    const sentences = {
+      removed: ["Matching no longer uses Social Security number."],
+      received: [
+        "With these terms, you also receive these columns from your partner: " +
+          '"<b>caf\\xe9</b>".',
+      ],
+    };
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "preview",
+      changes: {
+        otherTerms: ["linkage keys do not match"],
+        stated: ["columns you send: change"],
+        summary: {
+          added: [],
+          changed: [],
+          sent: [],
+          results: [],
+          other: [],
+          ...sentences,
+        },
+      },
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    for (const sentence of [...sentences.removed, ...sentences.received])
+      await expect.element(page.getByText(sentence)).toBeVisible();
+    expect(app.container.textContent).not.toContain(
+      "linkage keys do not match",
+    );
+    expect(app.container.textContent).not.toContain("columns you send: change");
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
   test("closing and opening the configuration again drops the list until the reopened file's list arrives", async () => {
     await goToReview();
     await userEvent.fill(

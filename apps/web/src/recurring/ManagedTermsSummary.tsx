@@ -1,5 +1,7 @@
+import { ConfigRowList } from "@components/ConfigRowList";
 import { useState } from "react";
 
+import { termsChangeRows } from "@alcove/consent/termsChangeRows";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import { DisclosureSection } from "@components/DisclosureSection";
@@ -12,11 +14,7 @@ import {
   NEW_TERMS_LABEL,
   NEW_TERMS_LESS_CERTAIN_REMEDY,
 } from "./managedTermsReviewModel";
-import {
-  managedTermsChangeSummary,
-  termsChangeRows,
-} from "./managedTermsSummaryRows";
-import { ConfigRowList } from "./ConfigRowList";
+import { managedTermsChangeSummary } from "./managedTermsSummaryRows";
 
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 

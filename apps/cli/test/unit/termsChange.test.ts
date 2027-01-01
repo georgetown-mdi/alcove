@@ -150,6 +150,7 @@ async function settle(
 ): Promise<{ error: unknown; stderr: string }> {
   const handler = termsChangeHandler({
     configPath: setup.config,
+    configured: readSpec(setup.config),
     keyStore: fileKeyStore(setup.key),
     interactive,
     standing,
@@ -185,9 +186,14 @@ describe("an attended run", () => {
     const { error, stderr } = await settle(changeFor(setup.partnerTerms), true);
     expect(error).toBeUndefined();
     expect(stderr).toContain(
-      "columns your partner sends you that your terms do not list",
+      `Your partner's linkage terms differ from those in ${setup.config}:\n` +
+        "  What is matched on: No change\n" +
+        "  What you send: No change\n" +
+        "  What you receive:\n" +
+        "    With these terms, you also receive these columns from your " +
+        'partner: "county".\n' +
+        "  Who gets the results: No change\n",
     );
-    expect(stderr).toContain("county");
     const after = readSpec(setup.config);
     expect(receivedColumns(after)).toEqual(["notes", "county"]);
     expect(after.expectedPartnerDeduplicate).toBe(false);
@@ -206,26 +212,28 @@ describe("an attended run", () => {
     expect(after.expectedPartnerDeduplicate).toBe(false);
   });
 
-  test("the question says that the partner's deduplicate is on where the configuration records no value", async () => {
+  test("the question says what the partner's deduplicate is where the configuration records no value", async () => {
     const { expectedPartnerDeduplicate: _recorded, ...spec } = readSpec(
       setup.config,
     );
     saveConfig(setup.config, spec);
     promptConfirmMock.mockResolvedValue(true);
-    const line =
-      "  your partner's duplicate matches: several of your partner's records " +
-      "can match one of yours\n";
+    const line = (matches: string) =>
+      `    Your partner's duplicate setting is new here: ${matches} of yours.\n`;
     const on = await settle(
       changeFor({ ...setup.partnerTerms, deduplicate: true }),
       true,
     );
     expect(on.error).toBeUndefined();
-    expect(on.stderr).toContain(line);
+    expect(on.stderr).toContain(
+      line("several of your partner's records can match one"),
+    );
 
     saveConfig(setup.config, spec);
     const off = await settle(changeFor(setup.partnerTerms), true);
-    expect(off.stderr).toContain("county");
-    expect(off.stderr).not.toContain("duplicate matches");
+    expect(off.stderr).toContain(
+      line("no more than one of your partner's records matches one"),
+    );
   });
 
   test("declining ends the run and leaves the configuration as it was", async () => {
@@ -356,12 +364,15 @@ describe("an unattended run", () => {
 describe("a first run whose partner does not send a column asked for", () => {
   const withoutNotes = (): TermsChange =>
     changeFor({ ...setup.partnerTerms, payload: { send: [] } });
+  const NOT_RECEIVED =
+    "    With these terms, you will not receive these columns from your " +
+    'partner: "notes".\n';
   const applyLine = (): string =>
     `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${termsProposalPath(setup.config)}`)}`;
 
   test("an unattended run says how to receive it and how to go on without it", async () => {
     const { error, stderr } = await settle(withoutNotes(), false, "first-run");
-    expect(stderr).toContain("columns your partner does not send you:");
+    expect(stderr).toContain(NOT_RECEIVED);
     expect(stderr).not.toContain("no longer");
     expect(renderFailureForOperator(error).split("\n").slice(1)).toEqual([
       "Your partner does not send a column your terms ask for. To receive it, " +
@@ -487,7 +498,7 @@ describe("a first run whose partner does not send a column asked for", () => {
 
   test("a later run shows the same difference and takes the general step", async () => {
     const { error, stderr } = await settle(withoutNotes(), false);
-    expect(stderr).toContain("columns your partner does not send you:");
+    expect(stderr).toContain(NOT_RECEIVED);
     expect(renderFailureForOperator(error)).toContain(
       `\n${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n`,
     );
@@ -663,6 +674,7 @@ async function exchangeWithPartner(
         psiLibrary,
         onTermsChange: termsChangeHandler({
           configPath: setup.config,
+          configured: spec,
           keyStore: fileKeyStore(setup.key),
           interactive,
           standing: "established",
@@ -715,7 +727,9 @@ describe("a partner that changes its deduplicate", () => {
         );
         expect(promptConfirmMock).not.toHaveBeenCalled();
         expect(stderr).toContain(
-          "your partner's deduplicate: true (you expect false)",
+          "    Your partner's duplicate setting changes. Before: no more " +
+            "than one of your partner's records matches one of yours. After: " +
+            "several of your partner's records can match one of yours.\n",
         );
         expect(fs.existsSync(termsProposalPath(setup.config))).toBe(true);
         expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
@@ -791,12 +805,26 @@ describe("a configuration whose linkage_terms another key aliases", () => {
 });
 
 describe("the event stream's error event", () => {
+  const COUNTY =
+    'With these terms, you also receive these columns from your partner: "county".';
+  const summaryOf = (parts: Record<string, string[]>) => ({
+    added: [],
+    removed: [],
+    changed: [],
+    sent: [],
+    received: [],
+    results: [],
+    other: [],
+    ...parts,
+  });
+
   test("states the change a refused run wrote as a proposal", async () => {
     const { error } = await settle(changeFor(setup.partnerTerms), false);
     expect(buildErrorEvent(error, "prepare").termsChange).toEqual({
       proposalWritten: true,
       received: { added: ["county"], removed: [] },
       otherTerms: [],
+      summary: summaryOf({ received: [COUNTY] }),
     });
   });
 
@@ -806,6 +834,7 @@ describe("the event stream's error event", () => {
     expect(buildErrorEvent(error, "prepare").termsChange).toMatchObject({
       proposalWritten: false,
       received: { added: ["county"], removed: [] },
+      summary: summaryOf({ received: [COUNTY] }),
     });
   });
 
@@ -834,6 +863,14 @@ describe("the event stream's error event", () => {
       received: { added: ["county"], removed: [] },
       partnerDeduplicateOn: true,
       otherTerms: [],
+      summary: summaryOf({
+        received: [COUNTY],
+        other: [
+          "Your partner's duplicate setting changes. Before: no more than one " +
+            "of your partner's records matches one of yours. After: several " +
+            "of your partner's records can match one of yours.",
+        ],
+      }),
     });
   });
 
@@ -851,6 +888,7 @@ describe("the event stream's error event", () => {
         ...stated,
         received: { added: ["county"], removed: [] },
         otherTerms: [],
+        summary: summaryOf({ received: [COUNTY] }),
       });
     },
   );

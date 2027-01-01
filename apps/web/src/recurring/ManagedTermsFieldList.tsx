@@ -4,6 +4,7 @@ import { NativeSelect, Stack, VisuallyHidden } from "@mantine/core";
 
 import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { BusyButton } from "@components/BusyButton";
+import { ConfigRowList } from "@components/ConfigRowList";
 import { SpokenSpace } from "@components/SpokenSpace";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -24,7 +25,6 @@ import {
   fieldLineNotes,
   fieldLineRow,
 } from "./managedTermsFieldListModel";
-import { ConfigRowList } from "./ConfigRowList";
 
 import type {
   ManagedFieldChoice,

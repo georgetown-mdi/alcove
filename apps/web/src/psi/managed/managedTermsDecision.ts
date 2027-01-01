@@ -12,6 +12,7 @@ import {
   payloadSendStatedFromMetadata,
 } from "@alcove/linkage-terms/metadata";
 import { assertTermsRunnable } from "@alcove/exchange/exchange";
+import { columnSending } from "@alcove/consent/termsChangeSummary";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 
@@ -27,6 +28,7 @@ import { persistManagedExchangeTermsChange } from "./managedExchangeStore";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { readManagedInputHeader } from "./managedInputHandle";
 
+import type { ColumnSending } from "@alcove/consent/termsChangeSummary";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
@@ -168,24 +170,17 @@ export function managedSendingChange({
   before,
   exchangeFile,
   write,
-}: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">): {
-  starts: Array<string>;
-  stops: Array<string>;
-  stays: Array<string>;
-} {
+}: Pick<
+  ManagedTermsDecision,
+  "before" | "exchangeFile" | "write"
+>): ColumnSending {
   const sentUnder = ({ linkageTerms, metadata }: ExchangeSpec) =>
     payloadSendStatedFromMetadata(linkageTerms)
       ? disclosedColumnNames(
           managedMetadataOver(metadata, write.header?.columns ?? []),
         )
       : [];
-  const sentBefore = sentUnder(before);
-  const sentAfter = sentUnder(exchangeFile);
-  return {
-    starts: sentAfter.filter((name) => !sentBefore.includes(name)),
-    stops: sentBefore.filter((name) => !sentAfter.includes(name)),
-    stays: sentAfter.filter((name) => sentBefore.includes(name)),
-  };
+  return columnSending(sentUnder(before), sentUnder(exchangeFile));
 }
 
 /** A {@link ManagedTermsDecision}, or why there is none: the exchange cannot

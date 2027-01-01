@@ -344,6 +344,16 @@ describe("previewConsoleTermsUpdate", () => {
     stated: ["columns you will receive: change", "  before:", "    notes"],
   };
 
+  const SUMMARY = {
+    added: [],
+    removed: ['Linkage key "caf\\xe9": SSN.'],
+    changed: [],
+    sent: [],
+    received: [],
+    results: [],
+    other: [],
+  };
+
   test("posts the pasted text as it was pasted, with the caller's signal", async () => {
     const pasted = `\n  ${UPDATE}\r\n\n`;
     const request = new AbortController();
@@ -385,6 +395,40 @@ describe("previewConsoleTermsUpdate", () => {
         update: UPDATE,
         previewDigest: DIGEST,
       },
+    ],
+    [
+      "a listed preview with the CLI's sentences",
+      answering({
+        status: "preview",
+        changes: { otherTerms: [], stated: [], summary: SUMMARY },
+        update: UPDATE,
+        previewDigest: DIGEST,
+      }),
+      {
+        kind: "preview",
+        preview: {
+          delta: {
+            received: undefined,
+            sent: undefined,
+            partnerDeduplicate: undefined,
+            otherTerms: [],
+          },
+          stated: [],
+          summary: SUMMARY,
+        },
+        update: UPDATE,
+        previewDigest: DIGEST,
+      },
+    ],
+    [
+      "a listed preview with part of the CLI's sentences",
+      answering({
+        status: "preview",
+        changes: { otherTerms: [], stated: [], summary: { added: [] } },
+        update: UPDATE,
+        previewDigest: DIGEST,
+      }),
+      { kind: "error" },
     ],
     [
       "a listed preview the CLI warned about",

@@ -273,6 +273,25 @@ afterEach(() => {
   else delete (process.stdin as { isTTY?: boolean }).isTTY;
 });
 
+const ALSO_RECEIVES_COUNTY =
+  "    With these terms, you also receive these columns from your partner: " +
+  '"county".';
+
+/** The lines `alcove terms apply` shows the update's changes on, between its
+ * heading and the terms. */
+function changesShown(stderr: string): string[] {
+  const lines = stderr.split("\n");
+  const heading = lines.findIndex((line) =>
+    line.includes("Changes this update makes to "),
+  );
+  expect(heading).not.toBe(-1);
+  const after = lines.slice(heading + 1);
+  return after.slice(
+    0,
+    after.findIndex((line) => !line.startsWith("  ")),
+  );
+}
+
 function stdinIsNotATerminal(): void {
   Object.defineProperty(process.stdin, "isTTY", {
     value: undefined,
@@ -673,7 +692,7 @@ describe("alcove terms apply", () => {
 
     const { exit, stderr } = await runApply(update);
     expect(exit).toBeUndefined();
-    expect(stderr).toContain("your partner's deduplicate");
+    expect(stderr).toContain("    Your partner's duplicate setting changes.");
     const after = readSpec(partnership.b.config);
     expect(after.expectedPartnerDeduplicate).toBe(true);
     expect(after.linkageTerms.deduplicate).toBe(false);
@@ -692,21 +711,19 @@ describe("alcove terms apply", () => {
     expect(readSpec(partnership.b.config).connection).toEqual(connectionBefore);
   });
 
-  test("states a disclosed-column change in its own section, apart from the other terms", async () => {
+  test("states a disclosed-column change under what is received, apart from the removed key", async () => {
     editAgencyA();
     const update = await runUpdate();
     promptConfirmMock.mockResolvedValue("no");
 
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
-    expect(lines).toContain(
-      "  columns your partner sends you that your terms do not list:",
+    expect(lines[lines.indexOf("  What you receive:") + 1]).toBe(
+      ALSO_RECEIVES_COUNTY,
     );
-    expect(lines).toContain("    county");
-    expect(lines).toContain("  other terms that differ:");
-    expect(
-      lines.some((line) => line.startsWith("    linkage keys do not match")),
-    ).toBe(true);
+    expect(lines[lines.indexOf("  Removed:") + 1]).toMatch(
+      /^ {4}Linkage key "/,
+    );
   });
 
   test("before the first exchange completes, no column is said to have changed", async () => {
@@ -723,10 +740,11 @@ describe("alcove terms apply", () => {
 
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
+    expect(lines).toContain(ALSO_RECEIVES_COUNTY);
     expect(lines).toContain(
-      "  columns your partner sends you that your terms do not list:",
+      "    With these terms, you will not receive these columns from your " +
+        'partner: "notes".',
     );
-    expect(lines).toContain("  columns your partner does not send you:");
     expect(stderr).not.toContain("no longer");
   });
 
@@ -739,17 +757,14 @@ describe("alcove terms apply", () => {
     promptConfirmMock.mockResolvedValue("no");
 
     const { stderr } = await runApply(update);
-    const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).toContain(
-      "  columns your partner sends you that your terms do not list:",
-    );
-    expect(lines).toContain("    county");
-    // Neither the comparison's section nor the line naming a changed term it
-    // does not show: the column change is shown in its own section.
-    expect(lines.filter((line) => line.includes("other terms that"))).toEqual(
-      [],
-    );
+    expect(changesShown(stderr)).toEqual([
+      "  What is matched on: No change",
+      "  What you send: No change",
+      "  What you receive:",
+      ALSO_RECEIVES_COUNTY,
+      "  Who gets the results: No change",
+    ]);
   });
 
   test("a description-only update is applied without asking", async () => {
@@ -802,10 +817,10 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(
-      lines.some((line) => line.startsWith("    linkage keys do not match")),
-    ).toBe(true);
-    expect(lines).toContain("  other terms that change: payload");
+    expect(lines).toContain("  Removed:");
+    expect(lines.slice(lines.indexOf("  Other terms:"))[1]).toBe(
+      "    The lists of columns are written differently, with the same columns.",
+    );
   });
 
   test("an update stating no columns the partner receives asks before dropping this party's send", async () => {
@@ -827,11 +842,12 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).toContain("  columns you send: change");
-    expect(lines).toContain("      program");
-    expect(lines.some((line) => line.startsWith("    after: not stated"))).toBe(
-      true,
-    );
+    const sent = lines.indexOf("  What you send:");
+    expect(lines.slice(sent + 1, sent + 3)).toEqual([
+      "    The new terms do not say which columns your partner expects from you.",
+      "    You send these columns, and these terms do not change that: " +
+        '"program".',
+    ]);
   });
 
   test("an update filling the columns a configuration lists none of asks", async () => {
@@ -844,12 +860,14 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).toContain("  linkage terms: no change");
-    expect(lines).toContain("  columns you will receive: change");
-    expect(lines).toContain("      notes");
+    expect(lines).toContain("  What is matched on: No change");
+    expect(lines).toContain(
+      "    Your partner's terms now say which columns they send you: " +
+        '"notes".',
+    );
   });
 
-  test("an update leaving the received columns unstated shows before and after, not columns removed", async () => {
+  test("an update leaving the received columns unstated says what the next exchange takes, not columns removed", async () => {
     const { metadata: _metadata, ...withoutMetadata } = readSpec(
       partnership.a.config,
     );
@@ -860,13 +878,13 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).not.toContain("  columns your partner does not send you:");
-    expect(lines).toContain("  columns you will receive: change");
-    expect(lines).toContain("    before:");
-    expect(lines).toContain("      notes");
-    expect(lines).toContain(
-      "    after: not stated - the next exchange takes whatever columns your partner sends",
-    );
+    expect(stderr).not.toContain("will not receive");
+    const received = lines.indexOf("  What you receive:");
+    expect(lines.slice(received + 1, received + 3)).toEqual([
+      "    Your partner's terms do not say which columns they send you. " +
+        'Before: "notes".',
+      "    Your next exchange takes whatever columns your partner sends.",
+    ]);
   });
 
   test("an update recording the partner's deduplicate for the first time asks", async () => {
@@ -880,8 +898,11 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).toContain("  linkage terms: no change");
-    expect(lines).toContain("  your partner's deduplicate: recorded as false");
+    expect(lines).toContain("  What is matched on: No change");
+    expect(lines).toContain(
+      "    Your partner's duplicate setting is new here: no more than one of " +
+        "your partner's records matches one of yours.",
+    );
   });
 
   test("an update recording that the partner's deduplicate is on says so once", async () => {
@@ -897,10 +918,12 @@ describe("alcove terms apply", () => {
     promptConfirmMock.mockResolvedValue("no");
 
     const { stderr } = await runApply(update);
-    expect(stderr.split("\n")).toContain(
-      "  your partner's deduplicate: recorded as true",
-    );
-    expect(stderr).not.toContain("your partner's duplicate matches");
+    expect(
+      stderr.split(
+        "Your partner's duplicate setting is new here: several of your " +
+          "partner's records can match one of yours.",
+      ),
+    ).toHaveLength(2);
   });
 
   test("applies terms whose payload.send differs from what this party's metadata transmits", async () => {
@@ -1363,7 +1386,7 @@ describe("alcove terms apply --dry-run", () => {
     expect(filesUnder(partnership.dir)).toEqual(before);
   });
 
-  test("states what the comparison does not show, as apply's confirmation does", async () => {
+  test("states what the comparison does not show, and the sentences apply's confirmation shows", async () => {
     const { metadata: _metadata, ...withoutMetadata } = readSpec(
       partnership.a.config,
     );
@@ -1371,12 +1394,13 @@ describe("alcove terms apply --dry-run", () => {
     const update = await runUpdate();
 
     promptConfirmMock.mockResolvedValue("no");
-    const shown = (await runApply(update)).stderr
-      .split("\n")
-      .filter((line) => line.startsWith("  "));
+    const shown = changesShown((await runApply(update)).stderr);
     const { stdout, exit } = await runDryRun(update);
     expect(exit).toBeUndefined();
-    const printed = JSON.parse(stdout) as { stated: string[] };
+    const printed = JSON.parse(stdout) as {
+      stated: string[];
+      summary: Record<string, string[]>;
+    };
     expect(printed.stated).toEqual([
       "linkage terms: no change",
       "columns you will receive: change",
@@ -1384,7 +1408,11 @@ describe("alcove terms apply --dry-run", () => {
       "    notes",
       "  after: not stated - the next exchange takes whatever columns your partner sends",
     ]);
-    for (const line of printed.stated) expect(shown).toContain(`  ${line}`);
+    expect(Object.values(printed.summary).flat()).toEqual(
+      shown.flatMap((line) =>
+        line.startsWith("    ") ? [line.trimStart()] : [],
+      ),
+    );
   });
 
   test("lists an update that changes nothing it would ask about, and writes nothing", async () => {
@@ -1407,6 +1435,18 @@ describe("alcove terms apply --dry-run", () => {
       version: 1,
       otherTerms: [],
       stated: ["linkage terms: no change"],
+      summary: {
+        added: [],
+        removed: [],
+        changed: [],
+        sent: [],
+        received: [
+          'The description of the column "notes" changes. Before: none. ' +
+            'After: "case notes, reworded".',
+        ],
+        results: [],
+        other: [],
+      },
     });
     expect(filesUnder(partnership.dir)).toEqual(before);
   });

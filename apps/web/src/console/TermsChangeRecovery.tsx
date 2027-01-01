@@ -21,6 +21,7 @@ import {
   termsApplyOutcomeMessage,
   termsApplyUnconfirmed,
 } from "./termsChangeRecoveryModel";
+import { CliTermsSummary } from "./CliTermsSummary";
 import { CliWarningAlert } from "./CliWarningAlert";
 import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { OneOffCommandLines } from "./OneOffCommandLines";
@@ -66,8 +67,8 @@ type ApplyState =
 
 /**
  * The run step's account of the difference in terms a console run stopped on:
- * the difference, and -- for a run of the opened configuration that wrote it as a
- * proposal -- the control that applies it to the mounted `alcove.yaml`
+ * the difference, in the command line's sentences where it printed them, and --
+ * for a run of the opened configuration that wrote it as a proposal -- the control that applies it to the mounted `alcove.yaml`
  * through the console's `alcove terms apply` (the console writes nothing
  * itself), then, where the page can, the one that reopens the updated
  * configuration for the next run.
@@ -148,7 +149,11 @@ export function TermsChangeRecovery({
 
   return (
     <>
-      <TermsChangeDelta delta={termsChange.delta} escaped />
+      {termsChange.summary === undefined ? (
+        <TermsChangeDelta delta={termsChange.delta} escaped />
+      ) : (
+        <CliTermsSummary summary={termsChange.summary} />
+      )}
       {offersApply && state.status !== "applied" && (
         <ConfigurationRewriteButton
           label={APPLY_TERMS_LABEL}

@@ -1,7 +1,7 @@
 /**
  * What the page of a saved exchange shows of changed terms: the shared summary
- * of a partner's ({@link termsChangeSummary}) in rows, and what this party's
- * own change adds to it.
+ * of a partner's ({@link termsChangeSummary}), and what this party's own change
+ * adds to it.
  */
 
 import {
@@ -13,6 +13,7 @@ import {
   withoutAskingPartner,
 } from "@alcove/consent/termsChangeSummary";
 import { displayText } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { matchingChangeRows } from "@alcove/consent/termsChangeRows";
 
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { managedFieldLines } from "@psi/managed/managedTermsFieldChoices";
@@ -25,7 +26,7 @@ import type {
   Shown,
   TermsChangeSummary,
 } from "@alcove/consent/termsChangeSummary";
-import type { ConfigRow } from "./managedDetailModel";
+import type { ConfigRow } from "@components/ConfigRowList";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 
@@ -140,39 +141,4 @@ function ownColumnChanges({
 /** The rows showing this party's own change: what it adds, removes and changes,
  * each where there is one. */
 export const ownChangeRows = (summary: OwnChangeSummary): Array<ConfigRow> =>
-  matchingRows(summary);
-
-function matchingRows({ added, removed, changed }: OwnChangeSummary): Array<{
-  label: string;
-  values: ReadonlyArray<Displayable>;
-}> {
-  return [
-    { label: "Added", values: added },
-    { label: "Removed", values: removed },
-    { label: "Changed", values: changed },
-  ].filter(({ values }) => values.length > 0);
-}
-
-const NO_CHANGE = "No change";
-
-/** The rows showing `summary`. What is matched on, sent and received, and who
- * gets the results, each say so where they stay the same. */
-export function termsChangeRows(summary: TermsChangeSummary): Array<ConfigRow> {
-  const always = (
-    label: string,
-    values: ReadonlyArray<Displayable>,
-  ): ConfigRow =>
-    values.length > 0 ? { label, values } : { label, muted: NO_CHANGE };
-  const matching = matchingRows(summary);
-  return [
-    ...(matching.length > 0
-      ? matching
-      : [{ label: "What is matched on", muted: NO_CHANGE }]),
-    always("What you send", summary.sent),
-    always("What you receive", summary.received),
-    always("Who gets the results", summary.results),
-    ...(summary.other.length > 0
-      ? [{ label: "Other terms", values: summary.other }]
-      : []),
-  ];
-}
+  matchingChangeRows(summary);

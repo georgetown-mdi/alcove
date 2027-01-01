@@ -22,6 +22,7 @@ import {
   termsPreviewWarningNotice,
 } from "./termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
+import { CliTermsSummary } from "./CliTermsSummary";
 import { CliWarningAlert } from "./CliWarningAlert";
 import { ReopenConfigurationButton } from "./ReopenConfigurationButton";
 import { WorkingFolderFileChooser } from "./WorkingFolderFileChooser";
@@ -35,8 +36,8 @@ import type {
  * The review step's intake for a terms update the partner sent: a file the
  * operator chooses in the folder that holds `alcove.yaml`, or text they
  * paste beneath it. The console runs `alcove terms apply --dry-run` on the
- * update as it is, the step shows what it would change -- as a run's terms
- * change is shown, as text -- and what the CLI warned of it, or the CLI's
+ * update as it is, the step shows what it would change -- in the CLI's
+ * sentences where it printed them -- and what the CLI warned of it, or the CLI's
  * reason where it refused, and Apply runs `alcove terms apply` on the text
  * that check read only once that list is shown. A polite status region says
  * the update is being checked and then leads the list.
@@ -150,11 +151,17 @@ export function TermsUpdateApply({
       </p>
       {previewOutcome?.kind === "preview" && (
         <div role="group" aria-labelledby={announcementId}>
-          <TermsChangeDelta delta={previewOutcome.preview.delta} escaped />
-          {previewOutcome.preview.stated.length > 0 && (
-            <pre className={styles.handoffCode}>
-              {previewOutcome.preview.stated.join("\n")}
-            </pre>
+          {previewOutcome.preview.summary !== undefined ? (
+            <CliTermsSummary summary={previewOutcome.preview.summary} />
+          ) : (
+            <>
+              <TermsChangeDelta delta={previewOutcome.preview.delta} escaped />
+              {previewOutcome.preview.stated.length > 0 && (
+                <pre className={styles.handoffCode}>
+                  {previewOutcome.preview.stated.join("\n")}
+                </pre>
+              )}
+            </>
           )}
         </div>
       )}

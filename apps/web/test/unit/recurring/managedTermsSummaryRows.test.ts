@@ -4,11 +4,17 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
   managedTermsChangeSummary,
   ownChangeSummary,
-  termsChangeRows,
 } from "@recurring/managedTermsSummaryRows";
-import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { TERMS_CHANGE_CASES } from "@alcove/consent/testing/termsChangeCases";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { termsChangeRows } from "@alcove/consent/termsChangeRows";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -60,6 +66,30 @@ test("the parts that stay the same say so", () => {
   ]);
 });
 
+test.each(TERMS_CHANGE_CASES)(
+  "a saved exchange shows the sentences the command line does: $change",
+  ({ configured, partnerTerms, sentences }) => {
+    const record = buildManagedExchangeRecord({
+      label: "Riverbend quarterly",
+      exchangeFile: documentWith(
+        configured.linkageTerms,
+        configured.metadata,
+        configured.expectedPartnerDeduplicate,
+      ),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+    });
+    const { differs: _differs, ...parts } = managedTermsChangeSummary(
+      decideManagedTermsChange(record, { scope: "apply", partnerTerms }),
+    );
+    expect(
+      Object.fromEntries(
+        Object.entries(parts).filter(([, lines]) => lines.length > 0),
+      ),
+    ).toEqual(sentences);
+  },
+);
+
 describe("what the two documents state besides their terms", () => {
   const metadata: Metadata = [
     { name: "visits", type: "other", role: "payload", isPayload: true },
@@ -88,7 +118,7 @@ describe("what the two documents state besides their terms", () => {
         '"visits".',
     ]);
     expect(sent(given, withheld, metadata)).toEqual([
-      "With these terms, your partner no longer receives these columns from " +
+      "With these terms, your partner will not receive these columns from " +
         'you, which the new terms ask for: "visits".',
     ]);
     expect(
@@ -96,8 +126,8 @@ describe("what the two documents state besides their terms", () => {
     ).toEqual([
       'The new terms ask you for these columns: "visits". You already send ' +
         "them.",
-      'The new terms ask you for these columns: "county". Accepting does not ' +
-        "start sending them.",
+      'The new terms ask you for these columns: "county". You do not send ' +
+        "them, and these terms do not change that.",
     ]);
     expect(sent(withheld, given)).toEqual([]);
   });

@@ -14,6 +14,7 @@ import {
   partnerRefusedTermsDelta,
   TermsChangeRefusedError,
 } from "@alcove/exchange/protocolSetup";
+import type { TermsChangeSummary } from "@alcove/consent/termsChangeSummary";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
@@ -23,6 +24,8 @@ import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 export interface TermsChangeNotTaken {
   delta: TermsDelta;
   proposalWritten: boolean;
+  /** The change in sentences, where the run showed it in them. */
+  summary?: TermsChangeSummary;
 }
 
 const TERMS_CHANGE_NOT_TAKEN = annotationKey<TermsChangeNotTaken>(

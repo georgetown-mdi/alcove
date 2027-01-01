@@ -5,6 +5,7 @@ import {
   isOlderVersionSide,
   isProgressPercent,
   ownProgressStep,
+  termsSummaryFromUntrusted,
   unknownEventNotice,
 } from "@alcove/cli-contract";
 import {
@@ -108,6 +109,7 @@ import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 const log = getLogger("serverJobExchangeDriver");
@@ -499,6 +501,8 @@ export interface RelayedTermsChange {
    * run did not know. */
   firstRun?: boolean;
   delta: TermsDelta;
+  /** The change in the CLI's own sentences, where it showed it in them. */
+  summary?: TermsSummaryOutput;
 }
 
 function stringList(value: unknown): Array<string> | undefined {
@@ -533,6 +537,7 @@ export function relayedTermsChangeOf(
     partnerDeduplicate,
     partnerDeduplicateOn,
     otherTerms,
+    summary: statedSummary,
   } = source;
   const otherTermsList = stringList(otherTerms);
   if (typeof proposalWritten !== "boolean" || otherTermsList === undefined)
@@ -540,11 +545,13 @@ export function relayedTermsChangeOf(
   const receivedChange =
     received === undefined ? undefined : columnsChangeOf(received);
   const sentChange = sent === undefined ? undefined : columnsChangeOf(sent);
+  const summary = termsSummaryFromUntrusted(statedSummary);
   if (
     (firstRun !== undefined && typeof firstRun !== "boolean") ||
     (partnerDeduplicateOn !== undefined && partnerDeduplicateOn !== true) ||
     (received !== undefined && receivedChange === undefined) ||
-    (sent !== undefined && sentChange === undefined)
+    (sent !== undefined && sentChange === undefined) ||
+    (statedSummary !== undefined && summary === undefined)
   )
     return undefined;
   let deduplicate: TermsDelta["partnerDeduplicate"];
@@ -567,6 +574,7 @@ export function relayedTermsChangeOf(
       ...(partnerDeduplicateOn === true ? { partnerDeduplicateOn } : {}),
       otherTerms: otherTermsList,
     },
+    ...(summary === undefined ? {} : { summary }),
   };
 }
 

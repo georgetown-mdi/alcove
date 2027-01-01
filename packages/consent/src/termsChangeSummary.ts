@@ -55,6 +55,19 @@ export interface ColumnSending {
   stays: ReadonlyArray<string>;
 }
 
+/** The {@link ColumnSending} of a party whose runs send `before` under the
+ * terms before, and `after` under the terms after. */
+export function columnSending(
+  before: ReadonlyArray<string>,
+  after: ReadonlyArray<string>,
+): ColumnSending {
+  return {
+    starts: after.filter((name) => !before.includes(name)),
+    stops: before.filter((name) => !after.includes(name)),
+    stays: after.filter((name) => before.includes(name)),
+  };
+}
+
 /** Two sets of terms to compare, each as this party holds them, and what the
  * terms do not state. */
 export interface TermsToCompare {
@@ -145,11 +158,13 @@ const NO_WAY_TO_SHOW = displayText`in a way that cannot be shown here.`;
 /** What each of these is followed by where the change is a partner's. */
 const ASK_FOR_THE_REST = displayText`Ask your partner for the rest.`;
 const ASK_WHAT_CHANGED = displayText`Ask your partner what changed.`;
+/** What follows text of a partner's change that is not shown whole. */
+export const PART_NOT_SHOWN = displayText`${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`;
 
 /** `line` of a change this party made itself, whom no partner can tell more. */
 export function withoutAskingPartner(line: Displayable): Displayable {
   const asks = [
-    displayText`${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`,
+    PART_NOT_SHOWN,
     displayText`${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`,
   ].find((ending) => line.endsWith(ending));
   return asks === undefined
@@ -159,9 +174,7 @@ export function withoutAskingPartner(line: Displayable): Displayable {
 
 /** `line`, saying so where part of it is not shown. */
 export function shownSentence(line: Shown): Displayable {
-  return line.cut
-    ? displayText`${line.words} ${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`
-    : line.words;
+  return line.cut ? displayText`${line.words} ${PART_NOT_SHOWN}` : line.words;
 }
 
 /** That `lead` changes, with both values, or, where the two read the same
@@ -797,19 +810,19 @@ const SENT_COLUMN_SENTENCES = {
   startsUnasked: (columns: Shown) =>
     shown`With these terms, your partner also receives these columns from you, which the new terms do not ask for: ${columns}.`,
   stops: (columns: Shown) =>
-    shown`With these terms, your partner no longer receives these columns from you: ${columns}.`,
+    shown`With these terms, your partner will not receive these columns from you: ${columns}.`,
   stopsAsked: (columns: Shown) =>
-    shown`With these terms, your partner no longer receives these columns from you, which the new terms ask for: ${columns}.`,
+    shown`With these terms, your partner will not receive these columns from you, which the new terms ask for: ${columns}.`,
   staysSent: (columns: Shown) =>
-    shown`Accepting does not stop sending these columns: ${columns}.`,
+    shown`You send these columns, and these terms do not change that: ${columns}.`,
   staysUnsent: (columns: Shown) =>
-    shown`Accepting does not start sending these columns: ${columns}.`,
+    shown`You do not send these columns, and these terms do not change that: ${columns}.`,
   askedSent: (columns: Shown) =>
     shown`The new terms ask you for these columns: ${columns}. You already send them.`,
   askedUnsent: (columns: Shown) =>
-    shown`The new terms ask you for these columns: ${columns}. Accepting does not start sending them.`,
+    shown`The new terms ask you for these columns: ${columns}. You do not send them, and these terms do not change that.`,
   unaskedSent: (columns: Shown) =>
-    shown`The new terms do not ask you for these columns: ${columns}. Accepting does not stop sending them.`,
+    shown`The new terms do not ask you for these columns: ${columns}. You send them, and these terms do not change that.`,
   unaskedUnsent: (columns: Shown) =>
     shown`The new terms do not ask you for these columns: ${columns}. You do not send them.`,
 };
@@ -894,6 +907,10 @@ function sentChanges(
   ];
 }
 
+/** Said where the columns this party receives are left unstated: a run takes
+ * those the partner then sends. */
+const RECEIVES_WHAT_IS_SENT = displayText`Your next exchange takes whatever columns your partner sends.`;
+
 function receivedChanges(
   before: LinkageTerms,
   after: LinkageTerms,
@@ -924,8 +941,9 @@ function receivedChanges(
           ? []
           : [
               shownSentence(
-                shown`Your partner's terms no longer say which columns they send you. Before: ${columnsText(dropped)}.`,
+                shown`Your partner's terms do not say which columns they send you. Before: ${columnsText(dropped)}.`,
               ),
+              ...(receives(after) ? [RECEIVES_WHAT_IS_SENT] : []),
             ]
         : [
             shownSentence(
@@ -943,7 +961,7 @@ function receivedChanges(
     ...saysOf(
       dropped,
       (names) =>
-        shown`With these terms, you no longer receive these columns from your partner: ${names}.`,
+        shown`With these terms, you will not receive these columns from your partner: ${names}.`,
     ),
     ...columnListDetails(listBefore, listAfter),
   ];

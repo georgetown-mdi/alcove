@@ -1208,6 +1208,10 @@ async function runConfiguredExchange(
       }),
       onTermsChange: termsChangeHandler({
         configPath: options.configFile,
+        configured: {
+          ...exchangeDataSpec,
+          linkageTerms: exchangeDataSpec.linkageTerms ?? prepared.linkageTerms,
+        },
         keyStore,
         interactive,
         standing: termsStanding,

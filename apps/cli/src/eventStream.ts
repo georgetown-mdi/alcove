@@ -86,6 +86,7 @@ import { asciiSafeJsonText } from "./util/jsonLine";
 import { takeLogFileLossReport } from "./util/logging";
 import { partnerMayHaveRestarted } from "./failureRemedy";
 import { termsChangeNotTakenOf } from "./termsChangeNotTaken";
+import { termsSummaryOutput } from "./termsSummary";
 import { markedTermsStanding } from "./termsStanding";
 
 const log = getLogger("event-stream");
@@ -500,8 +501,7 @@ function partnerCertificateFieldOf(
 /**
  * The {@link ErrorEvent.termsChange} field for `error`, as the fields to
  * spread. Copied field by field, so nothing beyond the delta widens the line,
- * and every partner-chosen string is escaped as stderr's display of the same
- * change escapes it (`displayTermsChange`).
+ * and every partner-chosen string is escaped.
  */
 function termsChangeFieldOf(error: unknown): Pick<ErrorEvent, "termsChange"> {
   const notTaken = termsChangeNotTakenOf(error);
@@ -512,20 +512,22 @@ function termsChangeFieldOf(error: unknown): Pick<ErrorEvent, "termsChange"> {
       proposalWritten: notTaken.proposalWritten,
       ...(standing === undefined ? {} : { firstRun: standing === "first-run" }),
       ...termsDeltaStreamFields(notTaken.delta),
+      ...(notTaken.summary === undefined
+        ? {}
+        : { summary: termsSummaryOutput(notTaken.summary) }),
     },
   };
 }
 
 /**
  * `delta` as the {@link ErrorEvent.termsChange} field states it, apart from
- * `proposalWritten` and `firstRun`: copied field by field, every partner-chosen string
- * escaped as stderr's display of the same change escapes it
- * (`displayTermsChange`). `alcove terms apply --dry-run` prints its change list
- * in the same shape.
+ * `proposalWritten`, `firstRun` and `summary`: copied field by field, every
+ * partner-chosen string escaped. `alcove terms apply --dry-run` prints its
+ * change list in the same shape.
  */
 export function termsDeltaStreamFields(
   delta: TermsDelta,
-): Omit<ErrorEventTermsChange, "proposalWritten" | "firstRun"> {
+): Omit<ErrorEventTermsChange, "proposalWritten" | "firstRun" | "summary"> {
   const columns = (
     change: PayloadColumnsChange | undefined,
   ): ErrorEventColumnsChange | undefined =>

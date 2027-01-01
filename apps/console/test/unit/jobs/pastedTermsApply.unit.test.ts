@@ -9,6 +9,10 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  TERMS_SUMMARY_PARTS,
+  TERMS_SUMMARY_PART_MAX_LENGTH,
+} from "@alcove/cli-contract";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
@@ -249,6 +253,25 @@ describe("the pasted terms preview child", () => {
     });
   });
 
+  test("reads the CLI's sentences as it printed them", () => {
+    const summary = {
+      added: [],
+      removed: ['Linkage key "caf\\xe9": SSN.'],
+      changed: [],
+      sent: [],
+      received: [],
+      results: [],
+      other: [],
+    };
+    const read = (stated: unknown) =>
+      termsPreviewOfStdout(
+        dryRunLine({ otherTerms: [], stated: [], summary: stated }),
+      );
+    expect(read(summary)?.summary).toEqual(summary);
+    expect(read({ ...summary, removed: ["caf\u00e9"] })).toBeUndefined();
+    expect(read({ removed: [] })).toBeUndefined();
+  });
+
   test.each([
     ["no line", ""],
     ["two lines", `${dryRunLine({ otherTerms: [], stated: [] })}{}\n`],
@@ -329,6 +352,12 @@ describe("the pasted terms preview child", () => {
         ...Array.from({ length: 16 }, () => fixedLine),
         ...Array.from({ length: 4 * MAX_PAYLOAD_ENTRIES }, () => nameLine),
       ],
+      summary: Object.fromEntries(
+        TERMS_SUMMARY_PARTS.map((part) => [
+          part,
+          ["x".repeat(TERMS_SUMMARY_PART_MAX_LENGTH - 3)],
+        ]),
+      ),
     });
     expect(line.length).toBeLessThanOrEqual(MAX_TERMS_PREVIEW_STDOUT_LENGTH);
     expect(termsPreviewOfStdout(line)).toBeDefined();

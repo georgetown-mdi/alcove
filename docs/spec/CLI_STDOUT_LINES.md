@@ -19,11 +19,36 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. An update the 
 | `sent` | optional `{ "added": [string], "removed": [string] }` | The columns this party sends against the columns the partner receives, as `termsChange` states them; absent where they do not change. |
 | `partnerDeduplicate` | optional `{ "expected": boolean, "presented": boolean }` | The partner's `deduplicate` against the value this party holds it to, as `termsChange` states it; absent where they agree. |
 | `otherTerms` | array of string | Always present. The diagnostic for each other term that differs, as `termsChange` states it. |
-| `stated` | array of string | Always present. The lines step 1 of the apply's consent display ([CLI.md](../CLI.md#applying-an-update)) shows after those parts, in order, without the two-space indent step 1 adds; a line in a column list keeps its own indent. |
+| `stated` | array of string | Always present. A line for each change the fields above leave out, in order; a line in a column list is indented. |
+| `summary` | object | Always present from a CLI that knows the field; an earlier one leaves it out. The sentences step 1 of the apply's consent display ([CLI.md](../CLI.md#applying-an-update)) shows ([The summary of a terms change](#the-summary-of-a-terms-change)). |
 
-The four fields `received`, `sent`, `partnerDeduplicate` and `otherTerms` are `termsChange` without `proposalWritten`, since a dry run writes nothing, and without `partnerDeduplicateOn`, since `stated` has a line for a `deduplicate` the configuration does not record.
+The four fields `received`, `sent`, `partnerDeduplicate` and `otherTerms` are `termsChange` without `proposalWritten`, since a dry run writes nothing, and without `partnerDeduplicateOn`, since `stated` has a line for a `deduplicate` the configuration does not record. They compare the two parties' terms. `summary` compares the configuration with what the apply would write into it, and is what a reader shows a person: it states every change the other fields do.
 
 Every string is printable ASCII: each column name and diagnostic is escaped at construction as `termsChange` escapes it, under the same caps, and a line of `stated` that names a column holds the name so escaped. The line is written as an event line is ([Sanitization](CLI_EVENTS.md#sanitization)), each code unit outside printable ASCII as its `\uXXXX` escape, so it holds no raw control character.
+
+### The summary of a terms change
+
+The `summary` of the apply dry-run line, and of an `error` event's [`termsChange`](CLI_EVENTS.md#a-partner-terms-change-the-run-did-not-take-on), is declared as `TermsSummaryOutput` in `packages/cli-contract/src/termsSummary.ts`. It holds seven fields, each always present and each an array of sentences, empty where that part stays the same:
+
+| Field | The terminal's label | What its sentences state |
+| ----- | -------------------- | ------------------------ |
+| `added` | Added | Each linkage field and linkage key the configuration lacks. |
+| `removed` | Removed | Each linkage field and linkage key the partner's terms lack. |
+| `changed` | Changed | Each that differs, before and after, a key under a new name, and another order of the keys. |
+| `sent` | What you send | The columns a run sends the partner before and after, and the columns the partner's terms ask for. |
+| `received` | What you receive | The columns the partner sends. |
+| `results` | Who gets the results | The output direction, before and after. |
+| `other` | Other terms | Every other member of the terms, and the partner's `deduplicate`. |
+
+**One composition.** The sentences are those of `termsChangeSummary` (`packages/consent/src/termsChangeSummary.ts`), which the web app shows for a saved exchange ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)). The CLI runs it over the configuration and the terms `alcove terms apply` derives from the partner's (`configuredTermsSummary`, `apps/cli/src/termsSummary.ts`). A run and the apply that follows it therefore state the same change. A part the composition cannot show is still named.
+
+**What is sent.** The columns sent are those the configuration's `metadata` discloses, where the terms give the partner a result to attach them to. A configuration with no `metadata` sends none.
+
+**The text.** A sentence is the CLI's own words with each partner value redacted, escaped to printable ASCII, cut at the display length and put in quotes, a quote or backslash within it escaped. A sentence with a value cut or redacted says that part of the change is not shown. A reader shows the sentences as they stand: escaping one again doubles the backslashes of its escapes.
+
+**The bound.** One part's sentences take at most 65,536 code units, each counted as its JSON string and one comma (`TERMS_SUMMARY_PART_MAX_LENGTH`). Where a part would take more, the CLI leaves out the sentences that do not fit and ends the part with the sentence that says part of the change is not shown. All seven parts at the bound take less than half of the 1 MiB a consumer may hold an event line to. A reader refuses a summary that lacks a part, holds a sentence that is empty or not printable ASCII, or is over the bound, and shows none of it (`termsSummaryFromUntrusted`).
+
+The field is additive: a CLI from before it prints no `summary`, and a reader then shows the change from the other fields.
 
 ## The terms update line
 

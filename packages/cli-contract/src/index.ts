@@ -16,6 +16,7 @@ export * from "./failureCauses.ts";
 export * from "./fingerprintOutput.ts";
 export * from "./invitationReview.ts";
 export * from "./stdinStopRequest.ts";
+export * from "./termsSummary.ts";
 export * from "./termsUpdateOutput.ts";
 export * from "./unknownEventNotice.ts";
 export * from "./warningSources.ts";

@@ -9,16 +9,24 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  TERMS_SUMMARY_PARTS,
+  TERMS_SUMMARY_PART_MAX_LENGTH,
+  termsSummaryFromUntrusted,
+} from "@alcove/cli-contract";
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/exchange-file/termsUpdate";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { isAdmissibleInputName } from "./workInputName.ts";
 
 import type {
+  ApplyDryRunOutput,
+  TermsSummaryOutput,
+} from "@alcove/cli-contract";
+import type {
   PayloadColumnsChange,
   TermsDelta,
 } from "@alcove/exchange/linkageTermsNegotiation";
-import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 
 /** An encoded terms update: unpadded base64url body and MAC, joined by a dot. */
@@ -208,13 +216,15 @@ export interface JobTermsListedPreview {
 
 /**
  * What `alcove terms apply --dry-run` says a terms update would change in the
- * configuration: `delta`, as a console run's terms change is shown, and
- * `stated`, the lines for what that comparison does not show. Every string
- * is the CLI's escaped text: printable ASCII, shown as text.
+ * configuration: `summary`, its sentences on the change, which the page shows
+ * where the CLI printed them, and else `delta`, as a console run's terms change
+ * is shown, and `stated`, the lines for what that comparison does not show.
+ * Every string is the CLI's escaped text: printable ASCII, shown as text.
  */
 export interface TermsUpdatePreview {
   delta: TermsDelta;
   stated: Array<string>;
+  summary?: TermsSummaryOutput;
 }
 
 /** The longest escaped column name: the CLI's per-value display cap and the
@@ -268,7 +278,8 @@ export const MAX_TERMS_PREVIEW_STDOUT_LENGTH =
   PREVIEW_MAX_FIXED_LINES *
     jsonStringElementLength(PREVIEW_STATED_LINE_MAX_LENGTH) +
   PREVIEW_MAX_DIFFERENCES *
-    jsonStringElementLength(PREVIEW_DIFFERENCE_MAX_LENGTH);
+    jsonStringElementLength(PREVIEW_DIFFERENCE_MAX_LENGTH) +
+  TERMS_SUMMARY_PARTS.length * TERMS_SUMMARY_PART_MAX_LENGTH;
 
 /** The cap on a `POST /api/jobs/config/preview-terms` answer without the
  * CLI's warning, for which the page adds its own bound: the preview, which is
@@ -321,8 +332,8 @@ function columnsChangeOf(value: unknown): PayloadColumnsChange | undefined {
 /**
  * The {@link TermsUpdatePreview} `value` states, rebuilt from its known
  * fields only (`received`, `sent`, `partnerDeduplicate`, `otherTerms`,
- * `stated`), or undefined where any part is not the shape and bound the CLI
- * prints, so a preview is never shown in part. Read by the server from the
+ * `stated`, `summary`), or undefined where any part is not the shape and bound
+ * the CLI prints, so a preview is never shown in part. Read by the server from the
  * CLI's line and by the page from the server's answer.
  */
 export function termsUpdatePreviewOf(
@@ -370,18 +381,24 @@ export function termsUpdatePreviewOf(
       return undefined;
     partnerDeduplicate = { expected, presented };
   }
+  const summary =
+    source.summary === undefined
+      ? undefined
+      : termsSummaryFromUntrusted(source.summary);
+  if (source.summary !== undefined && summary === undefined) return undefined;
   return {
     delta: { received, sent, partnerDeduplicate, otherTerms },
     stated,
+    ...(summary !== undefined ? { summary } : {}),
   };
 }
 
 /**
  * The `200` answer of `POST /api/jobs/config/preview-terms`:
  * - `preview`: `alcove terms apply --dry-run` exited 0 and printed what the
- *   update would change; `changes` is its `delta`'s fields and `stated`, as the CLI
- *   printed them, and `update` is the text it checked, the pasted text or
- *   the chosen file's as read, which is what an apply of this list sends,
+ *   update would change; `changes` is its `delta`'s fields, `stated` and
+ *   `summary`, as the CLI printed them, and `update` is the text it checked,
+ *   the pasted text or the chosen file's as read, which is what an apply of this list sends,
  *   with `previewDigest`; `cliWarning` is what the command warned of the
  *   update, as that every run under its terms would be refused. Nothing was
  *   written.
@@ -400,7 +417,11 @@ export type JobTermsPreviewResponse =
 
 /** The `changes` of a `preview` answer: the fields `alcove terms apply
  * --dry-run` prints but its `version`, an absent part left out. */
-export type JobTermsPreviewChanges = Omit<ApplyDryRunOutput, "version">;
+export type JobTermsPreviewChanges = Omit<
+  ApplyDryRunOutput,
+  "version" | "summary"
+> &
+  Partial<Pick<ApplyDryRunOutput, "summary">>;
 
 /** `preview` as the `changes` of a {@link JobTermsPreviewResponse}. */
 export function termsPreviewChanges(
@@ -413,6 +434,7 @@ export function termsPreviewChanges(
     ...(partnerDeduplicate !== undefined ? { partnerDeduplicate } : {}),
     otherTerms,
     stated: preview.stated,
+    ...(preview.summary !== undefined ? { summary: preview.summary } : {}),
   };
 }
 
