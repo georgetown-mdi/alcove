@@ -2514,7 +2514,9 @@ block, and an invitation composed from an input file.
   So is a name whose lookup key is on the run-together record-number list
   below, such as `RECORDNO` or `caseno`.
   In both modes it infers what the table's `identifier` row infers, except that
-  direct mode holds back one about a relative
+  direct mode holds back one about a relative,
+  and sends the number of a relative's state or county, such as
+  `Mother County Number`, as a column it does not recognize
   ([Held back names](#held-back-names)).
   A header ending in a lowercase `no`, such as `Casino`, is not a record number.
   Nor is a name whose lookup key ends in `yes_no` or `yesno`, such as

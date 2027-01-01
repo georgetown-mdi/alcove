@@ -1906,8 +1906,11 @@ function assertColumnNamesNonEmpty(
  * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). A name of a
  * {@link HeldBackType} is neither sent nor matched on, nor, under `direct`, is
  * one behind a `#` or another identifier's behind a `#`
- * ({@link typeMetaBehindNumberSign}). Under `direct`, an identifier-typed name
- * about a relative is held back too ({@link isRelativeColumn}).
+ * ({@link typeMetaBehindNumberSign}). Under `direct`, a name
+ * {@link isUnlistedIdentifierColumn} accepts that is about a relative is held
+ * back too ({@link isRelativeColumn}), except the number of a relative's state
+ * or county (`Mother County Number`), which is typed `other` and sent
+ * ({@link isRelativeStateOrCountyNumber}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
