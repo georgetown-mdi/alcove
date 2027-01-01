@@ -2201,11 +2201,11 @@ export function onlineWaitInvalidationNotice(
 }
 
 /** What deleting the inviter's key does, and what it leaves with a partner who
- * has accepted. docs/CLI.md and docs/SECURITY_DESIGN.md say the same. */
+ * has accepted. */
 const WITHDRAWN_INVITATION_EFFECT =
-  "Nobody can then use the invitation with you. A partner who has already " +
-  "accepted still holds its secret until it expires or their first exchange " +
-  "completes, so ask them to delete their key file.";
+  "Nobody can then use the invitation with you. If your partner has already " +
+  "accepted, ask them to delete their key too: it stays usable on their side " +
+  "until the invitation expires.";
 
 /**
  * The hint logged after an offline invitation is written, saying how to

@@ -469,9 +469,9 @@ test.each([
     expect(offlineAbandonNotice(location, inKeyStore)).toBe(
       `To withdraw this invitation before it expires, ${deletes} and leave ` +
         "the configuration file in place. Nobody can then use the " +
-        "invitation with you. A partner who has already accepted still " +
-        "holds its secret until it expires or their first exchange " +
-        "completes, so ask them to delete their key file.",
+        "invitation with you. If your partner has already accepted, ask " +
+        "them to delete their key too: it stays usable on their side until " +
+        "the invitation expires.",
     );
   },
 );

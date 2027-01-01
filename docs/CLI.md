@@ -310,7 +310,7 @@ Given only an `INPUT_FILE`, the command writes the inferred linkage terms, metad
 
 ### Abandoning a pending offline invitation
 
-To withdraw a pending offline invitation before its `expires`, delete the key file it wrote (`.alcove.key` beside the configuration, or the `--key-file` path), or the current version of the Vault secret that holds the key, and leave `alcove.yaml` in place. Nobody can then use the invitation with you. A partner who has already accepted still holds its secret until it expires or their first exchange completes, so ask them to delete their key file. The `invite` command prints this reminder, naming the key file or the Vault secret.
+To withdraw a pending offline invitation before its `expires`, delete the key file it wrote (`.alcove.key` beside the configuration, or the `--key-file` path), or the current version of the Vault secret that holds the key, and leave `alcove.yaml` in place. Nobody can then use the invitation with you. If your partner has already accepted, ask them to delete their key too: it stays usable on their side until the invitation expires. The `invite` command prints this reminder, naming the key file or the Vault secret.
 
 An invitation you leave alone lapses at its `expires`. Recovering a lost or compromised key is a different procedure ([Recovery](WHEN_A_RUN_FAILS.md#recovery)).
 
@@ -343,7 +343,7 @@ An argument past the last positional is a usage error (exit 64) on this form and
 
 The offline form's own `--retain-files` changes nothing: the invitation decides the mode, and one line says which. Where the invitation keeps its files, the three settings are already on. Where it does not, the configuration is written without them, since both parties must run the same mode: ask your partner for an invitation that keeps its files. Where a configuration is kept, its own `connection.options` govern, and `alcove config set` changes them. On a WebRTC invitation, the line says there are no exchange files to keep.
 
-**The invitation's expiry.** An acceptance that does not run the exchange saves the invitation's `expires` with its secret, in the key file or the [`key_store`](EXCHANGE_REFERENCE.md#key-store) secret. Run the first `alcove exchange` before then. After it, the run is refused (exit 64) before any connection, and you ask your partner for a new invitation. The first exchange replaces the secret and, with it, the expiry: with one [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days) sets, or with none where that is not set.
+**The invitation's expiry.** An acceptance that stores the invitation's secret before an exchange, whether or not it then runs one, saves the invitation's `expires` with it, in the key file or the [`key_store`](EXCHANGE_REFERENCE.md#key-store) secret. Run the first `alcove exchange` before then. After it, the run is refused (exit 64) before any connection, and you ask your partner for a new invitation. The first exchange replaces the secret and, with it, the expiry: with one [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days) sets, or with none where that is not set.
 
 ### When an acceptance runs the exchange
 
@@ -1464,7 +1464,7 @@ From the time an exchange moves onto a scheduling machine -- from another host, 
 
 A key file may hold an `expires`, and that instant bounds the schedule. `alcove exchange` checks it at load time, before opening any connection: an expired token aborts the run with a usage error (exit 64), and the recovery is for both parties to re-invite ([Key lifecycle](WHEN_A_RUN_FAILS.md#key-lifecycle)). Two mechanisms write it:
 
-- **An invitation's setup lifetime** -- one hour by default, up to a year with `--expires-in`. Both parties' keys hold it: the inviting party's, written by `alcove invite` or by [`alcove exchange --invitation`](#provisioning-the-key-file-from-an-invitation), and the accepting party's, written by an [`alcove accept`](#offline-acceptance) that does not run the exchange. The first exchange has to happen inside that window, so run it once by hand before handing it to a schedule.
+- **An invitation's setup lifetime** -- one hour by default, up to a year with `--expires-in`. Both parties' keys hold it: the inviting party's, written by `alcove invite` or by [`alcove exchange --invitation`](#provisioning-the-key-file-from-an-invitation), and the accepting party's, written by an [`alcove accept`](#offline-acceptance) that stores the secret before an exchange, whether or not it then runs one. The first exchange has to happen inside that window, so run it once by hand before handing it to a schedule.
 - **The inactivity limit.** With [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days) set, each successful exchange stamps `expires` that many days past the rotation. The interval between *successful* runs has to fit inside it: a monthly cadence under `token_max_age_days: 30` expires the secret the first time a run fails or is missed, and a weekly run under a 30-day limit tolerates three consecutive failures.
 
 The "expiring soon" warning (within `token_max_age_days / 3` days of expiry) is suppressed by any run that refreshes the token, so on a schedule it appears only when runs have stopped completing. Route it somewhere a person reads.
