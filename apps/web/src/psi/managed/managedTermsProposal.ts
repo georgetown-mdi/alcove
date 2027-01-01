@@ -271,9 +271,9 @@ export interface ManagedTermsRunInput {
  * `stop` is the run's stop signal, read as each question is answered. Where no
  * stop was asked by then, the refusal is a
  * {@link ManagedTermsChangeAnsweredError}, recorded as a terms change whatever
- * follows. One whose question a stop withdrew, and an unattended one, is
- * recorded as a terms change, or as cancelled where the run was stopped
- * ({@link ./managedRun.ts}).
+ * follows. One whose question a stop withdrew is recorded as cancelled. An
+ * unattended one is recorded as a terms change, or as cancelled where the run
+ * was stopped ({@link ./managedRun.ts}).
  *
  * Attended, a change this run stops for is weighed over `inputOf`, the run's
  * own input. One that may not be accepted is kept for the exchange's page

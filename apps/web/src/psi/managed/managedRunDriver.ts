@@ -359,7 +359,9 @@ export interface ManagedRunDriverConfig {
  * aborts too, and that a stop made in this window aborts while the run waits
  * for its partner ({@link ./managedWindowRuns.ts}). A run stopped while it
  * waits raises `ManagedRunStoppedError` and records nothing; one that
- * `config.signal` cuts later fails, and is recorded as `cancelled`.
+ * `config.signal` cuts later fails, and is recorded as `cancelled`, except where
+ * the person's answer to a terms question is what refuses it
+ * ({@link ./managedRun.ts}).
  */
 export function runManagedExchangeInBrowser(
   config: ManagedRunDriverConfig,

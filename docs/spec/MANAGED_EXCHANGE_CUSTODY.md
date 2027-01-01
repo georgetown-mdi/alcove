@@ -141,7 +141,9 @@ before that check ends the run with nothing rotated and nothing recorded, and
 one asked after it is refused, the page then stating that the run is
 exchanging data with the partner. There, **Stop this run** cancels a run the
 operator started instead: its connection closes, which ends the partner's run
-too, and it records a `"cancelled"` failure. No control stops a scheduled run
+too, and it records a `"cancelled"` failure, except where the person's answer to
+a terms question is what refuses the run ([A refused terms
+change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)). No control stops a scheduled run
 past that check, and a removal leaves either kind to go on. A stop asked after
 the channel opened but before the check still lands, and the partner sees no
 key exchange. A run whose checks before the handshake fail on their own -- the
