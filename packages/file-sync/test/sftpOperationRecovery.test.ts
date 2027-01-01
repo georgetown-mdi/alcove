@@ -6,6 +6,7 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
 } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -20,6 +21,7 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
+  sessionLostAgainError,
 } from "../src/sftpOperationRecovery.ts";
 
 // What a repeat of an interrupted SFTP operation is taken to mean, case by case
@@ -54,6 +56,21 @@ async function expectUndetermined(
   expect((error as Error).cause).toBe(cause);
   expect((error as Error).message).toContain(`Destination: ${path}`);
 }
+
+describe("a repeat that lost its session too", () => {
+  test("names the server's limit, over the repeat's own failure", () => {
+    const error = sessionLostAgainError(lost);
+    expect(failureCauseOf(error)).toEqual({ kind: "sftp-sessions-cut-off" });
+    expect(error).toHaveProperty("cause", lost);
+  });
+
+  test.each([
+    ["an undetermined write", indeterminateWriteError(lost, "/out/1.json")],
+    ["a stall", new TransportOperationStalledError("stalled")],
+  ])("%s, which the callers test for, is returned as it is", (_name, error) => {
+    expect(sessionLostAgainError(error)).toBe(error);
+  });
+});
 
 describe("which failure is the loss of the session", () => {
   test.each([

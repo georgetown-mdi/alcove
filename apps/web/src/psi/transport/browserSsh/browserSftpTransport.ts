@@ -1040,7 +1040,7 @@ export class BrowserSftpTransport implements FileTransportClient {
         onReconnect?.(
           session === undefined
             ? "failed"
-            : this.sessionPerPoll && !unlimited
+            : this.sessionPerPoll && !unlimited && !this.tearingDown
               ? "switched"
               : "succeeded",
         );

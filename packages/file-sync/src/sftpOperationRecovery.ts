@@ -3,6 +3,7 @@ import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
+  UsageError,
 } from "@alcove/errors/errors";
 
 import {
@@ -70,8 +71,17 @@ export function failedByLosingItsSession(error: unknown): boolean {
  * The rejection of an operation whose repeat lost its session too, `lost` being
  * the repeat's own failure. It is not tried a third time: a step longer than
  * the server's limit on a session fails however often it is repeated.
+ *
+ * An undetermined write is returned as it is, since a send tests for that class
+ * to keep its sequence number from being used again; so is a `UsageError`, such
+ * as a stall over an ended transport, by which the message loop ends the run.
  */
 export function sessionLostAgainError(lost: unknown): Error {
+  if (
+    lost instanceof TransportWriteIndeterminateError ||
+    lost instanceof UsageError
+  )
+    return lost;
   const cause: FailureCause = { kind: "sftp-sessions-cut-off" };
   return markFailureCause(
     new Error(failureCauseSentence(cause), { cause: lost }),

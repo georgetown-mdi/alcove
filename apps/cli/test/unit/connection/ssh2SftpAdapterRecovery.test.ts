@@ -907,6 +907,49 @@ describe("session recovery", () => {
   // ORIGINAL error -- and fails promptly, rather than riding the whole-exchange
   // budget.
 
+  test.each([
+    {
+      write: "a rename",
+      run: (adapter: SSH2SFTPClientAdapter) =>
+        adapter.rename(
+          "/remote/id-joining-48.json",
+          "/remote/id-hello-48.json",
+        ),
+    },
+    {
+      write: "a write to a final name",
+      run: (adapter: SSH2SFTPClientAdapter) =>
+        adapter.put(Buffer.from("message"), "/remote/id-7.json"),
+    },
+  ])(
+    "$write whose check loses the session too is undetermined, not a second lost session",
+    async ({ run }) => {
+      const { client, connect, state } = droppable(sessionWrapper());
+      const exists = vi.fn().mockImplementation(async () => {
+        state.live = false;
+        throw notConnected("exists");
+      });
+      Object.assign(client, {
+        rename: vi.fn().mockImplementation(async () => {
+          if (!state.live) throw notConnected("rename");
+          throw Object.assign(new Error("rename: No such file"), { code: 2 });
+        }),
+        put: vi.fn().mockRejectedValue(notConnected("put")),
+        exists,
+      });
+      const adapter = new SSH2SFTPClientAdapter();
+      captureAdapterLog(adapter);
+      installClient(adapter, client);
+      await adapter.connect({ host: "h", retries: 0, maxReconnectAttempts: 2 });
+      state.live = false;
+
+      const err = await run(adapter).catch((e: unknown) => e);
+      expect(exists).toHaveBeenCalledOnce();
+      expect(err).toBeInstanceOf(TransportWriteIndeterminateError);
+      expect(connect).toHaveBeenCalledTimes(2);
+    },
+  );
+
   test("refuses the re-issue's probe on a session already dead rather than hanging on it", async () => {
     // A fatal protocol error can land on the re-issued rename's own reply: the
     // wrapper is destroyed, so a stat posted onto it would buffer on a channel
@@ -1309,6 +1352,32 @@ describe("session recovery", () => {
     }
   });
 
+  test("a switch whose re-dial failed is not told by a sign-in the run's close makes", async () => {
+    const { client, connect, state } = droppable(emptyDirWrapper());
+    const onSessionPerPoll = vi.fn();
+    const adapter = new SSH2SFTPClientAdapter({ onSessionPerPoll });
+    captureAdapterLog(adapter);
+    installClient(adapter, client);
+    vi.useFakeTimers();
+    try {
+      await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
+      state.live = false;
+      connect.mockRejectedValueOnce(new Error("connection refused"));
+      connect.mockRejectedValueOnce(new Error("connection refused"));
+      const lost = adapter.list("/remote/dir").catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await lost).toBeInstanceOf(Error);
+
+      adapter.beginTeardown();
+      await expect(adapter.list("/remote/dir")).resolves.toEqual([]);
+      expect(connect).toHaveBeenCalledTimes(4);
+      expect(onSessionPerPoll).not.toHaveBeenCalled();
+      expect(adapterLog(adapter).info).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("a configured connection-per-poll run never reports a switch", async () => {
     const { client, state } = droppable(emptyDirWrapper());
     const onSessionPerPoll = vi.fn();
@@ -1583,6 +1652,24 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(connect).toHaveBeenCalledTimes(3);
     expect(adapter.midExchangeReconnectCount).toBe(2);
     expect(state.live).toBe(true);
+  });
+
+  test("reports a repeat that stalls over an ended transport too as the stall, which ends the run", async () => {
+    const { client, connect, dropWithholdingClose } = withholdingPartner();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any).delete = vi.fn().mockImplementation(async () => {
+      dropWithholdingClose();
+      throw stalled();
+    });
+    const { adapter } = loggedAdapter();
+    installClient(adapter, client);
+
+    await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
+
+    await expect(adapter.delete("/remote/x.json")).rejects.toBeInstanceOf(
+      TransportOperationStalledError,
+    );
+    expect(connect).toHaveBeenCalledTimes(2);
   });
 
   test("leaves a stall on a live, still-writable transport terminal", async () => {

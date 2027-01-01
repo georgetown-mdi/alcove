@@ -266,11 +266,15 @@ The host key is checked at every sign-in after the switch, before the credential
 **A step that no session is long enough for.**
 An operation cut off, repeated on the next session and cut off again is not tried a third time: one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
 It rejects with an error holding the `sftp-sessions-cut-off` failure cause (`sessionLostAgainError`, `packages/file-sync/src/sftpOperationRecovery.ts`), before the switch or after it, and with `connection_per_poll` set.
-Its message says that the server keeps ending the connection, its remedy is to ask whoever runs the server about its limit, and it names no setting, since none helps.
-A saved exchange records it as a failure kind of its own ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
+The repeat's own failure, with any reason the server gave for its disconnect, is that error's `cause`, and the command line prints it beneath.
+Two kinds of failure of the repeat are returned as they are instead, because the callers act on their class: an [undetermined write](#re-issuing-an-operation) (`TransportWriteIndeterminateError`), whose sequence number must not be used again, and a `UsageError`, such as a stall over an ended transport, which ends the run.
+The message of the cause says that the server keeps ending the connection, its remedy is to ask whoever runs the server about its limit, and it names no setting, since none helps.
+With [`write_without_renaming`](FILE_SYNC_RUN.md#writing-without-renaming), a send cut off twice ends the run with the `message-write-unconfirmed` cause and its advice to start again in a clean directory, and the server's limit is stated only in the error beneath it.
+A saved exchange records `sftp-sessions-cut-off` as a failure kind of its own ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
 
 **What is said at the switch.**
 One line, once, when the dial it waited for has landed: on the command line at info level and as a `warning` event whose `source` is `sessionPerPoll` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)), which the console shows as information; in the web app [on the run's page](#what-the-page-shows).
+Where that dial lands once the run is closing, nothing is said.
 
 **Held by**: `packages/file-sync/test/sftpSessionPerPoll.test.ts` (the rule and the intervals); `packages/session/test/kexSwitchedPolling.test.ts` (a key exchange with one side looking every 20 s, in either role); `apps/cli/test/integration/sessionLimitSwitch.test.ts` (a run on a server that ends every session, with the partner late; the count of sign-ins; a refused sign-in and another host key after the switch; and a file that no session is long enough for), in-process backend only; the adapter's and the browser transport's unit cases.
 
@@ -689,7 +693,7 @@ The removal of this side's files at the close never does, since it uses `safeDel
 While a reconnect is under way, the run's page says that the connection was lost and is being made again (`apps/web/src/psi/transport/sftpReconnectNotice.ts`).
 It is a line about the run, not a warning.
 It shows at every reconnect but those made while the run closes and those that follow a session this side let go, goes when the reconnect ends, whether or not it succeeded, and is not stored.
-The reconnect at which the run [switches](#the-switch-to-a-session-for-each-poll) leaves another line in its place, which says that the server keeps ending the connection and that the page signs in again when it looks at the folder.
+Unless the run is closing by then, the reconnect at which it [switches](#the-switch-to-a-session-for-each-poll) leaves another line in its place, which says that the server keeps ending the connection and that the page signs in again when it looks at the folder.
 It stays until the run ends, and is not stored.
 
 A host key refused while the run closes is a warning on the run's page (`apps/web/src/psi/transport/sftpRefusedHostKeyNotice.ts`), with the refused key's fingerprint, on a run that completed and on one that failed for another reason.

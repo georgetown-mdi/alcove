@@ -596,7 +596,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // docs/notes/connection-per-poll-sftp.md.
   private ephemeralSessions: boolean;
   // How far that turn-on has come: made, and then told to the operator once the
-  // re-dial it waited for has landed. "none" where the configuration set the mode.
+  // re-dial it waited for has landed, unless the run is closing by then. "none"
+  // where the configuration set the mode.
   private sessionPerPollSwitch: "none" | "made" | "told" = "none";
   private readonly onSessionPerPoll: ((notice: string) => void) | undefined;
   // The cleanup deletes this adapter could not perform, kept for re-issue at the
@@ -1463,6 +1464,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   private warnSessionRecovered(): void {
     const count = this.ledger.midExchangeReconnectCount;
     if (this.sessionPerPollSwitch === "made") {
+      // The line says that the run goes on, which a closing run does not.
+      if (this.session.isClosing || this.session.isTearingDown) return;
       this.sessionPerPollSwitch = "told";
       const notice = sessionPerPollSwitchNotice(count);
       this.log.info(notice);

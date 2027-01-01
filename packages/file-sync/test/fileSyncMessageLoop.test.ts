@@ -38,6 +38,10 @@ import {
 import { abortMarkerName } from "../src/abortMarker.ts";
 import { cancellableDelay } from "../src/internal/fileSyncConstants.ts";
 import {
+  reissueRename,
+  sessionLostAgainError,
+} from "../src/sftpOperationRecovery.ts";
+import {
   ConnectionError,
   UsageError,
   BilateralModeMismatchError,
@@ -448,6 +452,44 @@ describe("FileSyncMessageLoop counter commit points", () => {
     expect(fail.loop.seq).toBe(0);
     expect(fail.loop.lastSentFile).toBeUndefined();
     expect([...failFiles.keys()].some((p) => p.endsWith(".tmp"))).toBe(false);
+  });
+
+  test("a rename whose repeat and check both lose the session spends its seq slot", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    let renames = 0;
+    // The first write lands and is consumed before its reply; what an SFTP
+    // transport then makes of the repeat is its own code.
+    f.client.rename = async (from: string, to: string) => {
+      renames += 1;
+      await realRename(from, to);
+      if (renames > 1) return;
+      files.delete(to);
+      await reissueRename(
+        () =>
+          Promise.reject(Object.assign(new Error("No such file"), { code: 2 })),
+        {
+          fromPath: from,
+          toPath: to,
+          exists: () => Promise.reject(new Error("the session dropped")),
+        },
+      ).catch((again: unknown) => {
+        throw sessionLostAgainError(again);
+      });
+    };
+
+    await expect(f.loop.send({ a: 1 })).rejects.toBeInstanceOf(
+      TransportWriteIndeterminateError,
+    );
+    const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+    expect(failureCauseOf(refused)).toEqual({
+      kind: "message-write-unconfirmed",
+      failure: "sequence-spent",
+      seq: 0,
+    });
+    expect(renames).toBe(1);
+    expect([...files.keys()]).toEqual([]);
   });
 
   test("a write the transport could not settle spends its seq slot", async () => {

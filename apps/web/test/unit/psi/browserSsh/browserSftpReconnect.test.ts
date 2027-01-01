@@ -327,6 +327,32 @@ describe("an operation a dropped session cuts off", () => {
     ).toBeInstanceOf(TransportWriteIndeterminateError);
   });
 
+  test.each([
+    {
+      write: "a rename",
+      at: "rename",
+      run: (transport: Transport) => transport.rename(TEMP, MESSAGE),
+    },
+    {
+      write: "a write to a final name",
+      at: "close",
+      run: (transport: Transport) => transport.put(Buffer.from(LARGE), MESSAGE),
+    },
+  ] as const)(
+    "$write whose check is cut off too is undetermined",
+    async ({ at, run }) => {
+      const server = await connected();
+      server.files.set(TEMP, bytes(4));
+      server.live.cuts = [{ operation: at, effect: "done" }];
+      server.laterCuts = [{ operation: "stat", effect: "none" }];
+      expect(await failure(run(server.transport))).toBeInstanceOf(
+        TransportWriteIndeterminateError,
+      );
+      expect(server.live.count("stat")).toBe(1);
+      expect(server.dials).toBe(2);
+    },
+  );
+
   describe("a delete of the message last read", () => {
     const read = Uint8Array.of(1, 0, 0, 4, ...bytes(200));
     const next = Uint8Array.of(1, 0, 0, 5, ...bytes(200));
@@ -666,6 +692,35 @@ describe("the limits", () => {
       ]);
     },
   );
+
+  test("a switch whose reconnect lands once the run is closing is not shown", async () => {
+    const server = await connected({ maxReconnectAttempts: 1 });
+    let signIn = () => {};
+    server.redials = [
+      () =>
+        new Promise((resolve) => {
+          signIn = resolve;
+        }),
+    ];
+    await server.drop();
+    const listing = names(server.transport);
+    await vi.advanceTimersByTimeAsync(10);
+    server.transport.beginTeardown();
+    signIn();
+    expect(await listing).toEqual([]);
+    expect(server.transport.switchedToSessionPerPoll()).toBe(true);
+    expect(server.states).toEqual(["started", "succeeded"]);
+  });
+
+  test("a switch whose reconnect failed is not shown by a reconnect of the run's close", async () => {
+    const server = await connected({ maxReconnectAttempts: 1 });
+    server.redials = [failing(RELAY_GONE), failing(RELAY_GONE)];
+    await server.drop();
+    await failure(afterTheWaits(server.transport.list(ROOT)));
+    server.transport.beginTeardown();
+    expect(await afterTheWaits(names(server.transport))).toEqual([]);
+    expect(server.states).toEqual(["started", "failed"]);
+  });
 
   test("the setting itself is no switch, whatever is lost", async () => {
     const server = await polling({ maxReconnectAttempts: 1 });
