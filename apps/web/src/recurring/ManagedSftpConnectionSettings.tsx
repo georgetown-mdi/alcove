@@ -88,7 +88,8 @@ function FoldersChangeNotice({
           {isFolderOfPair(text, stored) && (
             <p className={className}>
               This folder can hold files from earlier runs, and a run stops if
-              it finds any. Enter an empty folder, or delete those files first.
+              it finds any. Enter an empty folder, or agree with your partner to
+              have those files moved away first.
             </p>
           )}
         </StatusRegion>

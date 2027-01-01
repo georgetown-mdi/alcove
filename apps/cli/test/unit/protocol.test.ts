@@ -3579,14 +3579,30 @@ test.each([
   {
     folders: "one",
     split: false,
-    step: "remove retain_files and lockless_rendezvous from alcove.yaml",
+    partnerLockless: false,
+    step:
+      "remove retain_files from alcove.yaml, and lockless_rendezvous with " +
+      "it unless your partner sets that",
   },
-  { folders: "two", split: true, step: "set path in place of inbound_path" },
+  {
+    folders: "one",
+    split: false,
+    partnerLockless: true,
+    step:
+      "remove retain_files from alcove.yaml, and lockless_rendezvous with " +
+      "it unless your partner sets that",
+  },
+  {
+    folders: "two",
+    split: true,
+    partnerLockless: false,
+    step: "set path in place of inbound_path",
+  },
 ])(
-  "a partner that deletes the files this side keeps in $folders folder(s) gets that side's step",
-  async ({ split, step }) => {
+  "a partner that deletes the files this side keeps in $folders folder(s), lockless rendezvous $partnerLockless, gets that side's step",
+  async ({ split, partnerLockless, step }) => {
     const hello = JSON.stringify({
-      locklessRendezvous: false,
+      locklessRendezvous: partnerLockless,
       retainFiles: false,
     });
     fs.writeFileSync(

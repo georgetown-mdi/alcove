@@ -50,7 +50,7 @@ Two conditions on the path are refused on the first attempt, naming the path wit
 Two partners have to use the same folders: both the one shared folder, or both the two separate ones, each side writing to the folder the other reads. If only one of you changed, both runs fail, and neither can tell from the folder alone what the other uses. What each side sees depends on which folders still overlap:
 
 - **Your partner did not arrive** (exit 69), on one side or both.
-- **One side keeps the exchange files and the other deletes them** (exit 64). Two folders need `retain_files`, so this is the surest sign. A side can also keep the files in one folder: then only that setting has to match.
+- **One side keeps the exchange files and the other deletes them** (exit 64). Two folders need `retain_files`, so this is the surest sign. A side can also keep the files in one folder: then the folders stay as they are, and `retain_files` and `lockless_rendezvous` both have to match.
 - **The folder this side writes to already holds a file** (exit 64). It can be your partner's current file. Do not delete it before you have asked them. Where the message says that the file has this side's own name, an earlier run of yours left it: remove it once no run of yours is going.
 - **Files of another run are in the folder** (exit 64), on a side that went back to one folder that its earlier runs kept files in. They may be a record of those exchanges, so do not sweep them: agree on an empty folder that you both change to, or move the files away once you both agree that nobody needs them there.
 

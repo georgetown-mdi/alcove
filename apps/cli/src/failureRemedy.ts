@@ -776,7 +776,8 @@ const fileHandlingMismatchStep = (
   // A configuration that states retain_files states lockless_rendezvous too.
   return setting === "retain-files"
     ? "Ask your partner to keep the exchange files too, or remove " +
-        "retain_files and lockless_rendezvous from alcove.yaml. Then run again."
+        "retain_files from alcove.yaml, and lockless_rendezvous with it unless " +
+        "your partner sets that. Then run again."
     : `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
         "partner's, then run again.";
 };

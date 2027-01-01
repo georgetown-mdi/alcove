@@ -611,8 +611,9 @@ const keptFilesMismatchRemedy = (
         "as well, or change your working folder's alcove.yaml: " +
         FOLDER_CHANGE_KEYS["to-one"],
       "one-kept":
-        "Ask your partner to keep them too, or remove retain_files and " +
-        "lockless_rendezvous from your working folder's alcove.yaml",
+        "Ask your partner to keep them too, or remove retain_files from your " +
+        "working folder's alcove.yaml, and lockless_rendezvous with it unless " +
+        "your partner sets that",
     }[layout];
     return {
       remedy: `${change}. Then ${afterFileEdit(context)}.`,
@@ -624,8 +625,8 @@ const keptFilesMismatchRemedy = (
   // form then holds on; a form filled from scratch follows the first control.
   const turnOffKeeping =
     context.openedConfiguration !== undefined
-      ? `turn off "${RETAIN_FILES_LABEL}" and "${LOCKLESS_RENDEZVOUS_LABEL}" ` +
-        `under "${EXCHANGE_FILES_HEADING}"`
+      ? `turn off ${KEEP_FILES_CONTROL}, and "${LOCKLESS_RENDEZVOUS_LABEL}" ` +
+        "with it unless your partner uses that"
       : `turn off ${KEEP_FILES_CONTROL}`;
   switch (layout) {
     case "one-kept":

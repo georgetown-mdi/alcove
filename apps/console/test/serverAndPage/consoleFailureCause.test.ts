@@ -2765,7 +2765,7 @@ describe("a console run that failed on a catalog cause", () => {
     const YOU_USE_TWO =
       "Your partner may use one folder while you use two. Ask them to use two as well, or ";
     const KEEP_BOTH = `Ask your partner to keep them too, or turn off ${KEEP}. Then try again.`;
-    const BOTH_CONTROLS = `"${RETAIN_FILES_LABEL}" and "${LOCKLESS_RENDEZVOUS_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
+    const BOTH_CONTROLS = `${KEEP}, and "${LOCKLESS_RENDEZVOUS_LABEL}" with it unless your partner uses that`;
     const KEEP_BOTH_OPENED = `Ask your partner to keep them too, or turn off ${BOTH_CONTROLS}. Then try again.`;
     const FILE = "change your working folder's alcove.yaml: ";
     const OPENED_FILE = { openedConfiguration: { keyStoreNamed: false } };
@@ -2832,7 +2832,7 @@ describe("a console run that failed on a catalog cause", () => {
         "sftp",
         "one, kept",
         KEPT,
-        `Ask your partner to keep them too, or remove retain_files and lockless_rendezvous from your working folder's alcove.yaml. Then ${GO_BACK_TO_EDITING}.`,
+        `Ask your partner to keep them too, or remove retain_files from your working folder's alcove.yaml, and lockless_rendezvous with it unless your partner sets that. Then ${GO_BACK_TO_EDITING}.`,
       ],
       [
         "filedrop",

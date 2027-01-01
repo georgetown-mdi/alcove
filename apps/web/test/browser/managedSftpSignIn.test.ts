@@ -1846,7 +1846,7 @@ describe("a saved SFTP exchange's folders", () => {
   const SEND_STEPS =
     "Connection settings saved. Send your partner these steps:";
   const EARLIER_FILES =
-    "This folder can hold files from earlier runs, and a run stops if it finds any. Enter an empty folder, or delete those files first.";
+    "This folder can hold files from earlier runs, and a run stops if it finds any. Enter an empty folder, or agree with your partner to have those files moved away first.";
 
   const separateButton = () =>
     page.getByRole("button", { name: "Use separate folders" });

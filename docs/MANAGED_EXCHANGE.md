@@ -341,7 +341,8 @@ settings it started with.
   - **Going back to one folder**, the **Folder** field starts empty. Enter an
     empty folder that you can both use. Either of the two folders can hold files
     of earlier runs, and a run stops if it finds any: to use one of them again,
-    delete those files first.
+    agree with your partner that nobody needs those files there, and have them
+    moved away first.
   - **A fixed `peer_id`**, which an imported exchange can hold, gets the date and
     time of each run when you go to separate folders: `site` becomes
     `site-%Y%m%d%H%M%S`. Without them the second run would stop, because its
