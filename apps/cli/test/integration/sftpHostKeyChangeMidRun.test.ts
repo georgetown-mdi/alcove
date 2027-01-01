@@ -48,9 +48,6 @@ interface ChangingServer {
   dialsSinceChange: () => number;
   /** Connections open now. */
   connectionsOpen: () => number;
-  /** Settles as the last open connection closes, or at once with none open. No
-   * connection is taken before the code awaiting it runs on. */
-  noConnectionOpen: () => Promise<void>;
   /** Packets the parties have sent, as read here. */
   requests: () => number;
   stop: () => Promise<void>;
@@ -68,7 +65,6 @@ async function startChangingServer(): Promise<ChangingServer> {
   let requests = 0;
   let closeWithKey = false;
   const pairs = new Map<Socket, Socket>();
-  let onLastClose: (() => void)[] = [];
   const forwarder = net.createServer((inbound) => {
     dials += 1;
     const outbound = net.connect(target.handle.port, target.handle.host);
@@ -94,9 +90,6 @@ async function startChangingServer(): Promise<ChangingServer> {
     inbound.on("close", () => {
       pairs.delete(inbound);
       outbound.destroy();
-      if (pairs.size > 0) return;
-      for (const settle of onLastClose) settle();
-      onLastClose = [];
     });
   });
   await new Promise<void>((listening) => {
@@ -114,10 +107,6 @@ async function startChangingServer(): Promise<ChangingServer> {
     },
     dialsSinceChange: () => dials,
     connectionsOpen: () => pairs.size,
-    noConnectionOpen: () =>
-      pairs.size === 0
-        ? Promise.resolve()
-        : new Promise((settle) => onLastClose.push(settle)),
     requests: () => requests,
     stop: async () => {
       for (const inbound of pairs.keys()) inbound.destroy();
@@ -384,7 +373,10 @@ for (const { mode, perPoll } of MODES) {
               // Between two polls: a change that cuts a sign-in off ends the
               // run's dials (docs/spec/SFTP_SESSION_RECOVERY.md, "What is
               // re-dialed, and what stays terminal"), so none meets the new key.
-              if (perPoll) await server.noConnectionOpen();
+              if (perPoll)
+                await waitFor(() => server.connectionsOpen() === 0, {
+                  intervalMs: 5,
+                });
               server.change();
               await waitFor(
                 () =>
