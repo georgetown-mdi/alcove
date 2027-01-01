@@ -427,9 +427,12 @@ describe("createServerJobExchangeDriver event mapping", () => {
     expect(resultsUrlOf(outputs)).toBe("/api/jobs/job-1/result");
   });
 
-  test.each([1204, 0])(
+  test.each([
+    [1204, { count: 1204, label: "matched records" }],
+    [0, { label: "no records matched" }],
+  ])(
     "a written result's matchedRows of %i reaches the completion headline",
-    async (matchedRows) => {
+    async (matchedRows, headline) => {
       const { client } = scriptedClient([{ ...result(true), matchedRows }]);
       const events = driverEvents(new AbortController().signal);
 
@@ -438,10 +441,7 @@ describe("createServerJobExchangeDriver event mapping", () => {
       const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
       expect(outputs.kind).toBe("matched");
       expect(outputs.matchedRecordCount).toBe(matchedRows);
-      expect(completionOutcome(outputs)).toEqual({
-        count: matchedRows,
-        label: "matched records",
-      });
+      expect(completionOutcome(outputs)).toEqual(headline);
     },
   );
 
