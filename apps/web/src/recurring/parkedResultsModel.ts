@@ -32,6 +32,7 @@ import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 import { ACCOUNTING_SHOWS_DISCLOSURE } from "./attendedFolderWriteModel";
 
 import type {
+  KeptRecordFiles,
   ParkedResults,
   ParkedResultsEntry,
   ParkedResultsFallback,
@@ -74,21 +75,21 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
  * starts producing them and the section holding them is not shown at it.
  */
 export const PARKED_RESULTS_SCHEDULE_NOTE =
-  "When your folder cannot be written to, a scheduled run keeps its results " +
-  `in this browser for at least ${RETENTION_PHRASE}: the matched rows, the ` +
-  "run's record with both parties' full terms, and its keys. They are " +
-  "unencrypted: any script on this site, and anyone who can read this disk, " +
-  "can read them.";
+  "When your folder does not take a scheduled run's results, or its record " +
+  "and keys, this browser keeps those files for at least " +
+  `${RETENTION_PHRASE}. They hold the matched rows and both parties' full ` +
+  "terms, unencrypted: any script on this site, and anyone who can read this " +
+  "disk, can read them.";
 
 /** The title over {@link PARKED_RESULTS_SCHEDULE_NOTE}. */
 export const PARKED_RESULTS_SCHEDULE_TITLE =
-  "Where a scheduled run's results go when the folder cannot take them";
+  "Where a scheduled run's files go when the folder cannot take them";
 
 /** What the section holding parked results says about them: that they are
  * unencrypted, which this section states even with the schedule off, how long
  * they stay, and the control that removes them sooner. */
 export const PARKED_RESULTS_RETENTION_NOTE =
-  `Results kept here, and any record files kept with them, are unencrypted. ` +
+  `Results and record files kept here are unencrypted. ` +
   `They stay at least ${RETENTION_PHRASE}, ` +
   `then go at your next visit or the next run that keeps results. Clear them ` +
   `to remove them now.`;
@@ -364,26 +365,39 @@ function filesNotKeptSummary(entry: RunFilesNotKept): string {
   ].join(" ");
 }
 
-/** What a row says about a run whose record the folder did not take whole: that
- * its files are kept with the results, or else what that costs, for a run whose
+/** The run's record files this entry holds, where it holds them. */
+export function keptRecordFiles(
+  entry: ParkedResultsEntry,
+): KeptRecordFiles | undefined {
+  return "recordFiles" in entry ? entry.recordFiles : undefined;
+}
+
+/** What a row says about a run whose record the folder did not take whole: where
+ * its files are kept, or else what that costs, for a run whose
  * record could be checked at all, and where else the disclosure is shown, where
  * the accounting took it; and the remedy, unless the results met the same folder
- * outcome and the row already states it. */
+ * outcome and the row already states it. The keys are written first, so a write
+ * that failed can have left them in the folder. */
 function recordNotWrittenSummary(
   entry: ParkedResultsEntry,
   cause: ParkedResultsFallback,
 ): string {
   const stopped = entry.kind === "record-not-written" && entry.stopped === true;
   const remedyStated = "fallback" in entry && entry.fallback === cause;
-  const kept = entry.kind === "results" && entry.recordFiles !== undefined;
+  const kept = keptRecordFiles(entry) !== undefined;
   const consequence = kept
-    ? ", so they were kept here too."
+    ? entry.kind === "written"
+      ? ", so both were kept in this browser, ready to download."
+      : ", so they were kept here too."
     : stopped
       ? "."
       : ", so you may be unable to check this run later.";
   return [
     "Its record and the record's keys were not both written to the folder " +
       `you chose${consequence}`,
+    ...(kept && cause === "write-failed"
+      ? ["The folder may hold a copy of the keys."]
+      : []),
     ...(kept || entry.disclosureNotFiled === true
       ? []
       : [ACCOUNTING_SHOWS_DISCLOSURE]),

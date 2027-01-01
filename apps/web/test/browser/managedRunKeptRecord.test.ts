@@ -26,6 +26,7 @@ import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import {
   clearManagedExchanges,
   createManagedExchange,
+  deleteManagedExchange,
   readRecordAndMarkBackedUp,
 } from "@psi/managed/managedExchangeStore";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
@@ -48,9 +49,9 @@ import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { CapturedDownload } from "./captureDownloads";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
-// A scheduled run whose folder refuses its files, from the scheduler's tick
-// through the store to the exchange's page, and its two record files from
-// there to the Verify page. Only the exchange itself is stubbed: the run
+// A scheduled run whose folder refuses all or some of its files, from the
+// scheduler's tick through the store to the exchange's page, and its two record
+// files from there to the Verify page. Only the exchange itself is stubbed: the run
 // reports a record built over the data below and the results that go with it.
 
 vi.mock("@tanstack/react-router", async () =>
@@ -67,17 +68,19 @@ const RESULT_CSV = "pid,partner_row,clinic\nP0,1,south\nP1,0,north\n";
 const stub = vi.hoisted(() => ({
   audit: undefined as BuiltExchangeRecord | undefined,
   resultsCsv: "",
+  duringRun: undefined as (() => Promise<void>) | undefined,
 }));
 
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  runManagedExchangeInBrowser: (config: {
+  runManagedExchangeInBrowser: async (config: {
     urls: { create: (blob: Blob) => string };
     onDisclosureRecord?: (audit: BuiltExchangeRecord, filed: boolean) => void;
   }) => {
     if (stub.audit === undefined) throw new Error("no record was built");
+    await stub.duringRun?.();
     config.onDisclosureRecord?.(stub.audit, true);
-    return Promise.resolve({
+    return {
       exchange: {
         kind: "matched",
         resultsUrl: config.urls.create(
@@ -87,7 +90,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => ({
       },
       lastRun: { at: new Date().toISOString(), outcome: "succeeded" },
       lastRunSaved: true,
-    });
+    };
   },
 }));
 
@@ -148,9 +151,38 @@ function refuseUnattendedWrites(): void {
   });
 }
 
-/** Run a saved exchange once on its schedule with a folder that refuses, and
- * return its id. */
-async function runScheduledWithFolderRefusing(): Promise<string> {
+/** Has every folder refuse to create the record's own file and take every other:
+ * the keys, which are written before it, the results, and the backup. */
+function refuseRecordFile(): void {
+  const prototype = FileSystemDirectoryHandle.prototype;
+  const original = Object.getOwnPropertyDescriptor(
+    prototype,
+    "getFileHandle",
+  ) as PropertyDescriptor & {
+    value: FileSystemDirectoryHandle["getFileHandle"];
+  };
+  Object.defineProperty(prototype, "getFileHandle", {
+    ...original,
+    value(
+      this: FileSystemDirectoryHandle,
+      name: string,
+      options?: FileSystemGetFileOptions,
+    ) {
+      return options?.create === true &&
+        name.startsWith("alcove-record-") &&
+        !name.endsWith(".keys.json")
+        ? Promise.reject(new DOMException("disk full", "QuotaExceededError"))
+        : original.value.call(this, name, options);
+    },
+  });
+  onTestFinished(() => {
+    Object.defineProperty(prototype, "getFileHandle", original);
+  });
+}
+
+/** Save an exchange whose scheduled window is open, over a folder that holds
+ * its input. */
+async function saveScheduledExchange() {
   const root = await navigator.storage.getDirectory();
   const folder = await root.getDirectoryHandle(FOLDER_NAME, { create: true });
   const input = await folder.getFileHandle(MANAGED_INPUT_FILE_NAME, {
@@ -160,7 +192,7 @@ async function runScheduledWithFolderRefusing(): Promise<string> {
   await writable.write(INPUT_CSV);
   await writable.close();
   const openedAt = new Date().toISOString();
-  const { id } = await createManagedExchange({
+  const saved = await createManagedExchange({
     label: LABEL,
     exchangeFile: composeManagedExchangeFile({
       connection: { channel: "webrtc", host: "signaling.example.org" },
@@ -177,6 +209,32 @@ async function runScheduledWithFolderRefusing(): Promise<string> {
       consecutiveMisses: 0,
     },
   });
+  return { id: saved.id, saved, folder };
+}
+
+async function runSchedule(): Promise<void> {
+  await tickManagedSchedules(
+    browserScheduleTickSeams(new AbortController().signal),
+  );
+}
+
+/** The text of every file `folder` holds, by name. */
+async function filesIn(
+  folder: FileSystemDirectoryHandle,
+): Promise<Map<string, string>> {
+  const files = new Map<string, string>();
+  for await (const [name, handle] of folder.entries())
+    files.set(
+      name,
+      await (await (handle as FileSystemFileHandle).getFile()).text(),
+    );
+  return files;
+}
+
+/** Run a saved exchange once on its schedule with a folder that refuses, and
+ * return its id. */
+async function runScheduledWithFolderRefusing(): Promise<string> {
+  const { id, folder } = await saveScheduledExchange();
   refuseUnattendedWrites();
   expectConsole(
     "warn",
@@ -184,13 +242,77 @@ async function runScheduledWithFolderRefusing(): Promise<string> {
     /the working folder reports permission prompt/,
     /not backed up into its working folder/,
   );
-  await tickManagedSchedules(
-    browserScheduleTickSeams(new AbortController().signal),
-  );
-  const names: Array<string> = [];
-  for await (const name of folder.keys()) names.push(name);
-  expect(names).toEqual([MANAGED_INPUT_FILE_NAME]);
+  await runSchedule();
+  expect([...(await filesIn(folder)).keys()]).toEqual([
+    MANAGED_INPUT_FILE_NAME,
+  ]);
   return id;
+}
+
+/** Run a saved exchange once on its schedule with a folder that takes the keys
+ * and the results and refuses the record. */
+async function runScheduledWithRecordRefused() {
+  const saved = await saveScheduledExchange();
+  refuseRecordFile();
+  expectConsole("warn", /exchange record and its keys were not both written/);
+  await runSchedule();
+  return { id: saved.id, files: await filesIn(saved.folder) };
+}
+
+/** The one entry the exchange's run left. */
+async function keptEntry(id: string) {
+  const kept = await readParkedResults(id);
+  if (kept.kind !== "parked") throw new Error("nothing was kept");
+  expect(kept.results.entries).toHaveLength(1);
+  return kept.results.entries[0];
+}
+
+/** Press each named download on the page and return what it handed over. */
+async function takeDownloads(
+  names: ReadonlyArray<string>,
+): Promise<Array<CapturedDownload>> {
+  const downloads = captureDownloads();
+  try {
+    for (const name of names)
+      await page.getByRole("button", { name, exact: true }).click();
+    await downloads.settled();
+    return downloads.captured;
+  } finally {
+    downloads.restore();
+  }
+}
+
+const RECORD_BUTTON = "Download record (holds both parties' full terms)";
+const KEYS_BUTTON = "Download verification keys (keep private)";
+
+/** Check `record` with its keys, the input and the results on the Verify page. */
+async function verifyOnPage(files: {
+  record: File;
+  keys: File;
+  results: File;
+}): Promise<void> {
+  app.render(createElement(VerifyReceiptScreen));
+  await upload(inputAt(0), files.record);
+  await upload(inputAt(1), files.keys);
+  await clickSettled(
+    page.getByRole("button", {
+      name: "Re-supply your files to open the commitments",
+    }),
+  );
+  await upload(
+    inputAt(3),
+    new File([INPUT_CSV], "input.csv", { type: "text/csv" }),
+  );
+  await upload(inputAt(4), files.results);
+  await clickSettled(
+    page.getByRole("button", { name: "Verify with these files" }),
+  );
+  await expect
+    .element(page.getByText("Verified", { exact: true }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByText("Re-derives and matches"))
+    .toBeInTheDocument();
 }
 
 /** How many times the page says where the record is checked. */
@@ -205,6 +327,16 @@ async function upload(input: () => Element | null, file: File): Promise<void> {
     .toBeInTheDocument();
 }
 
+/** Clear what the exchange's page keeps, and see the record's files go. */
+async function clearWhatIsKept(): Promise<void> {
+  await page.getByRole("button", { name: "Clear what is kept here" }).click();
+  await page.getByRole("button", { name: "Clear these results" }).click();
+  await expect
+    .element(page.getByRole("button", { name: KEYS_BUTTON }))
+    .not.toBeInTheDocument();
+  expect(recordNotes()).toBe(0);
+}
+
 const inputAt = (index: number) => () =>
   document.querySelectorAll('input[type="file"]').item(index);
 
@@ -214,6 +346,7 @@ beforeEach(async () => {
   await clearManagedExchanges();
   stub.audit = await buildAudit();
   stub.resultsCsv = RESULT_CSV;
+  stub.duringRun = undefined;
 });
 
 afterEach(async () => {
@@ -242,20 +375,11 @@ describe(
         )
         .toBeInTheDocument();
       expect(recordNotes()).toBe(1);
-      const downloads = captureDownloads();
-      let taken: Array<CapturedDownload>;
-      try {
-        for (const name of [
-          "Download result",
-          "Download record (holds both parties' full terms)",
-          "Download verification keys (keep private)",
-        ])
-          await page.getByRole("button", { name, exact: true }).click();
-        await downloads.settled();
-        taken = downloads.captured;
-      } finally {
-        downloads.restore();
-      }
+      const taken = await takeDownloads([
+        "Download result",
+        RECORD_BUTTON,
+        KEYS_BUTTON,
+      ]);
       expect(taken.map((file) => file.fileName)).toEqual([
         runResultsFileName(LABEL, audit.record.createdAt),
         `${stem}.json`,
@@ -267,37 +391,14 @@ describe(
       await flushPendingUpdates();
       app.unmount();
 
-      app.render(createElement(VerifyReceiptScreen));
-      await upload(inputAt(0), record);
-      await upload(inputAt(1), keys);
-      await clickSettled(
-        page.getByRole("button", {
-          name: "Re-supply your files to open the commitments",
-        }),
-      );
-      await upload(
-        inputAt(3),
-        new File([INPUT_CSV], "input.csv", { type: "text/csv" }),
-      );
-      await upload(inputAt(4), results);
-      await clickSettled(
-        page.getByRole("button", { name: "Verify with these files" }),
-      );
-      await expect
-        .element(page.getByText("Verified", { exact: true }))
-        .toBeInTheDocument();
-      await expect
-        .element(page.getByText("Re-derives and matches"))
-        .toBeInTheDocument();
+      await verifyOnPage({ record, keys, results });
     });
 
     test("is in no backup, and goes when the kept results are cleared", async () => {
       const id = await runScheduledWithFolderRefusing();
       const { keys, record } = stub.audit as BuiltExchangeRecord;
-      const kept = await readParkedResults(id);
-      const entry =
-        kept.kind === "parked" ? kept.results.entries[0] : undefined;
-      if (entry?.kind !== "results") throw new Error("no results were kept");
+      const entry = await keptEntry(id);
+      if (entry.kind !== "results") throw new Error("no results were kept");
       expect(entry.recordFiles?.keys.content).toBe(
         serializeVerificationKeys(keys),
       );
@@ -318,18 +419,105 @@ describe(
         expect(saved[0]).not.toContain(salt);
 
       app.render(createElement(ManagedRunSurface, { id }));
-      await page
-        .getByRole("button", { name: "Clear what is kept here" })
-        .click();
-      await page.getByRole("button", { name: "Clear these results" }).click();
+      await clearWhatIsKept();
+      expect(await readParkedResults(id)).toEqual({ kind: "none" });
+    });
+  },
+);
+
+describe(
+  "the record of a scheduled run whose folder took the results and the keys alone",
+  { timeout: 40_000 },
+  () => {
+    test("is offered with its keys, and checks against the results in the folder", async () => {
+      const { id, files } = await runScheduledWithRecordRefused();
+      const audit = stub.audit as BuiltExchangeRecord;
+      const stem = `alcove-record-${recordFileStamp(audit.record.createdAt)}`;
+      const resultsName = runResultsFileName(LABEL, audit.record.createdAt);
+      const backupName = [...files.keys()].find((name) =>
+        name.startsWith("alcove-backup-"),
+      );
+      expect([...files.keys()].sort()).toEqual(
+        [
+          MANAGED_INPUT_FILE_NAME,
+          resultsName,
+          `${stem}.keys.json`,
+          backupName,
+        ].sort(),
+      );
+      expect(files.get(resultsName)).toBe(RESULT_CSV);
+      for (const salt of Object.values(audit.keys.salts))
+        expect(files.get(backupName as string)).not.toContain(salt);
+
+      // The rows stay out of the browser.
+      const entry = await keptEntry(id);
+      expect(entry.kind).toBe("written");
+      expect(entry).not.toHaveProperty("csv");
+
+      app.render(createElement(ManagedRunSurface, { id }));
       await expect
         .element(
-          page.getByRole("button", {
-            name: "Download verification keys (keep private)",
-          }),
+          page.getByText(
+            "so both were kept in this browser, ready to download. The " +
+              "folder may hold a copy of the keys.",
+            { exact: false },
+          ),
         )
-        .not.toBeInTheDocument();
-      expect(recordNotes()).toBe(0);
+        .toBeInTheDocument();
+      expect(recordNotes()).toBe(1);
+      expect(
+        page.getByRole("button", { name: "Download result" }).query(),
+      ).toBeNull();
+      const taken = await takeDownloads([RECORD_BUTTON, KEYS_BUTTON]);
+      expect(taken.map((file) => file.fileName)).toEqual([
+        `${stem}.json`,
+        `${stem}.keys.json`,
+      ]);
+      const [record, keys] = taken.map(
+        ({ fileName, text }) => new File([text], fileName),
+      );
+      await flushPendingUpdates();
+      app.unmount();
+
+      await verifyOnPage({
+        record,
+        keys,
+        results: new File([files.get(resultsName) as string], resultsName),
+      });
+    });
+
+    test("goes when what is kept is cleared", async () => {
+      const { id } = await runScheduledWithRecordRefused();
+      expect(await keptEntry(id)).toHaveProperty("recordFiles");
+
+      app.render(createElement(ManagedRunSurface, { id }));
+      await clearWhatIsKept();
+      expect(await readParkedResults(id)).toEqual({ kind: "none" });
+    });
+
+    test("goes at the end of the 30 days", async () => {
+      const { id } = await runScheduledWithRecordRefused();
+      const entry = await keptEntry(id);
+      expect(entry).toHaveProperty("recordFiles");
+      const ends = Date.parse(entry.runAt) + 30 * 24 * 60 * 60 * 1000;
+
+      expect((await readParkedResults(id, ends - 1)).kind).toBe("parked");
+      expect(await readParkedResults(id, ends)).toEqual({ kind: "none" });
+      // Removed from the store, not only withheld.
+      expect(await readParkedResults(id)).toEqual({ kind: "none" });
+    });
+
+    test("is not kept for an exchange removed during the run", async () => {
+      const { id, folder } = await saveScheduledExchange();
+      refuseRecordFile();
+      stub.duringRun = () => deleteManagedExchange(id);
+      expectConsole(
+        "warn",
+        /exchange record and its keys were not both written/,
+      );
+      await runSchedule();
+
+      expect((await filesIn(folder)).size).toBeGreaterThan(1);
       expect(await readParkedResults(id)).toEqual({ kind: "none" });
     });
   },

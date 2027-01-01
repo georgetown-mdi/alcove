@@ -149,6 +149,11 @@ const RUN_WRITES: ReadonlyArray<{
         runAt: RUN_AT,
         fileName: "alcove-results.csv",
         directoryName: "Riverbend results",
+        recordNotWritten: "write-failed",
+        recordFiles: {
+          record: { fileName: "alcove-record.json", content: "{}" },
+          keys: { fileName: "alcove-record.keys.json", content: "{}" },
+        },
       }),
   },
   {

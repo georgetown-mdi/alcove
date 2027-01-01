@@ -211,14 +211,26 @@ describe("what a stored set of parked results admits", () => {
       ).toThrow();
   });
 
-  test("rejects a run's record files on every entry that holds no results", () => {
+  test("round-trips a run's record files beside the note of results in the folder", () => {
+    const written = {
+      kind: "written" as const,
+      runAt: RUN_AT,
+      fileName: "alcove-results.csv",
+      directoryName: "Riverbend results",
+      recordNotWritten: "write-failed" as const,
+    };
+    const value = results({ ...written, recordFiles: RECORD_FILES });
+    expect(parseParkedResults(value)).toEqual(value);
+    const { keys: _keys, ...withoutKeys } = RECORD_FILES;
+    // No earlier version kept a terms file on this shape.
+    for (const recordFiles of [withoutKeys, RECORD_FILES_WITH_TERMS_FILE])
+      expect(() =>
+        parseParkedResults(results({ ...written, recordFiles } as never)),
+      ).toThrow();
+  });
+
+  test("rejects a run's record files on every entry of a run whose results are not kept", () => {
     const entries: ParkedResults["entries"] = [
-      {
-        kind: "written",
-        runAt: RUN_AT,
-        fileName: "alcove-results.csv",
-        directoryName: "Riverbend results",
-      },
       { kind: "storage-refused", runAt: RUN_AT },
       { kind: "too-large", runAt: RUN_AT, resultBytes: 1 },
       {
@@ -420,11 +432,21 @@ describe("the retention the surface states", () => {
     expect(retainParkedResults(value, expiry + DAY_MS).entries).toHaveLength(0);
   });
 
-  test("takes a run's record files with its results", () => {
-    const value = results({ ...parked(), recordFiles: RECORD_FILES });
+  test("takes a run's record files with its results, or with the note of them", () => {
     const expiry = runAtMs + PARKED_RESULTS_RETENTION_DAYS * DAY_MS;
-    expect(retainParkedResults(value, expiry - 1)).toEqual(value);
-    expect(retainParkedResults(value, expiry).entries).toEqual([]);
+    for (const value of [
+      results({ ...parked(), recordFiles: RECORD_FILES }),
+      results({
+        kind: "written",
+        runAt: RUN_AT,
+        fileName: "alcove-results.csv",
+        directoryName: "Riverbend results",
+        recordFiles: RECORD_FILES,
+      }),
+    ]) {
+      expect(retainParkedResults(value, expiry - 1)).toEqual(value);
+      expect(retainParkedResults(value, expiry).entries).toEqual([]);
+    }
   });
 
   test("holds the refused state exactly as long as results themselves", () => {

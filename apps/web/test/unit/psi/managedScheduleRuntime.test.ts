@@ -766,6 +766,68 @@ describe("the exchange record of a scheduled run", () => {
     warn.mockRestore();
   });
 
+  test("is kept whole with the note of results the folder took, whichever of its files the folder refused", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    for (const refused of [RECORD_FILES, [RECORD_FILES[1]]]) {
+      mockedWrittenNote.mockClear();
+      const folder = grantedFolder({
+        write: (fileName) =>
+          refused.includes(fileName)
+            ? Promise.reject(new Error("the disk is full"))
+            : Promise.resolve(),
+      });
+      await runAttempt(folder.record);
+
+      expect(folder.written.map((file) => file.fileName)).toEqual([
+        ...RECORD_FILES.filter((fileName) => !refused.includes(fileName)),
+        `alcove-results-Riverbend-quarterly-${STAMP}.csv`,
+      ]);
+      expect(mockedWrittenNote).toHaveBeenCalledTimes(1);
+      const [, note] = mockedWrittenNote.mock.calls[0];
+      expect(note).toMatchObject({
+        kind: "written",
+        recordNotWritten: "write-failed",
+        recordFiles: exchangeRecordFiles(audit),
+      });
+      expect(note).not.toHaveProperty("csv");
+    }
+    expect(mockedPark).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("does not cost the note of where the results are where this browser would not store the two together", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    mockedWrittenNote.mockRejectedValueOnce(new Error("quota exceeded"));
+
+    await runAttempt(grantedFolder({ write: recordFilesRefused }).record);
+
+    expect(mockedWrittenNote).toHaveBeenCalledTimes(2);
+    const [[, together], [, alone]] = mockedWrittenNote.mock.calls;
+    const { recordFiles, ...note } = together;
+    expect(recordFiles).toBeDefined();
+    expect(alone).toEqual(note);
+    expect(mockedPark).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("is not kept where the results are too large to keep", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    mockedTooLarge.mockResolvedValue(undefined);
+    disclosing((config) =>
+      Promise.resolve(sizedRun(config, MAX_PARKED_RESULT_BYTES + 1)),
+    );
+
+    await runAttempt(grantedFolder({ permission: "prompt" }).record);
+
+    expect(mockedPark).not.toHaveBeenCalled();
+    expect(mockedTooLarge).toHaveBeenCalledTimes(1);
+    expect(mockedTooLarge.mock.calls[0][1]).not.toHaveProperty("recordFiles");
+    warn.mockRestore();
+  });
+
   test("is not kept in this browser where the folder took it, or none is held", async () => {
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     disclosing((config) => Promise.resolve(matchedRun(config)));
@@ -777,11 +839,16 @@ describe("the exchange record of a scheduled run", () => {
     });
 
     await runAttempt(resultsRefused.record);
+    await runAttempt(grantedFolder().record);
     await runAttempt(RECORD);
 
     expect(mockedPark).toHaveBeenCalledTimes(2);
     for (const [, kept] of mockedPark.mock.calls)
       expect(kept).not.toHaveProperty("recordFiles");
+    expect(mockedWrittenNote).toHaveBeenCalledTimes(1);
+    expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
+      "recordFiles",
+    );
     warn.mockRestore();
   });
 
