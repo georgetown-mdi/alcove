@@ -2,9 +2,9 @@
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
-import { createElement } from "react";
+import { createElement, useState } from "react";
 
 import { StepListEditor } from "@components/StepListEditor";
 
@@ -328,5 +328,54 @@ describe("StepListEditor: a null_if declaring both params marks the step", () =>
     expect(
       page.getByTestId("null-if-both-values-alert").elements(),
     ).toHaveLength(0);
+  });
+});
+
+describe("StepListEditor: an emptied setting", () => {
+  /** The steps as last emitted. */
+  let steps: Array<EditableStep>;
+
+  function Host({ opened }: { opened: EditableStep }) {
+    const [held, setHeld] = useState([opened]);
+    steps = held;
+    return createElement(StepListEditor, {
+      steps: held,
+      onStepsChange: setHeld,
+      allowRawPatterns: true,
+    });
+  }
+
+  test.each([
+    {
+      does: "is no longer stated",
+      label: "Input format",
+      opened: { function: "parse_date", params: { inputFormat: "YYYY" } },
+      emptied: { function: "parse_date" },
+      marked: false,
+    },
+    {
+      does: "is stated as empty again where it was",
+      label: "Default value",
+      opened: { function: "coalesce", params: { default: "" } },
+      emptied: { function: "coalesce", params: { default: "" } },
+      marked: false,
+    },
+    {
+      does: "is marked where the step needs it",
+      label: "Pattern",
+      opened: { function: "filter_regex", params: { pattern: "A" } },
+      emptied: { function: "filter_regex", params: { pattern: "" } },
+      marked: true,
+    },
+  ])("$does ($label)", async ({ label, opened, emptied, marked }) => {
+    app.render(createElement(Host, { opened }));
+    const box = page.getByRole("textbox", { name: label, exact: true });
+    await userEvent.fill(box, "B");
+    await expect.element(box).toHaveValue("B");
+    await userEvent.clear(box);
+    await expect.element(box).toHaveValue("");
+    await expect.element(box).toHaveFocus();
+    expect(steps).toEqual([emptied]);
+    expect(page.getByRole("alert").elements()).toHaveLength(marked ? 1 : 0);
   });
 });

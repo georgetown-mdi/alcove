@@ -27,6 +27,10 @@ import {
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import {
+  emptiedParamValue,
+  isFanOutFunction,
+} from "@psi/standardizationAuthoring";
+import {
   fieldsRead,
   managedInputHeaderOf,
   managedMetadataOver,
@@ -51,7 +55,6 @@ import {
   withManagedTypeAdded,
 } from "@psi/managed/managedMatchingEdit";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
-import { isFanOutFunction } from "@psi/standardizationAuthoring";
 
 import type {
   LinkageField,
@@ -539,25 +542,15 @@ const NEEDED: Partial<Record<string, Record<string, unknown>>> = {
   split_on: { delimiter: "-" },
 };
 
-/** What each control of a step writes once set and once unset again. */
+/** What each control of a step writes once set and, where that is not what
+ * {@link emptiedParamValue} gives, once unset again. */
 const CONTROLS = {
   number: { set: 3, unset: undefined },
   enum: { set: "soundex", unset: "soundex" },
-  stringArray: { set: ["9"], unset: [] },
+  stringArray: { set: ["9"] },
   boolean: { set: true, unset: false },
-  string: { set: "x", unset: "" },
+  string: { set: "x" },
 };
-
-/** The cleared texts that stay a change: each has another effect than one never
- * stated, or is one the step needs. */
-const CLEARED_TEXT_STAYS = [
-  "coalesce default",
-  "null_if value",
-  "pad_left char",
-  "parse_date inputFormat",
-  "parse_date outputFormat",
-  "split_on delimiter",
-];
 
 /** A stored exchange whose first key reads `element`, and what the section
  * stores of that key authored as `next`. */
@@ -621,16 +614,20 @@ function withParam(
     : { function: name };
 }
 
-test("each control of the step editor, set and unset, gives the stored exchange back, but for a cleared text that has an effect", () => {
+test("each control of the step editor, set and unset, gives the stored exchange back, but for a cleared text the step needs", () => {
   const stays: Array<string> = [];
   let covered = 0;
   for (const name of STANDARDIZATION_FUNCTION_NAMES) {
     const descriptor = descriptorFor(name)!;
     if (descriptor.tier !== "standard" && !isFanOutFunction(name)) continue;
-    for (const { key: param, kind, defaultValue } of describeParamFields(
-      descriptor,
-    )) {
-      const { set, unset } = CONTROLS[kind];
+    for (const field of describeParamFields(descriptor)) {
+      const { key: param, kind, defaultValue } = field;
+      const control = CONTROLS[kind];
+      const { set } = control;
+      const unset =
+        "unset" in control
+          ? control.unset
+          : emptiedParamValue(descriptor, field, undefined);
       const step = { function: name, params: NEEDED[name] };
       const unstated = withParam(step, param, undefined);
       const about = `${name} ${param}`;
@@ -677,7 +674,58 @@ test("each control of the step editor, set and unset, gives the stored exchange 
     }
   }
   expect(covered).toBe(12);
-  expect(stays.sort()).toEqual(CLEARED_TEXT_STAYS);
+  expect(stays).toEqual(["split_on delimiter"]);
+});
+
+test.each([
+  ["coalesce", "default"],
+  ["null_if", "value"],
+])(
+  "a stored %s whose %s is the empty text states it again once another is typed and cleared",
+  (name, param) => {
+    const descriptor = descriptorFor(name)!;
+    const field = describeParamFields(descriptor).find(
+      ({ key }) => key === param,
+    )!;
+    const element = (value: unknown): LinkageKeyElement => ({
+      field: "last_name",
+      transform: [withParam({ function: name }, param, value)],
+    });
+    const {
+      stored,
+      storing: store,
+      editedTo,
+      isEdited,
+    } = authoring(element(""));
+    expect(isEdited(element("x"))).toBe(true);
+    const cleared = element(emptiedParamValue(descriptor, field, ""));
+    expect(JSON.stringify(store(editedTo(cleared)))).toBe(
+      JSON.stringify(stored),
+    );
+  },
+);
+
+test("an entry added to a stored null_if's list beside its value, and removed, gives the stored exchange back", () => {
+  const descriptor = descriptorFor("null_if")!;
+  const element = (values: unknown): LinkageKeyElement => ({
+    field: "last_name",
+    transform: [
+      withParam(
+        { function: "null_if", params: { value: "NONE" } },
+        "values",
+        values,
+      ),
+    ],
+  });
+  const { stored, storing: store, editedTo } = authoring(element(undefined));
+  const removed = emptiedParamValue(
+    descriptor,
+    { key: "values", kind: "stringArray" },
+    undefined,
+  );
+  expect(JSON.stringify(store(editedTo(element(removed))))).toBe(
+    JSON.stringify(stored),
+  );
 });
 
 test("a transform added and removed, and an alias typed and cleared, give the stored exchange back", () => {

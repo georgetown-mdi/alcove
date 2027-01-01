@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import {
   ActionIcon,
@@ -40,6 +40,7 @@ import {
   INERT_COALESCE_ADVICE,
   STANDARDIZATION_EXPERT_FUNCTION_GROUPS,
   STANDARDIZATION_FUNCTION_GROUPS,
+  emptiedParamValue,
   functionDisplay,
   inertCoalesceCause,
   isFanOutFunction,
@@ -99,6 +100,8 @@ function ParamInput({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
+  const [openedWith] = useState(value);
+  const emptied = () => emptiedParamValue(descriptor, paramField, openedWith);
   const isEmpty =
     value === undefined ||
     value === "" ||
@@ -149,7 +152,7 @@ function ParamInput({
         <TagsInput
           {...common}
           value={(value as Array<string> | undefined) ?? []}
-          onChange={(next) => onChange(next)}
+          onChange={(next) => onChange(next.length > 0 ? next : emptied())}
           placeholder="Type a value and press Enter"
         />
       );
@@ -170,7 +173,7 @@ function ParamInput({
         <TextInput
           {...common}
           value={(value as string | undefined) ?? ""}
-          onChange={(event) => onChange(event.currentTarget.value)}
+          onChange={(event) => onChange(event.currentTarget.value || emptied())}
         />
       );
   }
@@ -507,11 +510,11 @@ export function StepListEditor({
       steps.map((step, i) => {
         if (i !== index) return step;
         const params = { ...step.params };
-        // A cleared param (NumberInput reports an empty input as undefined) drops
-        // the key rather than writing an explicit `undefined` own-property, so the
-        // step's shape matches the default pipelines (absent keys omitted) and
-        // survives a JSON round-trip. An emptied params object is dropped entirely,
-        // matching a no-param step.
+        // A cleared param (its control reports undefined) drops the key rather
+        // than writing an explicit `undefined` own-property, so the step's shape
+        // matches the default pipelines (absent keys omitted) and survives a
+        // JSON round-trip. An emptied params object is dropped entirely, matching
+        // a no-param step.
         if (value === undefined) delete params[key];
         else params[key] = value;
         const next: EditableStep =

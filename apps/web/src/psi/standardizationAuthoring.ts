@@ -27,12 +27,17 @@ import {
 import {
   descriptorFor,
   isStepValid,
+  validateParamValue,
 } from "@alcove/standardization/standardizationStepParams";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { lastNameColumn } from "@alcove/standardization/personColumns";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import type {
+  FieldValue,
+  StandardizationFunctionDescriptor,
+} from "@alcove/standardization/standardization";
 import type {
   LinkageField,
   LinkageTerms,
@@ -43,7 +48,7 @@ import type {
   StandardizationStep,
 } from "@alcove/linkage-terms/standardizationSchema";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
-import type { FieldValue } from "@alcove/standardization/standardization";
+import type { ParamField } from "@alcove/standardization/standardizationStepParams";
 
 /**
  * The operator's per-field authored step list, paired with the input column it was
@@ -366,6 +371,28 @@ export function stepLabel(step: {
   if (isAtLeastTwoCharactersFilter(step))
     return `Keep values of ${AT_LEAST_TWO_CHARACTERS_LABEL}`;
   return functionDisplay(step.function).label;
+}
+
+// --- An emptied setting ------------------------------------------------------
+
+/**
+ * What a step states for a text or list setting whose control was emptied, its
+ * control having opened on `openedWith`: `undefined`, for a setting no longer
+ * stated, where the step can do without it. One it needs is stated as empty,
+ * which its validation names. A text the step can state as empty, and did when
+ * the control opened, is stated so again: the box shows both alike, so emptying
+ * it undoes what was typed.
+ */
+export function emptiedParamValue(
+  descriptor: StandardizationFunctionDescriptor,
+  { key, kind }: Pick<ParamField, "key" | "kind">,
+  openedWith: unknown,
+): "" | [] | undefined {
+  const accepts = (value: unknown) =>
+    validateParamValue(descriptor, key, value).ok;
+  if (openedWith === "" && accepts("")) return "";
+  if (accepts(undefined)) return undefined;
+  return kind === "stringArray" ? [] : "";
 }
 
 // --- A coalesce that substitutes nothing where it sits -----------------------

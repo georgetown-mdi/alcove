@@ -341,7 +341,7 @@ export function managedMetadataForSending(
  * does not declare, each as an entry declaring it unsent, with the type setup
  * infers from its name. A column a standardization transform reads is matched
  * on while undeclared, so its entry has `role: linkage` and it is offered no
- * send choice ({@link sentColumnChoiceOffered}). An unnamed column has no entry.
+ * send choice ({@link newColumnChoiceOffered}). An unnamed column has no entry.
  */
 export function managedNewFileColumns(
   exchangeFile: ExchangeSpec,
@@ -362,24 +362,20 @@ export function managedNewFileColumns(
 }
 
 /**
- * Whether a column's send choice is the operator's to change here: a payload,
- * ignored, or record identifier column, as {@link managedMetadataForSending}
- * gives its role. One used to match is sent or not as stored.
+ * Whether sending `column`, one of {@link managedNewFileColumns}, is the
+ * operator's to choose: not where the exchange matches on it undeclared. Every
+ * declared column has the choice.
  */
-export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
-  return (
-    column.role === "payload" ||
-    column.role === "ignored" ||
-    column.role === "identifier"
-  );
+export function newColumnChoiceOffered(column: ColumnMetadata): boolean {
+  return column.role !== "linkage";
 }
 
 /**
- * The disclosure a `stored` column whose choice is offered takes when it is or
- * is not chosen to send. A `linkage` column keeps its role, since a run counts
- * people from a first name or date of birth column with that role whether or
- * not a key reads it (`personColumns`), and so does an `identifier` column; any
- * other column is sent as payload or ignored.
+ * The disclosure a `stored` column takes when it is or is not chosen to send. A
+ * `linkage` column keeps its role, since a run matches only on a column with
+ * that role, and counts people from a first name or date of birth column with
+ * it whether or not a key reads it (`personColumns`). So does an `identifier`
+ * column; any other column is sent as payload or ignored.
  */
 function sentColumnDisclosure(
   stored: ColumnMetadata,
@@ -403,8 +399,8 @@ function sentColumnDisclosure(
  * ({@link managedNewFileColumns}); the rest stay undeclared.
  *
  * @throws {UsageError} where the exchange offers no column choice
- *   ({@link managedSentColumnsEditable}) or `changes` names a column it does
- *   not offer ({@link sentColumnChoiceOffered}).
+ *   ({@link managedSentColumnsEditable}) or `changes` names a column it
+ *   neither declares nor can add ({@link newColumnChoiceOffered}).
  * @throws {ZodError} if the resulting record is invalid.
  */
 export function applyManagedExchangeSentColumns(
@@ -419,17 +415,16 @@ export function applyManagedExchangeSentColumns(
         "column choice to change",
     );
   const added = managedNewFileColumns(current, newColumns).filter(
-    (column) => changes.get(column.name) === true,
+    (column) =>
+      newColumnChoiceOffered(column) && changes.get(column.name) === true,
   );
   const offered = new Set(
-    [...managedMetadataForSending(current), ...added]
-      .filter(sentColumnChoiceOffered)
-      .map((column) => column.name),
+    [...current.metadata, ...added].map((column) => column.name),
   );
   if ([...changes.keys()].some((name) => !offered.has(name)))
     throw new UsageError(
-      "a changed column is one used to match, or one this exchange does not " +
-        "declare; reload the page and choose again",
+      "a changed column is one this exchange does not declare; reload the " +
+        "page and choose again",
     );
   const metadata = [...current.metadata, ...added].map((column) => {
     const sent = changes.get(column.name);

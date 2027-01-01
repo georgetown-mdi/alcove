@@ -2162,18 +2162,18 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
 ([CLI.md](CLI.md#changing-the-terms-of-an-established-partnership)).
 
 - **Columns you send.** Where the terms send your partner columns for matched
-  records, each of your payload columns and your record identifier has a
-  checkbox. Unticking the record identifier stops sending it, and it stays your
-  record identifier. A column used to match has a checkbox that you cannot
-  change. Once no linkage key uses the column, you can change it, and the column
-  starts to be sent only if you tick it.
+  records, each of your columns has a checkbox. Unticking a column stops sending
+  it, and ticking it again sends it as before. Unticking the record identifier
+  leaves it your record identifier, and you still match on a column used to
+  match, sent or not.
   **Save columns** changes the stored exchange: the next run sends the chosen
   columns and states them in its terms. A run already in progress keeps the
   columns it started with.
   - **A column new in your file.** A column your input file has gained since
     setup is listed too, unticked and marked "New in your file". Tick it and
     save to send it. Left unticked, it is not sent, and each run names it in a
-    notice.
+    notice. If your cleaning steps already match on it, its checkbox cannot be
+    changed, and it is not sent.
   - **Where the new columns come from.** The page reads the header of
     `input.csv` in the exchange's folder. Where there is no folder, or its file
     cannot be read, choose **Check your file for new columns** and pick the
