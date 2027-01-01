@@ -67,6 +67,25 @@ const SENDS_PROGRAM: Metadata = [
 
 const [ssnKey, ssnNameKey, nameKey] = PARTNER_BEFORE.linkageKeys;
 
+const ALSO_RECEIVES_VISITS =
+  'With these terms, you also receive these columns from your partner: "visits".';
+
+/** A partner asking for `receive` before as after, and sending one more. */
+const sendsVisitsToo = (...receive: string[]) => {
+  const asked = receive.map((name) => ({ name }));
+  return {
+    was: { payload: { send: [{ name: "notes" }], receive: asked } },
+    now: {
+      payload: {
+        send: [{ name: "notes" }, { name: "visits" }],
+        receive: asked,
+      },
+    },
+  };
+};
+const asksForCounty = sendsVisitsToo("program", "county");
+const asksForNone = sendsVisitsToo();
+
 /** A change from {@link PARTNER_BEFORE}, by what the partner's terms now state
  * in its place. This party sends `program`, unless `own` says otherwise. */
 function changeTo(
@@ -218,10 +237,49 @@ export const TERMS_CHANGE_CASES: ReadonlyArray<TermsChangeCase> = [
     },
     {
       sent: [
-        'The new terms ask you for these columns: "county". You do not send them, and these terms do not change that.',
+        'The new terms ask you for these columns: "program", "county". You do not send them, and these terms do not change that.',
       ],
     },
     { metadata: undefined },
+  ),
+  changeTo(
+    "the partner goes on asking for a column this party does not send",
+    asksForCounty.now,
+    {
+      sent: [
+        'The new terms ask you for these columns: "county". You do not send them, and these terms do not change that.',
+      ],
+      received: [ALSO_RECEIVES_VISITS],
+    },
+    { was: asksForCounty.was },
+  ),
+  changeTo(
+    "the partner goes on asking for columns of a configuration with no metadata",
+    asksForCounty.now,
+    {
+      sent: [
+        'The new terms ask you for these columns: "program", "county". You do not send them, and these terms do not change that.',
+      ],
+      received: [ALSO_RECEIVES_VISITS],
+    },
+    { was: asksForCounty.was, metadata: undefined },
+  ),
+  changeTo(
+    "this party goes on sending a column the partner does not ask for",
+    asksForNone.now,
+    {
+      sent: [
+        'The new terms do not ask you for these columns: "program". You send them, and these terms do not change that.',
+      ],
+      received: [ALSO_RECEIVES_VISITS],
+    },
+    { was: asksForNone.was },
+  ),
+  changeTo(
+    "the partner asks for no column of a configuration with no metadata",
+    asksForNone.now,
+    { received: [ALSO_RECEIVES_VISITS] },
+    { was: asksForNone.was, metadata: undefined },
   ),
   changeTo(
     "only this party gets the results",

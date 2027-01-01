@@ -23,7 +23,11 @@ import {
 } from "@alcove/exchange/protocolSetup";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
+import {
+  termsAdoptingPartnerTerms,
+  termsReceivingPartnerSend,
+  validateCompatibility,
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -246,6 +250,117 @@ describe("an attended run", () => {
     expect(classifyTerminalError(error, "prepare")).toBe("config");
     expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
     expect(fs.existsSync(termsProposalPath(setup.config))).toBe(false);
+  });
+
+  describe("shows what a yes writes", () => {
+    const described = (name: string) => ({ name, description: "reworded" });
+    const partnerWith = (
+      payload: LinkageTerms["payload"],
+    ): { partnerTerms: LinkageTerms; local: LinkageTerms } => {
+      const spec = readSpec(setup.config);
+      saveConfig(setup.config, {
+        ...spec,
+        metadata: metadataWith("program"),
+        linkageTerms: {
+          ...spec.linkageTerms,
+          payload: {
+            send: [{ name: "program", description: "first" }],
+            receive: [{ name: "notes" }],
+          },
+        },
+      });
+      return {
+        partnerTerms: { ...setup.partnerTerms, date: "2001-02-03", payload },
+        local: readSpec(setup.config).linkageTerms,
+      };
+    };
+    const rowsIn = (stderr: string) =>
+      stderr.split("\n").filter((line) => line.startsWith("  "));
+
+    test("as initiator: the columns it receives, and the partner's request", async () => {
+      promptConfirmMock.mockResolvedValue(true);
+      const { partnerTerms, local } = partnerWith({
+        send: [described("notes"), described("county")],
+        receive: [described("visits"), described("program")],
+      });
+      const change = {
+        ...changeFor(partnerTerms),
+        adoptedTerms: termsReceivingPartnerSend(local, partnerTerms)!,
+      };
+      const { error, stderr } = await settle(change, true);
+      expect(error).toBeUndefined();
+      expect(rowsIn(stderr)).toEqual([
+        "  What is matched on: No change",
+        "  What you send:",
+        '    The new terms ask you for these columns: "visits". You do not ' +
+          "send them, and these terms do not change that.",
+        "  What you receive:",
+        "    With these terms, you also receive these columns from your " +
+          'partner: "county".',
+        "  Who gets the results: No change",
+      ]);
+      const written = readSpec(setup.config).linkageTerms;
+      expect(written).toEqual({
+        ...local,
+        payload: {
+          ...local.payload,
+          receive: [{ name: "notes" }, { name: "county" }],
+        },
+      });
+    });
+
+    test("as responder: every term, and no column where the partner states none", async () => {
+      promptConfirmMock.mockResolvedValue(true);
+      const { partnerTerms, local } = partnerWith({
+        receive: [described("program")],
+      });
+      const change = {
+        ...changeFor(partnerTerms),
+        adoptedTerms: termsAdoptingPartnerTerms(local, partnerTerms)!,
+      };
+      const { error, stderr } = await settle(change, true);
+      expect(error).toBeUndefined();
+      expect(rowsIn(stderr)).toEqual([
+        "  What is matched on: No change",
+        "  What you send:",
+        '    The description of the column "program" changes. Before: ' +
+          '"first". After: "reworded".',
+        "  What you receive:",
+        "    With these terms, you will not receive these columns from your " +
+          'partner: "notes".',
+        "  Who gets the results: No change",
+        "  Other terms:",
+        `    The date of the terms changes. Before: "${local.date}". After: ` +
+          '"2001-02-03".',
+      ]);
+      expect(readSpec(setup.config).linkageTerms).toEqual(change.adoptedTerms);
+    });
+
+    test("an unattended run as initiator states what the apply it names writes", async () => {
+      const { partnerTerms, local } = partnerWith({
+        send: [described("notes")],
+        receive: [described("program")],
+      });
+      const { error } = await settle(
+        {
+          ...changeFor(partnerTerms),
+          adoptedTerms: termsReceivingPartnerSend(local, partnerTerms)!,
+        },
+        false,
+      );
+      expect(
+        buildErrorEvent(error, "prepare").termsChange?.summary,
+      ).toMatchObject({
+        sent: [
+          'The description of the column "program" changes. Before: "first". ' +
+            'After: "reworded".',
+        ],
+        other: [
+          `The date of the terms changes. Before: "${local.date}". After: ` +
+            '"2001-02-03".',
+        ],
+      });
+    });
   });
 
   test("terms the configuration could not load under are refused without asking", async () => {

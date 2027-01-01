@@ -86,7 +86,6 @@ import { asciiSafeJsonText } from "./util/jsonLine";
 import { takeLogFileLossReport } from "./util/logging";
 import { partnerMayHaveRestarted } from "./failureRemedy";
 import { termsChangeNotTakenOf } from "./termsChangeNotTaken";
-import { termsSummaryOutput } from "./termsSummary";
 import { markedTermsStanding } from "./termsStanding";
 
 const log = getLogger("event-stream");
@@ -512,9 +511,7 @@ function termsChangeFieldOf(error: unknown): Pick<ErrorEvent, "termsChange"> {
       proposalWritten: notTaken.proposalWritten,
       ...(standing === undefined ? {} : { firstRun: standing === "first-run" }),
       ...termsDeltaStreamFields(notTaken.delta),
-      ...(notTaken.summary === undefined
-        ? {}
-        : { summary: termsSummaryOutput(notTaken.summary) }),
+      ...(notTaken.summary === undefined ? {} : { summary: notTaken.summary }),
     },
   };
 }

@@ -1,7 +1,7 @@
 /**
  * The summary of a partner's changed terms the command line prints, and
  * carries in its JSON: the shared sentences (`termsChangeSummary`) over this
- * party's configuration and the terms `alcove terms apply` would write into it.
+ * party's configuration and the terms it is asked to write into it.
  */
 
 import {
@@ -13,7 +13,7 @@ import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import {
   columnSending,
   PART_NOT_SHOWN,
-  termsChangeSummary,
+  termsChangeSummaryWithin,
 } from "@alcove/consent/termsChangeSummary";
 import type { TermsChangeSummary } from "@alcove/consent/termsChangeSummary";
 import { termsChangeRows } from "@alcove/consent/termsChangeRows";
@@ -43,6 +43,20 @@ const sentUnder = (
     ? disclosedColumnNames(metadata)
     : [];
 
+/** What a terms change changes in a configuration. */
+export interface ConfiguredTermsSummary {
+  /** Every sentence whole, as the terminal shows them. */
+  shown: TermsChangeSummary;
+  /** The sentences as the JSON holds them, each part within its bound. */
+  output: TermsSummaryOutput;
+}
+
+const partLength = (sentences: ReadonlyArray<string>): number =>
+  sentences.reduce((sum, one) => sum + termsSummarySentenceLength(one), 0);
+
+const partFits = (sentences: ReadonlyArray<string>): boolean =>
+  partLength(sentences) <= TERMS_SUMMARY_PART_MAX_LENGTH;
+
 /** What writing `accepted` into `configured` changes. */
 export function configuredTermsSummary(
   configured: ConfiguredTerms,
@@ -50,21 +64,25 @@ export function configuredTermsSummary(
     AcceptedInvitationTerms,
     "linkageTerms" | "expectedPartnerDeduplicate"
   >,
-): TermsChangeSummary {
+): ConfiguredTermsSummary {
   const before = configured.linkageTerms;
   const after = accepted.linkageTerms;
-  return termsChangeSummary({
-    before,
-    after,
-    partnerDeduplicate: {
-      before: configured.expectedPartnerDeduplicate,
-      after: accepted.expectedPartnerDeduplicate,
+  const { whole, short } = termsChangeSummaryWithin(
+    {
+      before,
+      after,
+      partnerDeduplicate: {
+        before: configured.expectedPartnerDeduplicate,
+        after: accepted.expectedPartnerDeduplicate,
+      },
+      sending: columnSending(
+        sentUnder(before, configured),
+        sentUnder(after, configured),
+      ),
     },
-    sending: columnSending(
-      sentUnder(before, configured),
-      sentUnder(after, configured),
-    ),
-  });
+    partFits,
+  );
+  return { shown: whole, output: termsSummaryOutput(short) };
 }
 
 /** Show `heading`, then `summary` in the rows every front end shows. */
@@ -93,9 +111,7 @@ export function termsSummaryOutput(
   summary: TermsChangeSummary,
 ): TermsSummaryOutput {
   const fitted = (sentences: TermsSummaryOutput["added"]) => {
-    const lengthOf = (kept: TermsSummaryOutput["added"]) =>
-      kept.reduce((sum, one) => sum + termsSummarySentenceLength(one), 0);
-    if (lengthOf(sentences) <= TERMS_SUMMARY_PART_MAX_LENGTH) return sentences;
+    if (partFits(sentences)) return sentences;
     let left =
       TERMS_SUMMARY_PART_MAX_LENGTH -
       termsSummarySentenceLength(PART_NOT_SHOWN);

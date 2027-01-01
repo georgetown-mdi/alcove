@@ -11,6 +11,7 @@
 import path from "node:path";
 
 import { besideFile } from "@alcove/cli-contract/config-paths";
+import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import {
@@ -34,7 +35,6 @@ import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
-import type { TermsChangeSummary } from "@alcove/consent/termsChangeSummary";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
@@ -65,6 +65,7 @@ import {
   configuredTermsSummary,
   displayTermsSummary,
   type ConfiguredTerms,
+  type ConfiguredTermsSummary,
 } from "./termsSummary";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { TermsStanding } from "./termsStanding";
@@ -145,15 +146,51 @@ function displayTermsDelta(
 }
 
 /**
- * What `change` changes in `configured`, as `alcove terms apply` derives it
- * from the same terms, so the run and the apply say the same. The terms the
- * run would take on stand in where that derivation refuses them.
+ * The terms `change` has the run take on, with the columns the partner asks for
+ * as the ones sent: where its terms state none, a run keeps its own list. A
+ * column the run would not list is named alone.
+ */
+function termsTakenOnByRun({
+  partnerTerms,
+  adoptedTerms,
+}: TermsChange): LinkageTerms {
+  const { payload } = adoptedTerms;
+  if (payload === undefined) return adoptedTerms;
+  const asked = partnerTerms.payload?.receive?.map(({ name }) => name);
+  const listed = payload.send ?? [];
+  return {
+    ...adoptedTerms,
+    payload: {
+      ...payload,
+      send: asked && [
+        ...listed.filter(({ name }) => asked.includes(name)),
+        ...asked
+          .filter((name) => !listed.some((column) => column.name === name))
+          .map((name) => ({ name })),
+      ],
+    },
+  };
+}
+
+/**
+ * What `change` changes in `configured`: where the run asks, what a yes writes,
+ * and else what `alcove terms apply` derives from the same terms, so the run
+ * and the apply say the same. The terms the run would take on are used where
+ * that derivation refuses the partner's.
  */
 function termsChangeSummaryOf(
   configured: ConfiguredTerms,
-  { partnerTerms, adoptedTerms }: TermsChange,
-): TermsChangeSummary {
+  change: TermsChange,
+  asks: boolean,
+): ConfiguredTermsSummary {
+  const { partnerTerms } = change;
   const { identity, deduplicate } = configured.linkageTerms;
+  const summaryOf = (linkageTerms: LinkageTerms) =>
+    configuredTermsSummary(configured, {
+      linkageTerms,
+      expectedPartnerDeduplicate: partnerTerms.deduplicate,
+    });
+  if (asks) return summaryOf(termsTakenOnByRun(change));
   let linkageTerms: LinkageTerms;
   try {
     linkageTerms = {
@@ -166,19 +203,9 @@ function termsChangeSummaryOf(
       identity,
     };
   } catch {
-    linkageTerms = {
-      ...adoptedTerms,
-      // A run keeps its own list where the partner states none.
-      payload: {
-        ...adoptedTerms.payload,
-        send: partnerTerms.payload?.receive,
-      },
-    };
+    linkageTerms = termsTakenOnByRun(change);
   }
-  return configuredTermsSummary(configured, {
-    linkageTerms,
-    expectedPartnerDeduplicate: partnerTerms.deduplicate,
-  });
+  return summaryOf(linkageTerms);
 }
 
 /**
@@ -204,7 +231,7 @@ function proposalRefusal(
     keyPath: string | undefined;
     proposalPath: string;
   },
-  summary: TermsChangeSummary,
+  summary: TermsSummaryOutput,
 ): OperatorConfigError {
   return notTaken(
     markTermsApplyCommand(
@@ -301,14 +328,19 @@ export function termsChangeHandler(params: {
       level: interactive ? "info" : "warn",
     });
     const shownConfig = shownPath(configPath);
-    const summary = termsChangeSummaryOf(configured, change);
+    const asks = interactive && change.continuable;
+    const { shown, output: summary } = termsChangeSummaryOf(
+      configured,
+      change,
+      asks,
+    );
     displayTermsSummary(
       emit,
       `Your partner's linkage terms differ from those in ${shownConfig}:`,
-      summary,
+      shown,
     );
 
-    if (interactive && change.continuable) {
+    if (asks) {
       // The partner's deduplicate stays under the record the operator last
       // applied.
       const write: TermsUpdateWrite = {

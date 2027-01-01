@@ -17,10 +17,11 @@ export const TERMS_SUMMARY_PARTS = [
 
 /**
  * What a partner's changed terms change, a sentence for each difference, as
- * the terminal shows them: what is added to, removed from and changed in what
- * is matched on, what this party sends and receives, who gets the results, and
- * the other terms. A part with no sentence stays the same. Every sentence is
- * printable ASCII, already escaped.
+ * the terminal shows them, a list of columns too long for the bound cut short:
+ * what is added to, removed from and changed in what is matched on, what this
+ * party sends and receives, who gets the results, and the other terms. A part
+ * with no sentence stays the same. Every sentence is printable ASCII, already
+ * escaped.
  */
 export type TermsSummaryOutput = Record<
   (typeof TERMS_SUMMARY_PARTS)[number],

@@ -91,9 +91,20 @@ export interface TermsChangeSummary {
   results: Array<Displayable>;
   other: Array<Displayable>;
   /** Whether the terms differ. A partner's setting the exchange has not stored
-   * before is said in `other` and is no difference. */
+   * before is said in `other`, and a column asked for but not sent, or sent but
+   * not asked for, before as after, in `sent`: neither is a difference. */
   differs: boolean;
 }
+
+/** How much of a list of columns a part's sentences show. */
+interface ColumnRoom {
+  descriptions: boolean;
+  /** The most names one sentence lists. */
+  names: number;
+}
+
+/** The sentences of a part in the room there is for its columns. */
+type ColumnSentences = (room: ColumnRoom) => Array<Displayable>;
 
 /** Text ready to show, and whether any of what it stands for was left out. */
 export interface Shown {
@@ -285,11 +296,14 @@ type AnyConstraints = {
   exclude?: Array<string>;
 };
 
-function firstOf(values: ReadonlyArray<string>): Shown {
-  const first = namesOf(values.slice(0, MAX_DECLARED_NAMES_SHOWN));
-  const more = values.length - MAX_DECLARED_NAMES_SHOWN;
-  return more > 0 ? shown`${first}, and ${more} more` : first;
-}
+const withMore = (first: Shown, more: number): Shown =>
+  more > 0 ? shown`${first}, and ${more} more` : first;
+
+const firstOf = (values: ReadonlyArray<string>): Shown =>
+  withMore(
+    namesOf(values.slice(0, MAX_DECLARED_NAMES_SHOWN)),
+    values.length - MAX_DECLARED_NAMES_SHOWN,
+  );
 
 /** The sentence each constraint's change gets, given both values. */
 const CONSTRAINT_CHANGES: {
@@ -750,49 +764,78 @@ export function sameOrder(
 function columnListDetails(
   before: ReadonlyArray<PayloadColumn>,
   after: ReadonlyArray<PayloadColumn>,
-): Array<Displayable> {
+): ColumnSentences {
   const text = (description: string | undefined) =>
     description === undefined
       ? shown`none`
       : quoted(description, WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
-  return [
-    ...after.flatMap((column) => {
-      const was = before.find(({ name }) => name === column.name);
-      return was === undefined || same(was, column)
-        ? []
-        : [
-            changes(
-              shown`The description of the column ${quoted(column.name)} changes`,
-              text(was.description),
-              text(column.description),
-            ),
-          ];
-    }),
-    ...(sameOrder(
-      before.map(({ name }) => name),
-      after.map(({ name }) => name),
-    )
-      ? []
-      : [displayText`The columns are listed in a different order.`]),
+  const described = after.flatMap((column) => {
+    const was = before.find(({ name }) => name === column.name);
+    return was === undefined || same(was, column) ? [] : [{ was, is: column }];
+  });
+  const order = sameOrder(
+    before.map(({ name }) => name),
+    after.map(({ name }) => name),
+  )
+    ? []
+    : [displayText`The columns are listed in a different order.`];
+  return (room) => [
+    ...(room.descriptions
+      ? described.map(({ was, is }) =>
+          changes(
+            shown`The description of the column ${quoted(is.name)} changes`,
+            text(was.description),
+            text(is.description),
+          ),
+        )
+      : saysOf(
+          described.map(({ was, is }) =>
+            is.description === undefined ? was : is,
+          ),
+          (columns) =>
+            shown`The descriptions of these columns change: ${columns}.`,
+          room,
+        )),
+    ...order,
   ];
 }
 
-/** Columns by name, each with its description where it has one. */
-const columnsText = (columns: ReadonlyArray<PayloadColumn>): Shown =>
-  listed(
-    columns.map(({ name, description }) =>
-      description === undefined
-        ? quoted(name)
-        : shown`${quoted(name)} (described as ${quoted(description, WARNING_MESSAGE_MAX_DISPLAY_LENGTH)})`,
+/** Columns by name, each with its description where it has one, as far as
+ * there is room. */
+function columnsText(
+  columns: ReadonlyArray<PayloadColumn>,
+  { descriptions, names }: ColumnRoom,
+): Shown {
+  const more = columns.length - names;
+  const { words, cut } = withMore(
+    listed(
+      columns
+        .slice(0, names)
+        .map(({ name, description }) =>
+          description === undefined || !descriptions
+            ? quoted(name)
+            : shown`${quoted(name)} (described as ${quoted(description, WARNING_MESSAGE_MAX_DISPLAY_LENGTH)})`,
+        ),
     ),
+    more,
   );
+  return {
+    words,
+    cut:
+      cut ||
+      more > 0 ||
+      (!descriptions &&
+        columns.some(({ description }) => description !== undefined)),
+  };
+}
 
 /** What `says` states of `columns`, or nothing where there are none. */
 const saysOf = (
   columns: ReadonlyArray<PayloadColumn>,
   says: (columns: Shown) => Shown,
+  room: ColumnRoom,
 ): Array<Displayable> =>
-  columns.length === 0 ? [] : [shownSentence(says(columnsText(columns)))];
+  columns.length === 0 ? [] : [shownSentence(says(columnsText(columns, room)))];
 
 /** One of this party's columns, sent or listed, before and after. What the
  * terms ask for is undefined where they state no list. */
@@ -829,7 +872,7 @@ const SENT_COLUMN_SENTENCES = {
 type SentColumnSentence = keyof typeof SENT_COLUMN_SENTENCES;
 
 /** The one sentence a column in this state is named in, or none where nothing
- * about it changes. */
+ * about it changes and what is sent is what the terms ask for. */
 function sentColumnSentence({
   sentBefore,
   sentAfter,
@@ -844,24 +887,28 @@ function sentColumnSentence({
     if (askedBefore !== true) return undefined;
     return sentAfter ? "staysSent" : "staysUnsent";
   }
-  if (askedAfter === askedBefore) return undefined;
-  if (askedAfter) return sentAfter ? "askedSent" : "askedUnsent";
+  if (askedAfter) {
+    if (!sentAfter) return "askedUnsent";
+    return askedBefore === true ? undefined : "askedSent";
+  }
   // Terms that start to state a list also say what they do not ask for.
   if (sentAfter) return "unaskedSent";
   return askedBefore === true ? "unaskedUnsent" : undefined;
 }
 
-/** What this party sends, and what the partner's terms ask of it. */
+/** What this party sends, and what the partner's terms ask of it. `standing`
+ * is whether all that is said was so before. */
 function sentChanges(
   listBefore: ReadonlyArray<PayloadColumn> | undefined,
   listAfter: ReadonlyArray<PayloadColumn> | undefined,
   { starts, stops, stays }: ColumnSending,
-): Array<Displayable> {
+): { sentences: ColumnSentences; standing: boolean } {
   const columnIn = (
     list: ReadonlyArray<PayloadColumn> | undefined,
     name: string,
   ) => list?.find((column) => column.name === name);
   const named = new Map<SentColumnSentence, Array<PayloadColumn>>();
+  let columnsStand = true;
   for (const name of new Set([
     ...starts,
     ...stops,
@@ -871,13 +918,19 @@ function sentChanges(
     ),
   ])) {
     const [was, is] = [columnIn(listBefore, name), columnIn(listAfter, name)];
-    const says = sentColumnSentence({
+    const state: SentColumnState = {
       sentBefore: stops.includes(name) || stays.includes(name),
       sentAfter: starts.includes(name) || stays.includes(name),
       askedBefore: listBefore && was !== undefined,
       askedAfter: listAfter && is !== undefined,
-    });
+    };
+    const says = sentColumnSentence(state);
     if (says === undefined) continue;
+    if (
+      state.sentBefore !== state.sentAfter ||
+      state.askedBefore !== state.askedAfter
+    )
+      columnsStand = false;
     // A description comes or goes with the column's place in the list.
     const column =
       was === undefined || is === undefined
@@ -885,7 +938,7 @@ function sentChanges(
         : { name };
     named.set(says, [...(named.get(says) ?? []), column]);
   }
-  return [
+  const lists = [
     ...(listBefore !== undefined && listAfter === undefined
       ? [
           displayText`The new terms do not say which columns your partner expects from you.`,
@@ -896,15 +949,23 @@ function sentChanges(
     starts.length + stays.length === 0
       ? [displayText`The new terms ask you for no columns.`]
       : []),
-    ...(
-      Object.keys(SENT_COLUMN_SENTENCES) as Array<SentColumnSentence>
-    ).flatMap((says) =>
-      saysOf(named.get(says) ?? [], SENT_COLUMN_SENTENCES[says]),
-    ),
-    ...(listBefore !== undefined && listAfter !== undefined
-      ? columnListDetails(listBefore, listAfter)
-      : []),
   ];
+  const details =
+    listBefore !== undefined && listAfter !== undefined
+      ? columnListDetails(listBefore, listAfter)
+      : () => [];
+  return {
+    sentences: (room) => [
+      ...lists,
+      ...(
+        Object.keys(SENT_COLUMN_SENTENCES) as Array<SentColumnSentence>
+      ).flatMap((says) =>
+        saysOf(named.get(says) ?? [], SENT_COLUMN_SENTENCES[says], room),
+      ),
+      ...details(room),
+    ],
+    standing: columnsStand && lists.length === 0 && details(WHOLE).length === 0,
+  };
 }
 
 /** Said where the columns this party receives are left unstated: a run takes
@@ -914,7 +975,7 @@ const RECEIVES_WHAT_IS_SENT = displayText`Your next exchange takes whatever colu
 function receivedChanges(
   before: LinkageTerms,
   after: LinkageTerms,
-): Array<Displayable> {
+): ColumnSentences {
   const receives = ({ output, algorithm }: LinkageTerms) =>
     output.expectsOutput && algorithm !== "psi-c";
   const listBefore = before.payload?.receive;
@@ -934,36 +995,39 @@ function receivedChanges(
             : displayText`With these terms, you receive no columns from your partner.`,
         ];
   if (listBefore === undefined || listAfter === undefined)
-    return [
+    return (room) => [
       ...turned,
       ...(listAfter === undefined
         ? listBefore === undefined
           ? []
           : [
               shownSentence(
-                shown`Your partner's terms do not say which columns they send you. Before: ${columnsText(dropped)}.`,
+                shown`Your partner's terms do not say which columns they send you. Before: ${columnsText(dropped, room)}.`,
               ),
               ...(receives(after) ? [RECEIVES_WHAT_IS_SENT] : []),
             ]
         : [
             shownSentence(
-              shown`Your partner's terms now say which columns they send you: ${columnsText(added)}.`,
+              shown`Your partner's terms now say which columns they send you: ${columnsText(added, room)}.`,
             ),
           ]),
     ];
-  return [
+  const details = columnListDetails(listBefore, listAfter);
+  return (room) => [
     ...turned,
     ...saysOf(
       added,
       (names) =>
         shown`With these terms, you also receive these columns from your partner: ${names}.`,
+      room,
     ),
     ...saysOf(
       dropped,
       (names) =>
         shown`With these terms, you will not receive these columns from your partner: ${names}.`,
+      room,
     ),
-    ...columnListDetails(listBefore, listAfter),
+    ...details(room),
   ];
 }
 
@@ -1120,13 +1184,60 @@ function otherChanges(
   );
 }
 
+const WHOLE: ColumnRoom = { descriptions: true, names: Infinity };
+
+/** The sentences of a part, shortened until they pass `fits`: first without
+ * the descriptions of columns, then listing as many names as fit. */
+function shortened(
+  sentences: ColumnSentences,
+  fits: (sentences: ReadonlyArray<Displayable>) => boolean,
+): Array<Displayable> {
+  const naming = (names: number) => sentences({ descriptions: false, names });
+  for (const whole of [sentences(WHOLE), naming(Infinity)])
+    if (fits(whole)) return whole;
+  let names = 1;
+  while (fits(naming(2 * names))) names *= 2;
+  for (let step = names / 2; step >= 1; step /= 2)
+    if (fits(naming(names + step))) names += step;
+  return naming(names);
+}
+
 /** What taking on the terms `after` changes, for a party that held `before`.
  * `orderText`, where given, is what is said of the order of the keys in place
  * of both orders. */
 export function termsChangeSummary(
-  { before, after, partnerDeduplicate, sending }: TermsToCompare,
+  terms: TermsToCompare,
   orderText?: KeyOrderText,
 ): TermsChangeSummary {
+  return composedSummary(terms, orderText).whole;
+}
+
+/** {@link termsChangeSummary} `whole`, and `short`, whose lists of columns are
+ * shortened where the sentences on what is sent, or on what is received, do not
+ * pass `fits`. */
+export function termsChangeSummaryWithin(
+  terms: TermsToCompare,
+  fits: (sentences: ReadonlyArray<Displayable>) => boolean,
+): { whole: TermsChangeSummary; short: TermsChangeSummary } {
+  const { whole, sent, received } = composedSummary(terms);
+  return {
+    whole,
+    short: {
+      ...whole,
+      sent: shortened(sent, fits),
+      received: shortened(received, fits),
+    },
+  };
+}
+
+function composedSummary(
+  { before, after, partnerDeduplicate, sending }: TermsToCompare,
+  orderText?: KeyOrderText,
+): {
+  whole: TermsChangeSummary;
+  sent: ColumnSentences;
+  received: ColumnSentences;
+} {
   const compared: Compared = {
     before,
     after,
@@ -1160,8 +1271,8 @@ export function termsChangeSummary(
     added: [...fields.added, ...keys.added],
     removed: [...fields.removed, ...keys.removed],
     changed: [...fields.changed, ...keys.changed],
-    sent,
-    received,
+    sent: sent.sentences(WHOLE),
+    received: received(WHOLE),
     results: same(before.output, after.output)
       ? []
       : [
@@ -1170,10 +1281,16 @@ export function termsChangeSummary(
         ],
     other,
   };
-  const differs = Object.values(summary).some((part) => part.length > 0);
+  const { sent: _sent, ...rest } = summary;
+  const differs =
+    !sent.standing || Object.values(rest).some((part) => part.length > 0);
   if (expected === undefined && stated !== undefined)
     other.push(
       displayText`Your partner's duplicate setting is new here: ${duplicateMatches(PARTNER_DUPLICATE_MATCHES, stated).words}.`,
     );
-  return { ...summary, differs };
+  return {
+    whole: { ...summary, differs },
+    sent: sent.sentences,
+    received,
+  };
 }

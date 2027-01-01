@@ -30,7 +30,6 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import type { TermsChangeSummary } from "@alcove/consent/termsChangeSummary";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import type {
@@ -73,7 +72,7 @@ import { applyCommand, termsProposalPath } from "../termsChange";
 import {
   configuredTermsSummary,
   displayTermsSummary,
-  termsSummaryOutput,
+  type ConfiguredTermsSummary,
 } from "../termsSummary";
 import { resolveAtSignRefs } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
@@ -326,7 +325,7 @@ interface UpdateChanges {
   /** Whether nothing the operator consents to changes. */
   none: boolean;
   /** The changes in the sentences every front end shows. */
-  summary: TermsChangeSummary;
+  summary: ConfiguredTermsSummary;
 }
 
 /**
@@ -461,7 +460,7 @@ function displayChanges(
   displayTermsSummary(
     emit,
     `Changes this update makes to ${shownPath(configPath)}:`,
-    changes.summary,
+    changes.summary.shown,
   );
 }
 
@@ -477,7 +476,7 @@ function dryRunLine(changes: UpdateChanges): string {
     version: APPLY_DRY_RUN_OUTPUT_VERSION,
     ...termsDeltaStreamFields(delta),
     stated,
-    summary: termsSummaryOutput(changes.summary),
+    summary: changes.summary.output,
   };
   return asciiSafeJsonText(JSON.stringify(fields));
 }

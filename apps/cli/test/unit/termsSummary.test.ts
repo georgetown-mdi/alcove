@@ -185,6 +185,63 @@ describe.each(TERMS_CHANGE_CASES)(
   },
 );
 
+// Accented letters, each shown as an escape: an update is too short to hold
+// as many columns in plain ones.
+describe("more columns than the JSON has room for", () => {
+  const columns = Array.from({ length: 200 }, (_, at) => ({
+    name: `column_${at}`,
+    description: "\u00e9".repeat(80),
+  }));
+  const names = columns.map(({ name }) => `"${name}"`).join(", ");
+  const { configured, partnerTerms } = TERMS_CHANGE_CASES[0]!;
+
+  const partnerSending = (send: typeof columns) => ({
+    ...partnerTerms,
+    payload: { ...partnerTerms.payload, send },
+  });
+
+  test("described at length: all are named in the JSON, and described on the terminal alone", async () => {
+    saveConfig(config, {
+      connection: { channel: "filedrop", path: "/mnt/b" },
+      ...configured,
+    });
+    const { stderr } = await apply(partnerSending(columns));
+    expect(stderr).toContain(
+      `"column_199" (described as "${"\\xe9".repeat(80)}").`,
+    );
+    const { stdout } = await apply(partnerSending(columns), {
+      "dry-run": true,
+    });
+    const { summary } = JSON.parse(stdout) as { summary: TermsSummaryOutput };
+    expect(summary.received[0]).toBe(
+      "With these terms, you also receive these columns from your partner: " +
+        `${names}. ${PART_NOT_SHOWN}`,
+    );
+    expect(termsSummaryFromUntrusted(summary)).toEqual(summary);
+  });
+
+  test("with long names: as many are named as fit, and the rest counted", async () => {
+    saveConfig(config, {
+      connection: { channel: "filedrop", path: "/mnt/b" },
+      ...configured,
+    });
+    const long = Array.from({ length: 300 }, (_, at) => ({
+      name: `${at}_${"\u00e9".repeat(50)}`,
+      description: "x",
+    }));
+    const { stderr } = await apply(partnerSending(long));
+    expect(stderr).toContain('"299_');
+    const { stdout } = await apply(partnerSending(long), { "dry-run": true });
+    const { summary } = JSON.parse(stdout) as { summary: TermsSummaryOutput };
+    const [line] = summary.received;
+    const more = Number(/, and (\d+) more\. /.exec(line!)![1]);
+    expect(line!.match(/"\d+_[^"]+"/g)).toHaveLength(300 - more);
+    expect(more).toBeLessThan(100);
+    expect(line!.endsWith(` ${PART_NOT_SHOWN}`)).toBe(true);
+    expect(termsSummaryFromUntrusted(summary)).toEqual(summary);
+  });
+});
+
 describe("the summary in the command line's JSON", () => {
   const withAdded = (added: string[]) => ({
     ...inEveryPart({}),

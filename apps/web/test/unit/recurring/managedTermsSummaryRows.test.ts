@@ -129,7 +129,10 @@ describe("what the two documents state besides their terms", () => {
       'The new terms ask you for these columns: "county". You do not send ' +
         "them, and these terms do not change that.",
     ]);
-    expect(sent(withheld, given)).toEqual([]);
+    expect(sent(withheld, given)).toEqual([
+      'The new terms ask you for these columns: "visits". You do not send ' +
+        "them, and these terms do not change that.",
+    ]);
   });
 
   test("the partner's duplicate setting is taken from each side's own", () => {
