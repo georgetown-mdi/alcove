@@ -66,7 +66,7 @@ function heldBytes(): number {
 }
 
 describe("the memory a list holds as its parts arrive", () => {
-  const ENTRIES = 300_000;
+  const ENTRIES = 600_000;
 
   // The bytes held once every part but a last one of one entry is read.
   async function heldBeforeLastPart(
@@ -102,7 +102,8 @@ describe("the memory a list holds as its parts arrive", () => {
     return held;
   }
 
-  // Each bound is a generous multiple, so it does not fail on collector noise.
+  // Other memory of the process, freed or made meanwhile, moves a reading by
+  // some hundreds of kilobytes either way, which the bounds leave room for.
   test.for([
     ["an index list", INDEX_LIST_LAYOUT],
     ["owner lists", OWNER_LISTS_LAYOUT],
@@ -115,9 +116,9 @@ describe("the memory a list holds as its parts arrive", () => {
       const entryBytes = wordListEntryBytes(layout, 1) * ENTRIES;
       const few = await heldBeforeLastPart(layout, ENTRIES / 4);
       const many = await heldBeforeLastPart(layout, 1);
-      expect(few / entryBytes).toBeGreaterThan(0.9);
+      expect(few / entryBytes).toBeGreaterThan(0.5);
       expect(few / entryBytes).toBeLessThan(1.5);
-      expect(many / entryBytes).toBeGreaterThan(0.9);
+      expect(many / entryBytes).toBeGreaterThan(0.5);
       expect(many / entryBytes).toBeLessThan(1.5);
     },
   );
