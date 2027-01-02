@@ -231,7 +231,7 @@ Both also express "this link truncated" as a length comparison against the cap r
 Two limits are recorded rather than closed.
 The site tables are enumerated, so a site added later is covered by the class-level half instead: constructed with its summary and each of its fragments flooded past every budget, the step still renders whole, which holds for any site without naming one.
 And two constructions in `FileSyncConnection.close()` are outside both tables because neither reaches this renderer -- the terminal-frame drain's rejection and the bounded `end()`'s are each written to a debug log by message, which is the log path this cap does not govern.
-The stalled-transport refusal's partition shares that log-path residual: its stall detail, path, and server-reported fragments ride cause links, so a diagnostic sink that prints only the error's message -- the superseding-buffered-error warn line and the close()-path debug lines among them -- holds the first-party summary alone, while every operator-facing renderer walks the chain and shows the links.
+The stalled-transport refusal's partition shares that log-path residual: its stall detail, path, and server-reported fragments ride cause links, so a diagnostic sink that prints only the error's message -- the superseding-buffered-error debug line and the close()-path debug lines among them -- holds the first-party summary alone, while every operator-facing renderer walks the chain and shows the links.
 
 The accept-time reconcile refusal (`reconcileConflictMessage` in `apps/cli/src/config/reconcileDiffs.ts`) takes the same partition on one link rather than on a chain, because what a cut deletes there is a single recovery sentence rather than a step several links down.
 Two things ensure it.

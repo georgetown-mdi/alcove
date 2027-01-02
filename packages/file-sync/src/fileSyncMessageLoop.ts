@@ -991,7 +991,7 @@ export class FileSyncMessageLoop {
               // fires mid-scan, so any other unexpected files this cycle
               // holds are reported by a clean re-run instead.
               throw new UsageError(
-                "a message file's name holds a size and no message number. " +
+                "a message file's name has a size but no message number. " +
                   "A partner's Alcove does not make such a name in retain " +
                   "mode, so the file is corrupt or does not belong to this " +
                   "exchange. The directory may contain further unexpected " +
@@ -1550,8 +1550,9 @@ export class FileSyncMessageLoop {
           // two matches mean two files share one NNN -- a protocol violation or
           // directory reuse, not necessarily a separate session.
           throw new UsageError(
-            `more than one message file with NNN=${this.recvSeq} - possible ` +
-              "duplicate-NNN or directory reuse",
+            `more than one message file with message number ${this.recvSeq} - ` +
+              "are there other sessions using this path, or files left from " +
+              "an earlier run?",
             { cause: chainDetailCauses(writingPartyDetails(peerId, path)) },
           );
         }

@@ -798,7 +798,7 @@ describe("readControlFileWithGate", () => {
     expect((thrown as Error).message).toContain("Re-run");
     expect((thrown as Error).message).toContain("remove only if it persists");
     expect(((thrown as Error).cause as Error).message).toBe(
-      `peer hello: ${helloPath}`,
+      `control file: ${helloPath.slice("in/".length)}`,
     );
   });
 
@@ -827,7 +827,7 @@ describe("readControlFileWithGate", () => {
     expect((thrown as Error).message).toContain("appeared during this run");
     expect((thrown as Error).message).toContain("Re-run");
     expect(((thrown as Error).cause as Error).message).toBe(
-      `peer hello: ${helloPath}`,
+      `control file: ${helloPath.slice("in/".length)}`,
     );
   });
 
@@ -861,7 +861,10 @@ describe("readControlFileWithGate", () => {
       const rendered = sanitizeErrorForDisplay(thrown);
       expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
       expect(rendered).toContain(recoveryStep);
-      expect(rendered).toContain(filePath);
+      expect(rendered).toContain(
+        "control file: 2f1c9a04-3b7e-4f6a-9d21-88ca0e6b5477-hello-48.json",
+      );
+      expect(rendered).toContain("shared folder: /srv/exchange/partner-drop");
     },
   );
 
@@ -895,10 +898,13 @@ describe("readControlFileWithGate", () => {
 
       expect(thrown?.message).not.toContain(filePath);
       const links = sanitizeErrorForDisplay(thrown).split("\ncaused by: ");
-      expect(links).toHaveLength(2);
+      expect(links).toHaveLength(3);
       expect(links[0]).toBe(thrown?.message);
-      expect(links[1].startsWith("peer hello: /ddd")).toBe(true);
-      expect(links[1].endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
+      expect(links[1]).toBe(
+        `control file: ${sizedControlName("peer", "hello", listedSize)}`,
+      );
+      expect(links[2].startsWith("shared folder: /ddd")).toBe(true);
+      expect(links[2].endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
     },
   );
 
@@ -912,7 +918,7 @@ describe("readControlFileWithGate", () => {
 
       expect(thrown?.message).not.toContain("BEGIN");
       expect((thrown?.cause as Error).message).toBe(
-        "peer hello: in/[redacted private key]",
+        "control file: [redacted private key]",
       );
     },
   );

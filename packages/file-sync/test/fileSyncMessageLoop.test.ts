@@ -1609,8 +1609,8 @@ describe("FileSyncMessageLoop message file refusals", () => {
       "several files with one message number",
       {
         says: [
-          "more than one message file with NNN=0 - possible duplicate-NNN or " +
-            "directory reuse",
+          "more than one message file with message number 0 - are there other " +
+            "sessions using this path, or files left from an earlier run?",
         ],
         severalFiles: true,
         options: { retainFiles: true, timestampInFilename: true },
@@ -1683,7 +1683,7 @@ describe("FileSyncMessageLoop message file refusals", () => {
       "a name with no message number",
       {
         says: [
-          "a message file's name holds a size and no message number. A " +
+          "a message file's name has a size but no message number. A " +
             "partner's Alcove does not make such a name in retain mode",
           "inspect it before retrying",
         ],

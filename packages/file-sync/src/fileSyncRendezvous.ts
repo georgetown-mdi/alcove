@@ -235,11 +235,16 @@ const sharedFolderDetails = (
 // login directory has no path to name.
 const controlFileDetails = (filePath: string): [string, ...string[]] => {
   const slash = filePath.lastIndexOf("/");
+  const folder = filePath.slice(0, slash);
   return [
     `control file: ${redactPrivateKeyMaterial(filePath.slice(slash + 1))}`,
     ...(slash === -1
       ? []
-      : sharedFolderDetails(filePath.slice(0, Math.max(slash, 1)), undefined)),
+      : sharedFolderDetails(
+          // The root and a drive root keep their slash: `C:` is another folder.
+          /^([A-Za-z]:)?$/.test(folder) ? `${folder}/` : folder,
+          undefined,
+        )),
   ];
 };
 
@@ -384,8 +389,8 @@ export async function readControlFileWithGate(
   } while (Date.now() <= timeToLive.getTime());
   // A plain Error, not a UsageError, which the pre-sweep inspection would
   // refuse on the bare flag; the text by provenance is in
-  // docs/spec/FILE_SYNC.md, Invariants, I5a. The path takes a detail link of
-  // its own, so the display cap on a long path never cuts the recovery step.
+  // docs/spec/FILE_SYNC.md, Invariants, I5a. The name and folder take detail
+  // links, so the display cap on a long path never cuts the recovery step.
   throw new Error(
     provenance === "presentAtEntry"
       ? "peer hello never became readable; it predates this run and may be " +
@@ -393,11 +398,7 @@ export async function readControlFileWithGate(
           "exchange uses its folder."
       : "peer hello never became readable; it appeared during this run, so a " +
           "peer may still be writing it. Re-run; remove only if it persists.",
-    {
-      cause: chainDetailCauses([
-        `peer hello: ${redactPrivateKeyMaterial(filePath)}`,
-      ]),
-    },
+    { cause: chainDetailCauses(controlFileDetails(filePath)) },
   );
 }
 
