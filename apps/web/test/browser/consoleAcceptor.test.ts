@@ -4032,8 +4032,9 @@ describe("console acceptor's own delimiter", () => {
     const delimiterControl = page.getByRole("combobox", {
       name: "How your file separates fields",
     });
-    await userEvent.selectOptions(delimiterControl, "\t");
+    expect(delimiterControl.query()).toBeNull();
     await page.getByRole("button", { name: "Select cohort.csv" }).click();
+    await userEvent.selectOptions(delimiterControl, "\t");
     await page.getByRole("button", { name: "Use this file" }).click();
     await page.getByRole("button", { name: "Accept and continue" }).click();
     await expect

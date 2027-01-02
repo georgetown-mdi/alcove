@@ -1,9 +1,6 @@
 import { useState } from "react";
 
-import {
-  CSV_DELIMITER_LOCAL_NOTICE,
-  CsvDelimiterField,
-} from "@components/CsvDelimiterField";
+import { ChosenFileDelimiterField } from "@components/CsvDelimiterField";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { ConsoleSampleData } from "./ConsoleSampleData";
@@ -44,14 +41,16 @@ export function MountedFileIntake({
   const [samplesAdded, setSamplesAdded] = useState(0);
   return (
     <>
-      <CsvDelimiterField
-        choice={delimiter}
-        onChange={onDelimiterChange}
-        note={CSV_DELIMITER_LOCAL_NOTICE}
-      />
       <ServerFilePicker
         committed={committed}
         delimiter={resolveCsvDelimiter(delimiter)}
+        delimiterControl={(fileChosen) => (
+          <ChosenFileDelimiterField
+            choice={delimiter}
+            onChange={onDelimiterChange}
+            fileChosen={fileChosen}
+          />
+        )}
         refreshKey={samplesAdded}
         onUse={onCommit}
         onInvalidate={onInvalidate}

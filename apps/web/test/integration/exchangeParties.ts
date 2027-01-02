@@ -85,7 +85,7 @@ export async function createInvitation(
     .getByRole("button", { name: "Create invitation" })
     .click({ timeout: STEP_TIMEOUT_MS });
   await inviter
-    .getByRole("button", { name: "Copy invitation as a link" })
+    .getByRole("button", { name: "Copy the link alone" })
     .click({ timeout: LOAD_TIMEOUT_MS });
   const deepLink = await inviter.evaluate(() => navigator.clipboard.readText());
   expect(deepLink).toContain("/accept#");

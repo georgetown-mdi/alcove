@@ -3,6 +3,7 @@ import { NativeSelect, TextInput } from "@mantine/core";
 import {
   CSV_DELIMITER_OPTIONS,
   CSV_DELIMITER_OTHER,
+  csvDelimiterShown,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
@@ -102,5 +103,32 @@ export function CsvDelimiterField({
         <p className={`${styles.small} ${styles.sub}`}>{note}</p>
       )}
     </>
+  );
+}
+
+/**
+ * {@link CsvDelimiterField} under this party's chosen data file, absent until
+ * {@link csvDelimiterShown}. A caller keeps it in one place while the file is
+ * read again, since the focus is in it.
+ */
+export function ChosenFileDelimiterField({
+  choice,
+  onChange,
+  fileChosen,
+}: {
+  choice: CsvDelimiterChoice;
+  onChange: (choice: CsvDelimiterChoice) => void;
+  /** Whether a file is chosen, read or not. */
+  fileChosen: boolean;
+}) {
+  if (!csvDelimiterShown(choice, fileChosen)) return null;
+  return (
+    <div>
+      <CsvDelimiterField
+        choice={choice}
+        onChange={onChange}
+        note={CSV_DELIMITER_LOCAL_NOTICE}
+      />
+    </div>
   );
 }

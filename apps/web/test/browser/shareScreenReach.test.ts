@@ -23,6 +23,7 @@ import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { initialRun } from "@exchange/exchangeRun";
+import styles from "@styles/app.module.css";
 
 import {
   coordinationServerUnreachableMessage,
@@ -153,15 +154,23 @@ describe("share screen reach warning", () => {
     expectInOrder("Invitation as a link", "Invitation as text");
   });
 
-  test("the web app's own run asks for the tab to stay open", async () => {
-    renderShareScreen("https://psi.alcoveproject.org");
-    await expect
-      .element(page.getByText("Keep this tab open.", { exact: true }))
-      .toBeVisible();
-    expect(app.container.textContent).toContain(
-      "Keep this tab open while your partner accepts.",
-    );
-  });
+  test.each([
+    ["browser", false],
+    ["command-line", true],
+  ])(
+    "the web app's own run asks a %s partner's inviter once to keep the tab open, beside the ways to send",
+    async (_partner, partnerAcceptsByCli) => {
+      renderShareScreen("https://psi.alcoveproject.org", partnerAcceptsByCli);
+      const warning = page.getByText("Keep this tab open.", { exact: true });
+      await expect.element(warning).toBeVisible();
+      expect(app.container.textContent.match(/keep this tab open/gi)).toEqual([
+        "Keep this tab open",
+      ]);
+      const sending = warning.element().closest(`.${styles.shareInvitation}`);
+      expect(sending?.textContent).toContain(INVITATION_FILE_DOWNLOAD_LABEL);
+      expect(sending?.textContent).not.toContain("This invitation expires");
+    },
+  );
 
   test("a shared link comes with one line on mail that rewrites links", async () => {
     renderShareScreen("https://psi.alcoveproject.org");
@@ -183,6 +192,26 @@ describe("share screen reach warning", () => {
 });
 
 describe("share screen message", () => {
+  test("the message comes first, then its link alone and the file in one row", async () => {
+    renderShareScreen("https://psi.alcoveproject.org");
+    const copyLink = page.getByRole("button", { name: "Copy the link alone" });
+    await expect.element(copyLink).toBeVisible();
+    expectInOrder(
+      "A message to send",
+      "Copy the link alone",
+      INVITATION_FILE_DOWNLOAD_LABEL,
+    );
+    expect(
+      page
+        .getByRole("button", { name: INVITATION_FILE_DOWNLOAD_LABEL })
+        .element().parentElement,
+    ).toBe(copyLink.element().parentElement);
+    expect(page.getByText("Invitation as a link").query()).toBeNull();
+    expect(app.container.textContent).toContain(
+      "If the link arrives broken, your partner can paste it on Alcove's start page.",
+    );
+  });
+
   test("a browser partner's invitation offers a message holding the link", async () => {
     renderShareScreen("https://psi.alcoveproject.org");
     await expect

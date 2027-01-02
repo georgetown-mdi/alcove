@@ -6,6 +6,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
+
 import { AgreementTab } from "@exchange/AgreementTab";
 import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
@@ -186,9 +188,9 @@ describe("a field left once, taken away and brought back is not wrong", () => {
       name: "Attach a legal agreement",
     });
     const fields = [
-      page.getByRole("textbox", { name: "Agreement reference" }),
-      page.getByRole("textbox", { name: "Purpose of the disclosure" }),
-      page.getByLabelText("Expiration date"),
+      page.getByRole("textbox", { name: LEGAL_AGREEMENT_LABELS.reference }),
+      page.getByRole("textbox", { name: LEGAL_AGREEMENT_LABELS.purpose }),
+      page.getByLabelText(LEGAL_AGREEMENT_LABELS.expirationDate),
     ];
     await attach.click();
     for (const field of fields) await field.click();

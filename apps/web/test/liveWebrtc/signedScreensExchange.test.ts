@@ -304,12 +304,15 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toHaveTextContent("Your invitation is ready");
-    await userEvent.click(page.getByRole("button", { name: "Show full link" }));
-    const link = (
+    await userEvent.click(
+      page.getByRole("button", { name: "Show full message" }),
+    );
+    const message = (
       page
-        .getByRole("textbox", { name: "Invitation as a link" })
+        .getByRole("textbox", { name: "A message to send" })
         .element() as HTMLTextAreaElement
     ).value;
+    const link = /\S+\/accept#\S+/.exec(message)?.[0] ?? "";
 
     await commands.startSignedCliAcceptor(link);
     await expectBothReceiptsVerify({

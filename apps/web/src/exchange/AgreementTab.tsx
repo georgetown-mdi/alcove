@@ -6,6 +6,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
 
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
@@ -97,7 +98,7 @@ export function AgreementTab({
           <ErrorAfterLeavingField
             input={TextInput}
             ref={referenceRef}
-            label="Agreement reference"
+            label={LEGAL_AGREEMENT_LABELS.reference}
             required
             placeholder="MOU-2025-0042"
             value={agreement.reference}
@@ -109,7 +110,7 @@ export function AgreementTab({
           />
           <ErrorAfterLeavingField
             input={TextInput}
-            label="Purpose of the disclosure"
+            label={LEGAL_AGREEMENT_LABELS.purpose}
             placeholder="Program evaluation"
             value={agreement.purpose}
             maxLength={MAX_TEXT_LENGTH}
@@ -121,7 +122,7 @@ export function AgreementTab({
           <ErrorAfterLeavingField
             input={TextInput}
             type="date"
-            label="Expiration date"
+            label={LEGAL_AGREEMENT_LABELS.expirationDate}
             placeholder="YYYY-MM-DD"
             value={agreement.expirationDate}
             error={validation.errors.legalExpiration}

@@ -526,6 +526,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
           onUseFile={commitConsoleAcceptFile}
           onFileVoided={() => dispatch({ type: "console-file-voided" })}
           delimiter={draft.delimiterResolution}
+          onDelimiterChoice={draft.setDelimiterChoice}
           keptFileSettings={keptFileSettings}
           // Past the unsupported gate, so a doomed accept does not show it.
           confirmSharedFolder={

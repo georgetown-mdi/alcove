@@ -1,6 +1,7 @@
 import { Text } from "@mantine/core";
 
 import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/consent/invitationSummary";
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
 
 import styles from "@styles/app.module.css";
 
@@ -20,15 +21,15 @@ export function LegalAgreementFieldset({
         Check these values against your signed agreement before you accept.
       </p>
       <Text size="sm">
-        Agreement reference:{" "}
+        {LEGAL_AGREEMENT_LABELS.reference}:{" "}
         <span className={styles.mono}>{agreement.reference}</span>
       </Text>
       <Text size="sm">
-        Stated purpose of the disclosure:{" "}
+        {LEGAL_AGREEMENT_LABELS.purpose}:{" "}
         {agreement.purpose ?? LEGAL_AGREEMENT_FIELD_NOT_STATED}
       </Text>
       <Text size="sm">
-        Expiration date:{" "}
+        {LEGAL_AGREEMENT_LABELS.expirationDate}:{" "}
         {agreement.expirationDate === undefined ? (
           LEGAL_AGREEMENT_FIELD_NOT_STATED
         ) : (

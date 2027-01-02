@@ -22,6 +22,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
 import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { SAMPLE_INVITER_FILE_NAME } from "@alcove/sample-data/sampleData";
 import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
@@ -73,6 +74,7 @@ import {
   AFTER_FILE_DIALOG_MS,
   AFTER_FILE_NAMED_MS,
 } from "@components/useDeferredAnnouncement";
+import { CSV_DELIMITER_LOCAL_NOTICE } from "@components/CsvDelimiterField";
 import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -248,6 +250,13 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
 const NOT_SET_MARK = "-Not set yet";
 
 const app = createAppMount();
+
+/** The invitation link in a revealed message, whose lines hold more than it. */
+function linkInMessage(revealed: HTMLTextAreaElement): string {
+  const link = /\S+\/accept#\S+/.exec(revealed.value)?.[0];
+  expect(link).toBeDefined();
+  return link as string;
+}
 
 afterEach(async () => {
   // Safety check for the fake-Date test below: a failure between useFakeTimers
@@ -1201,7 +1210,7 @@ describe("inviter screen", () => {
       .getByRole("button", { name: "Continue to review & create" })
       .click();
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
 
     // Create mints the real invitation and seals the terms: the rail becomes
@@ -1571,7 +1580,7 @@ describe("inviter screen", () => {
       .toMatchTextContent("Review & create");
     expect(page.getByText("Share this invitation").query()).toBeNull();
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
     // The entry was rewritten to review, so Forward then Back does not resurrect
     // the dead share entry either.
@@ -1879,10 +1888,10 @@ describe("inviter screen", () => {
 
       // The mint is noted in this browser, so the accept screen in another
       // of its tabs offers the sample partner file for this invitation.
-      await page.getByRole("button", { name: "Show full link" }).click();
-      const deepLink = (
-        document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement
-      ).value;
+      await page.getByRole("button", { name: "Show full message" }).click();
+      const deepLink = linkInMessage(
+        document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement,
+      );
       const encoded = deepLink.slice(deepLink.indexOf("#") + 1);
       await vi.waitFor(async () =>
         expect(await createdFromSampleInThisBrowser(encoded)).toBe(true),
@@ -2280,22 +2289,24 @@ describe("inviter screen", () => {
       .element(page.getByLabelText("Agreement reference"))
       .toBeRequired();
     await expect
-      .element(page.getByLabelText("Purpose of the disclosure"))
+      .element(page.getByLabelText(LEGAL_AGREEMENT_LABELS.purpose))
       .not.toBeRequired();
     await expect
-      .element(page.getByLabelText("Expiration date"))
+      .element(page.getByLabelText(LEGAL_AGREEMENT_LABELS.expirationDate))
       .not.toBeRequired();
     await userEvent.fill(
       page.getByLabelText("Agreement reference"),
       "MOU-2025-0042",
     );
     await userEvent.fill(
-      page.getByLabelText("Purpose of the disclosure"),
+      page.getByLabelText(LEGAL_AGREEMENT_LABELS.purpose),
       "Program evaluation",
     );
     // A partly typed date reads as an empty value, and blocks Generate; a
     // cleared one is an omitted expiry.
-    const expirationField = page.getByLabelText("Expiration date");
+    const expirationField = page.getByLabelText(
+      LEGAL_AGREEMENT_LABELS.expirationDate,
+    );
     const dateMessage = "Enter a valid date (YYYY-MM-DD).";
     (expirationField.element() as HTMLInputElement).focus();
     await userEvent.keyboard("12");
@@ -2352,10 +2363,10 @@ describe("inviter screen", () => {
       .toMatchTextContent("Review & create");
 
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
     const agreementRow = Array.from(document.querySelectorAll("th")).find(
-      (heading) => heading.textContent === "Legal agreement",
+      (heading) => heading.textContent === LEGAL_AGREEMENT_LABELS.reference,
     )?.parentElement;
     expect(agreementRow?.textContent).toContain("MOU-2025-0042");
 
@@ -3121,11 +3132,37 @@ describe("inviter screen", () => {
     }
   });
 
+  test("the separator is asked under the chosen file, a one-column one included, and not before", async () => {
+    app.render(createElement(InviterScreen));
+    await expect.element(page.getByLabelText("Your name")).toBeVisible();
+    const separator = page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+    expect(separator.query()).toBeNull();
+
+    // Semicolons under the comma the intake starts on: one column.
+    await userEvent.upload(
+      page.getByLabelText("Your data file"),
+      new File(["first_name;last_name\nAnn;Lee\n"], "a.csv", {
+        type: "text/csv",
+      }),
+    );
+    const fileName = page.getByText("a.csv", { exact: true });
+    await expect.element(fileName).toBeVisible();
+    await expect.element(separator).toBeVisible();
+    await expect
+      .element(page.getByText(CSV_DELIMITER_LOCAL_NOTICE, { exact: true }))
+      .toBeVisible();
+    expect(
+      fileName.element().compareDocumentPosition(separator.element()),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   describe("the separator changed while a file is read", () => {
     const separator = () =>
       page.getByRole("combobox", { name: "How your file separates fields" });
     async function choose(name: string, content: string) {
-      await expect.element(separator()).toBeInTheDocument();
+      await expect.element(page.getByLabelText("Your name")).toBeVisible();
       await userEvent.upload(
         page.elementLocator(
           document.querySelector('input[type="file"]') as HTMLElement,
@@ -3265,10 +3302,10 @@ describe("inviter screen", () => {
   test("post-create: the share screen offers the artifacts while listening", async () => {
     await createSealedInvitation();
 
-    // A browser partner accepts by pasting the whole link, so the share
-    // screen offers the link, a message around it, and the link saved as a
-    // file, and no bare-code row.
-    expect(document.querySelectorAll(`.${styles.copyRow}`)).toHaveLength(3);
+    // A browser partner accepts with the whole link, so the share screen
+    // offers a message around it, then the link alone and the link saved as a
+    // file in one row, and no bare-code row.
+    expect(document.querySelectorAll(`.${styles.copyRow}`)).toHaveLength(2);
     await expect
       .element(page.getByRole("button", { name: "Download invitation.txt" }))
       .toHaveAccessibleDescription(
@@ -3279,15 +3316,15 @@ describe("inviter screen", () => {
       .element(page.getByText("A message to send", { exact: true }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Copy invitation as a link" }))
+      .element(page.getByRole("button", { name: "Copy the link alone" }))
       .toBeInTheDocument();
     expect(
       page.getByRole("button", { name: "Copy invitation as text" }).query(),
     ).toBeNull();
 
     // The reveal expands in place to a readonly textarea holding the full
-    // minted deep link; the toggle keeps focus and reports its state.
-    const reveal = page.getByRole("button", { name: "Show full link" });
+    // message with the minted deep link; the toggle keeps focus and reports its state.
+    const reveal = page.getByRole("button", { name: "Show full message" });
     await expect.element(reveal).toHaveAttribute("aria-expanded", "false");
     expect(document.querySelector(`.${styles.revealArea}`)).toBeNull();
     await reveal.click();
@@ -3296,8 +3333,7 @@ describe("inviter screen", () => {
       `.${styles.revealArea}`,
     ) as HTMLTextAreaElement;
     expect(revealArea.readOnly).toBe(true);
-    const deepLink = revealArea.value;
-    expect(deepLink).toContain("/accept#");
+    const deepLink = linkInMessage(revealArea);
 
     // The visible preview is the real head/tail slices of the minted value:
     // the origin-and-route head in full, then the fragment's first and last
@@ -3313,9 +3349,7 @@ describe("inviter screen", () => {
     );
 
     // Copying announces through the row's polite status region.
-    await page
-      .getByRole("button", { name: "Copy invitation as a link" })
-      .click();
+    await page.getByRole("button", { name: "Copy a message to send" }).click();
     await vi.waitFor(() => {
       expect(document.querySelector(`.${styles.copyStatus}`)?.textContent).toBe(
         "Copied to clipboard",
@@ -3324,7 +3358,9 @@ describe("inviter screen", () => {
 
     await expect
       .element(
-        page.getByText("It contains a one-time secret", { exact: false }),
+        page
+          .getByText("It contains a one-time secret", { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
     await expect
@@ -3378,12 +3414,11 @@ describe("inviter screen", () => {
     await createSealedInvitation();
 
     // Read the full value through the explicit reveal, then collapse again.
-    const reveal = page.getByRole("button", { name: "Show full link" });
+    const reveal = page.getByRole("button", { name: "Show full message" });
     await reveal.click();
-    const deepLink = (
-      document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement
-    ).value;
-    expect(deepLink).toContain("/accept#");
+    const deepLink = linkInMessage(
+      document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement,
+    );
     await reveal.click();
     await expect.element(reveal).toHaveAttribute("aria-expanded", "false");
     expect(document.querySelector(`.${styles.revealArea}`)).toBeNull();
@@ -4048,7 +4083,7 @@ describe("inviter screen", () => {
       document.querySelector('nav[aria-label="Exchange setup"]'),
     ).not.toBeNull();
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
     expect(page.getByText("Terms finalized").query()).toBeNull();
   });
@@ -4696,7 +4731,7 @@ describe("exchange screen at a narrow viewport", () => {
     // component-local state armed in the work column: the reveal toggle's
     // open textarea, whose state lives inside the copy row, not the screen.
     await createSealedInvitation();
-    const reveal = page.getByRole("button", { name: "Show full link" });
+    const reveal = page.getByRole("button", { name: "Show full message" });
     await reveal.click();
     await expect.element(reveal).toHaveAttribute("aria-expanded", "true");
     const revealArea = document.querySelector(

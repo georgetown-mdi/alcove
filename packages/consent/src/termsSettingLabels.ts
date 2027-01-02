@@ -44,6 +44,14 @@ export const LINKAGE_STRATEGY_OPTION_COPY: Record<
   },
 };
 
+/** What each value of a legal agreement is called where a party enters, reviews
+ * or checks it. */
+export const LEGAL_AGREEMENT_LABELS = {
+  reference: "Agreement reference",
+  purpose: "Stated purpose",
+  expirationDate: "Agreement valid through",
+} as const;
+
 /** A party's own side of the duplicate setting. */
 export const OWN_DUPLICATE_MATCHES = {
   allowed: "Several of your records can match one partner record",

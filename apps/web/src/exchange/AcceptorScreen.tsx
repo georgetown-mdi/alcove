@@ -702,7 +702,6 @@ export function AcceptorScreen({
     nameError: fieldErrors.name ?? nameProblem,
     onName: (name) => dispatch({ type: "name-changed", name }),
     delimiterChoice: draft.delimiterChoice,
-    onDelimiterChoice: draft.setDelimiterChoice,
     fileMissing: fieldErrors.file === true,
     parseAlert,
     sanitizedNotice,

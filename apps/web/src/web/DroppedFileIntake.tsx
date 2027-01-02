@@ -4,10 +4,7 @@ import { Anchor } from "@mantine/core";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
-import {
-  CSV_DELIMITER_LOCAL_NOTICE,
-  CsvDelimiterField,
-} from "@components/CsvDelimiterField";
+import { ChosenFileDelimiterField } from "@components/CsvDelimiterField";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { fileRejectionMessage } from "@components/csvIntake";
@@ -35,6 +32,7 @@ const log = getLogger("DroppedFileIntake");
 export function DroppedFileIntake({
   delimiter,
   onDelimiterChange,
+  fileChosen,
   reading,
   acquired,
   readFrom,
@@ -46,6 +44,9 @@ export function DroppedFileIntake({
    * intake, rather than a file being read by a delimiter nobody chose. */
   delimiter: CsvDelimiterChoice;
   onDelimiterChange: (choice: CsvDelimiterChoice) => void;
+  /** Whether a file is chosen, whether its read has landed, is under way or
+   * failed. */
+  fileChosen: boolean;
   reading: boolean;
   acquired: AcquiredCsv | undefined;
   /** The choice the file last read was read from. */
@@ -72,11 +73,6 @@ export function DroppedFileIntake({
   const delimiterUsable = resolveCsvDelimiter(delimiter).ok;
   return (
     <>
-      <CsvDelimiterField
-        choice={delimiter}
-        onChange={onDelimiterChange}
-        note={CSV_DELIMITER_LOCAL_NOTICE}
-      />
       <FileDropzone
         label="Your data file"
         chosenName={acquired?.fileName}
@@ -113,31 +109,34 @@ export function DroppedFileIntake({
         </p>
       )}
       {acquired !== undefined && (
-        <>
-          <div className={styles.fileCard}>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
-            >
-              <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
-              <path d="M13 3v6h6" />
-            </svg>
-            <div>
-              <div className={`${styles.fileName} ${styles.mono}`}>
-                {acquired.fileName}
-              </div>
-              <div className={`${styles.fileMeta} ${styles.mono}`}>
-                {fileCardMeta(acquired.rowCount, acquired.sizeBytes)}
-              </div>
+        <div className={styles.fileCard}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
+            <path d="M13 3v6h6" />
+          </svg>
+          <div>
+            <div className={`${styles.fileName} ${styles.mono}`}>
+              {acquired.fileName}
+            </div>
+            <div className={`${styles.fileMeta} ${styles.mono}`}>
+              {fileCardMeta(acquired.rowCount, acquired.sizeBytes)}
             </div>
           </div>
-          {delimiterUsable && !reading && (
-            <FirstRows file={acquired} readRows={readFirstRows} />
-          )}
-        </>
+        </div>
+      )}
+      <ChosenFileDelimiterField
+        choice={delimiter}
+        onChange={onDelimiterChange}
+        fileChosen={fileChosen}
+      />
+      {acquired !== undefined && delimiterUsable && !reading && (
+        <FirstRows file={acquired} readRows={readFirstRows} />
       )}
     </>
   );

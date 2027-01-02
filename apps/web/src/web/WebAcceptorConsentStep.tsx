@@ -5,6 +5,7 @@ import { Anchor, Button } from "@mantine/core";
 import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 
+import { ChosenFileDelimiterField } from "@components/CsvDelimiterField";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { byteSizeLabel } from "@psi/formatting";
@@ -14,8 +15,11 @@ import styles from "@styles/app.module.css";
 import { AcceptorConsentStep } from "@exchange/AcceptorConsentStep";
 import { HOSTED_FILE_ASSURANCE } from "@exchange/fileAssurance";
 
+import type {
+  CsvDelimiterChoice,
+  CsvDelimiterResolution,
+} from "@components/csvDelimiterChoice";
 import type { AcceptorConsentStepProps } from "@exchange/AcceptorConsentStep";
-import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
 import type { FileRejection } from "@mantine/dropzone";
 
 /**
@@ -32,6 +36,7 @@ export function WebAcceptorConsentStep({
   sampleOffered,
   onChooseSample,
   delimiter,
+  onDelimiterChoice,
   ...step
 }: AcceptorConsentStepProps & {
   file: File | undefined;
@@ -47,6 +52,7 @@ export function WebAcceptorConsentStep({
   sampleOffered: boolean;
   onChooseSample: () => void;
   delimiter: CsvDelimiterResolution;
+  onDelimiterChoice: (choice: CsvDelimiterChoice) => void;
 }) {
   const csvDelimiter = delimiter.ok ? delimiter.delimiter : undefined;
   // Opens the dropzone's file picker from the filecard's "Choose a different
@@ -120,6 +126,11 @@ export function WebAcceptorConsentStep({
               </Button>
             </div>
           )}
+          <ChosenFileDelimiterField
+            choice={step.delimiterChoice}
+            onChange={onDelimiterChoice}
+            fileChosen={file !== undefined}
+          />
           {file !== undefined && delimiter.ok && (
             <FirstRows
               file={file}

@@ -965,6 +965,30 @@
   margin: 1.1rem 0;
 }
 
+/* The ways to send an invitation with the keep-open callout beside them, under
+   them where the column is too narrow for both. The preview wraps, since the
+   callout leaves it less than the link's head and tail on one line. */
+.shareInvitation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 24px;
+}
+
+.shareInvitation > * {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.shareInvitation > :first-child {
+  flex: 3 1 24rem;
+}
+
+.shareInvitation .copyPreview {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .copyBox {
   display: flex;
   gap: 10px;
@@ -1025,6 +1049,11 @@
   padding: 10px 12px;
   overflow-x: auto;
   white-space: pre;
+}
+
+.handoffCode.handoffCodeWrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .handoffSteps {
@@ -1271,6 +1300,21 @@
   margin: 0;
   padding: 0;
   overflow-wrap: anywhere;
+}
+
+/* The terms under review, at half the page's gaps: its stacks', its headings'
+   and its paragraphs'. */
+.termsReview,
+.termsReview :global(.mantine-Stack-root) {
+  gap: calc(var(--stack-gap) / 2);
+}
+
+.page .termsReview h2 {
+  margin: 1rem 0 0.3rem 0;
+}
+
+.page .termsReview p {
+  margin: 0.25rem 0;
 }
 
 /* What a partner's changed terms change: sentences, so each starts where the

@@ -60,6 +60,16 @@ export const INITIAL_CSV_DELIMITER_CHOICE: CsvDelimiterChoice = {
   other: "",
 };
 
+/** Whether an intake shows the separator control: with the file it reads, and
+ * without one where the choice is not the comma it starts on, so that no other
+ * choice, a refused one included, is in effect out of view. */
+export function csvDelimiterShown(
+  choice: CsvDelimiterChoice,
+  fileChosen: boolean,
+): boolean {
+  return fileChosen || choice.option !== INITIAL_CSV_DELIMITER_CHOICE.option;
+}
+
 /**
  * What a choice resolves to. A refused choice yields no delimiter at all, so a
  * surface cannot read a file by a value the rule rejects: it has only the refusal

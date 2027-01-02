@@ -52,7 +52,7 @@ Screen: Step 2 of 3 - Consent & your file
 
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
-Drag your CSV onto the page, or select it to browse. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
+Drag your CSV onto the page, or select it to browse. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Under the chosen file, leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 Choose **Accept and continue**.
 

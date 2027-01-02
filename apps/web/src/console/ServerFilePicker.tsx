@@ -52,6 +52,7 @@ import type {
 } from "@psi/jobClient/workInputClient";
 import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
 import type { JobInputListing } from "@alcove/console-job-api/workInputResponses";
+import type { ReactNode } from "react";
 
 /** The picker's per-reason copy for a profile that could not be read: a title and a
  * body, so each distinct failure names what to fix instead of one generic "removed or
@@ -150,6 +151,7 @@ function profileLiveMessage(
 export function ServerFilePicker({
   committed,
   delimiter,
+  delimiterControl,
   commitWithheld,
   refreshKey,
   onUse,
@@ -165,6 +167,9 @@ export function ServerFilePicker({
    * resolved it. Omitted where the surface offers no control, which reads commas;
    * a refused choice selects no file, as the hosted build's dropzone closes. */
   delimiter?: CsvDelimiterResolution;
+  /** The control for {@link delimiter} shown under the file, given whether one
+   * is open or committed. Omitted where the surface shows its own. */
+  delimiterControl?: (fileChosen: boolean) => ReactNode;
   /** Set while the parent will not take a commit -- its own gate is closed on
    * something it states itself -- so the confirm stage disables "Use this file"
    * rather than offering a click that stores nothing. */
@@ -295,6 +300,7 @@ export function ServerFilePicker({
           />
         )}
       </div>
+      {delimiterControl?.(displayedName !== undefined)}
     </Stack>
   );
 }

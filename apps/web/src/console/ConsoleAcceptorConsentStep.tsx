@@ -10,17 +10,21 @@ import {
 } from "@exchange/keptConfigurationReviewModel";
 import { APPLIANCE_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { AcceptorConsentStep } from "@exchange/AcceptorConsentStep";
+import { ChosenFileDelimiterField } from "@components/CsvDelimiterField";
 import { ReviewLine } from "@exchange/KeptConfigurationReview";
 
 import { ServerFilePicker } from "./ServerFilePicker";
 import { SharedFolderConfirmation } from "./SharedFolderConfirmation";
 
 import type {
+  CsvDelimiterChoice,
+  CsvDelimiterResolution,
+} from "@components/csvDelimiterChoice";
+import type {
   JobRendezvousConfig,
   ProfiledJobInput,
 } from "@psi/jobClient/workInputClient";
 import type { AcceptorConsentStepProps } from "@exchange/AcceptorConsentStep";
-import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
 import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 /**
@@ -33,6 +37,7 @@ export function ConsoleAcceptorConsentStep({
   onUseFile,
   onFileVoided,
   delimiter,
+  onDelimiterChoice,
   keptFileSettings,
   confirmSharedFolder,
   rendezvous,
@@ -45,6 +50,7 @@ export function ConsoleAcceptorConsentStep({
   /** The delimiter moved under the committed file. */
   onFileVoided: () => void;
   delimiter: CsvDelimiterResolution;
+  onDelimiterChoice: (choice: CsvDelimiterChoice) => void;
   /** The kept file's settings, as `alcove config show` lists them. */
   keptFileSettings: WorkingFolderSettingsAnswer | undefined;
   /** Whether the run is over the shared folder mounted here. */
@@ -83,6 +89,13 @@ export function ConsoleAcceptorConsentStep({
             committedFile !== undefined ? { name: committedFile } : undefined
           }
           delimiter={delimiter}
+          delimiterControl={(fileChosen) => (
+            <ChosenFileDelimiterField
+              choice={step.delimiterChoice}
+              onChange={onDelimiterChoice}
+              fileChosen={fileChosen}
+            />
+          )}
           onUse={onUseFile}
           onInvalidate={onFileVoided}
         />

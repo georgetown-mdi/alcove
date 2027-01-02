@@ -939,6 +939,9 @@ export function WebInviterScreen() {
               <DroppedFileIntake
                 delimiter={delimiterChoice}
                 onDelimiterChange={changeDelimiter}
+                fileChosen={
+                  acquired !== undefined || reading || intakeAlert !== undefined
+                }
                 reading={reading}
                 acquired={acquired}
                 readFrom={fileChoice}
