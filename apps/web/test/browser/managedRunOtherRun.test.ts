@@ -204,6 +204,42 @@ test("a removal that says it stops a scheduled run stops it where it met its par
   expect(await getManagedExchange(id)).toBeUndefined();
 });
 
+test("a removal pressed as it says it stops a scheduled run stops that run", async () => {
+  const id = await savedExchange();
+  const { listed, stop } = await startScheduledRun(id);
+  app.render(createElement(SavedExchanges));
+  await page
+    .getByRole("button", { name: "Remove: Riverbend quarterly" })
+    .click();
+  const remove = page.getByRole("button", { name: "Remove", exact: true });
+
+  // The observer is called between the commit that shows the sentence and any
+  // work React leaves for a later task.
+  let pressed = false;
+  const observer = new MutationObserver(() => {
+    const said = document.body.textContent.includes(
+      "Removing the exchange stops it.",
+    );
+    if (pressed || !said) return;
+    pressed = true;
+    listed.enterKeyExchange();
+    (remove.element() as HTMLButtonElement).click();
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+  try {
+    await expect.poll(() => pressed).toBe(true);
+    await expect.poll(() => getManagedExchange(id)).toBeUndefined();
+    await flushPendingUpdates();
+    expect(stop.signal.aborted).toBe(true);
+  } finally {
+    observer.disconnect();
+  }
+});
+
 test("a removal that says the run goes on leaves it", async () => {
   const id = await savedExchange();
   const { listed, stop } = await startScheduledRun(id);
