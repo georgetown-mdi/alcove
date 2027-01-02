@@ -14,6 +14,7 @@ import { mergeUntouchedLines } from "./internal/mergeUntouchedLines.ts";
 import { orderedMapTag } from "./internal/yamlOrderedMapTag.ts";
 import { repeatedKeyCheck } from "./internal/repeatedYamlKeys.ts";
 import {
+  RefusedKeyError,
   walkYamlDocument,
   type YamlDocumentWalk,
 } from "./internal/yamlDocumentWalk.ts";
@@ -95,7 +96,6 @@ const YAML_SYNTAX_ERROR_KINDS: ReadonlyMap<ErrorCode, string> = new Map([
   ["BLOCK_IN_FLOW", "a malformed list or map inside brackets or braces"],
   ["BAD_DQ_ESCAPE", "a bad escape sequence in a double-quoted value"],
   ["KEY_OVER_1024_CHARS", "a key longer than 1024 characters"],
-  ["NON_STRING_KEY", "a key that is a list or map instead of plain text"],
 ]);
 
 const GENERIC_YAML_SYNTAX_ERROR_KIND = "a YAML syntax error";
@@ -120,7 +120,10 @@ function yamlSyntaxPositionOf(error: unknown): YamlSyntaxPosition | undefined {
     line: start.line,
     column: start.col,
     kind:
-      YAML_SYNTAX_ERROR_KINDS.get(error.code) ?? GENERIC_YAML_SYNTAX_ERROR_KIND,
+      error instanceof RefusedKeyError
+        ? error.kind
+        : (YAML_SYNTAX_ERROR_KINDS.get(error.code) ??
+          GENERIC_YAML_SYNTAX_ERROR_KIND),
   };
 }
 
@@ -182,7 +185,10 @@ function yamlParseFailure(
  * first error gets its `linePos`, the one a failure names: `prettyErrors` would
  * also quote the source line in every error.
  */
-function parseYamlDocument(source: string): {
+function parseYamlDocument(
+  source: string,
+  { refuseMerges = false }: SensitiveYamlOptions = {},
+): {
   doc: Document.Parsed;
   bindAliases: YamlDocumentWalk["bindAliases"];
 } {
@@ -198,18 +204,21 @@ function parseYamlDocument(source: string): {
   });
   dropUnused(doc);
   doc.errors = realErrors(doc.errors);
-  const { collectionKeyStart, bindAliases } = walkYamlDocument(doc);
-  if (collectionKeyStart !== undefined)
-    doc.errors.push(
-      new YAMLParseError(
-        [collectionKeyStart, collectionKeyStart + 1],
-        "NON_STRING_KEY",
-        "A list or map as a key",
-      ),
-    );
+  const { refusedKey, bindAliases } = walkYamlDocument(doc, refuseMerges);
+  if (refusedKey !== undefined) doc.errors.push(refusedKey);
   const first = doc.errors.at(0);
   if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
   return { doc, bindAliases };
+}
+
+/** How {@link parseSensitiveYaml} reads a document. */
+export interface SensitiveYamlOptions {
+  /**
+   * Refuse a merge key (`<<`) the library would apply. Set it for a document a
+   * partner may have written. Off by default: an operator's own configuration
+   * may merge.
+   */
+  readonly refuseMerges?: boolean;
 }
 
 /**
@@ -220,9 +229,10 @@ function parseYamlDocument(source: string): {
 export function parseSensitiveYaml(
   source: string,
   fileLabel: SensitiveFileLabel,
+  options?: SensitiveYamlOptions,
 ): unknown {
   try {
-    const { doc, bindAliases } = parseYamlDocument(source);
+    const { doc, bindAliases } = parseYamlDocument(source, options);
     if (doc.errors.length > 0) throw doc.errors[0];
     bindAliases();
     return doc.toJS({ maxAliasCount: SAFE_YAML_OPTIONS.maxAliasCount });

@@ -170,7 +170,7 @@ function readImportDocument(
           "terms can hold; check that you pasted the right file.",
       };
     try {
-      raw = parseSensitiveYaml(text, label);
+      raw = parseSensitiveYaml(text, label, { refuseMerges: true });
     } catch {
       return {
         success: false,

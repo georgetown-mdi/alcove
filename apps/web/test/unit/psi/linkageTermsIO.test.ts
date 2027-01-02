@@ -264,6 +264,14 @@ describe("importLinkageTerms rejection", () => {
   });
 });
 
+test("a YAML 1.1 document is imported, and refused where it merges", () => {
+  const terms = exportLinkageTerms(TERMS, "json");
+  const imported = importLinkageTerms(`%YAML 1.1\n---\n${terms}`);
+  expect(imported).toEqual({ success: true, terms: TERMS });
+  const merging = importLinkageTerms(`%YAML 1.1\n---\n{<<: ${terms}}`);
+  expect(merging.success).toBe(false);
+});
+
 describe("importLinkageTerms on a pasted configuration's cleaning steps", () => {
   // A CLI configuration fanning out last names in its cleaning, the shape
   // docs/EXCHANGE_REFERENCE.md documents for split_on.

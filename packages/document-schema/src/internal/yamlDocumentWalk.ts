@@ -7,14 +7,26 @@ import {
   isPair,
   isScalar,
   type ParsedNode,
+  YAMLParseError,
 } from "yaml";
 
 type AliasTarget = NonNullable<ReturnType<Alias["resolve"]>>;
 
+/** A key the library reads and Alcove refuses, with its `kind` in plain words. */
+export class RefusedKeyError extends YAMLParseError {
+  readonly kind: string;
+
+  constructor(start: number, kind: string) {
+    super([start, start + 1], "NON_STRING_KEY", kind);
+    this.kind = kind;
+  }
+}
+
 /** What one walk of a parsed document finds. */
 export interface YamlDocumentWalk {
-  /** Where the first key that is a list or a map, or an alias of one, starts. */
-  readonly collectionKeyStart: number | undefined;
+  /** The first key that is a list or a map, or an alias of one, or, where
+   * merges are refused, a merge key. */
+  readonly refusedKey: RefusedKeyError | undefined;
   /**
    * Give every alias the node it names, so resolving it does not search the
    * document. The library's own `resolve` still counts the references and
@@ -39,13 +51,25 @@ function startOf(key: ParsedNode): number {
  * with its anchor. The walk is iterative, so it cannot overflow the stack on a
  * document the library reads.
  */
-export function walkYamlDocument(doc: Document.Parsed): YamlDocumentWalk {
+export function walkYamlDocument(
+  doc: Document.Parsed,
+  refuseMerges: boolean,
+): YamlDocumentWalk {
   const anchored = new Map<string, AliasTarget>();
   // Under `undefined`, the aliases that name no anchor before them.
   const aliasesOf = new Map<AliasTarget | undefined, Array<Alias>>([
     [undefined, []],
   ]);
-  let collectionKeyStart: number | undefined;
+  let refusedKey: RefusedKeyError | undefined;
+  const plainMerges = doc.schema.tags.some(
+    (tag) => tag.tag === "tag:yaml.org,2002:merge" && tag.default,
+  );
+  // The library merges a key its merge tag made, and, where that tag is on by
+  // default, any other unquoted `<<`.
+  const isMerge = (key: unknown): boolean =>
+    isScalar(key) &&
+    (key.addToJSMap !== undefined ||
+      (plainMerges && key.type === "PLAIN" && key.value === "<<"));
 
   // The library weighs an anchored node by its contents at each reference
   // until the weight is above zero. `weighted` holds the nodes where it is:
@@ -73,8 +97,17 @@ export function walkYamlDocument(doc: Document.Parsed): YamlDocumentWalk {
     else if (isPair(node)) {
       children = [node.key, node.value];
       const key = isAlias(node.key) ? anchored.get(node.key.source) : node.key;
+      let kind: string | undefined;
       if (isCollection(key))
-        collectionKeyStart ??= startOf(node.key as ParsedNode);
+        kind = "a key that is a list or map instead of plain text";
+      else if (refuseMerges && isMerge(node.key))
+        kind =
+          "an unsupported merge key (<<) instead of settings written out in full";
+      if (kind !== undefined)
+        refusedKey ??= new RefusedKeyError(
+          startOf(node.key as ParsedNode),
+          kind,
+        );
     } else markWeighted(node);
     for (let i = children.length - 1; i >= 0; i--) {
       if (children[i] === null) markWeighted(node);
@@ -99,7 +132,7 @@ export function walkYamlDocument(doc: Document.Parsed): YamlDocumentWalk {
       return resolved;
     };
   return {
-    collectionKeyStart,
+    refusedKey,
     bindAliases: () => {
       for (const [target, aliases] of aliasesOf) {
         const resolve = resolverOf(target);
