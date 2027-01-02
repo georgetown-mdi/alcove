@@ -2185,9 +2185,13 @@ describe("a saved SFTP exchange's folders", () => {
   describe("changed by one party alone", () => {
     const WAIT_MS = 8_000;
     const PAGE_NO_PARTNER =
-      "Your partner did not connect, so nothing was exchanged and none of your records left this device. Agree on a time with your partner and run it again. If your partner was running it too, one of you may use one folder and the other two: check Connection settings on this page.";
+      "Your partner did not connect, so nothing was exchanged and none of " +
+      "your records left this device. Agree on a time with your partner and " +
+      "run it again. If your partner was running it too, you may use one " +
+      "folder while your partner uses two, or the reverse: check Connection " +
+      "settings on this page.";
     const CLI_NO_PARTNER =
-      "Your partner did not arrive in the shared folder on the SFTP server within 8 seconds.\nCheck that you and your partner use the same server and folder: one of you may use one folder and the other two. Then run again; --peer-timeout sets how long to wait.";
+      "Your partner did not arrive in the shared folder on the SFTP server within 8 seconds.\nCheck that you and your partner use the same server and folder: you may use one folder while your partner uses two, or the reverse. Then run again; --peer-timeout sets how long to wait.";
 
     /** Have each party wait {@link WAIT_MS} for the other. */
     async function shortenWaits(cliId: number): Promise<void> {
@@ -2246,7 +2250,7 @@ describe("a saved SFTP exchange's folders", () => {
       ).toBeTruthy();
       expect(exitCode, output).toBe(64);
       expect(output).toMatch(
-        /the folder this side writes to already holds a file, \d+ seconds? old\. Run again once it is more than 1 minute old\. It may be your partner's current file: one of you may use one folder and the other two, so check with them\. Remove it only if no other session is using this path/,
+        /the folder this side writes to already holds a file, \d+ seconds? old\. Run again once it is more than 1 minute old\. It may be your partner's current file: you may use one folder while your partner uses two, or the reverse, so check with them\. Remove it only if no other session is using this path/,
       );
       expect(output).not.toContain("did not finish");
       expect((await recordedRun(id, since)).outcome).toBe("missed");

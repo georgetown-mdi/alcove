@@ -229,7 +229,10 @@ export function vaultKeyStore(
   dependencies: VaultKeyStoreDependencies = {},
 ): VaultKeyStore {
   const fetchFn = dependencies.fetch ?? fetch;
-  const readToken = dependencies.readServiceAccountToken ?? resolveAtSignRef;
+  const readToken =
+    dependencies.readServiceAccountToken ??
+    ((reference: string) =>
+      resolveAtSignRef(reference, SERVICE_ACCOUNT_TOKEN_SETTING));
   const mount = config.mount ?? DEFAULT_VAULT_KV_MOUNT;
   const authMount = config.auth.mount ?? DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT;
   const base = new URL(config.address).origin;

@@ -172,7 +172,7 @@ async function checkSigningKeyLine({ line, run, root, cliParty }) {
     printed,
   );
   expectThat(
-    new RegExp(`Identity: ${SIGNER}\\r?$`, "m").test(read.output),
+    read.output.includes(`Your signing key for ${SIGNER} is at `),
     `The key is not for ${SIGNER}: ${read.output}`,
     printed,
   );

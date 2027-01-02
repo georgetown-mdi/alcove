@@ -14,6 +14,7 @@ import {
 } from "../docLinks";
 import { missingDrive, noDriveFact, noDriveStep } from "../missingDrive";
 import { isUnnamedNetworkFolderError } from "../networkFolder";
+import { mayHoldSecret } from "../util/dataIo";
 import type { SmbMountInput } from "./smbEnvironment";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import {
@@ -320,7 +321,7 @@ export function runMountChecks(
     checks.push(
       fail(
         "mount_readable",
-        `${directory} could not be read${errnoClause(err)}.`,
+        `${mayHoldSecret(directory) ? "the folder given" : directory} could not be read${errnoClause(err)}.`,
         meaning,
         action,
         { blocksRun: true },

@@ -52,9 +52,6 @@ test("parseDurationFlag: a valid value parses to the same ms offset as parseDura
 });
 
 test("parseDurationFlag: a bare integer is rejected naming the flag and the suffixed value", () => {
-  // The pre-migration seconds-only form: the message must name the flag, the
-  // required-suffix rule, and the exact suffixed value to use (the acceptance
-  // criterion's `use 30s`), so migrating an old invocation is mechanical.
   let message = "";
   try {
     parseDurationFlag("--peer-timeout", "30");
@@ -62,9 +59,9 @@ test("parseDurationFlag: a bare integer is rejected naming the flag and the suff
     expect(err).toBeInstanceOf(UsageError);
     message = (err as UsageError).message;
   }
-  expect(message).toContain("--peer-timeout");
-  expect(message).toContain("30s");
-  expect(message).toContain("unit suffix");
+  expect(message).toBe(
+    "--peer-timeout needs a unit. Write 30s for 30 seconds.",
+  );
 });
 
 test("parseDurationFlag: the bare-integer hint echoes a huge value verbatim, not a rounded one", () => {
@@ -92,7 +89,7 @@ test("parseDurationFlag: the bare-integer hint strips leading zeros from its sug
   } catch (err) {
     message = (err as UsageError).message;
   }
-  expect(message).toContain("Use 7s for 7 seconds");
+  expect(message).toContain("Write 7s for 7 seconds.");
   expect(message).not.toContain("007");
 });
 
@@ -171,8 +168,6 @@ test("parseFineDurationFlag: a valid value parses to the same ms offset as parse
 });
 
 test("parseFineDurationFlag: a bare integer is rejected with the same migration hint", () => {
-  // The bare-integer rejection is identical to the coarse flag's: it names the
-  // flag, the required-suffix rule, and the suffixed value to use.
   let message = "";
   try {
     parseFineDurationFlag("--polling-frequency", "100");
@@ -180,9 +175,9 @@ test("parseFineDurationFlag: a bare integer is rejected with the same migration 
     expect(err).toBeInstanceOf(UsageError);
     message = (err as UsageError).message;
   }
-  expect(message).toContain("--polling-frequency");
-  expect(message).toContain("100s");
-  expect(message).toContain("unit suffix");
+  expect(message).toBe(
+    "--polling-frequency needs a unit. Write 100s for 100 seconds.",
+  );
 });
 
 test("parseFineDurationFlag: a malformed value yields a flag-named usage error naming the ms unit", () => {

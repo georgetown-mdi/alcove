@@ -640,6 +640,10 @@ function signedReceiptsOn(
 
 const KEY_SETTING = "key_store";
 
+/** {@link KEY_SETTING} as the report names it: this check reports it only
+ * where no `key_store` is set, so the key is in a file. */
+const KEY_FILE_LABEL = "key file";
+
 /**
  * The problem with the folder `named` names, which holds the key file, if
  * this process cannot write in it: a run writes the rotated key there, and
@@ -1450,7 +1454,7 @@ export function problemsReport(
     const drive = missingDriveToMount(remedy, cause.kind);
     const happened = causeText(setting, cause.kind)(shownCause(cause, relays));
     lines.push(
-      `  ${sanitizeForDisplay(setting)}: ${happened}` +
+      `  ${setting === KEY_SETTING ? KEY_FILE_LABEL : sanitizeForDisplay(setting)}: ${happened}` +
         (drive === undefined ? "" : ` ${sentenceStart(noDriveFact(drive))}`),
       `    To fix, ${
         drive === undefined

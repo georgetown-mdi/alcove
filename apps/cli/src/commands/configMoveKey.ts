@@ -13,7 +13,7 @@ import {
   operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import { readConfigDocument } from "@alcove/party-files/configDocument";
 import { configFileRefusal } from "@alcove/party-files/configInPlaceEdit";
 import { warnIfHardLinked } from "@alcove/party-files/fileUtils";
@@ -257,7 +257,9 @@ export async function moveKeyFileToStore(
   if (keyFile === undefined) {
     const message = messageWithOperatorText`no key file is at ${operatorSuppliedText(
       anchoredPath(keyFilePath),
-    )}, so nothing was moved. Name the key file with --key-file.`;
+    )}, so nothing was moved. If you already moved it, run 'alcove doctor key-store${configFileArgument(
+      configPath,
+    )}' to check. If it is elsewhere, name it with --key-file.`;
     throw operatorUsageError(message);
   }
   const store = configFileVaultKeyStore(keyStoreConfig, configPath);

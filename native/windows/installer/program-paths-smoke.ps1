@@ -78,7 +78,7 @@ public static class AlcoveStandIn {
 
     $key = Join-Path $folder 'signing-key.json'
     $fingerprint = @('signing', 'fingerprint', '--identity-file', $key)
-    Invoke-Alcove 0 'Created signing key' ($fingerprint + @('--identity', 'Smoke Test Agency'))
+    Invoke-Alcove 0 'Made your signing key' ($fingerprint + @('--identity', 'Smoke Test Agency'))
 
     # The Guests group by its SID, since its name differs by language.
     & (Join-Path $env:SystemRoot 'System32\icacls.exe') $key /grant '*S-1-5-32-546:(R)' | Out-Null

@@ -18,16 +18,16 @@ export function redactUrlCredentials(url: URL): string {
  * to the literal value the SFTP layer expects: the WHATWG `URL` parser keeps
  * these percent-encoded, but ssh2 and ssh2-sftp-client consume them verbatim.
  * The decode is all or nothing: a malformed escape (e.g. a lone `%`) is a
- * {@link UsageError} naming the URL through {@link redactUrlCredentials},
- * since the offending component may be the password. Operator-facing
- * behavior: docs/CLI.md#configuration.
+ * {@link UsageError} that repeats no part of the URL, since the offending
+ * component may be the password. Operator-facing behavior:
+ * docs/CLI.md#configuration.
  */
-export function decodeUrlComponent(value: string, url: URL): string {
+export function decodeUrlComponent(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
     throw new UsageError(
-      `malformed percent-encoding in URL: ${redactUrlCredentials(url)}`,
+      "malformed percent-encoding in the URL; write a % sign as %25",
     );
   }
 }

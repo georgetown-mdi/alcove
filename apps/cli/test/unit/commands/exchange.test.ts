@@ -393,7 +393,7 @@ test.each([
   "server-private-key-passphrase",
   "server-host-key-fingerprint",
 ])(
-  "parseArgs names --%s and the absolute path of an @path it cannot read",
+  "parseArgs names --%s and never the text after an @ it cannot read",
   (flag) => {
     const argv = {
       _: [],
@@ -402,7 +402,11 @@ test.each([
       [flag]: "@no-such-credential-file",
     } as unknown as Arguments;
     expect(() => parseArgs(argv)).toThrow(
-      `@no-such-credential-file (${path.resolve("no-such-credential-file")}) in --${flag}`,
+      new UsageError(
+        "A value that starts with @ names a file, and there is no file at " +
+          `the path given for --${flag}. Check that path, then run again. A ` +
+          `relative path starts at ${process.cwd()}.`,
+      ),
     );
   },
 );
@@ -607,7 +611,7 @@ test("loadConfig refuses sftp_relay on a filedrop connection, naming it once", (
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
   expect(() => loadConfig(baseOptions())).toThrow(
-    "is not a valid exchange spec: connection: sftp_relay applies to an " +
+    "has a mistake: connection: sftp_relay applies to an " +
       "sftp connection only; remove it",
   );
 });
@@ -628,7 +632,7 @@ test("loadConfig refuses sftp_relay on a webrtc connection as an sftp-only setti
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
   expect(() => loadConfig(baseOptions())).toThrow(
-    "is not a valid exchange spec: connection: sftp_relay applies to an " +
+    "has a mistake: connection: sftp_relay applies to an " +
       "sftp connection only; remove it",
   );
   expect(() => loadConfig(baseOptions())).not.toThrow(/correct the spelling/);
@@ -664,7 +668,7 @@ test.each([
     saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
     expect(() => loadConfig(baseOptions())).toThrow(UsageError);
     expect(() => loadConfig(baseOptions())).toThrow(
-      `is not a valid exchange spec: Unrecognized key: "${key}"`,
+      `has a mistake: Unrecognized key: "${key}"`,
     );
   },
 );
@@ -700,14 +704,8 @@ test.each([
       }),
     );
     saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
-    const written = reference.slice(1);
-    const absolute = path.isAbsolute(written)
-      ? path.resolve(written)
-      : path.resolve(dir, written);
     expect(() => loadConfig(baseOptions())).toThrow(
-      absolute === written
-        ? `cannot read the @-file reference ${reference} in`
-        : `cannot read the @-file reference ${reference} (${absolute}) in`,
+      `there is no file at the path given for connection.server.${key}.`,
     );
     const result = loadConfig({ ...baseOptions(), [option]: "replaced" });
     if (result.connection.channel !== "sftp") throw new Error("not sftp");
@@ -738,7 +736,10 @@ test("loadConfig still reads the passphrase reference a private-key flag leaves 
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() =>
     loadConfig({ ...baseOptions(), serverPrivateKey: "replaced" }),
-  ).toThrow(`cannot read the @-file reference ${MISSING_PASSPHRASE}`);
+  ).toThrow(
+    "there is no file at the path given for " +
+      "connection.server.private_key_passphrase.",
+  );
   const result = loadConfig({
     ...baseOptions(),
     serverPrivateKey: "replaced",
@@ -916,9 +917,7 @@ test("a config with no linkage_terms is refused, not silently accepted", () => {
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow(
-    "is not a valid exchange spec",
-  );
+  expect(() => loadConfig(baseOptions())).toThrow("has a mistake");
 });
 
 test("a config with an empty linkage_terms.identity is refused, not silently accepted", () => {
@@ -931,9 +930,7 @@ test("a config with an empty linkage_terms.identity is refused, not silently acc
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow(
-    "is not a valid exchange spec",
-  );
+  expect(() => loadConfig(baseOptions())).toThrow("has a mistake");
 });
 
 test("a config whose linkage_terms omit the identity loads, holding none", () => {
@@ -968,7 +965,7 @@ test("a schema-invalid config renders readably, not as a raw ZodError blob", () 
     message = (err as Error).message;
   }
   // The surrounding UsageError wrapper text is preserved.
-  expect(message).toContain("is not a valid exchange spec");
+  expect(message).toContain("has a mistake");
   // The readable `<path>: <message>` form appears, with the multi-issue suffix.
   expect(message).toMatch(/connection\.channel: /);
   expect(message).toContain("(and 1 more)");
@@ -999,7 +996,9 @@ test("throws a UsageError at config load when a preserved @path credential file 
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow("@-file reference");
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "there is no file at the path given for connection.server.password.",
+  );
   // The missing credential file is reported as a credential-access failure, not
   // re-wrapped as an "invalid exchange spec" (a schema error it is not).
   let message = "";
@@ -1008,7 +1007,7 @@ test("throws a UsageError at config load when a preserved @path credential file 
   } catch (err) {
     message = (err as Error).message;
   }
-  expect(message).not.toContain("is not a valid exchange spec");
+  expect(message).not.toContain("has a mistake");
 });
 
 // --- relative paths in the configuration file ---------------------------------
@@ -1054,29 +1053,26 @@ test("loadConfig reads a relative @path credential from the configuration's fold
   expect(keyed.connection.server.privateKey).toBe("folder-private-key");
 });
 
-test("loadConfig names the setting, the path as written, and the absolute path of a missing relative credential file", () => {
+test("loadConfig names the setting of a missing relative credential file and the folder it starts at", () => {
   writeSftpServerConfig({ password: "@secrets/pw" });
   const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
   expect(run).toThrow(UsageError);
   expect(run).toThrow(
-    `cannot read the @-file reference @secrets/pw (${path.join(dir, "secrets", "pw")}) in connection.server.password`,
+    new UsageError(
+      "A value that starts with @ names a file, and there is no file at the " +
+        "path given for connection.server.password. Check that path, then " +
+        `run again. A relative path starts at ${dir}.`,
+    ),
   );
 });
 
-test("loadConfig names a relative reference with .. as written and as joined, uncollapsed", () => {
-  writeSftpServerConfig({ password: "@gone/../pw" });
-  const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
-  expect(run).toThrow(
-    `cannot read the @-file reference @gone/../pw (${dir}${path.sep}gone/../pw) in connection.server.password`,
-  );
-});
-
-test("loadConfig names an empty relative credential file as written and as read", () => {
+test("loadConfig names an empty relative credential file as written", () => {
   fs.writeFileSync(path.join(dir, "pw"), "\n");
   writeSftpServerConfig({ password: "@pw" });
   const run = () => inOtherWorkingDirectory(() => loadConfig(baseOptions()));
   expect(run).toThrow(
-    `the @-file reference @pw (${path.join(dir, "pw")}) in connection.server.password resolved to an empty file`,
+    "the @-file reference @pw in connection.server.password resolved to an " +
+      "empty file",
   );
 });
 
@@ -1412,7 +1408,7 @@ test("a setting nested under a block, which nothing reads, is refused by name", 
   } catch (err) {
     message = (err as Error).message;
   }
-  expect(message).toContain("is not a valid exchange spec");
+  expect(message).toContain("has a mistake");
   expect(message).toContain("deduplicat");
 });
 
@@ -1437,7 +1433,7 @@ test("a strict block's refusal names the key as the config file writes it", () =
     } catch (err) {
       message = (err as Error).message;
     }
-    expect(message, where).toContain("is not a valid exchange spec");
+    expect(message, where).toContain("has a mistake");
     expect(message, where).toContain('Unrecognized key: "zz_probe_key"');
     expect(message, where).not.toContain("zzProbeKey");
   }
@@ -1464,7 +1460,7 @@ test("an authentication block placed under connection is refused, not ignored", 
   } catch (err) {
     message = (err as Error).message;
   }
-  expect(message).toContain("is not a valid exchange spec");
+  expect(message).toContain("has a mistake");
   expect(message).toContain("authentication");
   expect(message).not.toContain(TOKEN_A);
 });
@@ -1687,7 +1683,7 @@ test("loadConfig rejects an unrecognized key in the authentication block", () =>
   fs.writeFileSync(configFile, YAML.stringify(config));
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow("not a valid exchange spec");
+  expect(() => loadConfig(baseOptions())).toThrow("has a mistake");
 });
 
 test.skipIf(process.platform === "win32")(
@@ -1739,22 +1735,12 @@ test("loadConfig hard-stops an expired token before any exchange", () => {
   // The step is the event's `nextStep` and the line beneath the message.
   const message = nextStepBeneathFailure(thrown) ?? "";
   // The inviting party's key file goes first (the offline invite refuses to
-  // overwrite one); the acceptor's is replaced in place by accept. The online
-  // forms are not a recovery route -- they abort on a pre-existing configuration
-  // file, which is exactly what this recovery reuses.
-  expect(message).toContain("one party removes its expired key file and runs");
-  expect(message).toContain("'alcove invite'");
-  expect(message).toContain(
-    "the other runs 'alcove accept INVITATION [INPUT_FILE]', which replaces " +
-      "its key file in place",
+  // overwrite one); the acceptor's is replaced in place by accept. No URL form
+  // is named: one aborts on the configuration file this recovery reuses.
+  expect(message).toBe(
+    "One of you deletes the expired key file and runs alcove invite. The " +
+      "other runs alcove accept with that invitation. Your settings are kept.",
   );
-  expect(message).not.toContain("alcove invite URL");
-  expect(message).not.toContain("alcove accept URL");
-  expect(message).toContain("Each side's configuration is reused");
-  expect(message).toContain("only the secret is replaced");
-  // The remedy is stated in full above, so the message needs no reference to a
-  // repository path the shipped image does not contain.
-  expect(message).not.toContain("docs/CLI.md");
 });
 
 test("loadConfig accepts a not-yet-expired token", () => {
@@ -3311,7 +3297,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
   {
     name: "with no linkage_terms",
     seed: seedConfig({ connection: minimalFiledropConfig.connection }),
-    says: "is not a valid exchange spec",
+    says: "has a mistake",
   },
   {
     name: "with a placeholder SSH username",
@@ -5614,7 +5600,10 @@ test("loadConfig reads nothing from a server.provision block --server-provision 
     }),
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
-  expect(() => loadConfig(baseOptions())).toThrow("missing/provision.token");
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "there is no file at the path given for " +
+      "connection.server.provision.auth.bearer.",
+  );
   expect(() =>
     loadConfig({
       ...baseOptions(),
@@ -5623,7 +5612,7 @@ test("loadConfig reads nothing from a server.provision block --server-provision 
   ).not.toThrow();
 });
 
-test("parseArgs names the absolute path of a ~ @path it cannot read", () => {
+test("parseArgs names an @path that holds something it cannot read, as typed", () => {
   const argv = {
     _: [],
     $0: "alcove",
@@ -5631,7 +5620,9 @@ test("parseArgs names the absolute path of a ~ @path it cannot read", () => {
     "server-password": "@~",
   } as unknown as Arguments;
   expect(() => parseArgs(argv)).toThrow(
-    `@~ (${os.homedir()}) in --server-password`,
+    "The file ~, given for --server-password, could not be read (illegal " +
+      "operation on a directory, EISDIR). Name a file you can read, then run " +
+      "again.",
   );
 });
 

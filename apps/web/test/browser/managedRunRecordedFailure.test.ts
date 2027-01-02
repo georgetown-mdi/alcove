@@ -189,7 +189,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     [
       "file-handling-mismatch",
       "Your partner handles the exchange files differently",
-      "one of you may use one folder and the other two",
+      "you may use one folder while your partner uses two, or the reverse",
     ],
     [
       "other-run-files",

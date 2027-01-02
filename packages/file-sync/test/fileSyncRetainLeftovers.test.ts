@@ -949,7 +949,8 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
     expect((err as Error).message).toBe(
       "the folder this side writes to already holds a file, 1 minute old. Run " +
         "again once it is more than 2 minutes old. It may be your partner's " +
-        "current file: one of you may use one folder and the other two, so " +
+        "current file: you may use one folder while your partner uses two, " +
+        "or the reverse, so " +
         "check with them. Remove it only if no other session is using this " +
         "path",
     );

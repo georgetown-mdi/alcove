@@ -2719,7 +2719,7 @@ export const metYoungestPartnerFileStep = ({
  * failure that does not show it: neither side reads the other's folders.
  */
 export const ONE_FOLDER_AGAINST_TWO =
-  "one of you may use one folder and the other two";
+  "you may use one folder while your partner uses two, or the reverse";
 
 /**
  * {@link ONE_FOLDER_AGAINST_TWO} for two sides that differ in whether they keep

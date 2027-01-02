@@ -244,7 +244,8 @@ test.skipIf(process.platform === "win32")(
         ?.problem,
     ).toBe("missing");
     expect((await refusalOver(loop)).message).toContain(
-      `It could not be read (ELOOP). ${FIX_OR_MOVE_ASIDE}`,
+      "It could not be read (too many symbolic links encountered, ELOOP). " +
+        FIX_OR_MOVE_ASIDE,
     );
     expect(
       (await refusalOver(path.join(loop, ".alcove.key"))).message,
@@ -528,8 +529,8 @@ test("a key file on storage that does not answer is not to be removed", async ()
     store,
   ).catch((err: unknown) => err);
   expect((refusal as Error).message).toContain(
-    "It could not be read (EIO). Make the folder holding the key file " +
-      "reachable again, then run the same command again.",
+    "It could not be read (i/o error, EIO). Make the folder holding the key " +
+      "file reachable again, then run the same command again.",
   );
   expect((refusal as Error).message).not.toContain("remove");
 });
@@ -760,9 +761,12 @@ test("an object with an issues array that is not the library's schema failure pa
   await expect(keyFileFromInvitation(encoded, plainStore)).rejects.toBe(plain);
 });
 
-test.each(["EACCES", "EPERM"])(
+test.each([
+  ["EACCES", "permission denied"],
+  ["EPERM", "operation not permitted"],
+])(
   "a %s on the key file is refused to make it readable, never to remove it",
-  async (code) => {
+  async (code, words) => {
     const keyPath = path.join(dir, ".alcove.key");
     fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
     const encoded = await encodeInvitation(inviteToken());
@@ -779,8 +783,8 @@ test.each(["EACCES", "EPERM"])(
     expect((refusal as Error).message).toBe(
       `--invitation wrote nothing: the key file at ${keyPath} holds an ` +
         "entry that is not a key file this run can read. It could not be " +
-        `read (${code}). Make the key file readable by the account this ` +
-        "run uses, then run the same command again.",
+        `read (${words}, ${code}). Make the key file readable by the ` +
+        "account this run uses, then run the same command again.",
     );
     expect((refusal as Error).message).not.toContain("remove");
     expect((refusal as Error).cause).toBe(systemError);
@@ -829,7 +833,7 @@ test("a directory at the key path is refused with exit 64, naming the path and t
   expect(refusal.message).toBe(
     `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
       "that is not a key file this run can read. It could not be read " +
-      `(EISDIR). ${FIX_OR_MOVE_ASIDE}`,
+      `(illegal operation on a directory, EISDIR). ${FIX_OR_MOVE_ASIDE}`,
   );
   expect(snapshot(keyPath)).toEqual(before);
 });
@@ -843,7 +847,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     try {
       const refusal = await refusalOver(keyPath);
       expect(refusal.message).toContain(keyPath);
-      expect(refusal.message).toContain("(EACCES)");
+      expect(refusal.message).toContain("(permission denied, EACCES)");
       expect(refusal.message).toContain("Make the key file readable");
       expect(refusal.message).not.toContain("remove");
       expect(refusal.message).not.toContain(TOKEN);

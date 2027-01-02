@@ -70,7 +70,13 @@ const POLL_INTERVAL = "connection.options.poll_interval_ms";
 const SIGNING_MODE = "signing.mode";
 const CONNECTION_PER_POLL = "connection.options.connection_per_poll";
 
-/** `text` as the file holds it at `name`, where the schema takes `kinds`. */
+/**
+ * `text` as the file holds it at `name`, where the schema takes `kinds`.
+ *
+ * @throws {UsageError} for a setting that takes only a number, or only true or
+ *   false, given anything else. It does not repeat `text`, which may be a
+ *   secret.
+ */
 function valueOf(
   name: string,
   text: string,
@@ -82,6 +88,12 @@ function valueOf(
   if (kinds.has("integer") && /^-?\d+(\.\d+)?$/.test(word)) return Number(word);
   if (kinds.has("list") && word.startsWith("["))
     return parseSensitiveYaml(word, `the value of ${name}`) as string[];
+  if (kinds.size === 1 && kinds.has("integer"))
+    throw new UsageError(
+      `${name} takes a number${name.endsWith("_ms") ? ", such as 5000" : ""}.`,
+    );
+  if (kinds.size === 1 && kinds.has("boolean"))
+    throw new UsageError(`${name} takes true or false.`);
   return text;
 }
 

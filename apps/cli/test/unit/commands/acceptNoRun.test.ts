@@ -1124,7 +1124,10 @@ describe("handler: an acceptance that stops", () => {
       }
       expect(exitCalls).toEqual([[exitCodeForError(runRefusal)]]);
       const stderr = stdio.stderrWrites.join("");
-      expect(stderr).toContain("missing-password");
+      expect(stderr).toContain(
+        "there is no file at the path given for the SFTP password",
+      );
+      expect(stderr).not.toContain("missing-password");
       expect(stderr).not.toContain(OUTBOUND_SEND_LABEL);
       expect(fs.existsSync(argv["config-file"] as string)).toBe(false);
       expect(fs.existsSync(argv["key-file"] as string)).toBe(false);
@@ -4065,8 +4068,9 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           const { exitCalls, stderr } = await refusedHandler(argv);
           expect(exitCalls).toEqual([[64]]);
           expect(stderr).toContain(
-            "could not write your signing settings into " +
-              `${path.join(dir, shown, "alcove.yaml")} for this acceptance`,
+            "could not write your signing settings into the configuration " +
+              "for this acceptance: config file " +
+              `${path.join(dir, shown, "alcove.yaml")} could not be written`,
           );
           expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
         } finally {

@@ -79,7 +79,7 @@ import {
   displayTermsSummary,
   type ConfiguredTermsSummary,
 } from "../termsSummary";
-import { resolveAtSignRefs } from "../util/atSignRefs";
+import { resolveAtSignArgument } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
@@ -171,18 +171,7 @@ export function builder(cmd: Argv): Argv {
 
 /** The update argument, read from an `@path` where it names one. */
 function readUpdateArgument(raw: string): string {
-  let resolved: unknown;
-  try {
-    resolved = resolveAtSignRefs(raw);
-  } catch (err) {
-    throw new UsageError(
-      `could not read the terms update from ${raw}: ` +
-        (err instanceof Error ? err.message : String(err)),
-    );
-  }
-  if (typeof resolved !== "string")
-    throw new UsageError("the terms update must be a string");
-  return stripInvitationWhitespace(resolved);
+  return stripInvitationWhitespace(resolveAtSignArgument(raw));
 }
 
 /** Whether `updateArgument` is an `@path` naming the file at `filePath`. */

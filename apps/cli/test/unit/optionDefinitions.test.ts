@@ -180,12 +180,14 @@ test("hostKeyFingerprintFlag: an @file reference resolving to a malformed value 
   expect(run).toThrow(ref);
 });
 
-test("hostKeyFingerprintFlag: a missing @file reference is a UsageError naming the reference", () => {
+test("hostKeyFingerprintFlag: a missing @file reference is a UsageError naming the flag", () => {
   const ref = `@${path.join(dir, "absent.txt")}`;
   const run = (): string | string[] | undefined =>
     hostKeyFingerprintFlag(argv({ "server-host-key-fingerprint": ref }));
   expect(run).toThrow(UsageError);
-  expect(run).toThrow(ref);
+  expect(run).toThrow(
+    "there is no file at the path given for --server-host-key-fingerprint.",
+  );
 });
 
 test("hostKeyFingerprintFlag: a repeated flag pins each value given", () => {

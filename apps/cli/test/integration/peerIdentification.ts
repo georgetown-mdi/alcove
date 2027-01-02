@@ -24,14 +24,15 @@ export const displayLinks = (error: unknown): string[] =>
   sanitizeErrorForDisplay(error).split("\ncaused by: ");
 
 /**
- * How many times one failure was diagnosed, counted by the catalog sentence
- * each diagnosis opens with. That link rather than the peer's excerpt: a chain
+ * How many times the operator reads one failure's diagnosis, counted by the
+ * catalog sentence it opens with, which the probe's own message can lead. That
+ * link rather than the peer's excerpt: a chain
  * holding two diagnoses outruns the display boundary's cause-depth cap, which
  * drops the second excerpt while both sentences, ahead of it, still render.
  */
 export const diagnosisCount = (links: string[]): number =>
   links.filter((link) =>
-    /^The SFTP server (did not identify|never identified) itself:/.test(link),
+    /The SFTP server (did not identify|never identified) itself:/.test(link),
   ).length;
 
 /**

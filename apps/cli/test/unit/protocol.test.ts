@@ -3517,7 +3517,8 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
   expect(renderFailureForOperator(err)).toBe(
     "Your partner did not arrive in the shared folder within 2 seconds.\n" +
       "Check that you and your partner use the same folder and " +
-      "that it is syncing: one of you may use one folder and the other two. " +
+      "that it is syncing: you may use one folder while your partner uses " +
+      "two, or the reverse. " +
       "Then run again; --peer-timeout sets how long to wait.",
   );
 });

@@ -251,7 +251,7 @@ test("validateInvite: offline rejects a missing input file as not found", async 
   ).rejects.toBeInstanceOf(InputNotFoundError);
 });
 
-test("validateInvite: a missing input that is a URL is named without its credentials", async () => {
+test("validateInvite: a missing input that is a URL is not repeated", async () => {
   // A mistyped scheme is not a server URL, so it arrives as the input path.
   const resolvedCases = [
     { mode: "offline", input: "sfpt://alice:hunter2@host.example/drop" },
@@ -276,7 +276,8 @@ test("validateInvite: a missing input that is a URL is named without its credent
     expect(thrown).toBeInstanceOf(InputNotFoundError);
     const rendered = sanitizeErrorForDisplay(thrown);
     expect(rendered).toBe(
-      "sfpt://host.example/drop does not exist. Name a file on this computer.",
+      "The input given is not the name of a file Alcove can read. Name a " +
+        "file on this computer.",
     );
     expect(rendered).not.toContain("alice");
     expect(rendered).not.toContain("hunter2");
@@ -5181,7 +5182,7 @@ describe("handler: when an online invitation is printed", () => {
       },
     );
     expect(printed).toEqual([]);
-    expect(stderr).not.toContain("Share this invitation");
+    expect(stderr).not.toContain("Send this invitation");
     expect(stderr).not.toContain("waiting for the partner to accept");
     expect(exitCode).toBe(69);
   });
@@ -5693,7 +5694,11 @@ describe("handler: an @path connection credential on an online invite", () => {
           ),
         ).rejects.toThrow("exit:64");
         expect(exit).toHaveBeenCalledWith(64);
-        expect(stdio.stderrWrites.join("")).toContain("credential.secret");
+        expect(stdio.stderrWrites.join("")).toContain(
+          kind === "empty"
+            ? "credential.secret in the SFTP "
+            : "there is no file at the path given for the SFTP ",
+        );
         expect(logSpy).not.toHaveBeenCalled();
         expect(stdio.stdoutWrites.join("")).toBe("");
         expect(runOnlineBootstrapMock).not.toHaveBeenCalled();

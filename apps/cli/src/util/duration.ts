@@ -121,9 +121,8 @@ function parseDurationFlagWith(
     // hint; leading zeros go, since 007s parses as 7s.
     const canonical = trimmed.replace(/^0+(?=\d)/, "");
     throw new UsageError(
-      `${flag} no longer accepts a bare number of seconds; durations need a ` +
-        `unit suffix (s, m, h, or d). Use ${canonical}s for ${canonical} ` +
-        `seconds.`,
+      `${flag} needs a unit. Write ${canonical}s for ${canonical} ` +
+        `second${canonical === "1" ? "" : "s"}.`,
     );
   }
   try {

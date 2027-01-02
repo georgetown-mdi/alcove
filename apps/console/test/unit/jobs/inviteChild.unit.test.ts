@@ -443,7 +443,7 @@ describe("a kept alcove.yaml the console cannot read", () => {
     [
       "names no exchange",
       "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n",
-      /alcove\.yaml is not a valid exchange spec/,
+      /alcove\.yaml has a mistake/,
     ],
     [
       "is not YAML",

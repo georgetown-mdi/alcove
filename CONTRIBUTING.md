@@ -229,6 +229,13 @@ not add one. Rationale and what the report covers: [docs/TESTING.md](docs/TESTIN
           issued before the primary routes existed, and the `alcoveBenchStep`
           history-state marker is the same kind of key for entries the deployed
           build already wrote; both keep the word.
+      exchange spec                  -> alcove.yaml / configuration
+          This and the five entries below it are for user-visible text.
+      linkage terms                  -> terms
+      exchange directory             -> shared folder
+      payload columns                -> columns you send
+      peer                           -> partner
+      out-of-band channel            -> a channel you trust, such as encrypted email
       battery                        -> the checks / the run
           The doctor code's own words (`apps/cli/src/doctor`): "the checks" for the
           set, "the run" for one execution of them ("stopped the battery" becomes

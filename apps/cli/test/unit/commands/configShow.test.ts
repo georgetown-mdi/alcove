@@ -878,7 +878,7 @@ describe("alcove config show refuses", () => {
           ...SFTP_CONFIG,
           connection: { ...SFTP_CONFIG.connection, channel: "ftp" },
         }),
-      /is not a valid exchange spec: connection/,
+      /has a mistake: connection/,
     ],
     [
       "an sftp server with no host",

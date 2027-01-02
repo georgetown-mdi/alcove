@@ -190,7 +190,7 @@ test("an expired shared secret is shown with a new invitation as its remedy, and
         /^key_store: The shared secret in .*\.alcove\.key has expired\.$/,
       ) as string,
       remedy: expect.stringMatching(
-        /^To fix, remove the expired key file and make a new shared secret/,
+        /^To fix, one of you deletes the expired key file and runs alcove invite\./,
       ) as string,
     },
   ]);

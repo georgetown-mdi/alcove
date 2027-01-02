@@ -437,12 +437,7 @@ export function persistFilledPayloadReceive(
         try {
           doc.setIn(field, receive);
         } catch {
-          throw configFileRefusal(
-            configPath,
-            "was left unchanged: linkage_terms.payload is not a block of " +
-              "settings. Remove it, or write its settings on indented lines " +
-              "below it, then run again.",
-          );
+          throw payloadNotABlock(configPath);
         }
         removeUnsetPayloadReceiveNote(doc);
       },
@@ -451,6 +446,17 @@ export function persistFilledPayloadReceive(
   } catch (err) {
     throw payloadColumnsNotRecorded(unrecordedReason(err));
   }
+}
+
+/** The refusal of a write below a `linkage_terms.payload` that holds a value
+ * in place of settings. */
+function payloadNotABlock(configPath: string): UsageError {
+  return configFileRefusal(
+    configPath,
+    "was left unchanged: linkage_terms.payload is not a block of settings. " +
+      "Remove it, or write its settings on indented lines below it, then run " +
+      "again.",
+  );
 }
 
 /**
@@ -499,10 +505,14 @@ export function persistStatedPayloadSend(
     (doc) => {
       if (!isMap(doc.get("linkage_terms", true)))
         throw configFileRefusal(configPath, "holds no linkage_terms mapping.");
-      doc.setIn(
-        field,
-        doc.createNode(send.map((column) => snakeizeKeys(column))),
+      const columns = doc.createNode(
+        send.map((column) => snakeizeKeys(column)),
       );
+      try {
+        doc.setIn(field, columns);
+      } catch {
+        throw payloadNotABlock(configPath);
+      }
     },
     { writes: [field], ...(anchorRefusal !== undefined && { anchorRefusal }) },
   );

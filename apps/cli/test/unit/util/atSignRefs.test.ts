@@ -17,10 +17,12 @@ import {
   applyConnectionCredentials,
   readConnectionCredentials,
   resolveAtSignRef,
-  resolveAtSignRefs,
   resolveExchangeSpecRefs,
   turnProviderTokenCharacterRefusal,
 } from "../../../src/util/atSignRefs";
+
+/** The setting the references below stand for. */
+const SETTING = "connection.server.password";
 
 let dir: string;
 let prevHome: string | undefined;
@@ -39,13 +41,13 @@ afterEach(() => {
 });
 
 test("returns a literal (non-@) value unchanged", () => {
-  expect(resolveAtSignRefs("plain")).toBe("plain");
+  expect(resolveAtSignRef("plain", SETTING)).toBe("plain");
 });
 
 test("reads an @file reference and trims surrounding whitespace", () => {
   const p = path.join(dir, "secret.txt");
   fs.writeFileSync(p, "  s3cret\n");
-  expect(resolveAtSignRefs(`@${p}`)).toBe("s3cret");
+  expect(resolveAtSignRef(`@${p}`, SETTING)).toBe("s3cret");
 });
 
 test.skipIf(process.platform === "win32")(
@@ -54,30 +56,26 @@ test.skipIf(process.platform === "win32")(
     // os.homedir() ignores $HOME here
     process.env.HOME = dir;
     fs.writeFileSync(path.join(dir, "id_rsa"), "KEYDATA\n");
-    expect(resolveAtSignRefs("@~/id_rsa")).toBe("KEYDATA");
+    expect(resolveAtSignRef("@~/id_rsa", SETTING)).toBe("KEYDATA");
   },
 );
 
-test("recurses into objects and arrays", () => {
-  const p = path.join(dir, "v.txt");
-  fs.writeFileSync(p, "V");
-  expect(resolveAtSignRefs({ a: `@${p}`, b: ["x", `@${p}`] })).toEqual({
-    a: "V",
-    b: ["x", "V"],
-  });
-});
-
-test("a missing @file reference is a UsageError naming the reference", () => {
+test("a missing @file reference is a UsageError naming the setting alone", () => {
   const missing = `@${path.join(dir, "absent")}`;
-  expect(() => resolveAtSignRef(missing)).toThrow(UsageError);
-  expect(() => resolveAtSignRef(missing)).toThrow(missing);
+  expect(() => resolveAtSignRef(missing, SETTING)).toThrow(
+    new UsageError(
+      "A value that starts with @ names a file, and there is no file at the " +
+        "path given for connection.server.password. Check that path, then run " +
+        "again.",
+    ),
+  );
 });
 
 test("an empty (or whitespace-only) @file reference is a UsageError", () => {
   const ref = `@${path.join(dir, "blank")}`;
   fs.writeFileSync(path.join(dir, "blank"), "   \n");
-  expect(() => resolveAtSignRef(ref)).toThrow(UsageError);
-  expect(() => resolveAtSignRef(ref)).toThrow(ref);
+  expect(() => resolveAtSignRef(ref, SETTING)).toThrow(UsageError);
+  expect(() => resolveAtSignRef(ref, SETTING)).toThrow(ref);
 });
 
 // --- read then apply ---------------------------------------------------------
@@ -498,7 +496,10 @@ test.each(["sftp", "webrtc"] as const)(
       },
     });
     expect(() => resolveExchangeSpecRefs(spec)).toThrow(UsageError);
-    expect(() => resolveExchangeSpecRefs(spec)).toThrow(missing);
+    expect(() => resolveExchangeSpecRefs(spec)).toThrow(
+      "there is no file at the path given for " +
+        "connection.server.provision.auth.bearer.",
+    );
   },
 );
 
@@ -561,7 +562,7 @@ test("resolveExchangeSpecRefs reads a provider turn entry's api_token from its @
 test("resolveExchangeSpecRefs refuses a missing or empty api_token file by its reference", () => {
   const missing = `@${path.join(dir, "absent")}`;
   expect(() => resolveExchangeSpecRefs(specWithTurnToken(missing))).toThrow(
-    `cannot read the @-file reference ${missing}`,
+    "there is no file at the path given for connection.turn[0].api_token.",
   );
   expect(() =>
     resolveExchangeSpecRefs(specWithTurnToken(atFile("empty-token", "\n"))),
@@ -622,7 +623,7 @@ test.each(UNSENDABLE_TOKENS)(
   },
 );
 
-test("names the path the system tried for a relative reference through a link and a ..", () => {
+test("names the folder a relative reference through a link and a .. starts at", () => {
   fs.mkdirSync(path.join(dir, "sub"));
   fs.symlinkSync(path.join(dir, "sub"), path.join(dir, "link"));
   const previous = process.cwd();
@@ -630,7 +631,7 @@ test("names the path the system tried for a relative reference through a link an
   try {
     expect(() =>
       resolveAtSignRef("@link/../missing", "--server-password"),
-    ).toThrow(`(${process.cwd()}${path.sep}link/../missing)`);
+    ).toThrow(`A relative path starts at ${process.cwd()}.`);
   } finally {
     process.chdir(previous);
   }

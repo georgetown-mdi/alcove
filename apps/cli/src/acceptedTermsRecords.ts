@@ -195,9 +195,7 @@ export function writeAcceptedPin(
 ): void {
   const refresh = refuseLocalWriteFault(
     command,
-    {
-      what: messageWithOperatorText`your partner's signing fingerprint into ${operatorSuppliedText(configPath)}`,
-    },
+    { what: "your partner's signing fingerprint into the configuration" },
     () => persistAcceptedPartnerFingerprint(configPath, fingerprint),
   );
   const notice = acceptedPinNotice(refresh, fingerprint, configPath);

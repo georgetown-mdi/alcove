@@ -8,6 +8,7 @@ import {
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
 } from "@alcove/linkage-terms/metadata";
 import {
+  CSV_DELIMITER_DETECT,
   separatorInSingleColumn,
   singleColumnDelimiterClause,
 } from "@alcove/csv/csvDelimiter";
@@ -192,6 +193,16 @@ function renameColumnRemedy(
     `under ${[...blocks].join(" and ")}.`
   );
 }
+
+/**
+ * The remedy in place of {@link renameColumnRemedy} where the header read as
+ * one column and the configuration names several the CSV lacks: no renaming
+ * makes one column several.
+ */
+const NAME_SEPARATOR_REMEDY =
+  "set the CSV delimiter to your file's separator, or to " +
+  `\`${CSV_DELIMITER_DETECT}\` to take it from the file, with ` +
+  "--csv-delimiter or csv_delimiter in the configuration, and run again.";
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -657,6 +668,7 @@ export function checkLinkageSatisfiability(
   const closing =
     (lacksDeclaredType ? messaging.noConfigurationRemedy : undefined) ??
     messaging.blockRemedy;
+  const separatorHidColumns = columns.length === 1 && renamed.size > 1;
   // A renamed column alone needs no new terms.
   const renameAlone =
     renamed.size > 0 &&
@@ -678,7 +690,11 @@ export function checkLinkageSatisfiability(
         ...(declareType ? [DECLARE_COLUMN_TYPE_REMEDY] : []),
         ...(declareType && fieldRemedy !== undefined ? [fieldRemedy] : []),
         ...(renamed.size > 0
-          ? [renameColumnRemedy(renamed, renamedIn, messaging.configPath)]
+          ? [
+              separatorHidColumns
+                ? NAME_SEPARATOR_REMEDY
+                : renameColumnRemedy(renamed, renamedIn, messaging.configPath),
+            ]
           : []),
         ...(remedies.length > 0
           ? [`${remedies.join(" and ")}, ${closing}`]
@@ -696,7 +712,11 @@ export function checkLinkageSatisfiability(
       ? `this CSV cannot satisfy every linkage key the ${messaging.source} ` +
         `declares: ${shortfall}. ${messaging.blockConsequence}`
       : (
-          `${lead}, so ${shortfall}. ` + singleColumnDelimiterClause(columns)
+          `${lead}, so ${shortfall}. ` +
+          (separatorHidColumns
+            ? "This input read as a single column with the delimiter in " +
+              "effect, so its fields may be separated by a different character."
+            : singleColumnDelimiterClause(columns))
         ).trimEnd(),
     remedyLine,
   ];

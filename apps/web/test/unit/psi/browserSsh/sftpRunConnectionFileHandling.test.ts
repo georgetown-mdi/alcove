@@ -191,7 +191,8 @@ describe("a browser SFTP run that found only an older file of the partner's", ()
     "A file from your partner is in the folder, but it is older than this " +
     "run accepts, so it was taken for an earlier exchange's. Ask your " +
     "partner to start their run again, then try again. If they are running " +
-    "it now, one of you may use one folder and the other two, so check with " +
+    "it now, you may use one folder while your partner uses two, or the " +
+    "reverse, so check with " +
     "them.";
 
   async function runOverOlderHello(): Promise<unknown> {
@@ -239,8 +240,9 @@ describe("a browser SFTP run that found only an older file of the partner's", ()
     const failure = failureFor("exchange", error, { seat: "inviter" });
     expect(failure).toMatchObject({ partnerNoShow: true });
     expect(failure.message).toContain(
-      "None of your data was sent. If your partner was running it too, one " +
-        "of you may use one folder and the other two: ask them to use the " +
+      "None of your data was sent. If your partner was running it too, you " +
+        "may use one folder while your partner uses two, or the reverse: ask " +
+        "them to use the " +
         "folders the invitation names.",
     );
   });
@@ -281,8 +283,9 @@ describe("a browser SFTP run whose tab closed while it waited, in separate folde
         message:
           "The folder you write to, /to-partner, already holds a file, 1 " +
           `second old: ${LEFTOVER}. Try again once it is more than 1 hour ` +
-          "old. It may be your partner's current file: one of you may use one " +
-          "folder and the other two, so check with them. Delete it on the " +
+          "old. It may be your partner's current file: you may use one " +
+          "folder while your partner uses two, or the reverse, so check with " +
+          "them. Delete it on the " +
           "server only if no other run is using this folder.",
         retry: "offered",
       });

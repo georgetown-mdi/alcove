@@ -698,7 +698,10 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       const caught = openInputFailure(file);
       expect(caught).not.toBeInstanceOf(InputNotFoundError);
       expect(caught).toBeInstanceOf(Error);
-      expect((caught as Error).message).toBe(`${file} cannot be read (EACCES)`);
+      expect((caught as Error).message).toBe(
+        `${file} cannot be read (permission denied, EACCES)`,
+      );
+      expect((caught as Error).cause).toBeUndefined();
       expect(annotatedExitCode(caught)).toBe(69);
       expect(exitCodeForError(caught)).toBe(69);
     } finally {

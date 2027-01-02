@@ -11,10 +11,7 @@ import {
 } from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
-import type {
-  SigningCertificate,
-  SigningIdentity,
-} from "@alcove/signing/signingIdentity";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   pathsNameOneFile,
@@ -22,11 +19,8 @@ import {
 } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
-  isDefaultLocation,
   locateOwnSigningIdentity,
-  SIGNING_IDENTITY_EXPLAINED,
   signingFolderOptionalNote,
-  signingIdentitySourceWords,
   unavailableSigningIdentityError,
   warnOfSigningIdentityLocation,
 } from "@alcove/party-files/signingIdentityLocation";
@@ -240,15 +234,16 @@ function report(
   replaced: { newKeyWarned: boolean; previousFingerprint?: string },
 ): void {
   const cert = identity.certificate;
-  const where = isDefaultLocation(location)
-    ? `, ${signingIdentitySourceWords(location.source)}`
-    : "";
+  const keyFor = `signing key for ${redactAndDisplayPartyIdentity(cert.identity)}`;
+  const at = shownPath(location.path);
   log.info(
-    `${action} signing key at ${shownPath(location.path)}${where}. It signs with ${signsWith(cert)}.`,
+    (action === "Loaded"
+      ? `Your ${keyFor} is at ${at}.`
+      : `Made ${action === "Created" ? "your" : "a new"} ${keyFor} at ${at}.`) +
+      " Keep it private." +
+      (isDualCertificate(cert) ? "" : " It signs with ECDSA P-256 alone."),
   );
-  log.info(`  Identity: ${redactAndDisplayPartyIdentity(cert.identity)}`);
   if (action === "Created") {
-    log.info(SIGNING_IDENTITY_EXPLAINED);
     const optional = signingFolderOptionalNote(location);
     if (optional !== undefined) log.info(optional);
   }
@@ -265,21 +260,9 @@ function report(
           ? ""
           : ` ${previousFingerprintNote(replaced.previousFingerprint)}`),
     );
-  log.info(
-    "An invitation you create states this fingerprint, and a partner who " +
-      "accepts it pins it as signing.partner_fingerprint. Keep the signing key " +
-      "file private (it holds your signing private key).",
-  );
   // Printed last so on an interactive terminal it follows the line about the
-  // invitation stating it.
+  // key.
   printResult(json, { fingerprint, boundIdentity: cert.identity });
-}
-
-/** What a certificate's holder signs with, as the report names it. */
-function signsWith(certificate: SigningCertificate): string {
-  return isDualCertificate(certificate)
-    ? "ECDSA P-256 and ML-DSA-87"
-    : "ECDSA P-256 alone";
 }
 
 /**

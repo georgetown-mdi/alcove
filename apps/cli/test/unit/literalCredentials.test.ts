@@ -228,6 +228,19 @@ describe("commandLineLiteralCredentialNotice", () => {
     ).toBeUndefined();
   });
 
+  test.each([
+    "sftp://user:P@ss#word1@host/x",
+    "sftp://user:P@ss?word1@host/x",
+    "sftp://user:P@ss/word1@host/x",
+  ])("%s, whose password is cut short, is not the example", (url) => {
+    const notice = noticeFor({}, new URL(url));
+    expect(notice).toContain(
+      "e.g. sftp://user@host/path --server-password @./sftp-password.txt.",
+    );
+    expect(notice).not.toContain("word1");
+    expect(notice).not.toContain("ss#");
+  });
+
   test("a URL password percent-encoding an @path is a reference", () => {
     expect(
       noticeFor({}, new URL("sftp://alice:%40.%2Fpw.txt@host/drop")),

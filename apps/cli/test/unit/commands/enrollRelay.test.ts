@@ -446,7 +446,8 @@ test("a TURN credential reference it cannot read is refused before the key store
       transport: { fetch: registrar.fetch },
     });
     await expect(enrolled).rejects.toThrow(
-      `@missing/turn-pw (${path.join(dir, "missing", "turn-pw")})`,
+      "there is no file at the path given for connection.turn[1].credential. " +
+        `Check that path, then run again. A relative path starts at ${dir}.`,
     );
   } finally {
     vi.unstubAllGlobals();

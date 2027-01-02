@@ -124,7 +124,7 @@ test.each([
 
 test("a folder that is not text, or not stated, is refused by the schema's own words", () => {
   for (const folders of [{ path: 5 }, {}])
-    expect(refusal(folders).message).toContain("is not a valid exchange spec");
+    expect(refusal(folders).message).toContain("has a mistake");
 });
 
 /** `message` with each quoted run, doubled quotes included, left out. */

@@ -2195,8 +2195,12 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain("this CSV has no column ssn");
     expect(stderr).toContain(
       "This input read as a single column with the delimiter in effect, so " +
-        "its fields may be separated by a different character",
+        "its fields may be separated by a different character.\nTo fix: set " +
+        "the CSV delimiter to your file's separator, or to `detect` to take " +
+        "it from the file, with --csv-delimiter or csv_delimiter in the " +
+        "configuration, and run again.",
     );
+    expect(stderr).not.toContain("ename the column");
     expect(promptConfirmMock).not.toHaveBeenCalled();
     expectUnchanged(files);
   });
@@ -4020,7 +4024,9 @@ describe("alcove accept over a kept configuration and its key file", () => {
       }
       expect(result.exitCalls).toEqual([[64]]);
       expect(result.stderr).toContain(
-        `@missing/pw (${pathAsDisplayed(path.join(dir, "missing", "pw"))}) in connection.server.password`,
+        "there is no file at the path given for connection.server.password. " +
+          "Check that path, then run again. A relative path starts at " +
+          `${pathAsDisplayed(dir)}.`,
       );
       expectUnchanged(files);
       expect(saveKeyFileMock).not.toHaveBeenCalled();

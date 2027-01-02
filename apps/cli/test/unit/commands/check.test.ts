@@ -1492,7 +1492,7 @@ describe("alcove check refuses", () => {
           ...filedropConfig(),
           connection: { channel: "ftp", path: shared },
         }),
-      /is not a valid exchange spec: connection/,
+      /has a mistake: connection/,
     ],
   ];
 

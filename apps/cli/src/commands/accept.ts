@@ -262,7 +262,9 @@ import {
 } from "./provision";
 import {
   connectionFromURL,
+  isUnreadableServerAddress,
   looksLikeUrl,
+  unreadableServerAddressError,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
 import { refuseMissingUrlFolders } from "../connection/missingFolders";
@@ -581,6 +583,7 @@ export function resolveAcceptPositionals(positionals: Array<unknown>):
     return { mode: "online", url: new URL(arg0), invitation, input, output };
   }
 
+  if (isUnreadableServerAddress(arg0)) throw unreadableServerAddressError();
   refuseSurplusPositionals(positionals.length, 3, "accept", ACCEPT_USAGE);
   return {
     mode: "offline",
@@ -4145,9 +4148,7 @@ async function runAcceptedExchange(
   if (ready.reuseExistingConfig && signing !== undefined)
     refuseLocalWriteFault(
       ACCEPT_PROVISIONING_COMMAND,
-      {
-        what: messageWithOperatorText`your signing settings into ${operatorSuppliedText(options.configFile)}`,
-      },
+      { what: "your signing settings into the configuration" },
       () => writeSigning(signing, options.configFile),
     );
   const keptKeyStore = ready.keyStore;

@@ -166,6 +166,15 @@ describe("a folder that is not there", () => {
   });
 });
 
+test("a folder that cannot be read and may be an address is not named", () => {
+  const report = runMountChecks("smb://user:SECRETZ@host/share", INPUT);
+  expect(checkById(report, "mount_readable").summary).toBe(
+    "the folder given could not be read (no such file or directory, ENOENT).",
+  );
+  expect(verdictJson(report)).not.toContain("SECRETZ");
+  expect(verdictLines(report).join("\n")).not.toContain("SECRETZ");
+});
+
 describe("a network folder Windows gives an unnamed error for", () => {
   const SHARE = "//host/share/folder";
   let restore = (): void => {};

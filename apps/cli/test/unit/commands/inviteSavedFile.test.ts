@@ -107,8 +107,8 @@ function withoutTimes(stderr: string): string {
 }
 
 const PRINTED_INSTRUCTIONS =
-  "[INFO] [invite] Share this invitation with your partner over a trusted, " +
-  "out-of-band channel:\n" +
+  "[INFO] [invite] Send this invitation to your partner over a channel you " +
+  "trust, such as encrypted email:\n" +
   "[INFO] [invite] Your partner accepts with:\n" +
   "  alcove accept --identity <YOUR NAME, YOUR ORGANIZATION> " +
   '"@<INVITATION FILE>" <INPUT_FILE>\n' +

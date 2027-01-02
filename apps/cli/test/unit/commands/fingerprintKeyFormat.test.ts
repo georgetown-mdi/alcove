@@ -184,11 +184,15 @@ describe("the fingerprint a --force run replaces", () => {
 
 describe("making an identity", () => {
   test.each([
-    { probe: SIGNS, dual: true, signsWith: "ECDSA P-256 and ML-DSA-87" },
-    { probe: CANNOT_SIGN, dual: false, signsWith: "ECDSA P-256 alone" },
+    { probe: SIGNS, dual: true, ecdsaAlone: "" },
+    {
+      probe: CANNOT_SIGN,
+      dual: false,
+      ecdsaAlone: " It signs with ECDSA P-256 alone.",
+    },
   ])(
-    "create and --force write a v2 identity, dual: $dual, and name what it signs with",
-    async ({ probe, dual, signsWith }) => {
+    "create and --force write a v2 identity, dual: $dual, and name one that signs with ECDSA alone",
+    async ({ probe, dual, ecdsaAlone }) => {
       const idPath = path.join(dir, "id.json");
       const created = await run(
         { "identity-file": idPath, identity: "Party A" },
@@ -196,7 +200,8 @@ describe("making an identity", () => {
       );
       expect(created.thrown).toBeUndefined();
       expect(created.stderr).toContain(
-        `Created signing key at ${idPath}. It signs with ${signsWith}.`,
+        `Made your signing key for Party A at ${idPath}. Keep it private.` +
+          `${ecdsaAlone}\n`,
       );
       expect(written(idPath).version).toBe(SIGNING_IDENTITY_V2_VERSION);
       expect(written(idPath).mlDsaPrivateKey !== undefined).toBe(dual);
@@ -209,7 +214,8 @@ describe("making an identity", () => {
       const forced = await run({ "identity-file": idPath, force: true }, probe);
       expect(forced.thrown).toBeUndefined();
       expect(forced.stderr).toContain(
-        `Regenerated signing key at ${idPath}. It signs with ${signsWith}.`,
+        `Made a new signing key for Party A at ${idPath}. Keep it private.` +
+          `${ecdsaAlone}\n`,
       );
       const second = await loadSigningIdentity(idPath);
       expect(written(idPath).version).toBe(SIGNING_IDENTITY_V2_VERSION);

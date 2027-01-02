@@ -1789,6 +1789,22 @@ describe("assertPartnerFingerprintRecordable", () => {
 // --- persistStatedPayloadSend -----------------------------------------------
 
 describe("persistStatedPayloadSend", () => {
+  test("refuses a payload that is no block of settings in its own words, leaving the file unchanged", () => {
+    const configPath = path.join(dir, "alcove.yaml");
+    const text = "linkage_terms:\n  identity: Agency A\n  payload: yes\n";
+    fs.writeFileSync(configPath, text);
+    expect(() =>
+      persistStatedPayloadSend(configPath, [{ name: "notes" }]),
+    ).toThrow(
+      new UsageError(
+        `config file ${configPath} was left unchanged: linkage_terms.payload ` +
+          "is not a block of settings. Remove it, or write its settings on " +
+          "indented lines below it, then run again.",
+      ),
+    );
+    expect(fs.readFileSync(configPath, "utf8")).toBe(text);
+  });
+
   test("writes linkage_terms.payload.send and preserves comments and other fields", () => {
     const configPath = path.join(dir, "alcove.yaml");
     fs.writeFileSync(

@@ -733,7 +733,8 @@ test("a file-drop no-show on alcove exchange names --peer-timeout only", () => {
     "Your partner did not arrive in the shared folder in the time this run " +
       "waited.\n" +
       "Check that you and your partner use the same folder and that it is " +
-      "syncing: one of you may use one folder and the other two. Then run " +
+      "syncing: you may use one folder while your partner uses two, or the " +
+      "reverse. Then run " +
       "again; --peer-timeout sets how long to wait.",
   );
 });
@@ -1062,8 +1063,9 @@ test("an SFTP no-show names the server and --peer-timeout only", () => {
   expect(rendered(SAMPLES["partner-never-arrived"][1])).toBe(
     "Your partner did not arrive in the shared folder on the SFTP server in " +
       "the time this run waited.\n" +
-      "Check that you and your partner use the same server and folder: one of " +
-      "you may use one folder and the other two. Then run again; " +
+      "Check that you and your partner use the same server and folder: you " +
+      "may use one folder while your partner uses two, or the reverse. Then " +
+      "run again; " +
       "--peer-timeout sets how long to wait.",
   );
 });
@@ -1087,7 +1089,8 @@ test("a no-show after an ignored partner hello names its age and the window", ()
   const [, , , , ignored, both] = SAMPLES["partner-never-arrived"];
   const remedy =
     "Check that you and your partner use the same folder and that it is " +
-    "syncing: one of you may use one folder and the other two. Then run " +
+    "syncing: you may use one folder while your partner uses two, or the " +
+    "reverse. Then run " +
     "again. If the file this run ignored was your partner's current one, " +
     "raise ignore_files_older_than_ms (or --ignore-files-older-than), or " +
     "give both sides the same peer_timeout_ms.";

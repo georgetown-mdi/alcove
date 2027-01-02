@@ -421,7 +421,8 @@ describe("savedExchangeRow", () => {
     [
       "one folder against two",
       { setting: "retain-files" as const, thisSideOn: false },
-      "one of you may use one folder and the other two; see the exchange's page",
+      "you may use one folder while your partner uses two, or the reverse; " +
+        "see the exchange's page",
     ],
     [
       "folders changed since",

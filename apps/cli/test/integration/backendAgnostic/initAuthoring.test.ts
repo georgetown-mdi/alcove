@@ -117,7 +117,10 @@ test("init from an sftp URL writes a connection block that needs only a credenti
     "alcove.yaml",
   ]);
   expect(run.exitCode, describeCliRun("init", run)).toBe(0);
-  expect(run.stderr).toContain("add your SFTP credential to connection.server");
+  expect(run.stderr).toContain(
+    "1. Under connection.server, add the password or the private_key you " +
+      "sign in to the server with.",
+  );
   expect(run.stderr).not.toContain("replace the placeholder");
   expect(run.stderr).not.toContain("holds a credential as typed");
 
@@ -169,7 +172,9 @@ test("an exchange refuses an init template's placeholder, naming the field", asy
     "alcove.yaml",
   ]);
   expect(init.exitCode, describeCliRun("init", init)).toBe(0);
-  expect(init.stderr).toContain("replace the placeholder in connection.path");
+  expect(init.stderr).toMatch(
+    /replace the placeholders? in:\n +connection\.path\n/,
+  );
 
   const run = await alcove([
     "exchange",
@@ -203,7 +208,7 @@ test("init writes a password from the URL owner-only and warns about it", async 
   expect(run.stderr).toContain(
     "the command line holds a credential as typed in the URL",
   );
-  expect(run.stderr).not.toContain("add your SFTP credential");
+  expect(run.stderr).not.toContain("Under connection.server, add");
 
   const configPath = path.join(work, "alcove.yaml");
   if (process.platform !== "win32")

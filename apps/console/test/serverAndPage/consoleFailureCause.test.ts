@@ -2991,8 +2991,8 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message).toBe(
       "Your partner did not arrive in the shared folder within 90 seconds. " +
         "Check that you and your partner use the same shared folder and " +
-        "that it is syncing: one of you may use one folder and the other " +
-        "two. Then try again. " +
+        "that it is syncing: you may use one folder while your partner uses " +
+        "two, or the reverse. Then try again. " +
         `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets ` +
         "how long to wait.",
     );
@@ -3057,7 +3057,8 @@ describe("a console run that failed on a catalog cause", () => {
           "at start-up, this run ignored a partner hello file nobody had " +
           "answered for 2 hours, past the limit of 90 seconds. Check that " +
           "you and your partner use the same shared folder and that it is " +
-          "syncing: one of you may use one folder and the other two. Then try " +
+          "syncing: you may use one folder while your partner uses two, or " +
+          "the reverse. Then try " +
           `again. ${IGNORED_HELLO_REMEDY}`,
       );
       expect(failure.message).not.toContain("ignore_files_older_than_ms");
@@ -3110,8 +3111,8 @@ describe("a console run that failed on a catalog cause", () => {
     expect(noShow(filedrop, true).message).toBe(
       "Your partner did not arrive in the shared folder within 90 seconds. " +
         "Check that you and your partner use the same shared folder and " +
-        "that it is syncing: one of you may use one folder and the other " +
-        `two. Then try again. ${CLAUSE} ` +
+        "that it is syncing: you may use one folder while your partner uses " +
+        `two, or the reverse. Then try again. ${CLAUSE} ` +
         `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets ` +
         "how long to wait.",
     );
@@ -3148,8 +3149,8 @@ describe("a console run that failed on a catalog cause", () => {
       "Your partner did not arrive in the shared folder within 90 seconds. " +
         `${BOTH_SWEPT} ` +
         "Check that you and your partner use the same shared folder and " +
-        "that it is syncing: one of you may use one folder and the other " +
-        "two. Then try again. " +
+        "that it is syncing: you may use one folder while your partner uses " +
+        "two, or the reverse. Then try again. " +
         `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets ` +
         "how long to wait.",
     );

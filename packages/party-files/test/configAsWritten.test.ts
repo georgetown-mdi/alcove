@@ -30,8 +30,8 @@ function readBothWays(source: string): unknown[] {
 
 test.each([
   ["that is not YAML", "connection: [unclosed\n", /could not be parsed/],
-  ["the schema refuses", "connection: {}\n", /not a valid exchange spec/],
-  ["that is empty", "", /not a valid exchange spec/],
+  ["the schema refuses", "connection: {}\n", /has a mistake/],
+  ["that is empty", "", /has a mistake/],
 ])(
   "a file %s is refused alike from its path and from its text",
   (_case, source, why) => {

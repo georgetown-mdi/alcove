@@ -1047,6 +1047,50 @@ test.each([";", "|"])(
   },
 );
 
+test("several configured columns missing from a header of one column are laid to the separator, not to a rename", () => {
+  const terms: LinkageTerms = {
+    ...dobTerms(),
+    linkageFields: [
+      { name: "dob", type: "date_of_birth" },
+      { name: "ssn", type: "ssn" },
+    ],
+    linkageKeys: [
+      { name: "BOTH", elements: [{ field: "dob" }, { field: "ssn" }] },
+    ],
+  };
+  const metadata: Metadata = [
+    { name: "dob", type: "date_of_birth", role: "linkage", isPayload: false },
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+  ];
+  const refusal = (columns: string[]): string[] => {
+    try {
+      checkLinkageSatisfiability(
+        columns,
+        terms,
+        messaging,
+        undefined,
+        metadata,
+      );
+    } catch (err) {
+      return sanitizeErrorForDisplay(err).split("\ncaused by: ");
+    }
+    throw new Error("expected a refusal");
+  };
+  const oneColumn = refusal(["dob ssn"]);
+  expect(oneColumn[0]).toContain(
+    "This input read as a single column with the delimiter in effect, so its " +
+      "fields may be separated by a different character.\n",
+  );
+  expect(remedyOf(oneColumn)).toBe(
+    "To fix: set the CSV delimiter to your file's separator, or to `detect` " +
+      "to take it from the file, with --csv-delimiter or csv_delimiter in " +
+      "the configuration, and run again.",
+  );
+  expect(remedyOf(refusal(["birth", "social"]))).toContain(
+    "rename the columns in your file back",
+  );
+});
+
 test("a keyless refusal over a one-column CSV states the delimiter remedy", () => {
   const links = refusalLinks(["given"], {
     ...dobTerms(),

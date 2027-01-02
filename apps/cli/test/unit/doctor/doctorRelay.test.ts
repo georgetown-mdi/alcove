@@ -1421,7 +1421,8 @@ test("a TURN credential reference it cannot read is refused before the key store
 
   await expect(checked).rejects.toThrow(UsageError);
   await expect(checked).rejects.toThrow(
-    `@missing/turn-pw (${path.join(dir, "missing", "turn-pw")})`,
+    "there is no file at the path given for connection.turn[0].credential. " +
+      `Check that path, then run again. A relative path starts at ${dir}.`,
   );
   expect(vault.requests).toEqual([]);
   expect(requests).toEqual([]);

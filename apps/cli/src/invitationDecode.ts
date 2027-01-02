@@ -9,6 +9,10 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
+import {
+  keepOperatorSuppliedText,
+  messageOfError,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   InvitationTextRefusal,
   InvitationToken,
@@ -21,7 +25,7 @@ import {
   InvitationTextRefusedError,
   LinkTranscriptionFaultError,
 } from "./invitationText";
-import { EmptyAtSignRefError, resolveAtSignRefs } from "./util/atSignRefs";
+import { EmptyAtSignRefError, resolveAtSignArgument } from "./util/atSignRefs";
 
 /** The reason `accept --review-only` gives for each text the reader refuses. */
 const TEXT_REFUSAL_REASONS = {
@@ -97,21 +101,19 @@ export async function readAndValidateInvitation(
 export async function readInvitation(
   rawArg: string,
 ): Promise<{ token: InvitationToken; linkOrigin?: string }> {
-  let encoded: unknown;
+  let encoded: string;
   try {
-    encoded = resolveAtSignRefs(rawArg);
+    encoded = resolveAtSignArgument(rawArg);
   } catch (err) {
-    throw new InvitationRefusedError(
-      err instanceof EmptyAtSignRefError ? "empty" : "unreadable",
-      `could not read invitation from ${rawArg}: ` +
-        (err instanceof Error ? err.message : String(err)),
+    if (!(err instanceof UsageError)) throw err;
+    throw keepOperatorSuppliedText(
+      new InvitationRefusedError(
+        err instanceof EmptyAtSignRefError ? "empty" : "unreadable",
+        err.message,
+      ),
+      messageOfError(err),
     );
   }
-  if (typeof encoded !== "string")
-    throw new InvitationRefusedError(
-      "unreadable",
-      "invitation must be a string",
-    );
 
   let read: { token: InvitationToken; linkOrigin?: string };
   try {

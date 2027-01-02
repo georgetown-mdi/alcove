@@ -24,6 +24,7 @@ import {
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
+  errorStatingItsCause,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -570,9 +571,9 @@ export class SftpSession {
     // never presented. Preserve the original cause so the operator can tell an
     // unreachable host from any other SSH failure.
     if (connectError !== undefined)
-      throw new Error(
-        `could not read the server's host key: ${errorMessage(connectError)}`,
-        { cause: connectError },
+      throw errorStatingItsCause(
+        "could not read the server's host key",
+        connectError,
       );
     // The connect resolved without the verifier firing: a completed connection
     // that presented no host key (not expected for SSH).
