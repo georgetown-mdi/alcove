@@ -70,14 +70,14 @@ import {
   NO_ALLOWED_RELAY_SUMMARY,
   allowedRelaysSummary,
 } from "@psi/transport/relayRestriction";
-import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
-import { MANAGED_REINVITE_FAILURE_ALERTS } from "@recurring/managedRunRecoveryModel";
-import { MANAGED_SCHEDULE_SECTION_ID } from "@recurring/managedSectionIds";
-import { RELAY_REGISTRATION_TITLE } from "@recurring/ManagedRelayRegistration";
 import {
   SUCCEEDED_DISCLOSURE,
   SUCCEEDED_RUNS_DISCLOSURE,
 } from "@recurring/managedDetailModel";
+import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
+import { MANAGED_REINVITE_FAILURE_ALERTS } from "@recurring/managedRunRecoveryModel";
+import { MANAGED_SCHEDULE_SECTION_ID } from "@recurring/managedSectionIds";
+import { RELAY_REGISTRATION_TITLE } from "@recurring/ManagedRelayRegistration";
 import { dateTimeLabel } from "@psi/formatting";
 
 import {

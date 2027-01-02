@@ -99,10 +99,14 @@ describe("what the app does not have", () => {
     // reads nothing of which key it was.
     const endOfMousePress =
       /window\.(add|remove)EventListener\("keydown", release, true\)/g;
+    // Run exchange and Stop this run drop a held Enter's repeats, and give no
+    // key an action of their own.
+    const heldEnterDropped =
+      /onKeyDown=\{\(event\) => \{\s*(\/\/[^\n]*\s*)?if \(event\.repeat && event\.key === "Enter"\)\s*event\.preventDefault\(\);\s*\}\}/g;
     expect(
       filesMatching(
         /\bonKey(Down|Up|Press)\b|["'](keydown|keyup|keypress)["']|useHotkeys|getHotkeyHandler/,
-        endOfMousePress,
+        new RegExp(`${endOfMousePress.source}|${heldEnterDropped.source}`, "g"),
       ),
     ).toEqual([]);
   });
