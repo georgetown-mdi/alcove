@@ -384,7 +384,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     expect(error.message).toContain("EACCES");
     const rendered = sanitizeErrorForDisplay(error);
     expect(rendered).toContain(
-      `key file parent directory ${lockedDir} is not writable (EACCES)`,
+      `key file parent directory ${lockedDir} is not writable (permission denied, EACCES)`,
     );
     expect(rendered.split(lockedDir)).toHaveLength(2);
     expect(rendered).not.toContain("<c3>");
@@ -817,7 +817,7 @@ test.skipIf(process.platform === "win32").each([
       thrownBy(() =>
         preflightKeyFilePath(path.join(dir, "key.json"), log, { exclusive }),
       ),
-      "a file could not be saved there (EINVAL)",
+      "a file could not be saved there (invalid argument, EINVAL)",
     );
   },
 );
@@ -975,7 +975,7 @@ test("a refused rename is reported as a folder that is not writable", () => {
     throw systemError("EACCES", "rename");
   });
   expect(() => preflightKeyFilePath(path.join(dir, "key.json"), log)).toThrow(
-    `key file parent directory ${dir} is not writable (EACCES). Restore write access`,
+    `key file parent directory ${dir} is not writable (permission denied, EACCES). Restore write access`,
   );
   expect(fs.readdirSync(dir)).toEqual([]);
 });

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   errnoClause,
-  isFileSystemError,
+  isSystemCallError,
   namesOwnPath,
   withOwnPathMarked,
 } from "../src/ownPathError.ts";
@@ -79,11 +79,16 @@ describe("withOwnPathMarked", () => {
 });
 
 describe("errnoClause", () => {
-  test.each(["EACCES", "EROFS", "ENOSPC"])("states %s alone", (code) => {
+  test.each([
+    ["EACCES", " (permission denied, EACCES)"],
+    ["ENOENT", " (no such file or directory, ENOENT)"],
+    ["EROFS", " (read-only file system, EROFS)"],
+    ["ERR_FS_FILE_TOO_LARGE", " (ERR_FS_FILE_TOO_LARGE)"],
+  ])("states %s as%s, taking nothing from the message", (code, clause) => {
     const error = Object.assign(new Error(`${code}: in words, open 'a\\b'`), {
       code,
     });
-    expect(errnoClause(error)).toBe(` (${code})`);
+    expect(errnoClause(error)).toBe(clause);
   });
 
   test.each([
@@ -117,10 +122,21 @@ describe("namesOwnPath", () => {
   });
 });
 
-describe("isFileSystemError", () => {
+describe("isSystemCallError", () => {
   test("is true of a failed file system call", () => {
     expect(
-      isFileSystemError(raised(() => fs.readFileSync(path.join(dir, "no")))),
+      isSystemCallError(raised(() => fs.readFileSync(path.join(dir, "no")))),
+    ).toBe(true);
+  });
+
+  test("is true of a failed socket call", () => {
+    expect(
+      isSystemCallError(
+        Object.assign(new Error("connect ECONNREFUSED"), {
+          code: "ECONNREFUSED",
+          syscall: "connect",
+        }),
+      ),
     ).toBe(true);
   });
 
@@ -135,6 +151,6 @@ describe("isFileSystemError", () => {
     ],
     ["a value that is no error", { code: "EACCES", syscall: "open" }],
   ])("is false of %s", (_label, failure) => {
-    expect(isFileSystemError(failure)).toBe(false);
+    expect(isSystemCallError(failure)).toBe(false);
   });
 });

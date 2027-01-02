@@ -22,7 +22,7 @@ import {
 } from "@alcove/party-files/fileUtils";
 import {
   errnoClause,
-  isFileSystemError,
+  isSystemCallError,
   namesOwnPath,
 } from "@alcove/party-files/ownPathError";
 
@@ -261,7 +261,7 @@ export async function handler(argv: Arguments): Promise<void> {
  */
 function templateWriteFailure(configFile: string, err: unknown): UsageError {
   const unwritten = messageWithOperatorText`could not write ${operatorSuppliedText(configFile)}`;
-  if (isFileSystemError(err) || !(err instanceof Error))
+  if (isSystemCallError(err) || !(err instanceof Error))
     return operatorUsageError(
       messageWithOperatorText`${unwritten}${errnoClause(err)}`,
     );

@@ -344,8 +344,9 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     provenance:
       "`configFile` is the operator's own path, as above. `failure.code` is " +
       "the errno code of the Node filesystem error of this party's own read " +
-      "of that path (readConfigDocument in configDocument.ts), holding no " +
-      "byte of the document; the fs message, which repeats the path, is not " +
+      "of that path (readConfigDocument in configDocument.ts), stated with " +
+      "the system's fixed words for it and holding no byte of the document; " +
+      "the fs message, which repeats the path, is not " +
       "quoted.",
   },
   {

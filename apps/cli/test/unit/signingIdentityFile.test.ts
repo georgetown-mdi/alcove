@@ -517,7 +517,7 @@ test("a read refusal names the setting and the path as written beside the path t
   const identityPath = `${dir}${path.sep}sub/../id.json`;
   for (const load of [loadSigningIdentity, loadSigningCertificate])
     await expect(load(identityPath, "sub/../id.json")).rejects.toThrow(
-      `signing.identity_file 'sub/../id.json': signing key file at ${identityPath} could not be read (EISDIR)`,
+      `signing.identity_file 'sub/../id.json': signing key file at ${identityPath} could not be read (illegal operation on a directory, EISDIR)`,
     );
   await expect(loadSigningIdentity(identityPath)).rejects.toThrow(
     /^signing key file at /,

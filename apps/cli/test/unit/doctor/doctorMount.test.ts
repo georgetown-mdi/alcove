@@ -188,7 +188,9 @@ describe("a network folder Windows gives an unnamed error for", () => {
   test("names a missing sign-in as a possible cause, and the account to check", () => {
     const report = reportOf(SHARE, "UNKNOWN");
     const check = checkById(report, "mount_readable");
-    expect(check.summary).toBe(`${SHARE} could not be read (UNKNOWN).`);
+    expect(check.summary).toBe(
+      `${SHARE} could not be read (unknown error, UNKNOWN).`,
+    );
     expect(check.meaning).toBe(
       "nothing about the share itself has been established. The account " +
         "running Alcove may have no sign-in to the share. Windows gave an " +

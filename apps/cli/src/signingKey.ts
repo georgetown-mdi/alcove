@@ -30,7 +30,7 @@ import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
-import { isFileSystemError } from "@alcove/party-files/ownPathError";
+import { isSystemCallError } from "@alcove/party-files/ownPathError";
 import {
   FileExistsError,
   warnIfHardLinked,
@@ -626,7 +626,7 @@ export async function resolveSigningIdentity(
  * other error as it is.
  */
 function keyWriteFailure(identityPath: string, err: unknown): unknown {
-  if (!isFileSystemError(err)) return err;
+  if (!isSystemCallError(err)) return err;
   const { code, errno } = err;
   const reason = getSystemErrorMap().get(errno ?? 0)?.[1];
   const message = messageWithOperatorText`the signing key could not be written to ${operatorSuppliedText(

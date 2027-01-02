@@ -24,3 +24,13 @@ export function systemRealPath(filePath: string): string {
     ? fs.realpathSync(path.resolve(filePath))
     : fs.realpathSync.native(filePath);
 }
+
+/** {@link systemRealPath} of `filePath`, or `filePath` itself where the system
+ * cannot reach it: the file a write that follows links names. */
+export function resolvedPath(filePath: string): string {
+  try {
+    return systemRealPath(filePath);
+  } catch {
+    return filePath;
+  }
+}

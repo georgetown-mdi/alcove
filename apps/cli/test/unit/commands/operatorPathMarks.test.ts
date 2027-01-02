@@ -568,7 +568,8 @@ for (const { name, says, drive } of REFUSALS)
 
 // A config read whose fs message names the path a second time, unmarked: a file
 // standing where a directory of the path should be (ENOTDIR off Windows, which
-// reports ENOENT instead). Each reader states the errno code alone.
+// reports ENOENT instead). Each reader states the system's words and the errno
+// code.
 const CONFIG_READERS: ReadonlyArray<[string, (filePath: string) => unknown]> = [
   [
     "exchange",
@@ -592,7 +593,9 @@ for (const [command, read] of CONFIG_READERS)
       expect(markedFragments(thrown)).toEqual([filePath]);
       expect((thrown as Error).message.split(filePath)).toHaveLength(2);
       const rendered = sanitizeErrorForDisplay(thrown);
-      expect(rendered).toContain(`${filePath} could not be read (ENOTDIR)`);
+      expect(rendered).toContain(
+        `${filePath} could not be read (not a directory, ENOTDIR)`,
+      );
       expect(rendered).not.toContain(escaped(filePath));
     },
   );
@@ -600,7 +603,7 @@ for (const [command, read] of CONFIG_READERS)
 // The in-place edit reads the same file, and fails the same way: a directory
 // standing where the file should be reads as EISDIR, whose fs message ("EISDIR:
 // illegal operation on a directory, read") would not mark the path at all.
-test("an in-place config edit that cannot read the file names the path once, with the errno code", async () => {
+test("an in-place config edit that cannot read the file names the path once, with the system's words and the errno code", async () => {
   const filePath = backslashedPath("a-directory");
   fs.mkdirSync(filePath);
 
@@ -611,9 +614,11 @@ test("an in-place config edit that cannot read the file names the path once, wit
   expect(markedFragments(thrown)).toEqual([filePath]);
   expect((thrown as Error).message.split(filePath)).toHaveLength(2);
   const rendered = sanitizeErrorForDisplay(thrown);
-  expect(rendered).toContain(`${filePath} could not be read (EISDIR)`);
+  expect(rendered).toContain(
+    `${filePath} could not be read (illegal operation on a directory, EISDIR)`,
+  );
   expect(rendered).not.toContain(escaped(filePath));
-  expect(rendered).not.toContain("illegal operation on a directory");
+  expect(rendered).not.toContain("EISDIR:");
 });
 
 // --- log and prompt lines ----------------------------------------------------
@@ -802,7 +807,7 @@ const COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "accept: a pre-existing config that cannot be read",
-    says: ["could not be read (EISDIR)"],
+    says: ["could not be read (illegal operation on a directory, EISDIR)"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       fs.mkdirSync(filePath);
@@ -1532,7 +1537,7 @@ function failWriteWithoutCode(): void {
 const PATH_ONCE: readonly PathOnceCase[] = [
   {
     name: "signing key file: a read",
-    says: "signing key file at PATH could not be read (EACCES)",
+    says: "signing key file at PATH could not be read (permission denied, EACCES)",
     drive: (target) => {
       failNext("readFileSync", "EACCES", "open");
       return identityFile.loadSigningCertificate(target);
@@ -1540,7 +1545,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "output folder: a check",
-    says: "the output folder PATH cannot be checked (EIO). Make the folder reachable, or name another folder as the output.",
+    says: "the output folder PATH cannot be checked (i/o error, EIO). Make the folder reachable, or name another folder as the output.",
     drive: (target) => {
       failNext("statSync", "EIO", "stat");
       preflightOutputFolder(target, quietLog());
@@ -1548,7 +1553,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "output folder: its creation",
-    says: "the output folder PATH cannot be created (EROFS). Create the folder, or name an existing writable folder as the output.",
+    says: "the output folder PATH cannot be created (read-only file system, EROFS). Create the folder, or name an existing writable folder as the output.",
     drive: (target) => {
       failNext("mkdirSync", "EROFS", "mkdir");
       preflightOutputFolder(target, quietLog());
@@ -1556,7 +1561,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "output folder: a write",
-    says: "the output folder PATH is not writable (EACCES). Restore write access to it",
+    says: "the output folder PATH is not writable (permission denied, EACCES). Restore write access to it",
     drive: (target) => {
       fs.mkdirSync(target);
       failNext("openSync", "EACCES", "open");
@@ -1574,7 +1579,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "output folder: a full disk and a probe file left behind",
-    says: "the output folder PATH is not writable (ENOSPC), and the check could not remove its probe file .alcove-write-probe-",
+    says: "the output folder PATH is not writable (no space left on device, ENOSPC), and the check could not remove its probe file .alcove-write-probe-",
     drive: (target) => {
       fs.mkdirSync(target);
       failNext("closeSync", "ENOSPC", "close");
@@ -1584,7 +1589,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "payload columns not recorded: a configuration it could not read",
-    says: "caused by: config file PATH could not be read (EACCES)",
+    says: "caused by: config file PATH could not be read (permission denied, EACCES)",
     drive: (target) => {
       failNext("readFileSync", "EACCES", "open");
       persistFilledPayloadReceive(target, ["program"]);
@@ -1640,7 +1645,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "partner fingerprint not recorded: a configuration it could not write",
-    says: "the fingerprint could not be recorded in PATH (EROFS), so the run stops here.",
+    says: "the fingerprint could not be recorded in PATH (read-only file system, EROFS), so the run stops here.",
     drive: (target) => {
       configHolding(target, PINNABLE_CONFIG);
       failNext("openSync", "EROFS", "open");
@@ -1649,7 +1654,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "record verify: a file it could not read",
-    says: "record file PATH could not be read (EACCES)",
+    says: "record file PATH could not be read (permission denied, EACCES)",
     drive: (target) => {
       failNext("readFileSync", "EACCES", "open");
       readExchangeRecordFile(target);
@@ -1657,7 +1662,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "terms update: a configuration it could not read",
-    says: "config file PATH could not be read (EACCES)",
+    says: "config file PATH could not be read (permission denied, EACCES)",
     drive: (target) => {
       configHolding(target, FILLABLE_CONFIG);
       failNext("readFileSync", "EACCES", "open");
@@ -1666,7 +1671,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "key file preflight: a path it could not check",
-    says: "key file path PATH cannot be checked (EIO). Make the path reachable",
+    says: "key file path PATH cannot be checked (i/o error, EIO). Make the path reachable",
     drive: (target) => {
       failNext("lstatSync", "EIO", "lstat");
       preflightKeyFilePath(target, quietLog());
@@ -1674,7 +1679,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "key file preflight: a folder it could not check",
-    says: "key file parent directory PATH is not accessible (EACCES). Make the directory reachable",
+    says: "key file parent directory PATH is not accessible (permission denied, EACCES). Make the directory reachable",
     drive: (target) => {
       failNext("statSync", "EACCES", "stat");
       preflightKeyFilePath(path.join(target, "k"), quietLog());
@@ -1682,7 +1687,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "key file preflight: a folder it could not create",
-    says: "key file parent directory PATH cannot be created (EROFS). Create the directory",
+    says: "key file parent directory PATH cannot be created (read-only file system, EROFS). Create the directory",
     drive: (target) => {
       failNext("mkdirSync", "EROFS", "mkdir");
       preflightKeyFilePath(path.join(target, "k"), quietLog());
@@ -1690,7 +1695,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "key file preflight: a folder it could not write in",
-    says: "key file parent directory PATH is not writable (ENOSPC). Restore write access",
+    says: "key file parent directory PATH is not writable (no space left on device, ENOSPC). Restore write access",
     drive: (target) => {
       fs.mkdirSync(target);
       failNext("openSync", "ENOSPC", "open");
@@ -1699,7 +1704,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "log file: a file it could not open",
-    says: "could not open log file PATH (EACCES)",
+    says: "could not open log file PATH (permission denied, EACCES)",
     drive: (target) => {
       failNext("openSync", "EACCES", "open");
       configureLogFile(target);
@@ -1741,7 +1746,7 @@ describe.each(TYPED_NAMES)("on a path with %s", (_label, name) => {
   test.each([
     {
       failure: "a system error",
-      says: "could not write PATH (EROFS)",
+      says: "could not write PATH (read-only file system, EROFS)",
       raise: (target: string) =>
         systemError("EROFS", "open", `${target}.tmp.1`),
     },
@@ -1797,7 +1802,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     fs.chmodSync(target, 0o700);
     expectNamedOnce(
       sanitizeErrorForDisplay(thrown),
-      "key file parent directory PATH is not readable (EACCES). Restore read permission",
+      "key file parent directory PATH is not readable (permission denied, EACCES). Restore read permission",
       target,
     );
   },

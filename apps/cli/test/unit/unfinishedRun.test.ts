@@ -591,7 +591,7 @@ describe("a note an earlier version left", () => {
         .filter((l) => l.includes("the note an earlier version"));
       expect(line).toHaveLength(1);
       expect(line[0]).toContain(
-        `left at ${quickNoteA} could not be removed (EACCES). Delete it, or`,
+        `left at ${quickNoteA} could not be removed (permission denied, EACCES). Delete it, or`,
       );
       expect(line[0].split(quickNoteA)).toHaveLength(2);
     },

@@ -68,7 +68,7 @@ import {
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
 import {
-  isFileSystemError,
+  isSystemCallError,
   withOwnPathMarked,
 } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
@@ -962,7 +962,7 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
         keyStore,
         "unreadable-entry",
         detail,
-        isFileSystemError(failure) ? failure : undefined,
+        isSystemCallError(failure) ? failure : undefined,
       ),
       err,
     );
@@ -1022,7 +1022,7 @@ function unreadableEntryDetail(
     OVERSIZED_READ_CODES.has(String((err as NodeJS.ErrnoException).code))
   )
     return { text: "It is too large to be a key file." };
-  if (!isFileSystemError(err)) return undefined;
+  if (!isSystemCallError(err)) return undefined;
   return PERMISSION_ERROR_CODES.has(err.code)
     ? {
         text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,

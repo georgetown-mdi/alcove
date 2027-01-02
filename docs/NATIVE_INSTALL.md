@@ -289,7 +289,7 @@ alcove doctor mount "\\server\share\folder"
 
 Run it as the account that will run the exchange.
 That account needs its own sign-in to the share: yours does not count for a separate account that runs a scheduled task.
-Without one, the check says that the folder `could not be read (UNKNOWN)`, even though the folder opens for you in File Explorer.
+Without one, the check says that the folder `could not be read (unknown error, UNKNOWN)`, even though the folder opens for you in File Explorer.
 Ask whoever runs the file server to give the account a sign-in.
 Windows errors with other causes show as `UNKNOWN` too, so if the account has a sign-in, check the path, and that this computer can reach the file server.
 

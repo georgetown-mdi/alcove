@@ -864,7 +864,7 @@ describe("alcove config show refuses", () => {
     [
       "an unreadable configuration",
       () => fs.mkdirSync(configFile),
-      /could not be read \(EISDIR\)/,
+      /could not be read \(illegal operation on a directory, EISDIR\)/,
     ],
     [
       "a configuration that is not YAML",

@@ -17,8 +17,12 @@ import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
 import type { Document, Node } from "yaml";
 
 import { writeFileInPlace } from "./fileUtils.ts";
-import { errnoClause, namesOwnPath } from "./ownPathError.ts";
-import { systemRealPath } from "./realPath.ts";
+import {
+  errnoClause,
+  isSystemCallError,
+  namesOwnPath,
+} from "./ownPathError.ts";
+import { resolvedPath, systemRealPath } from "./realPath.ts";
 
 // Reading a party's configuration file as a YAML document and writing it back
 // in place, so the lines an edit does not change keep their bytes.
@@ -86,13 +90,13 @@ function readConfigText(configPath: string): string {
 
 /**
  * The refusal for a configuration file that cannot be rewritten in place
- * ({@link writeConfigInPlace}), keeping the errno `code` alone as
- * {@link ConfigReadError} does, and `fault`, which names the file once and
- * says what went wrong, without a closing period. With a `code` the message
- * adds a remedy to `fault`, for a caller that states its own to leave out;
- * without one the message is `fault`. `fault` marks the path and the link
- * target as the operator's, as `named` does: the path, followed by the file it
- * links to where it is a link.
+ * ({@link writeConfigInPlace}), keeping the errno `code` of a failed file
+ * system call alone, as {@link ConfigReadError} does, and `fault`, which names
+ * the file once and says what went wrong, without a closing period. With a
+ * `code` the message adds a remedy to `fault`, for a caller that states its
+ * own to leave out; without one the message is `fault`. `fault` marks the
+ * path and the link target as the operator's, as `named` does: the path,
+ * followed by the file it links to where it is a link.
  */
 export class ConfigWriteError extends UsageError {
   readonly code: string | undefined;
@@ -121,8 +125,8 @@ const RUN_AGAIN = "run the command again";
  * one write every command editing the file makes ({@link writeFileInPlace}):
  * through a symlink to the file it names, leaving the link in place, keeping
  * the file's permission bits and adding none. A file the write would create is
- * owner-only. `again` is the step a refusal with a system error code ends on,
- * once the file is writable.
+ * owner-only. `again` is the step the refusal of a failed file system call
+ * ends on, once the file is writable.
  *
  * @throws {ConfigWriteError} for every failure, naming the file, and the file
  *   a link names; an access-list refusal, which names the file it resolves to,
@@ -144,8 +148,7 @@ export function writeConfigInPlace(
         ? messageWithOperatorText`${operatorSuppliedText(configPath)}`
         : messageWithOperatorText`${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}`;
     const unwritten = messageWithOperatorText`config file ${named}${target === undefined ? "" : ","} could not be written`;
-    const { code } = err as NodeJS.ErrnoException;
-    if (typeof code !== "string") {
+    if (!isSystemCallError(err)) {
       const reason =
         err instanceof Error
           ? messageOfError(err)
@@ -166,22 +169,13 @@ export function writeConfigInPlace(
         fault,
       );
     }
+    const { code } = err;
     const fault = messageWithOperatorText`${unwritten} (${code})`;
     const message = messageWithOperatorText`${fault}. Make that file and its folder writable by this user, then ${again}.`;
     throw keepOperatorSuppliedText(
       new ConfigWriteError(message.text, code, fault, named),
       message,
     );
-  }
-}
-
-/** The file {@link writeFileInPlace} writes for `configPath`: the one it
- * resolves to, or `configPath` where nothing is there yet. */
-function resolvedPath(configPath: string): string {
-  try {
-    return systemRealPath(configPath);
-  } catch {
-    return configPath;
   }
 }
 

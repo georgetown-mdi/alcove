@@ -161,7 +161,7 @@ describe("preflightOutputFolder", () => {
     const message = (thrown as Error).message;
     expect(message).not.toContain("is not writable");
     expect(message).toContain(
-      `could not remove its probe file ${leftover} (EBUSY)`,
+      `could not remove its probe file ${leftover} (resource busy or locked, EBUSY)`,
     );
     expect(message).toContain("left behind and can be deleted");
   });
@@ -190,7 +190,7 @@ describe("preflightOutputFolder", () => {
     const message = (thrown as Error).message;
     expect(message).toContain("is not writable, and the check");
     expect(message).toContain(
-      `could not remove its probe file ${leftover} (EBUSY)`,
+      `could not remove its probe file ${leftover} (resource busy or locked, EBUSY)`,
     );
     expect(message).toContain("left behind and can be deleted");
   });

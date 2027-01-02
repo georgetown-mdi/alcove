@@ -1,3 +1,5 @@
+import { getSystemErrorMap } from "node:util";
+
 import {
   keepOperatorSuppliedText,
   markOwnValue,
@@ -5,14 +7,22 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
+/** The system's words for each error code, by the code's name. */
+const SYSTEM_ERROR_WORDS: ReadonlyMap<string, string> = new Map(
+  getSystemErrorMap().values(),
+);
+
 /**
- * The system's error code as a message states it after the path it names:
- * " (EACCES)", or nothing where `failure` has no code. In place of the
- * system's own message, which repeats the path.
+ * The system's words for an error and its code, as a message states them after
+ * the path it names: " (permission denied, EACCES)". A code the system has no
+ * words for is stated alone, and nothing where `failure` has no code. In place
+ * of the system's own message, which repeats the path.
  */
 export function errnoClause(failure: unknown): string {
   const code = (failure as { code?: unknown } | null | undefined)?.code;
-  return typeof code === "string" ? ` (${code})` : "";
+  if (typeof code !== "string") return "";
+  const words = SYSTEM_ERROR_WORDS.get(code);
+  return words === undefined ? ` (${code})` : ` (${words}, ${code})`;
 }
 
 /**
@@ -35,7 +45,7 @@ export function namesOwnPath(
  * `spawn`. The call is not checked to be one on a file, so a failed socket
  * call is accepted too.
  */
-export function isFileSystemError(
+export function isSystemCallError(
   err: unknown,
 ): err is NodeJS.ErrnoException & { code: string } {
   if (!(err instanceof Error)) return false;

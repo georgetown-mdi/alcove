@@ -994,7 +994,7 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       what: "gone",
       during: () => fs.rmSync(configPath),
       reason:
-        /could not be read \(ENOENT\)\. Make sure it is there and can be read before the next run\.$/,
+        /could not be read \(no such file or directory, ENOENT\)\. Make sure it is there and can be read before the next run\.$/,
     },
   ])(
     "is not added to a file that is $what, and the warning gives no lines",

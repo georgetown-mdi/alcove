@@ -10,7 +10,10 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { writeConfigInPlace } from "@alcove/party-files/configInPlaceEdit";
+import {
+  ConfigWriteError,
+  writeConfigInPlace,
+} from "@alcove/party-files/configInPlaceEdit";
 import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
 import { windowsProgramPath } from "@alcove/party-files/windowsPrograms";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -343,10 +346,10 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   },
 );
 
-// A refusal with no system error code, raised by the writer itself over the
-// file the path resolves to.
+// A refusal that is no failed file system call: one raised by the writer itself
+// over the file the path resolves to, or a program that did not start.
 describe.skipIf(process.platform === "win32")(
-  "a write that fails without a system error code names the file once",
+  "a write that no file system call failed names the file once",
   () => {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 
@@ -373,6 +376,21 @@ describe.skipIf(process.platform === "win32")(
         expect(file).toBe(windowsProgramPath("whoami"));
         return "";
       };
+    }
+
+    /** Windows, where the command that names the user does not start. */
+    function startNoProgram(): string {
+      const whoami = windowsProgramPath("whoami");
+      const message = `spawnSync ${whoami} ENOENT`;
+      Object.defineProperty(process, "platform", { value: "win32" });
+      programs.answer = () => {
+        throw Object.assign(new Error(message), {
+          code: "ENOENT",
+          syscall: `spawnSync ${whoami}`,
+          path: whoami,
+        });
+      };
+      return message;
     }
 
     /** `source` in a file, by the path as typed and the file's real one. */
@@ -451,6 +469,19 @@ describe.skipIf(process.platform === "win32")(
         expect(fs.readFileSync(real, "utf8")).toBe(source);
       },
     );
+
+    test("a program that did not start is stated in its own words, with no step for the file", () => {
+      const { link, target } = linkedConfig(FILEDROP);
+      const message = startNoProgram();
+      const thrown = thrownBy(() => writeConfigInPlace(link, FILEDROP));
+      expect(thrown).toBeInstanceOf(ConfigWriteError);
+      expect((thrown as ConfigWriteError).code).toBeUndefined();
+      expect((thrown as Error).message).toBe(
+        `config file ${link}, a link to ${fs.realpathSync(target)}, could ` +
+          `not be written: ${message}`,
+      );
+      expect(fs.readFileSync(target, "utf8")).toBe(FILEDROP);
+    });
 
     test("an access list not cleared keeps the failure as its cause", () => {
       const { link } = linkedConfig(FILEDROP);

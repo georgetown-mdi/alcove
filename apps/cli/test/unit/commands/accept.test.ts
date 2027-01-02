@@ -3173,7 +3173,7 @@ describe("reconciling a pre-existing config", () => {
       );
       expect(caught).toBeInstanceOf(UsageError);
       expect((caught as Error).message).toContain(
-        "but could not be read (EISDIR), so it cannot be compared against the invitation.",
+        "but could not be read (illegal operation on a directory, EISDIR), so it cannot be compared against the invitation.",
       );
       expect((caught as Error).message).not.toMatch(/not valid YAML/);
     } finally {
@@ -3199,7 +3199,7 @@ describe("reconciling a pre-existing config", () => {
         );
         expect(caught).toBeInstanceOf(UsageError);
         expect((caught as Error).message).toContain(
-          "but could not be read (EACCES)",
+          "but could not be read (permission denied, EACCES)",
         );
         expect((caught as Error).message).not.toMatch(/not valid YAML/);
       } finally {

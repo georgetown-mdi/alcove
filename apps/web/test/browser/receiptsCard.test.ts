@@ -2036,7 +2036,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
           body: {
             status: "refused",
             cliMessage:
-              "signing key file at /work/keys/agency.json could not be read: EACCES",
+              "signing key file at /work/keys/agency.json could not be read (permission denied, EACCES)",
           },
         },
         { body: okBody({ created: false, identityFileName: undefined }) },
@@ -2065,7 +2065,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
     await expect
       .element(refusal)
       .toMatchTextContent(
-        `Your signing key could not be read from ${named}. Signing key file at /work/keys/agency.json could not be read: EACCES. Fix that file, or put your signing key file there, then show the fingerprint again.`,
+        `Your signing key could not be read from ${named}. Signing key file at /work/keys/agency.json could not be read (permission denied, EACCES). Fix that file, or put your signing key file there, then show the fingerprint again.`,
       );
     expect(latestDraft.ownFingerprint).toBeUndefined();
 

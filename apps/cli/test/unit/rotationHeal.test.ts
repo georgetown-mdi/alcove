@@ -13,6 +13,7 @@ import type { TermsRotation } from "@alcove/exchange/protocolSetup";
 
 const mockState = vi.hoisted(() => ({
   warnings: [] as string[],
+  infos: [] as string[],
   // How the mocked exchange ends: `complete` stores on both sides in the store
   // order and confirms on the initiator; `cut` stores on the initiator only
   // and ends both runs, as a lost `proceed` does.
@@ -52,7 +53,9 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   return {
     ...actual,
     getLogger: () => ({
-      info: () => {},
+      info: (msg: string) => {
+        mockState.infos.push(msg);
+      },
       warn: (msg: string, ...args: unknown[]) => {
         mockState.warnings.push([msg, ...args.map(String)].join(" "));
       },
@@ -144,6 +147,11 @@ import {
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { serializeKeyFile } from "@alcove/session/keyFile";
 import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/file-sync/fileSyncConnection";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
@@ -196,6 +204,7 @@ beforeEach(() => {
   keyFileA = path.join(tmpDir, "a.key");
   keyFileB = path.join(tmpDir, "b.key");
   mockState.warnings.length = 0;
+  mockState.infos.length = 0;
   mockState.mode = "complete";
   mockState.dropFails = false;
   resetStoreOrder();
@@ -434,7 +443,7 @@ describe("a previous secret that could not be removed", () => {
     expect(mockState.warnings.filter((w) => w === NOTICE)).toHaveLength(1);
     expect(mockState.warnings).toContain(
       `could not remove the previous shared secret from the key file at ` +
-        `${keyFileA} (EACCES)`,
+        `${keyFileA} (permission denied, EACCES)`,
     );
     expectAheadOf(loadKeyFile(keyFileA), SECRET_X);
     const partner = loadKeyFile(keyFileB);
@@ -514,6 +523,61 @@ describe("a previous secret that could not be removed", () => {
     expect(emitted.a).toEqual([["previousSecretKept", notice]]);
     expect(mockState.warnings.filter((w) => w === notice)).toHaveLength(1);
     expect(server.stored()).toBe(otherCopy);
+  }, 30_000);
+});
+
+describe("a key file whose access list could not be limited", () => {
+  /**
+   * `a`'s key file by a link to it, whose `edit` is refused as the owner-only
+   * writer refuses it: in words that name the file the link resolves to.
+   */
+  function refusing(edit: "dropPreviousSecret" | "clearRotationInFlight"): {
+    store: KeyStore;
+    refusal: string;
+  } {
+    const link = path.join(tmpDir, "link.key");
+    fs.symlinkSync(keyFileA, link);
+    const message = messageWithOperatorText`Could not clear extended ACLs on ${operatorSuppliedText(fs.realpathSync(keyFileA))}; inspect them`;
+    const store: KeyStore = {
+      ...fileKeyStore(link),
+      preflight: () => store,
+      [edit]: () =>
+        Promise.reject(
+          keepOperatorSuppliedText(new Error(message.text), message),
+        ),
+    };
+    return { store, refusal: message.text };
+  }
+
+  test("is named once where the previous secret stays", async () => {
+    saveKeyFile(keyFileA, { sharedSecret: SECRET_X });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+    const { store, refusal } = refusing("dropPreviousSecret");
+
+    const { a } = await runBoth("a", OPTIONS, store);
+
+    expect(a.status).toBe("fulfilled");
+    expect(mockState.warnings).toContain(
+      "could not remove the previous shared secret from the key file: " +
+        refusal,
+    );
+  }, 30_000);
+
+  test("is named once where the key exchange stays marked in flight", async () => {
+    saveKeyFile(keyFileA, {
+      sharedSecret: SECRET_Y,
+      rotationHistory: [{ verifier: await deriveHistoryVerifier(SECRET_X) }],
+    });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+    const { store, refusal } = refusing("clearRotationInFlight");
+
+    const { a } = await runBoth("a", OPTIONS, store);
+
+    expect(a.status).toBe("rejected");
+    expect(mockState.infos).toContain(
+      "the key file still records this key exchange as in flight, because " +
+        `removing that record failed: ${refusal}`,
+    );
   }, 30_000);
 });
 

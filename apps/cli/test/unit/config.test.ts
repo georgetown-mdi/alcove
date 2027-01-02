@@ -1449,7 +1449,7 @@ describe("persistFilledPayloadReceive", () => {
     expect(failureCauseOf(thrown)).toEqual(cause);
     expect(renderFailureForOperator(thrown)).toBe(
       `${failureCauseSentence(cause)}\n` +
-        `caused by: config file ${configPath} could not be read (ENOENT)\n` +
+        `caused by: config file ${configPath} could not be read (no such file or directory, ENOENT)\n` +
         `${remedyForCause(cause)}`,
     );
   });
@@ -1634,7 +1634,7 @@ describe("persistPartnerFingerprint", () => {
 });
 
 describe("persistPartnerFingerprint", () => {
-  test("names the fingerprint and the remedies when the config cannot be read, quoting the errno alone", () => {
+  test("names the fingerprint and the remedies when the config cannot be read, quoting no more of the error than its words and code", () => {
     const configPath = path.join(dir, "alcove.yaml");
     fs.mkdirSync(configPath);
     let caught: unknown;
@@ -1645,10 +1645,12 @@ describe("persistPartnerFingerprint", () => {
     }
     expect(caught).toBeInstanceOf(OperatorConfigError);
     const message = (caught as Error).message;
-    expect(message).toContain(`${configPath} (EISDIR), so the run stops here`);
+    expect(message).toContain(
+      `${configPath} (illegal operation on a directory, EISDIR), so the run stops here`,
+    );
     expect(message).toContain(PARTNER_FP_A);
     expect(message).toContain("mount the configuration writable");
-    expect(message).not.toContain("illegal operation");
+    expect(message).not.toContain("EISDIR:");
   });
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(

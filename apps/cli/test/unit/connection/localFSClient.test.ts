@@ -1381,7 +1381,7 @@ describe("connect retry and timeout", () => {
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
         `Cannot read or write the folder ${dir}, from ` +
-          "connection.inbound_path (EPERM). Give the account running Alcove " +
+          "connection.inbound_path (operation not permitted, EPERM). Give the account running Alcove " +
           "read and write access to it, then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
@@ -1408,7 +1408,7 @@ describe("connect retry and timeout", () => {
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
         `Cannot read or write the folder ${dir}, from ` +
-          "connection.inbound_path (EROFS). Mount the folder writable (in a " +
+          "connection.inbound_path (read-only file system, EROFS). Mount the folder writable (in a " +
           "container, drop :ro from its mount), then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
@@ -1429,7 +1429,7 @@ describe("connect retry and timeout", () => {
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir} (EIO). Mount the ` +
+        `Cannot read or write the folder ${dir} (i/o error, EIO). Mount the ` +
           "folder so this process can reach it (in a container, mount it at " +
           "that path), then run again.",
       );
@@ -1454,7 +1454,7 @@ describe("connect retry and timeout", () => {
       ).catch((e: unknown) => e);
       expect((err as Error).message).toBe(
         "Cannot read or write the folder //host/share/folder, from " +
-          "connection.path (UNKNOWN). The account " +
+          "connection.path (unknown error, UNKNOWN). The account " +
           "running Alcove may have no sign-in to the share. Windows gave an " +
           "error that Alcove has no name for, so the cause may be something " +
           "else. That account needs its own sign-in to the share, even if " +
@@ -1490,7 +1490,7 @@ describe("connect retry and timeout", () => {
         connectTimeoutMs: 5_000,
       });
       const assertion = expect(p).rejects.toThrow(
-        `Cannot read or write the folder ${dir} (EACCES)`,
+        `Cannot read or write the folder ${dir} (permission denied, EACCES)`,
       );
       // 3 total attempts (initial + 2 reconnects) with 1s delay between each.
       await vi.advanceTimersByTimeAsync(2_001);
