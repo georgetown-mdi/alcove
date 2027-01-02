@@ -711,25 +711,51 @@ On `sftp` and `filedrop`, an acceptance that crashed or was killed leaves its fi
 alcove config show [--config-file FILE] [--json]
 ```
 
-`alcove config show` prints each setting of an `alcove.yaml`, with its value and where the value comes from. It reads the file as `alcove exchange` reads it, except for a server that has no address yet (below), but reads no key file and no `@path` reference, and writes nothing, so it runs where the credentials are not present. For example, the start and end of the listing for the file `alcove init` writes:
+`alcove config show` prints the settings of an `alcove.yaml`, each with its value and where the value comes from. It lists every setting [`alcove config set`](#changing-your-own-settings) takes on the file's channel, those the file leaves out included, then the terms. The linkage keys and the cleaning are a count each.
+
+It reads the file as `alcove exchange` reads it, except for a server that has no address yet (below), but reads no key file and no `@path` reference, and writes nothing, so it runs where the credentials are not present. For example, parts of the listing for the file `alcove init` writes:
 
 ```text
 Settings in config file ./alcove.yaml:
+Values are from the file unless marked.
+
+Exchange:
   format_version: 1
+  ...
+  csv_delimiter: (not set)
+
+SFTP server:
   connection.channel: "sftp"
   connection.server.host: "REPLACE_WITH_SFTP_HOST"
     Problem: This is still a REPLACE_WITH_... placeholder. Replace it with this exchange's value.
   connection.server.port: 22
   ...
-  linkage_terms.linkage_keys[40].condition.missing_field: "date_of_birth"
   connection.server.password: absent
-  connection.server.private_key: absent
-  connection.server.private_key_passphrase: absent
-  connection.options.peer_id: (not set)
   ...
+
+Waiting and retries:
+  connection.options.peer_timeout_ms: 3600000
+  connection.options.inactivity_timeout_ms: (not set)
+  ...
+
+Exchange directory (advanced):
+  connection.options.timestamp_in_filename: false
+  ...
+
+Key in Vault:
+  key_store.backend: (not set)
+  ...
+
+Terms, which 'alcove config set' does not change:
+  linkage_terms.identity: "Agency A"
+  ...
+  linkage_terms.linkage_keys: 41 keys, listed only in the file and by --json
+  standardization: (not set)
 ```
 
 - **Each setting** is on a line of its own as `key: value`, the key spelled as in the file, with `[N]` for the entry at index `N` of a list. A name that holds a colon is cut after its first one, since what follows can be a credential typed with no space after the colon, so two names cut to the same text are both listed under it. The value is the one a run uses, the configuration as parsed, so `csv_delimiter: tab` shows the tab as `"\t"`. Text, a list, and a block are shown as JSON.
+- **The linkage keys and the cleaning** are one line each, `linkage_terms.linkage_keys` and `standardization`, with how many there are. Read them in full in the file or with `--json`. A setting inside either that has a problem is on a line of its own under the count, with the problem.
+- **The heading over the server's settings** is `SFTP server`, `Shared folder`, or `Coordination server and relays`, by the file's channel.
 - **Where the value comes from** follows the value where it is not the file's own: `(default)` where the file does not state it and the configuration supplies a value, and `(recorded from your partner's invitation)` for the settings an acceptance records from it, `expected_partner_deduplicate` and the relay under `connection.invitation_relay`. A setting the file does not state and the configuration supplies no value for is shown as `(not set)`; a run may still apply a default of its own, which [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) states.
 - **A credential** is shown as `present (value not shown)` or `absent`, never its value: the server's password, private key and passphrase, the `server.provision` credentials, a WebRTC coordination server's `server.key`, a TURN credential or API token, the connection's `provider_options`, and the shared secret.
 - **A problem** is printed under its setting as a `Problem:` line saying what is wrong and what to do: a `REPLACE_WITH_...` placeholder, a credential of the SFTP server's sign-in, or of its `provision` call, written as typed rather than as an `@path` reference, the shared secret or its expiry written in the file where a run reads them from the key file or the key store, and a setting a run with the file's other settings does not read.
@@ -822,7 +848,7 @@ alcove config set connection.options.poll_interval_ms=30000 \
   retention_disposition="Records office, kept 7 years"
 ```
 
-- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. A value [no run can use](spec/EXCHANGE_FILE.md#settings-no-run-can-use) is refused. One the file already holds in another setting does not stop the change, which warns of it, so several can be corrected one at a time. A `standardization` step or output, or an entry of `connection.turn`, is corrected by hand. `--unset` removes a setting on any channel.
+- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names for the file's channel, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. A value [no run can use](spec/EXCHANGE_FILE.md#settings-no-run-can-use) is refused. One the file already holds in another setting does not stop the change, which warns of it, so several can be corrected one at a time. A `standardization` step or output, or an entry of `connection.turn`, is corrected by hand. `--unset` removes a setting on any channel.
 - **`VALUE`** is what the file would hold, so a wait is in milliseconds and a yes-or-no setting is `true` or `false`.
 - **A list** is given whole, in brackets and quoted for the shell: `"connection.allowed_relays=[relay.example.org, relay.example.org:443]"`. `[]` writes an empty list.
 - **A credential** is given as the file that holds it, `connection.server.password=@sftp-password`, and one given as itself is refused.
@@ -1622,14 +1648,14 @@ Stopping a probe with `Ctrl-C` or `SIGTERM` makes it clean up first, which takes
 | `SMB_DOMAIN` | Account domain, for a domain account |
 | `SMB_PASS` | Account password |
 | `SMB_DIALECT` | `SMB3`, `SMB2`, or `NT1` to pin a dialect; omit to negotiate |
-| `SMB_MARKER` | Filename of the marker to leave for `doctor mount`; omit to skip it |
+| `SMB_MARKER` | Filename of the marker to leave for `doctor mount`; omit to skip it, and no line is printed for it |
 | `SMB_TOKEN` | Per-run value written into the marker; omit to skip the cross-check |
 
-`doctor mount` takes the mounted directory as its argument and reads `SMB_MARKER` and `SMB_TOKEN` for the cross-check; without them it runs its other checks and reports the cross-check as skipped. A missing required variable, or one whose value could change what a command means (a path separator in the server or share name, a line break in a credential, a marker or token that is not a plain identifier), is a usage error and exits 64 with no verdict printed -- the checks never ran.
+`doctor mount` takes the mounted directory as its argument and reads `SMB_MARKER` and `SMB_TOKEN` for the cross-check; without `SMB_MARKER` it runs its other checks and prints no line for the cross-check. `SMB_MARKER` without `SMB_TOKEN` prints the cross-check as `SKIP:`. A missing required variable, or one whose value could change what a command means (a path separator in the server or share name, a line break in a credential, a marker or token that is not a plain identifier), is a usage error and exits 64 with no verdict printed -- the checks never ran.
 
 ### Output
 
-Each check prints a line on stderr -- `OK:`, `WARN:`, `FAIL:`, or `SKIP:` -- with `MEANING:` and `ACTION:` lines under anything that needs one, then a summary line. The lines are plain, with no timestamp, level, or command name, so they can be passed on as written; `--log-file` captures them, and `--log-level` governs them (`silent` prints none, leaving the exit code). A `WARN:` does not stop an exchange; it names something worth knowing, such as a share that works only with `--lockless-rendezvous` or one nearly out of space. Change what the `ACTION:` lines name and run the command again. After a failure, every later check prints `SKIP:`, with the shared reason printed once.
+Each check prints a line on stderr -- `OK:`, `WARN:`, `FAIL:`, or `SKIP:` -- with `MEANING:` and `ACTION:` lines under anything that needs one, then a summary line. The lines are plain, with no timestamp, level, or command name, so they can be passed on as written; `--log-file` captures them, and `--log-level` governs them (`silent` prints none, leaving the exit code). A `WARN:` does not stop an exchange; it names something worth knowing, such as a share that works only with `--lockless-rendezvous` or one nearly out of space. Change what the `ACTION:` lines name and run the command again. After a failure, every later check prints `SKIP:`, with the shared reason printed once; the marker's has no line where `SMB_MARKER` is not set.
 
 `--json` prints the verdict as one line of JSON on stdout instead of the check lines. Either way the exit code states the verdict ([Exit codes](WHEN_A_RUN_FAILS.md#exit-codes)). Every field, the schema version, the vocabularies, each mode's check list, and the exit-code mapping: [docs/spec/CLI_DOCTOR.md](spec/CLI_DOCTOR.md).
 

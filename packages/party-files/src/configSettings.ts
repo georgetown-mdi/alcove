@@ -10,6 +10,7 @@ import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { payloadColumnWrittenIndexes } from "@alcove/linkage-terms/linkageTermsSchema";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 
+import { changeableSettings } from "./changeableSettings.ts";
 import type { ConfigAsWritten } from "./configAsWritten.ts";
 import {
   PROVISION_AUTH_SETTING_NAMES,
@@ -208,6 +209,21 @@ function isWithin(field: string, key: string): boolean {
   );
 }
 
+/** The setting at `path` as it is shown, a credential's value left out. */
+function shownSetting(
+  path: readonly Segment[],
+  source: ConfigSettingSource,
+  value: unknown,
+): ConfigShowSetting {
+  return {
+    key: keyOf(path),
+    source,
+    ...(holdsSecret(path)
+      ? { secret: value === undefined ? "absent" : "present" }
+      : value !== undefined && { value: value as ConfigSettingValue }),
+  };
+}
+
 /** The problems the checks below find by key, each at a key the schema names,
  * which holds no colon. A placeholder is found in a setting's own value.
  * A `server.provision` block with `mode: create` is not reported unread:
@@ -234,8 +250,8 @@ function problemsByKey(
  * the file states, in the order the configuration schema reads them, then each
  * credential the channel signs in with and each of this party's own settings
  * ({@link ownSettingNames}), where the file does not state it. A credential's
- * value is never in it. `alcove config show` prints these, and the console
- * shows them.
+ * value is never in it. `alcove config show --json` prints these, and the
+ * console shows them.
  */
 export function configSettings({
   document,
@@ -246,17 +262,6 @@ export function configSettings({
   const rereadLists = rereadListsOf(asWritten);
   const settings: ConfigShowSetting[] = [];
   const holdingPlaceholder = new Set<ConfigShowSetting>();
-  const setting = (
-    path: readonly Segment[],
-    source: ConfigSettingSource,
-    value: unknown,
-  ): ConfigShowSetting => ({
-    key: keyOf(path),
-    source,
-    ...(holdsSecret(path)
-      ? { secret: value === undefined ? "absent" : "present" }
-      : value !== undefined && { value: value as ConfigSettingValue }),
-  });
   const leaves: Leaf[] = [];
   const injected: Leaf[] = injectedAuth.map(({ key, value }) => ({
     path: ["authentication", key],
@@ -284,7 +289,7 @@ export function configSettings({
         : recordedFromInvitation(leaf.path)
           ? "invitation"
           : "file";
-    const shown = setting(leaf.path, source, leaf.value);
+    const shown = shownSetting(leaf.path, source, leaf.value);
     settings.push(shown);
     if (
       !injected.includes(leaf) &&
@@ -301,7 +306,7 @@ export function configSettings({
   ];
   for (const key of unstated)
     if (!listed(key))
-      settings.push(setting(key.split("."), "default", undefined));
+      settings.push(shownSetting(key.split("."), "default", undefined));
   const problems = problemsByKey(
     spec,
     injectedAuth.map(({ key }) => key),
@@ -314,4 +319,25 @@ export function configSettings({
     if (holdingPlaceholder.has(shown)) own.unshift("placeholder");
     return own.length === 0 ? shown : { ...shown, problems: [...new Set(own)] };
   });
+}
+
+/**
+ * Each setting `alcove config set` takes on `channel` that `settings`, a
+ * {@link configSettings} list, leaves out, as not stated. A block is named by
+ * the settings in it, and one that has none listed is its own entry.
+ */
+export function unlistedSettings(
+  settings: readonly ConfigShowSetting[],
+  channel: ExchangeSpec["connection"]["channel"],
+): ConfigShowSetting[] {
+  const names = changeableSettings()
+    .filter(({ channels }) => channels.includes(channel))
+    .map(({ name }) => name);
+  return names
+    .filter(
+      (name) =>
+        !names.some((other) => other.startsWith(`${name}.`)) &&
+        !settings.some(({ key }) => isWithin(key, name)),
+    )
+    .map((name) => shownSetting(name.split("."), "default", undefined));
 }

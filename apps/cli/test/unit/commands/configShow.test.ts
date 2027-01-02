@@ -11,6 +11,7 @@ import {
   type ConfigShowOutput,
   type ConfigShowSetting,
 } from "@alcove/cli-contract";
+import { changeableSettings } from "@alcove/party-files/changeableSettings";
 
 import { buildCli } from "../../../src/cliParser";
 import { captureProcessExit } from "../../exitCapture";
@@ -98,6 +99,11 @@ const WEBRTC_CONFIG = {
     allowed_relays: ["turn.example.org", "relay.example.org"],
     provider_options: { anything: PROVIDER_OPTION },
   },
+  linkage_terms: LINKAGE_TERMS,
+};
+
+const FILEDROP_CONFIG = {
+  connection: { channel: "filedrop", path: "/mnt/exchange" },
   linkage_terms: LINKAGE_TERMS,
 };
 
@@ -218,6 +224,52 @@ describe("alcove config show --json", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  test("lists the inside of the keys and the cleaning, and no setting only the listing adds", async () => {
+    writeConfig({
+      ...FILEDROP_CONFIG,
+      standardization: SFTP_CONFIG.standardization,
+    });
+    expect((await showJson()).settings.map(({ key }) => key)).toEqual([
+      "connection.channel",
+      "connection.path",
+      "linkage_terms.version",
+      "linkage_terms.identity",
+      "linkage_terms.date",
+      "linkage_terms.algorithm",
+      "linkage_terms.linkage_strategy",
+      "linkage_terms.output.expects_output",
+      "linkage_terms.output.share_with_partner",
+      "linkage_terms.deduplicate",
+      "linkage_terms.linkage_fields[0].type",
+      "linkage_terms.linkage_fields[0].name",
+      "linkage_terms.linkage_keys[0].name",
+      "linkage_terms.linkage_keys[0].elements[0].field",
+      "standardization[0].output",
+      "standardization[0].input",
+      "standardization[0].steps[0].function",
+      "connection.options.server_connect_timeout_ms",
+      "connection.options.peer_timeout_ms",
+      "connection.options.inactivity_timeout_ms",
+      "connection.options.poll_interval_ms",
+      "connection.options.max_reconnect_attempts",
+      "connection.options.retain_files",
+      "connection.options.timestamp_in_filename",
+      "connection.options.lockless_rendezvous",
+      "connection.options.peer_id",
+      "connection.options.ignore_files_older_than_ms",
+      "connection.options.write_without_renaming",
+      "csv_delimiter",
+      "include_matching_key",
+      "include_own_columns",
+      "allowed_blank_columns",
+      "retention_disposition",
+      "authentication.token_max_age_days",
+      "signing.mode",
+      "signing.partner_fingerprint",
+      "signing.identity_file",
+    ]);
+  });
+
   test("marks the relay an acceptance recorded as from the invitation", async () => {
     writeConfig(WEBRTC_CONFIG);
     const output = await showJson();
@@ -300,14 +352,126 @@ describe("alcove config show --json", () => {
 });
 
 describe("alcove config show, the listing", () => {
-  test("names the file and lists each setting the JSON form does, once", async () => {
+  const INSIDE_A_COUNT = /^(linkage_terms\.linkage_keys|standardization)\[/;
+  const PLACEHOLDER_PROBLEM =
+    "    Problem: This is still a REPLACE_WITH_... placeholder. Replace it " +
+    "with this exchange's value.";
+
+  test.each([
+    ["sftp", SFTP_CONFIG],
+    ["filedrop", FILEDROP_CONFIG],
+    ["webrtc", WEBRTC_CONFIG],
+  ] as const)(
+    "has every name config set takes on the %s channel",
+    async (channel, config) => {
+      writeConfig(config);
+      const keys = (await show()).stdout
+        .split("\n")
+        .flatMap((line) => /^ {2}(\S+?): /.exec(line)?.[1] ?? []);
+      const names = changeableSettings()
+        .filter(({ channels }) => channels.includes(channel))
+        .map(({ name }) => name);
+      expect(names).toContain("key_store.auth.role");
+      // A block, which config set only removes, is named by what is in it.
+      expect(
+        names.filter(
+          (name) =>
+            !keys.some(
+              (key) =>
+                key === name ||
+                key.startsWith(`${name}.`) ||
+                key.startsWith(`${name}[`),
+            ),
+        ),
+      ).toEqual([]);
+      expect(new Set(keys).size).toBe(keys.length);
+    },
+  );
+
+  test("groups the settings under headings, the terms and the two counts last", async () => {
+    writeConfig({ ...FILEDROP_CONFIG, standardization: [] });
+    const { stdout } = await show();
+    expect(stdout.split("\n").filter((line) => /^\S/.test(line))).toEqual([
+      `Settings in config file ${configFile}:`,
+      "Values are from the file unless marked.",
+      "Exchange:",
+      "Shared folder:",
+      "Waiting and retries:",
+      "Exchange directory (advanced):",
+      "Key in Vault:",
+      "Terms, which 'alcove config set' does not change:",
+    ]);
+    expect(stdout.trimEnd().split("\n").slice(-2)).toEqual([
+      "  linkage_terms.linkage_keys: 1 key, listed only in the file and by --json",
+      "  standardization: []",
+    ]);
+  });
+
+  test("shows the linkage keys and the cleaning as a count each, saying where the rest is", async () => {
+    writeConfig({
+      ...SFTP_CONFIG,
+      linkage_terms: {
+        ...LINKAGE_TERMS,
+        linkage_keys: Array.from({ length: 25 }, (_, index) => ({
+          name: `SSN ${index}`,
+          elements: [{ field: "ssn" }],
+        })),
+      },
+    });
+    const { stdout } = await show();
+    expect(stdout.trimEnd().split("\n").slice(-2)).toEqual([
+      "  linkage_terms.linkage_keys: 25 keys, listed only in the file and by --json",
+      "  standardization: cleaning for 1 field, listed only in the file and by --json",
+    ]);
+    expect(stdout).not.toContain("linkage_keys[");
+    expect(stdout).not.toContain("standardization[");
+  });
+
+  test("shows a setting inside a key or the cleaning where it has a problem", async () => {
+    writeConfig({
+      ...FILEDROP_CONFIG,
+      linkage_terms: {
+        ...LINKAGE_TERMS,
+        linkage_keys: [
+          ...LINKAGE_TERMS.linkage_keys,
+          { name: "REPLACE_WITH_NAME", elements: [{ field: "ssn" }] },
+        ],
+      },
+      standardization: [
+        {
+          output: "ssn",
+          input: "REPLACE_WITH_COLUMN",
+          steps: [{ function: "trim" }],
+        },
+      ],
+    });
+    expect((await show()).stdout.trimEnd().split("\n").slice(-6)).toEqual([
+      "  linkage_terms.linkage_keys: 2 keys, listed only in the file and by --json",
+      '  linkage_terms.linkage_keys[1].name: "REPLACE_WITH_NAME"',
+      PLACEHOLDER_PROBLEM,
+      "  standardization: cleaning for 1 field, listed only in the file and by --json",
+      '  standardization[0].input: "REPLACE_WITH_COLUMN"',
+      PLACEHOLDER_PROBLEM,
+    ]);
+  });
+
+  test("says the cleaning is not set where the file has none", async () => {
+    writeConfig(FILEDROP_CONFIG);
+    expect((await show()).stdout.split("\n")).toContain(
+      "  standardization: (not set)",
+    );
+  });
+
+  test("names the file and lists each setting the JSON form does outside the keys and the cleaning, once", async () => {
     writeConfig(SFTP_CONFIG);
     const { exit, stdout, stderr } = await show();
     expect(exit).toBe("");
     expect(stderr).toBe("");
     const lines = stdout.trimEnd().split("\n");
     expect(lines[0]).toBe(`Settings in config file ${configFile}:`);
-    for (const setting of (await showJson()).settings)
+    for (const setting of (await showJson()).settings.filter(
+      ({ key }) => !INSIDE_A_COUNT.test(key),
+    ))
       expect(
         lines.filter((line) => line.startsWith(`  ${setting.key}: `)),
         setting.key,
