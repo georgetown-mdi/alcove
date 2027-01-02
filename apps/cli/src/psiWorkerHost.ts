@@ -226,9 +226,12 @@ interface TrackedWorkerThreadLike extends WorkerThreadLike {
   once(event: "exit", listener: () => void): void;
 }
 
-/** {@link PsiWorkerHandle} plus whether a request has not yet had its reply. */
+/** {@link PsiWorkerHandle} plus what the host reads of an unanswered request. */
 interface WorkerThreadHandle extends PsiWorkerHandle {
+  /** Whether a request has not yet had its reply. */
   requestInFlight(): boolean;
+  /** Whether ending the worker waits for that reply. */
+  endAwaitsReply(): boolean;
 }
 
 /**
@@ -237,10 +240,12 @@ interface WorkerThreadHandle extends PsiWorkerHandle {
  * event wiring -- message-reply routing plus the error / messageerror / exit
  * failure paths: the real-worker integration test wraps an actual Worker through
  * it and a unit test wraps a fake, so neither re-implements a mirror that can
- * drift from production.
+ * drift from production. `backend` is the PSI library the worker loads, which
+ * decides whether `terminate()` waits for the request in flight.
  */
 export function createWorkerThreadHandle(
   worker: WorkerThreadLike,
+  backend: PsiBackend,
 ): WorkerThreadHandle {
   // Set when dispose() drives the teardown, so the worker's own 'exit' event is
   // recognized as the expected stop rather than a crash. terminate() reports the
@@ -249,15 +254,18 @@ export function createWorkerThreadHandle(
   // dispose() initiated it can. dispose() has already failed every pending call
   // before terminating, so an expected exit must not re-enter onError.
   let terminating = false;
-  // A terminate() while a request is in flight waits for that request's reply,
-  // so that the worker ends outside a native call. It does not make the end
-  // come sooner: dispose() has set the stop flag, without which the reply would
-  // come only after the whole operation (docs/spec/THIRD_PARTY_CODE.md,
-  // "Terminating a worker during a masking call").
+  // On the native addon a terminate() while a request is in flight waits for
+  // its reply, so that the worker ends outside a native call; dispose() has set
+  // the stop flag, without which the reply would come only after the whole
+  // operation. The WebAssembly engine makes no native call, so its worker is
+  // terminated at once (docs/spec/THIRD_PARTY_CODE.md, "Terminating a worker
+  // during a masking call").
   const inFlight = new Set<number>();
+  const endAwaitsReply = (): boolean =>
+    backend === "native" && inFlight.size > 0;
   let terminated = false;
-  const terminateWhenIdle = (): void => {
-    if (!terminating || terminated || inFlight.size > 0) return;
+  const terminateWhenDue = (): void => {
+    if (!terminating || terminated || endAwaitsReply()) return;
     terminated = true;
     void worker.terminate();
   };
@@ -281,7 +289,7 @@ export function createWorkerThreadHandle(
       worker.on("message", (response: PsiWorkerResponse) => {
         if ("ok" in response) inFlight.delete(response.id);
         onMessage(response);
-        terminateWhenIdle();
+        terminateWhenDue();
       });
       worker.on("error", (error) => onError(error));
       // A message that fails structured-clone deserialization is emitted as
@@ -295,7 +303,7 @@ export function createWorkerThreadHandle(
       worker.on("messageerror", (error) => {
         inFlight.clear();
         onError(error);
-        terminateWhenIdle();
+        terminateWhenDue();
       });
       worker.on("exit", (code) => {
         // A worker that exits on its own -- a failed startup or a crash -- must fail
@@ -308,15 +316,17 @@ export function createWorkerThreadHandle(
     },
     terminate: () => {
       terminating = true;
-      terminateWhenIdle();
+      terminateWhenDue();
     },
     requestInFlight: () => inFlight.size > 0,
+    endAwaitsReply,
   };
 }
 
 interface LiveWorker {
   exited: Promise<void>;
   requestInFlight: () => boolean;
+  endAwaitsReply: () => boolean;
 }
 
 // Every PSI worker this process has spawned that has not exited.
@@ -359,6 +369,7 @@ function spawnWorkerPsiEngine(
   // at the end, so a ref'd worker handle never outlives the exchange.
   return trackWorkerPsiEngine(
     startPsiWorkerThread(entry, init, sizing.heapBytes),
+    backend,
     sizing.frameMemoryCheck && { check: sizing.frameMemoryCheck, mode },
   );
 }
@@ -370,7 +381,7 @@ interface PsiFrameMemoryGuard {
 }
 
 /**
- * Wrap `worker` as a {@link WorkerPsiEngine} that
+ * Wrap `worker`, which loads `backend`, as a {@link WorkerPsiEngine} that
  * {@link stopPsiWorkersBeforeExit} waits for until the worker exits, and that
  * weighs each partner frame with `frameMemory` when one is given. A worker
  * silent for `progressTimeoutMs` fails the run, and {@link endProcess} then
@@ -379,10 +390,11 @@ interface PsiFrameMemoryGuard {
  */
 export function trackWorkerPsiEngine(
   worker: TrackedWorkerThreadLike,
+  backend: PsiBackend,
   frameMemory?: PsiFrameMemoryGuard,
   progressTimeoutMs: number = PSI_PROGRESS_TIMEOUT_MS,
 ): WorkerPsiEngine {
-  const handle = createWorkerThreadHandle(worker);
+  const handle = createWorkerThreadHandle(worker, backend);
   const options: WorkerPsiEngineOptions = { progressTimeoutMs };
   const engine =
     frameMemory === undefined
@@ -401,6 +413,7 @@ export function trackWorkerPsiEngine(
       }),
     ),
     requestInFlight: handle.requestInFlight,
+    endAwaitsReply: handle.endAwaitsReply,
   });
   return engine;
 }
@@ -432,8 +445,8 @@ let exitAtOnceListeners: Map<PsiWorkerExitSignal, () => void> | undefined;
  * {@link stopPsiWorkersBeforeExit}: when a PSI worker has a request in
  * flight, call `exitAtOnce` on a further SIGINT or SIGTERM until
  * {@link stopPsiWorkersBeforeExit} finishes, and print
- * {@link PSI_WORKER_EXIT_WAIT_NOTICE} through `announce` where that request
- * is waited for.
+ * {@link PSI_WORKER_EXIT_WAIT_NOTICE} through `announce` where ending that
+ * worker waits for the request.
  * The operator is the bound on the wait: there is no timeout.
  */
 export function offerExitAtOnceWhilePsiWorkersStop(
@@ -444,8 +457,10 @@ export function offerExitAtOnceWhilePsiWorkersStop(
     worker.requestInFlight(),
   );
   if (inFlight.length === 0) return;
-  if (inFlight.some(([engine, worker]) => !stuck(engine, worker)))
-    options.announce(PSI_WORKER_EXIT_WAIT_NOTICE);
+  const waited = inFlight.some(
+    ([engine, worker]) => worker.endAwaitsReply() && !stuck(engine, worker),
+  );
+  if (waited) options.announce(PSI_WORKER_EXIT_WAIT_NOTICE);
   exitAtOnceListeners = new Map();
   for (const signal of EXIT_SIGNALS) {
     const listener = (): void => {
@@ -462,10 +477,11 @@ export function offerExitAtOnceWhilePsiWorkersStop(
  * Dispose every live PSI worker engine and resolve once each worker has
  * exited. A signal handler awaits this before `process.exit`, which itself
  * waits for a worker inside a native call until that call returns.
- * An operation in flight stops at its next boundary: at most one masking
- * chunk during encryption, one response piece during the match -- for a
- * match whose response is one piece, the whole match -- and the next report
- * during a count-only round's search. A worker silent past
+ * A WebAssembly worker is terminated at once. On the native addon an operation
+ * in flight stops at its next boundary: at most one masking chunk during
+ * encryption, one response piece during the match -- for a match whose
+ * response is one piece, the whole match -- and the next report during a
+ * count-only round's search. A worker silent past
  * the progress timeout is not waited for. When it has to wait, a repeated
  * signal ends the wait as {@link offerExitAtOnceWhilePsiWorkersStop}
  * describes. Never rejects.

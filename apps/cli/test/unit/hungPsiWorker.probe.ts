@@ -1,10 +1,11 @@
-// A process whose PSI worker hangs in a native call, handling signals, a
-// closed standard input and the end of its command as an exchange run does.
-// `hungPsiWorker.test.ts` runs it and reads how it ends. It prints `BUSY`
-// once the worker is about to enter the call.
+// A process with a request in its PSI worker, handling signals, a closed
+// standard input and the end of its command as an exchange run does.
+// `hungPsiWorker.test.ts` runs it over a worker that hangs in a native call,
+// and `psiWorkerRealWorker.test.ts` over the bundled one. It prints `POSTED`
+// once the request is posted, and `BUSY` on each processed count reported.
 //
 // Usage: node --import tsx hungPsiWorker.probe.ts <worker file>
-//   <progress timeout ms> <return gate budget ms>
+//   <progress timeout ms> <return gate budget ms> [<backend> <value count>]
 
 import {
   INTERRUPTED_EXIT_CODE,
@@ -27,9 +28,12 @@ import {
 } from "../../src/util/exitGate";
 import { armStdinStopRequest } from "../../src/util/stdinStopRequest";
 
-const [entry, timeoutMs, gateMs] = process.argv.slice(2);
+const [entry, timeoutMs, gateMs, backend = "native", values = "1"] =
+  process.argv.slice(2);
 if (entry === undefined || timeoutMs === undefined || gateMs === undefined)
   throw new Error("usage: hungPsiWorker.probe.ts <worker> <ms> <ms>");
+if (backend !== "native" && backend !== "wasm")
+  throw new Error(`unknown backend: ${backend}`);
 
 const codeOf = (signal: PsiWorkerExitSignal): number =>
   signal === "SIGINT" ? INTERRUPTED_EXIT_CODE : TERMINATED_EXIT_CODE;
@@ -51,14 +55,17 @@ armStdinStopRequest();
 const engine = trackWorkerPsiEngine(
   startPsiWorkerThread(
     entry,
-    psiWorkerInit("native", "joiner", "run-id", "identifier-revealing"),
+    psiWorkerInit(backend, "joiner", "run-id", "identifier-revealing"),
   ),
+  backend,
   undefined,
   Number(timeoutMs),
 );
 engine.observeProcessedElements(() => console.log("BUSY"));
 void engine
-  .createClientRequest(["x"])
+  .createClientRequest(
+    Array.from({ length: Number(values) }, (_, index) => `value-${index}`),
+  )
   .catch((error: unknown) => {
     process.exitCode = exitCodeForError(error);
     process.off("SIGINT", onSignal);
@@ -69,3 +76,4 @@ void engine
     engine.dispose();
     armProcessReturnGate(Number(gateMs));
   });
+console.log("POSTED");

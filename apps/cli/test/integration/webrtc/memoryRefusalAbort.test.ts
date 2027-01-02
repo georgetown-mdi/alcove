@@ -170,7 +170,7 @@ test("a message refused for memory as it is handed to matching ends the partner'
     runParty(receiverConn, "initiator"),
     runParty(senderConn, "responder", {
       psiEngineFactory: (role, id, mode) =>
-        trackWorkerPsiEngine(new InThreadWorker({ role, id, mode }), {
+        trackWorkerPsiEngine(new InThreadWorker({ role, id, mode }), "wasm", {
           check: inboundFrameMemoryCheck(() => 1_000),
           mode,
         }),
