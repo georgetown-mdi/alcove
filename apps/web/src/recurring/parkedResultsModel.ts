@@ -548,9 +548,9 @@ function holdsFile(entry: ParkedResultsEntry): boolean {
 export function keptFilesClause(read: ParkedResultsRead): string | undefined {
   const entries = read.kind === "parked" ? read.results.entries : [];
   if (entries.some(({ kind }) => kind === "results"))
-    return "results are waiting on the exchange's page";
+    return "results are kept on the exchange's page";
   return entries.some(holdsFile)
-    ? "files from a run are waiting on the exchange's page"
+    ? "files from a run are kept on the exchange's page"
     : undefined;
 }
 

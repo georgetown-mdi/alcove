@@ -930,11 +930,11 @@ describe("the runs that have a file to download", () => {
     expect(keptFilesClause(read(withNone))).toBeUndefined();
     for (const entry of withOne)
       expect(keptFilesClause(read([entry]))).toBe(
-        "files from a run are waiting on the exchange's page",
+        "files from a run are kept on the exchange's page",
       );
     expect(
       keptFilesClause(read([...withOne, ...results().entries.slice(0, 1)])),
-    ).toBe("results are waiting on the exchange's page");
+    ).toBe("results are kept on the exchange's page");
     for (const kind of ["none", "unavailable", "unreadable"] as const)
       expect(keptFilesClause({ kind })).toBeUndefined();
   });

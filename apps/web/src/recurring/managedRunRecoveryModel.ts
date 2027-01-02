@@ -364,6 +364,24 @@ export function managedStandingConditionShown(
   );
 }
 
+/** Whether the page asks the two-outcome question, at the live failure or at the
+ * standing condition, and it has no answer. Either answer lets the page offer a
+ * fresh invitation: the partner's confirmation, or the suspected compromise, which
+ * withholds nothing. `confirmed` is {@link managedConfirmationGranted}. */
+export function managedGateUnanswered(
+  recovery: ManagedRecoveryState,
+  view: ManagedStandingConditionView | undefined,
+  failure: ManagedRunFailure | undefined,
+  confirmed: boolean,
+): boolean {
+  const failureAsks = failure?.recovery === "confirm" && !confirmed;
+  const conditionAsks =
+    managedStandingConditionShown(recovery, view, failure) &&
+    !recovery.standing.settled &&
+    view?.clearance === "confirmation";
+  return recovery.compromiseAnswer === "none" && (failureAsks || conditionAsks);
+}
+
 /** Whether the live failure offers the re-invite: directly, or through the
  * confirmation gate whose outcomes decide whether one happens. The standing
  * section then adds no mint control of its own. */

@@ -70,6 +70,7 @@ import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   expiredSecretNotice,
+  managedRunReinvites,
   managedRunRetryable,
   recordedRunFailure,
   settingsStopFailure,
@@ -128,6 +129,7 @@ import {
 import {
   managedConfirmationGranted,
   managedFailureHoldsReinvite,
+  managedGateUnanswered,
   managedReinviteFailureAt,
   managedStandingConditionShown,
 } from "./managedRunRecoveryModel";
@@ -323,6 +325,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // its clear control and adds no button of its own -- neither a second copy of the
   // offer, whose failed mint would alert twice, nor a way around the gate.
   const failureHoldsReinvite = managedFailureHoldsReinvite(failure);
+  const failureOffersReinvite =
+    confirmationGated ||
+    (failure !== undefined && managedRunReinvites(failure));
+  const gateUnanswered = managedGateUnanswered(
+    recovery,
+    standingView,
+    failure,
+    confirmationGated,
+  );
 
   // Read once for each secret, so one that expires while the page is open leaves
   // the page as it is, and the run says so.
@@ -641,24 +652,28 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     onTrust={trustPartnerCertificate}
                   />
                 )}
-                <FailureRecovery
-                  failure={failure}
-                  record={load.record}
-                  confirmationGated={confirmationGated}
-                  answering={answering}
-                  reinviting={reinviting}
-                  runInFlight={runInFlight}
-                  runHolder={runHolder}
-                  // The failed alert renders only at the site that triggered the
-                  // mint, so the recovery and the detail section do not both show it.
-                  reinviteFailure={managedReinviteFailureAt(
-                    recovery,
-                    "recovery",
-                  )}
-                  onReinvite={() => reinviteNow("recovery")}
-                  onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
-                  onResolveConfirmation={resolveConfirmation}
-                />
+                {/* An expired secret waits for the gate below, as its notice
+                    does where the page opened on it. */}
+                {!(failure.kind === "expired" && gateUnanswered) && (
+                  <FailureRecovery
+                    failure={failure}
+                    record={load.record}
+                    confirmationGated={confirmationGated}
+                    answering={answering}
+                    reinviting={reinviting}
+                    runInFlight={runInFlight}
+                    runHolder={runHolder}
+                    // The failed alert renders only at the site that triggered the
+                    // mint, so the recovery and the detail section do not both show it.
+                    reinviteFailure={managedReinviteFailureAt(
+                      recovery,
+                      "recovery",
+                    )}
+                    onReinvite={() => reinviteNow("recovery")}
+                    onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
+                    onResolveConfirmation={resolveConfirmation}
+                  />
+                )}
               </>
             )}
             {reinvite === undefined && recordedFailure !== undefined && (
@@ -709,7 +724,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 runInFlight={runInFlight}
                 runHolder={runHolder}
                 reinviteFailure={managedReinviteFailureAt(recovery, "recovery")}
-                reinviteHeldAbove={
+                reinviteHeldElsewhere={
                   failureHoldsReinvite || expiredNotice !== undefined
                 }
                 onReinvite={() => reinviteNow("recovery")}
@@ -723,7 +738,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <Alert color="warn" title={expiredNotice.title} mb="md">
                   {expiredNotice.message}
                 </Alert>
-                {!failureHoldsReinvite && (
+                {!failureOffersReinvite && !gateUnanswered && (
                   <ReinviteRecovery
                     record={load.record}
                     reinviting={reinviting}

@@ -323,19 +323,54 @@ describe("what needs action, at the top of the page", () => {
     expect(page.getByLabelText(EXPIRED_TITLE).query()).toBeNull();
   });
 
-  test("offers one re-invite beside a standing condition that has its own", async () => {
+  /** An exchange whose secret expired after a run failed as `kind`. */
+  async function expiredAfterFailure(
+    kind: "auth" | "storage",
+    side: NewManagedExchange["side"] = "inviter",
+  ): Promise<string> {
     const { id } = await createRunnableExchange(
-      newExchange({ expires: expiry(DAY_MS) }),
+      newExchange({ side, expires: expiry(DAY_MS) }),
     );
     const at = Date.now() - 60_000;
-    await recordManagedExchangeLastRun(
-      id,
-      failedRun(at, "failed", "storage"),
-      at,
-    );
+    await recordManagedExchangeLastRun(id, failedRun(at, "failed", kind), at);
     const stored = await getManagedExchange(id);
     if (stored === undefined) throw new Error("the exchange is not stored");
     await putManagedExchange({ ...stored, expires: expiry(-DAY_MS) });
+    return id;
+  }
+
+  test.each([
+    ["inviter", "Yes, they confirmed it", "Re-invite your partner.", 1],
+    ["inviter", "No, or I'm not sure", "Re-invite your partner.", 1],
+    ["acceptor", "Yes, they confirmed it", "Ask your partner to re-invite.", 0],
+    ["acceptor", "No, or I'm not sure", "Ask your partner to re-invite.", 0],
+  ] as const)(
+    "holds the %s's step for a fresh invitation until the question of a failed run is answered: %s",
+    async (side, answer, lead, mints) => {
+      const id = await expiredAfterFailure("auth", side);
+      app.render(createElement(ManagedRunSurface, { id }));
+      const steps = page.getByText(lead, { exact: true });
+      const reply = page.getByRole("button", { name: answer });
+      await expect.element(reply).toBeInTheDocument();
+      await expect
+        .element(page.getByLabelText(EXPIRED_TITLE))
+        .toMatchTextContent("The shared secret expired");
+      expect(mint().elements()).toHaveLength(0);
+      expect(steps.elements()).toHaveLength(0);
+
+      await reply.click();
+      await expect.element(steps).toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(steps.elements()).toHaveLength(1);
+      expect(mint().elements()).toHaveLength(mints);
+      await expect
+        .element(page.getByLabelText(EXPIRED_TITLE))
+        .toBeInTheDocument();
+    },
+  );
+
+  test("offers one re-invite beside a standing condition that has its own", async () => {
+    const id = await expiredAfterFailure("storage");
     app.render(createElement(ManagedRunSurface, { id }));
     await expect
       .element(page.getByLabelText(EXPIRED_TITLE))

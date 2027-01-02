@@ -1158,6 +1158,49 @@ describe("a standing condition beside a live failure of another tier", () => {
   });
 });
 
+describe("a secret that expired with the page open, beside an unexplained failure", () => {
+  test.each(["Yes, they confirmed it", "No, or I'm not sure"])(
+    "offers one re-invite, once the question is answered: %s",
+    async (answer) => {
+      expectConsole(
+        "error",
+        "ManagedExchangeExpiredError: managed exchange shared secret has expired; re-invite to run again",
+      );
+      driver.lapsedAt = "2026-07-01T00:00:00.000Z";
+      const created = await createManagedExchange(
+        newExchange({ workingDirectoryHandle: await workingFolder() }),
+      );
+      const failedAt = Date.now() - 60_000;
+      await recordManagedExchangeLastRun(
+        created.id,
+        failedRun(failedAt, "failed", "auth"),
+        failedAt,
+      );
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+      const runButton = page.getByRole("button", { name: "Run exchange" });
+      await expect.element(runButton).toBeEnabled();
+      await runButton.click();
+      await expect
+        .element(
+          page
+            .getByLabelText("This exchange needs a fresh invitation")
+            .getByText("The shared secret expired"),
+        )
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      const mint = page.getByRole("button", {
+        name: "Create a fresh invitation",
+      });
+      expect(mint.elements()).toHaveLength(0);
+
+      await page.getByRole("button", { name: answer }).click();
+      await expect.element(mint).toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(mint.elements()).toHaveLength(1);
+    },
+  );
+});
+
 describe("a re-invite control while a run is in flight", () => {
   test("both wait the run out and come back when it ends", async () => {
     expectConsole(

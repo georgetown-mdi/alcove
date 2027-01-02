@@ -4,6 +4,7 @@ import {
   MANAGED_RECOVERY_INITIAL,
   managedConfirmationGranted,
   managedFailureHoldsReinvite,
+  managedGateUnanswered,
   managedRecoveryReducer,
   managedReinviteFailureAt,
   managedReinviteInFlight,
@@ -576,6 +577,71 @@ describe("a failure that holds the re-invite", () => {
   test("is no other failure, and no failure at all", () => {
     expect(managedFailureHoldsReinvite(RETRY_FAILURE)).toBe(false);
     expect(managedFailureHoldsReinvite(undefined)).toBe(false);
+  });
+});
+
+describe("the two-outcome question", () => {
+  const UNEXPLAINED_VIEW: ManagedStandingConditionView = {
+    ...STORAGE_VIEW,
+    tier: "unexplained",
+    clearance: "confirmation",
+  };
+  const suspected = (...answers: ReadonlyArray<"written" | "failed">) =>
+    fold([
+      { type: "compromise-answered", answer: "writing", run: undefined },
+      ...answers.map(
+        (answer) => ({ type: "compromise-answered", answer }) as const,
+      ),
+    ]);
+
+  test.each([
+    ["the standing condition", UNEXPLAINED_VIEW, undefined],
+    ["the live failure", undefined, CONFIRM_FAILURE],
+    [
+      "the live failure on the condition's tier",
+      UNEXPLAINED_VIEW,
+      CONFIRM_FAILURE,
+    ],
+    ["the condition beside another failure", UNEXPLAINED_VIEW, RETRY_FAILURE],
+  ])("stands at %s until an answer is given", (_site, view, failure) => {
+    const unanswered = (state: ManagedRecoveryState) =>
+      managedGateUnanswered(state, view, failure, false);
+    expect(unanswered(MANAGED_RECOVERY_INITIAL)).toBe(true);
+    expect(unanswered(suspected())).toBe(false);
+    expect(unanswered(suspected("written"))).toBe(false);
+    expect(unanswered(suspected("failed"))).toBe(false);
+  });
+
+  test("is answered by the partner's confirmation, once that is stored", () => {
+    expect(
+      managedGateUnanswered(
+        MANAGED_RECOVERY_INITIAL,
+        UNEXPLAINED_VIEW,
+        CONFIRM_FAILURE,
+        true,
+      ),
+    ).toBe(false);
+    const clearing: ManagedRecoveryAction = { type: "standing-clear-started" };
+    for (const [end, unanswered] of [
+      ["standing-clear-failed", true],
+      ["standing-cleared", false],
+    ] as const)
+      expect(
+        managedGateUnanswered(
+          fold([clearing, { type: end }]),
+          UNEXPLAINED_VIEW,
+          undefined,
+          false,
+        ),
+      ).toBe(unanswered);
+  });
+
+  test("is not asked where nothing is unexplained", () => {
+    for (const view of [undefined, STORAGE_VIEW])
+      for (const failure of [undefined, REINVITE_FAILURE, RETRY_FAILURE])
+        expect(
+          managedGateUnanswered(MANAGED_RECOVERY_INITIAL, view, failure, false),
+        ).toBe(false);
   });
 });
 

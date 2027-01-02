@@ -660,7 +660,7 @@ describe("saved list route: the always-list surface", () => {
 });
 
 describe("saved list route: files a run left here", () => {
-  const WAITING = "; results are waiting on the exchange's page";
+  const KEPT = "; results are kept on the exchange's page";
 
   /** A stored exchange, with the results of a run of yesterday kept here. */
   async function saveWithResults(
@@ -692,15 +692,13 @@ describe("saved list route: files a run left here", () => {
     await expect
       .element(page.getByRole("heading", { name: "Riverbend quarterly" }))
       .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(WAITING);
+    expect(app.container.textContent).not.toContain(KEPT);
 
     release();
     await expect
-      .element(page.getByText(WAITING, { exact: false }))
-      .toMatchTextContent(/^You sent the invitation - .*; results are waiting/);
-    expect(page.getByText(WAITING, { exact: false }).elements()).toHaveLength(
-      1,
-    );
+      .element(page.getByText(KEPT, { exact: false }))
+      .toMatchTextContent(/^You sent the invitation - .*; results are kept/);
+    expect(page.getByText(KEPT, { exact: false }).elements()).toHaveLength(1);
   });
 
   test("says nothing of them where the read fails, and logs it", async () => {
@@ -712,7 +710,7 @@ describe("saved list route: files a run left here", () => {
       .element(page.getByRole("heading", { name: "Riverbend quarterly" }))
       .toBeInTheDocument();
     await flushPendingUpdates();
-    expect(app.container.textContent).not.toContain("waiting");
+    expect(app.container.textContent).not.toContain(" kept on ");
   });
 });
 

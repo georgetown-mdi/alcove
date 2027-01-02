@@ -466,7 +466,7 @@ function SavedExchangesList({
  * download. That is read for each row once it shows, and again with each load of
  * the list. */
 function StatusLine({ row }: { row: SavedExchangeRow }) {
-  const [waiting, setWaiting] = useState<string>();
+  const [kept, setKept] = useState<string>();
   useEffect(() => {
     if (row.configurationOnly) return;
     let live = true;
@@ -477,7 +477,7 @@ function StatusLine({ row }: { row: SavedExchangeRow }) {
             `saved exchange ${row.id}: its kept files were not read: ${read.kind}`,
           ),
         );
-      if (live) setWaiting(keptFilesClause(read));
+      if (live) setKept(keptFilesClause(read));
     });
     return () => {
       live = false;
@@ -486,7 +486,7 @@ function StatusLine({ row }: { row: SavedExchangeRow }) {
   return (
     <p className={`${styles.small} ${styles.sub}`}>
       {row.sideLabel} - {row.status}
-      {waiting !== undefined && `; ${waiting}`}
+      {kept !== undefined && `; ${kept}`}
     </p>
   );
 }

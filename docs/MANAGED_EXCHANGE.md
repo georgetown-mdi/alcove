@@ -56,13 +56,16 @@ What needs you comes first on the page, below what it says of the last run:
    of **Run exchange** and the choice of a folder or file. If you sent the
    invitation, it offers **Create a fresh invitation**. If you accepted it, it
    says what to ask your partner for. A secret that expires while the page is
-   open is reported when you press **Run exchange**.
+   open is reported when you press **Run exchange**. Where a failed run has not
+   been explained, the page first asks you to [confirm with your
+   partner](#telling-a-desync-from-an-attack). Until you answer, it only says
+   that the secret has expired; after either answer it offers that step.
 2. **Files from your runs.** The files that [a scheduled run kept in this
    browser](#where-a-scheduled-runs-results-go), then those that only this window
    holds.
 
-Your list of recurring exchanges also says when a run left results or other
-files here to download.
+Your list of recurring exchanges also says when results or other files from a
+run are kept on the exchange's page, whether or not you downloaded them.
 
 **Run exchange**, the run schedule, the run history, and what else earlier runs
 left come next. The settings below them stay closed until you

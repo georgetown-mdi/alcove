@@ -201,7 +201,7 @@ interface StandingConditionSectionProps {
    * gate deciding whether one happens, or the notice of an expired secret offers
    * it. Either way this section shows its status and its clearance and no control
    * of its own. */
-  reinviteHeldAbove: boolean;
+  reinviteHeldElsewhere: boolean;
   onReinvite: () => void;
   onStopRunAndReinvite: () => void;
   onClear: () => void;
@@ -224,8 +224,8 @@ interface StandingConditionSectionProps {
  * Once cleared, the section keeps its place and shows the re-invite: settling a
  * condition is not the same act as re-establishing the secret it was raised over.
  * Where the live failure above holds that re-invite -- offering it, or holding the
- * gate that decides whether it happens -- the act is left to it, so there is one
- * control for it and no way around the gate.
+ * gate that decides whether it happens -- or the notice of an expired secret below
+ * offers it, the act is left there and this section adds no second control for it.
  */
 export function StandingConditionSection({
   record,
@@ -239,13 +239,13 @@ export function StandingConditionSection({
   runInFlight,
   runHolder,
   reinviteFailure,
-  reinviteHeldAbove,
+  reinviteHeldElsewhere,
   onReinvite,
   onStopRunAndReinvite,
   onClear,
   onResolve,
 }: StandingConditionSectionProps) {
-  const offersReinvite = !reinviteHeldAbove;
+  const offersReinvite = !reinviteHeldElsewhere;
   const clearFailure = clearFailed ? <ClearFailureAlert /> : null;
   if (settled)
     return offersReinvite ? (
