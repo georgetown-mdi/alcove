@@ -1153,9 +1153,8 @@ challenge:
   `127.0.0.1:444`, which listens only for the length of the run. The host
   holds no DNS credential, so whoever takes it over cannot repoint a name in
   the zone. Who can answer a validation for the host's names is whatever
-  holds 443 (the front) or port 444, which is below 1024: root, and each
-  service granted `CAP_NET_BIND_SERVICE`, the front (`alcove-relay-front`)
-  and coturn (`alcove-relay`). This takes the place of the trust DNS-01
+  holds 443 (the front) or port 444, which is below 1024: root, and the
+  front (`alcove-relay-front`). This takes the place of the trust DNS-01
   puts in its credential's root-only file. Each name must resolve to this host
   with no proxy in front, since the authority validates at the name's address.
   lego only: `renew.sh` refuses it with acme.sh.

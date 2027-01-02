@@ -41,13 +41,13 @@ Volume=/var/lib/alcove-relay:/var/lib/coturn
 
 Exec=-c /etc/coturn/turnserver.conf
 
-# no-new-privileges is deliberately absent: the image's entrypoint acquires
-# cap_net_bind_service at exec, which that flag forbids -- measured on the live
-# relay 2026-09-03 (with the flag, an errno-13 bind loop on 443; without it, the
-# listener is up in seconds). DropCapability/AddCapability remains the control
-# that bounds the acquisition.
+# NoNewPrivileges: the service gains no privilege it does not hold at its
+# start. NET_BIND_SERVICE is added because the image's turnserver has it as a
+# file capability and does not start without it (measured on coturn 4.19.2:
+# "/usr/bin/turnserver: Operation not permitted"). No port coturn binds needs it.
 DropCapability=ALL
 AddCapability=NET_BIND_SERVICE
+NoNewPrivileges=true
 ReadOnly=true
 Tmpfs=/var/tmp
 LogDriver=journald
