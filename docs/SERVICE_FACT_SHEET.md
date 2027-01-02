@@ -98,7 +98,7 @@ Check: [`scripts/check-broker-front-logs.mjs`](../scripts/check-broker-front-log
 
 - **A failed login:** the credential's username. The username is an expiry time and a fixed label; it identifies no party and no exchange ([webrtc-relay-deployment.md](notes/webrtc-relay-deployment.md#what-the-relay-sees)).
 - **A refused peer address:** an address a party asked to reach that the relay does not allow, which can be a party's private network address.
-- **A socket error,** as when a connection fails: the client's address and port. Every client reaches the relay through the 443 front, which passes it the client's IP address, so the address is the client's.
+- **A socket error,** as when a connection fails: the client's address and port. The address is the client's: the 443 front passes the relay the client's IP address, and a client on UDP port 3478 reaches the relay directly.
 - **A STUN request it answers:** no line. This was measured on 2026-12-25 on the relay's software image, not on the project's host ([webrtc-relay-deployment.md](notes/webrtc-relay-deployment.md#the-stun-listener-on-the-private-address)).
 
 Check: [`scripts/relay-logging-posture.test.mjs`](../scripts/relay-logging-posture.test.mjs), for the settings these lines follow from; the lines themselves are measured ([webrtc-relay-deployment.md](notes/webrtc-relay-deployment.md#what-the-relay-host-keeps)).

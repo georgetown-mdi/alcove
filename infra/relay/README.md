@@ -37,7 +37,9 @@ Where the [WebSocket relay](#the-websocket-relay) is installed, it forwards an
 exchange's messages outside WebRTC, without reading them. They are encrypted
 under the two parties' shared secret, apart from the key-exchange messages that
 set up that encryption, which hold no exchange data. It sees the exchange id and
-the role each party presents.
+the role each party presents, and the size and timing of each message, from which
+set sizes can be worked out
+([LINKAGE_MESSAGES.md](../../docs/spec/LINKAGE_MESSAGES.md#single-pass-messages-in-parts)).
 
 **The relay does handle connection data, which is personal data.** It handles
 the IP address of each client, and its logs keep some of these addresses for
@@ -138,7 +140,7 @@ such as log forwarding or backups, is the operator's to state.
   the cloud metadata endpoint among them, **except its own host's private
   address**. Through the relay, a UDP service on the host can be reached at the
   host's private or public address, unless it listens on loopback only. Keep
-  every other UDP service on the host listening on loopback only. Setting: the
+  every UDP service you add to the host listening on loopback only. Setting: the
   `denied-peer-ip` lines in `turnserver.conf.tmpl`. Check, for the addresses it
   refuses: `scripts/relay-front.test.mjs`, and `verify.sh` against the running
   relay daily.

@@ -46,7 +46,7 @@ HMAC-SHA-1 appears here only because coturn's credential format fixes it; it is 
 
 **What the relay refuses to reach.** The reference relay's `denied-peer-ip` list (`infra/relay/turnserver.conf.tmpl`) covers the private, loopback, link-local and multicast ranges, 0.0.0.0/8 and 240.0.0.0/4, and no others.
 
-**A stated limit: the relay reaches its own host.** The refusals do not apply to the relay host itself over UDP, named by its private or its public address, so its operator keeps every other UDP service on that host listening on loopback only.
+**A stated limit: the relay reaches its own host.** The refusals do not apply to the relay host itself over UDP, named by its private or its public address, so its operator keeps every UDP service they add to that host listening on loopback only.
 
 **Compatibility.** The project's TURN relay is coturn, which speaks TURN as coturn does; its one Alcove-specific input is the credential above, and the relay reads no version of it. The version of the relay key and of the exchange id is the `v2` of their labels alone, which no message states. The project's relay keeps the credential of every supported release (the rule of [RELEASES.md, Project-run services](../RELEASES.md#compatibility-policy)) by holding the relay key that release derives. Two builds that derive different keys hold different keys at a relay, and the key exchange's version negotiation does not reach them, since a relay comes before it.
 
