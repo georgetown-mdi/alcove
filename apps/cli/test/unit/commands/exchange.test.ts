@@ -18,6 +18,8 @@ import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   InternalConsistencyError,
+  LinkageTermsUnsatisfiableError,
+  OperatorConfigError,
   RoundSetLimitError,
   UsageError,
 } from "@alcove/errors/errors";
@@ -93,7 +95,11 @@ import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import { fakeVault, type FakeVault } from "../../fakeVault";
-import { nextStepBeneathFailure, withExitCode } from "../../../src/util/exit";
+import {
+  exitCodeForError,
+  nextStepBeneathFailure,
+  withExitCode,
+} from "../../../src/util/exit";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
 
 const TEST_CONNECTION: ProtocolConnectionConfig = {
@@ -5035,6 +5041,68 @@ test("prepareDataset: refuses (UsageError) naming the field when the CSV satisfi
   expect((err as Error).message).toMatch(
     /^this CSV has no column of type ssn for linkage field ssn, so /,
   );
+});
+
+describe("prepareDataset: a file without a column the configuration sends", () => {
+  const sending = (...names: string[]): Metadata => [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    ...names.map((name) => ({
+      name,
+      type: "other" as const,
+      role: "payload" as const,
+      isPayload: true,
+    })),
+  ];
+  const refusal = (metadata: Metadata, input: string): Promise<unknown> =>
+    prepareDataset(
+      { linkageTerms: ssnOnlyTerms, metadata },
+      "Test Party",
+      input,
+      undefined,
+      TEST_CONNECTION,
+      undefined,
+      undefined,
+      false,
+      path.join(dir, "alcove.yaml"),
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+  test("is refused naming the file, the columns, and how to stop sending them", async () => {
+    const input = writeInput("ssn,city\n123456789,Rome\n");
+    const configFile = path.join(dir, "alcove.yaml");
+    const one = await refusal(sending("program", "city"), input);
+    expect(one).toBeInstanceOf(OperatorConfigError);
+    expect(exitCodeForError(one)).toBe(64);
+    expect((one as Error).message).toBe(
+      `the CSV input ${input} lacks a column you send to your partner: ` +
+        "program. Run again with the file that has it. To stop sending it, " +
+        "set is_payload: false on its entry in the metadata block of " +
+        `${configFile}.`,
+    );
+    const two = await refusal(sending("program", "notes"), input);
+    expect((two as Error).message).toBe(
+      `the CSV input ${input} lacks 2 columns you send to your partner: ` +
+        "program, notes. Run again with the file that has them. To stop " +
+        "sending them, set is_payload: false on their entries in the " +
+        `metadata block of ${configFile}.`,
+    );
+  });
+
+  test("is refused for its separator where that is what hid the columns", async () => {
+    const error = await refusal(
+      sending("program"),
+      writeInput("ssn;program\n123456789;North\n"),
+    );
+    expect(error).toBeInstanceOf(LinkageTermsUnsatisfiableError);
+    expect(exitCodeForError(error)).toBe(64);
+    expect((error as Error).message).toBe(
+      "this CSV read as a single column because its fields are separated by " +
+        '";". Set the CSV delimiter to ";", with --csv-delimiter or ' +
+        "csv_delimiter in the configuration, and run again.",
+    );
+  });
 });
 
 test("prepareDataset: refuses when only some of the committed keys are satisfiable", async () => {

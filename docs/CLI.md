@@ -807,7 +807,7 @@ Checked config file alcove.yaml: 1 problem found.
     To fix, give this host outbound access to relay.example.org on TCP port 3478: have that port opened in this network's firewall or proxy, or run from a network that allows it. If this host already has that access, check that the url names the relay's address and port.
 The relay at wss://relay.example.org/relay answered.
 For more on each relay, run alcove relay check.
-Signed receipts are off. With them on, your signing key, a private key, signs a receipt of each exchange. They are optional, but a partner who signs refuses a run that does not. To turn them on, and make your signing key if you have none, run alcove config set signing.mode=certificate
+Signed receipts are off, and a partner who signs refuses a run that does not. To turn them on, run alcove config set signing.mode=certificate
 ```
 
 The report names each relay that answered and took what a run presents. It ends by naming each `common_id` column of the `metadata` block, with `role: linkage`, that no linkage key reads, and says to add a key in `linkage_terms.linkage_keys` to match on it, and then, where your partner has already accepted the terms, to run `alcove terms update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)). That is not a problem and does not change the exit code. Neither is [a setting a run does not use](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), which the report names in the words the run warns with. The `--json` line holds the problems and the last of these.
@@ -817,11 +817,11 @@ The report names each relay that answered and took what a run presents. It ends 
 - **The exit code** is 0 where there is no problem and 78 where there is one ([Exit codes](WHEN_A_RUN_FAILS.md#exit-codes)).
 - **Where the file is missing**, cannot be read, or is not a valid configuration, the command exits 64 and its message names the file and the cause, as for `alcove exchange`. So does a file path written in a form this system cannot open, such as a Windows drive path in a container.
 
-The report also says whether [signed receipts](#turning-on-signed-receipts) are on and where the signing key is. This is no problem, does not change the exit code, and is not in the `--json` line:
+The report also says whether [signed receipts](#turning-on-signed-receipts) are on and, where they are, where the signing key is. This is no problem, does not change the exit code, and is not in the `--json` line:
 
 - **Where `signing.mode` is `certificate` and the key loads**, it names the signing key file and how that place was chosen: `named by signing.identity_file`, `in your signing folder`, or `beside your configuration` ([Where the signing key lives](#where-the-signing-key-lives)).
 - **Where the key is missing or does not load**, the problem says so in place of that line. For a key missing from the path `signing.identity_file` names, the report also gives the `alcove signing fingerprint` command that makes one there, for an operator who has no signing key yet.
-- **Where the configuration does not sign**, it says that signed receipts are off, that with them on your signing key, a private key, signs a receipt of each exchange, and that they are optional, but a partner who signs refuses a run that does not. Where a file is already where a signing run would look for the key, it says that you already have a signing key file, and names it; the report does not check that the file loads. The line ends with the `alcove config set signing.mode=certificate` command, which turns signed receipts on and makes your signing key if you have none.
+- **Where the configuration does not sign**, it says that signed receipts are off and that a partner who signs refuses a run that does not. Signed receipts are optional. The line ends with the `alcove config set signing.mode=certificate` command, which turns them on and makes your signing key if you have none.
 
 `alcove relay check` prints more about each relay -- what each answer means, the enrollment at the registrar, and the TURN urls a run does not contact; to check a network folder's mount in depth, use [`alcove doctor`](#checking-a-network-shared-folder).
 

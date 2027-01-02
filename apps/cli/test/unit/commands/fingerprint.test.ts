@@ -842,7 +842,12 @@ test("refuses a label longer than the bound the linkage terms hold", async () =>
       force: false,
       log: noopLog,
     }),
-  ).rejects.toThrow(UsageError);
+  ).rejects.toThrow(
+    new UsageError(
+      "the name to bind to the signing key is too long: it must be at most " +
+        `${MAX_TEXT_LENGTH} characters.`,
+    ),
+  );
   expect(fs.existsSync(idPath)).toBe(false);
   // The bound itself is admissible, so what was added is the terms document's
   // ceiling rather than a stricter rule smuggled in beside it.

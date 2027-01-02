@@ -138,14 +138,16 @@ export const SAVED_WITHOUT_COLUMN_CHOICE_REMEDY =
 /**
  * The run notice naming the input columns a run does not send because its
  * column settings do not declare them, ending with `remedy`, or `undefined`
- * when there are none. Raised on a seat's run surface before the run connects;
+ * when there are none or the run only counts matches, which sends no column.
+ * Raised on a seat's run surface before the run connects;
  * composed raw, since the seat's `onWarning` sink escapes it
  * ({@link appendSanitizedRunWarning}).
  */
 export function undeclaredColumnsRunNotice(
-  prepared: Pick<PreparedExchange, "undeclaredColumns">,
+  prepared: Pick<PreparedExchange, "undeclaredColumns" | "linkageTerms">,
   remedy: string = ONE_OFF_UNDECLARED_COLUMNS_REMEDY,
 ): string | undefined {
+  if (prepared.linkageTerms.algorithm === "psi-c") return undefined;
   return describeUndeclaredColumns(prepared.undeclaredColumns ?? [], remedy);
 }
 

@@ -4,7 +4,6 @@ import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { columnValues, countUnreadDates } from "@alcove/standardization/date";
 import {
   describeUndeclaredColumns,
-  identifierTypedColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import {
@@ -73,125 +72,40 @@ export const SIGNING_WITHOUT_RECORD_WARNING =
   "never verify above INCOMPLETE, and the record cannot be made afterward. " +
   "Drop --no-record to keep the record, or remove the signing block.";
 
-/**
- * The remedy {@link undeclaredColumnsNotice} ends with on a run that read a
- * configuration: the metadata block of that file.
- */
-const UNDECLARED_COLUMNS_CONFIG_REMEDY =
-  "To send one, declare it in the configuration's metadata block with " +
-  "is_payload: true; to leave one out without this notice, declare it " +
-  "with role: ignored.";
-
-/**
- * {@link UNDECLARED_COLUMNS_CONFIG_REMEDY} for a run whose metadata has no
- * `role: identifier` column, which also names how to declare one.
- */
-const UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY =
-  "To send one, declare it in the configuration's metadata block with " +
-  "is_payload: true; to use one as your record identifier, declare it with " +
-  "role: identifier and is_payload: false, which keeps it from your partner; " +
-  "to leave one out without this notice, declare it with role: ignored.";
-
 /** What {@link undeclaredColumnsNotice} reads of a prepared run. */
 export type UndeclaredColumnsRun = Pick<
   PreparedExchange,
-  "undeclaredColumns" | "metadata" | "metadataInferred"
+  "undeclaredColumns" | "metadata" | "metadataInferred" | "linkageTerms"
 >;
 
 /**
- * {@link UNDECLARED_COLUMNS_CONFIG_REMEDY}, or with no identifier
- * {@link UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY}, for a configuration with no
- * `metadata` block to declare a column in: {@link newMetadataBlockEditOnOneLine}'s
- * step, which writes one first.
- */
-function newBlockRemedy(
-  [name = ""]: ReadonlyArray<string>,
-  metadata: PreparedExchange["metadata"],
-  configuration: ConfigurationFile,
-  hasIdentifier: boolean,
-): string {
-  const edit = newMetadataBlockEditOnOneLine(name, metadata, configuration);
-  return (
-    `To send one, ${edit}; ` +
-    (hasIdentifier
-      ? ""
-      : "to use one as your record identifier, declare it there with role: " +
-        "identifier and is_payload: false, which keeps it from your partner; ") +
-    "to leave one out without this notice, declare it there with role: ignored."
-  );
-}
-
-const OTHER_IDENTIFIERS_LISTED_MAX = 3;
-
-/**
- * The sentence added to {@link UNDECLARED_COLUMNS_CONFIG_REMEDY} when the
- * metadata has an identifier and `others` (identifier-typed undeclared
- * columns) are left out: it names the record identifier and how to use an
- * undeclared one instead.
- */
-function otherIdentifiersRemedy(
-  identifier: string,
-  others: ReadonlyArray<string>,
-): string {
-  const shown = others
-    .slice(0, OTHER_IDENTIFIERS_LISTED_MAX)
-    .map(redactPrivateKeyMaterial);
-  const hidden = others.length - shown.length;
-  const list = shown.join(", ") + (hidden > 0 ? `, and ${hidden} more` : "");
-  const redacted = redactPrivateKeyMaterial(identifier);
-  return (
-    `${redacted} is your record identifier. To use ` +
-    `${others.length > 1 ? `one of ${list}` : list} as the record ` +
-    `identifier instead, declare it with role: identifier and set ` +
-    `${redacted} to role: ignored.`
-  );
-}
-
-/**
- * The remedy {@link undeclaredColumnsNotice} ends with: the no-identifier
- * remedy when the metadata has no `role: identifier` column, else the
- * configuration remedy, followed by how to use an identifier-typed undeclared
- * column as the record identifier when the run leaves one out. A run that
- * inferred its metadata read a `configuration` with no block, and takes
- * {@link newBlockRemedy} in place of either.
- */
-function undeclaredColumnsRemedy(
-  { undeclaredColumns = [], metadata, metadataInferred }: UndeclaredColumnsRun,
-  configuration: ConfigurationFile | undefined,
-): string {
-  const identifier = metadata.find((column) => column.role === "identifier");
-  const remedy =
-    metadataInferred === true && configuration !== undefined
-      ? newBlockRemedy(
-          undeclaredColumns,
-          metadata,
-          configuration,
-          identifier !== undefined,
-        )
-      : identifier === undefined
-        ? UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY
-        : UNDECLARED_COLUMNS_CONFIG_REMEDY;
-  const others = identifierTypedColumnNames(undeclaredColumns);
-  return identifier === undefined || others.length === 0
-    ? remedy
-    : `${remedy} ${otherIdentifiersRemedy(identifier.name, others)}`;
-}
-
-/**
  * The notice naming the input columns this run does not send because its
- * metadata does not declare them, ending with {@link undeclaredColumnsRemedy},
- * or `undefined` when there are none. `configuration` is the one the run read.
- * Composed raw: the names are the input file's header, escaped once at each
- * sink.
+ * metadata does not declare them, ending with how to send one, or `undefined`
+ * when there are none or the run only counts matches, which sends no column.
+ * `configuration` is the one the run read; where it has no `metadata` block
+ * the step writes one first ({@link newMetadataBlockEditOnOneLine}). Composed
+ * raw: the names are the input file's header, escaped once at each sink.
  */
 export function undeclaredColumnsNotice(
-  prepared: UndeclaredColumnsRun,
+  {
+    undeclaredColumns = [],
+    metadata,
+    metadataInferred,
+    linkageTerms,
+  }: UndeclaredColumnsRun,
   configuration?: ConfigurationFile,
 ): string | undefined {
-  return describeUndeclaredColumns(
-    prepared.undeclaredColumns ?? [],
-    undeclaredColumnsRemedy(prepared, configuration),
-  );
+  if (linkageTerms.algorithm === "psi-c") return undefined;
+  const step =
+    metadataInferred === true && configuration !== undefined
+      ? newMetadataBlockEditOnOneLine(
+          undeclaredColumns[0] ?? "",
+          metadata,
+          configuration,
+        )
+      : "declare it in the configuration's metadata block with " +
+        "is_payload: true";
+  return describeUndeclaredColumns(undeclaredColumns, `To send one, ${step}.`);
 }
 
 const LISTED_COLUMNS = 10;

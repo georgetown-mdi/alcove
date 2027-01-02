@@ -289,6 +289,20 @@ export class OperatorConfigError extends UsageError {
 }
 
 /**
+ * The refusal for an input without a column this party's metadata sends.
+ * `missing` holds each such name, raw, so a front end can state its own fix.
+ */
+export class SentColumnsMissingError extends OperatorConfigError {
+  readonly missing: ReadonlyArray<string>;
+
+  constructor(message: string, missing: ReadonlyArray<string>) {
+    super(message);
+    this.name = "SentColumnsMissingError";
+    this.missing = missing;
+  }
+}
+
+/**
  * Why a {@link RoundSetLimitError} refused a set: `"over-set-maximum"`, more
  * values than any receiver admits (`MAX_PSI_DECODE_ELEMENTS`, or for a
  * single-pass set over file-sync `MAX_SINGLE_PASS_SET_ELEMENTS`);

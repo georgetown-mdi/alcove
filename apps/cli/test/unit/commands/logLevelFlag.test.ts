@@ -88,7 +88,7 @@ test("logLevelFlag: the rejection echoes the value as the operator typed it", ()
   // The echo is the pre-lowercase value, so the message names the token on the
   // command line rather than a normalized form the operator never wrote.
   expect(() => logLevelFlag(argv({ "log-level": "BoGuS" }))).toThrow(
-    "unrecognized log-level: BoGuS",
+    '--log-level must be silent, error, warn, info, debug, or trace, not "BoGuS"',
   );
 });
 
@@ -105,7 +105,7 @@ test("logLevelFlag: an Object.prototype member is not a level name", () => {
     "__proto__",
   ])
     expect(() => logLevelFlag(argv({ "log-level": name }))).toThrow(
-      `unrecognized log-level: ${name}`,
+      `--log-level must be silent, error, warn, info, debug, or trace, not "${name}"`,
     );
 });
 

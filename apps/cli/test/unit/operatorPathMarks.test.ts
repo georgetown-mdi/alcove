@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { assertDeclaredPayloadColumnsPresent } from "@alcove/linkage-terms/metadata";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   operatorSuppliedSpans,
@@ -16,6 +17,7 @@ import type {
 } from "@alcove/records/exchangeRecord";
 import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 
+import { namingFileWithoutSentColumns } from "../../src/commands/missingSentColumns";
 import { assertNoProvisionConflicts } from "../../src/commands/provision";
 import {
   buildWarningEvent,
@@ -405,6 +407,7 @@ const LINES: readonly SinkCase<LineOutcome>[] = [
       const events: string[] = [];
       const reported = warnUndeclaredColumns({
         prepared: {
+          linkageTerms: { algorithm: "psi" },
           metadata: [],
           metadataInferred: true,
           undeclaredColumns: ["notes"],
@@ -423,6 +426,35 @@ const LINES: readonly SinkCase<LineOutcome>[] = [
       expect(reported).toBe(true);
       expect(events).toEqual(lines);
       return { filePaths: [filePath], lines };
+    },
+  },
+  {
+    name: "a file without a column the configuration sends: both files",
+    says: ["lacks a column you send to your partner: notes"],
+    drive: async () => {
+      const input = backslashedPath("in.csv");
+      const configFile = backslashedPath("alcove.yaml");
+      const thrown = await raised(() =>
+        namingFileWithoutSentColumns(
+          { input, columns: ["ssn", "city"], configFile },
+          () =>
+            assertDeclaredPayloadColumnsPresent(
+              [
+                {
+                  name: "notes",
+                  type: "other",
+                  role: "payload",
+                  isPayload: true,
+                },
+              ],
+              ["ssn", "city"],
+            ),
+        ),
+      );
+      return {
+        filePaths: [input, configFile],
+        lines: [sanitizeErrorForDisplay(thrown)],
+      };
     },
   },
   {

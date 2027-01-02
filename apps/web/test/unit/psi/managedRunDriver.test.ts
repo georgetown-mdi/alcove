@@ -2553,7 +2553,7 @@ describe("naming the input columns a saved run does not send", () => {
     const terms = getDefaultLinkageTerms("Managed re-run fixture");
     expect(await noticesUnder(terms)).toEqual([
       undeclaredColumnsRunNotice(
-        { undeclaredColumns: ["region"] },
+        { linkageTerms: terms, undeclaredColumns: ["region"] },
         SAVED_UNDECLARED_COLUMNS_REMEDY,
       ),
     ]);
@@ -2564,7 +2564,7 @@ describe("naming the input columns a saved run does not send", () => {
       }),
     ).toEqual([
       undeclaredColumnsRunNotice(
-        { undeclaredColumns: ["region"] },
+        { linkageTerms: terms, undeclaredColumns: ["region"] },
         SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
       ),
     ]);

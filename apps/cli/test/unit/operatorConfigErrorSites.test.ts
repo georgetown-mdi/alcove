@@ -126,10 +126,26 @@ interface ConfigErrorSite {
 // change to either has to be answered here before it can pass.
 const RECORDED_SITES: readonly ConfigErrorSite[] = [
   {
+    file: "apps/cli/src/commands/missingSentColumns.ts",
+    anchor: "fileWithoutSentColumns",
+    raises: "OperatorConfigError",
+    interpolates: [
+      'configFile ?? "the configuration"',
+      "describeInputSource(input)",
+      "entries",
+      "missingSentColumnsPhrase(missing)",
+      "them",
+    ],
+    provenance:
+      "The input and configuration paths are this party's own command line, " +
+      "and `missing` is names off its own metadata, as " +
+      "assertDeclaredPayloadColumnsPresent below records.",
+  },
+  {
     file: "packages/linkage-terms/src/metadata.ts",
     anchor: "assertDeclaredPayloadColumnsPresent",
-    raises: "OperatorConfigError",
-    interpolates: ['missing.join(", ")'],
+    raises: "SentColumnsMissingError",
+    interpolates: ["missing", "missingSentColumnsPhrase(missing)", "them"],
     provenance:
       "`missing` is names off this party's own metadata: the configuration's " +
       "metadata block, the metadata inferred from its own input header, or the " +
@@ -1116,6 +1132,7 @@ test("the config event category's members are the recorded ones", () => {
   // category through the instanceof check without naming the base type anywhere.
   expect([...MEMBERS].sort()).toStrictEqual([
     "packages/errors/src/errors.ts :: OperatorConfigError",
+    "packages/errors/src/errors.ts :: SentColumnsMissingError",
     "packages/errors/src/errors.ts :: StandardizationTermsError",
   ]);
 });

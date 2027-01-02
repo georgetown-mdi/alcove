@@ -4,6 +4,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   HELD_ID_RUN_NOTICE,
@@ -114,21 +115,23 @@ describe("appendSanitizedRunWarning", () => {
 });
 
 describe("undeclaredColumnsRunNotice", () => {
+  const linkageTerms = getDefaultLinkageTerms("Notice fixture");
+
   test("names each undeclared column and how to send one", () => {
     expect(
-      undeclaredColumnsRunNotice({ undeclaredColumns: ["notes", "amount"] }),
+      undeclaredColumnsRunNotice({
+        linkageTerms,
+        undeclaredColumns: ["notes", "amount"],
+      }),
     ).toBe(
-      "2 input columns are not sent to your partner because the exchange's " +
-        "column settings do not declare them: notes, amount. To send one, " +
-        'set it to "Sent to your partner" in the column settings.',
+      "Not sent to your partner: notes, amount. To send one, set it to " +
+        '"Sent to your partner" in the column settings.',
     );
   });
 
   test("names the saved exchange's own way to send one", () => {
-    const LEAD =
-      "1 input column is not sent to your partner because the exchange's " +
-      "column settings do not declare it: notes. ";
-    const prepared = { undeclaredColumns: ["notes"] };
+    const LEAD = "Not sent to your partner: notes. ";
+    const prepared = { linkageTerms, undeclaredColumns: ["notes"] };
     expect(
       undeclaredColumnsRunNotice(prepared, SAVED_UNDECLARED_COLUMNS_REMEDY),
     ).toBe(
@@ -141,14 +144,24 @@ describe("undeclaredColumnsRunNotice", () => {
   });
 
   test("is absent for a run with none", () => {
-    expect(undeclaredColumnsRunNotice({ undeclaredColumns: [] })).toBe(
-      undefined,
-    );
-    expect(undeclaredColumnsRunNotice({})).toBe(undefined);
+    expect(
+      undeclaredColumnsRunNotice({ linkageTerms, undeclaredColumns: [] }),
+    ).toBe(undefined);
+    expect(undeclaredColumnsRunNotice({ linkageTerms })).toBe(undefined);
+  });
+
+  test("is absent for a run that only counts matches, which sends no column", () => {
+    expect(
+      undeclaredColumnsRunNotice({
+        linkageTerms: { ...linkageTerms, algorithm: "psi-c" },
+        undeclaredColumns: ["notes"],
+      }),
+    ).toBe(undefined);
   });
 
   test("a control character in a header name reaches the seat escaped", () => {
     const notice = undeclaredColumnsRunNotice({
+      linkageTerms,
       undeclaredColumns: ["a\u0007b"],
     });
     expect(notice).toBeDefined();

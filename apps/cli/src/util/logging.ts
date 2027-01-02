@@ -52,6 +52,10 @@ const LOG_LEVELS = new Map<string, logLibrary.LogLevelNumbers>([
   ["trace", logLibrary.levels.TRACE],
 ]);
 
+const LOG_LEVEL_NAMES = new Intl.ListFormat("en", {
+  type: "disjunction",
+}).format(LOG_LEVELS.keys());
+
 /**
  * Read the `--log-level` option from parsed `Arguments` and return the loglevel
  * numeric constant naming it -- `silent`, `error`, `warn`, `info`, `debug`, or
@@ -78,7 +82,9 @@ export function logLevelFlag(argv: Arguments): logLibrary.LogLevelNumbers {
     );
   const level = LOG_LEVELS.get(String(given).toLowerCase());
   if (level === undefined)
-    throw new UsageError(`unrecognized log-level: ${argv["log-level"]}`);
+    throw new UsageError(
+      `--log-level must be ${LOG_LEVEL_NAMES}, not "${String(given)}"`,
+    );
   return level;
 }
 

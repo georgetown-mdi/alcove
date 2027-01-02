@@ -28,8 +28,8 @@ import { openInputSource } from "./util/dataIo";
  * A row-level parse fault rejects inside `streamCSVRows` (a `CsvRowParseError`,
  * which is a `UsageError` -> exit 64). A dataset with no data rows is refused
  * here, before any exchange work, since it is not a parse failure and every
- * stage downstream would otherwise accept it as a real, if empty, run (see the
- * thrown message below); the refusal is unconditional rather than a warning.
+ * stage downstream would otherwise accept it as a real, if empty, run; the
+ * refusal is unconditional rather than a warning.
  *
  * `record verify` does NOT come through here: its result CSV is legitimately
  * empty for a zero-match exchange.
@@ -72,10 +72,8 @@ export async function loadInputRows(
   );
   if (rawRows.length === 0)
     throw new UsageError(
-      `${describeInputSource(input)} has no data rows. An exchange over an ` +
-        "empty dataset writes an empty result indistinguishable from a real " +
-        "non-match, so it is refused here; check the export that produced the " +
-        "file.",
+      `${describeInputSource(input)} has no data rows. Check the export that ` +
+        "produced the file.",
     );
   if (!checked) checkInputRecords(rawRows.length, { runsExchange });
   warnSanitizedColumns(sanitizedColumnPositions);

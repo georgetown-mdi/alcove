@@ -1017,7 +1017,7 @@ describe("the failure-cause catalog", () => {
       ),
     ).toEqual([
       "This run is not attended (no terminal on stdin), so it did not take on your partner's linkage terms, wrote them beside the configuration, and stopped before any linkage key or payload was sent.",
-      "Your partner's linkage terms differ from yours in the linkage fields, keys, algorithm, strategy, or output direction, which this run was prepared under, or in your partner's deduplicate, which a run does not take on, so this run wrote them beside the configuration and stopped before any linkage key or payload was sent.",
+      "Your partner's linkage terms differ from yours, so this run saved theirs beside the configuration and stopped before any of your records were sent.",
       "Your partner's linkage terms would leave the configuration unable to load (its linkage_terms.payload term would be invalid), so the exchange stopped before any linkage key or payload was sent and the configuration was not changed.",
       "You did not accept your partner's linkage terms, so the exchange stopped before any linkage key or payload was sent and the configuration was not changed.",
     ]);

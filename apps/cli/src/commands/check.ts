@@ -23,7 +23,6 @@ import {
 } from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
-import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
@@ -56,7 +55,6 @@ import {
 import {
   localPathsNamed,
   resolveConfigFilePath,
-  resolveUnreadConfigFilePath,
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
 import {
@@ -65,10 +63,7 @@ import {
   readableBoundLabel,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
-import {
-  locateOwnSigningIdentity,
-  signingIdentitySourceWords,
-} from "@alcove/party-files/signingIdentityLocation";
+import { signingIdentitySourceWords } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
   configFileArgument,
@@ -613,45 +608,8 @@ export type SignedReceipts =
    * says so, and `make` is how to make a key there.
    */
   | { state: "missing"; problem: CheckProblem; make: CheckRemedy }
-  /** The configuration does not sign; `key` is a file a signing run would read. */
-  | { state: "off"; key?: SigningIdentityLocation };
-
-/**
- * Signed receipts as off, with the key file already where a run of `spec`
- * would look for one if it signed. The report does not check that the file
- * loads. Whether looking for it was abandoned on its time limit is reported
- * with it.
- */
-async function signedReceiptsOff(
-  spec: ExchangeSpec,
-  configFile: string,
-  timeoutMs: number,
-): Promise<{ receipts: SignedReceipts; abandoned: boolean }> {
-  const none = { receipts: { state: "off" } as const, abandoned: false };
-  const written = spec.signing?.identityFile;
-  let configured: string | undefined;
-  try {
-    configured =
-      written === undefined
-        ? undefined
-        : resolveUnreadConfigFilePath(configFile, IDENTITY_SETTING, written);
-  } catch (err) {
-    // No run reads this setting while signing is off, so it is no problem.
-    if (err instanceof UsageError) return none;
-    throw err;
-  }
-  const location = locateOwnSigningIdentity({ configured, configFile });
-  if (location.kind === "unavailable") return none;
-  const { found, abandoned } = await bounded(
-    { setting: IDENTITY_SETTING, path: location.path },
-    fileProblem,
-    "fileUnreadable",
-    timeoutMs,
-  );
-  return found === undefined
-    ? { receipts: { state: "off", key: location }, abandoned }
-    : { ...none, abandoned };
-}
+  /** The configuration does not sign. */
+  | { state: "off" };
 
 /**
  * What the report says of signed receipts for a configuration that signs,
@@ -1136,12 +1094,9 @@ export async function configurationProblems(
   );
   if (identity.found !== undefined) problems.push(identity.found);
   const signs = spec.signing?.mode === "certificate";
-  const off = signs
-    ? undefined
-    : await signedReceiptsOff(spec, configFile, timeoutMs);
-  const signedReceipts =
-    off?.receipts ??
-    signedReceiptsOn(spec, configFile, problems, identity.loaded);
+  const signedReceipts: SignedReceipts | undefined = signs
+    ? signedReceiptsOn(spec, configFile, problems, identity.loaded)
+    : { state: "off" };
   const keyFile = options.keyFile ?? defaultKeyFileFor(configFile);
   if (options.relay !== undefined && spec.connection.channel !== "webrtc")
     options.relay.writeStatementLine(
@@ -1187,9 +1142,7 @@ export async function configurationProblems(
   }
   return {
     problems,
-    abandoned: [...checked, identity, off, key].some(
-      (result) => result?.abandoned === true,
-    ),
+    abandoned: [...checked, identity, key].some((result) => result.abandoned),
     signing: {
       mode: signs ? "certificate" : "none",
       ...(spec.signing?.identityFile !== undefined && {
@@ -1444,16 +1397,8 @@ function signedReceiptsLines(
       ];
     case "off":
       return [
-        "Signed receipts are off. With them on, your signing key, a private " +
-          "key, signs a receipt of each exchange. They are optional, but a " +
-          "partner who signs refuses a run that does not." +
-          (receipts.key === undefined
-            ? ""
-            : ` You already have a signing key file at ${shownKey(receipts.key)}.`) +
-          (receipts.key === undefined
-            ? " To turn them on, and make your signing key if you have none, "
-            : " To turn them on, ") +
-          "run alcove config " +
+        "Signed receipts are off, and a partner who signs refuses a run that " +
+          "does not. To turn them on, run alcove config " +
           `set${configFileArgument(configFile)} signing.mode=certificate`,
       ];
     default:
@@ -1471,8 +1416,8 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * the signing identity, what that means for partners. Where the relays were
  * asked, a line then names each that answered. Each of `warnings` then gets a
  * line. A line then says of
- * `signedReceipts` whether they are on or off, where the signing key is, and
- * for off the command that turns them on; for a key missing from a named
+ * `signedReceipts` that they are on and where the signing key is, or that they
+ * are off and the command that turns them on; for a key missing from a named
  * path, how to make one goes under that problem. `given` holds the files the
  * command line named, for the
  * `alcove relay` commands this report words itself. The report ends with the

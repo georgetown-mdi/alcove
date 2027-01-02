@@ -2,6 +2,7 @@ import { z } from "zod";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  clipToRenderedCost,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
@@ -9,7 +10,7 @@ import {
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import { SentColumnsMissingError, UsageError } from "@alcove/errors/errors";
 import { SEMANTIC_TYPES } from "./semanticType.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "./linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";
@@ -2017,19 +2018,14 @@ export function describeUndeclaredColumns(
   remedy: string,
 ): string | undefined {
   if (undeclared.length === 0) return undefined;
-  const plural = undeclared.length > 1;
   const compose = (listed: number): string => {
     const remaining = undeclared.length - listed;
-    const names =
+    const columns =
       listed === 0
-        ? ""
-        : `: ${undeclared.slice(0, listed).map(redactPrivateKeyMaterial).join(", ")}` +
+        ? `${undeclared.length} column${undeclared.length > 1 ? "s" : ""}`
+        : undeclared.slice(0, listed).map(redactPrivateKeyMaterial).join(", ") +
           (remaining > 0 ? `, and ${remaining} more` : "");
-    return (
-      `${undeclared.length} input column${plural ? "s are" : " is"} not sent ` +
-      `to your partner because the exchange's column settings do not declare ` +
-      `${plural ? "them" : "it"}${names}. ${remedy}`
-    );
+    return `Not sent to your partner: ${columns}. ${remedy}`;
   };
   // The escaped form is never shorter than its input, so testing each pass
   // before the next keeps an overlong header from being escaped whole just to
@@ -2061,12 +2057,40 @@ export function missingDeclaredPayloadColumns(
   return disclosedColumnNames(metadata).filter((name) => !present.has(name));
 }
 
+const MISSING_COLUMNS_LISTED_MAX = 10;
+const MISSING_COLUMN_NAME_BUDGET = 48;
+
+/**
+ * What a refusal says the file lacks: `a column you send to your partner:
+ * notes`. Names the first {@link MISSING_COLUMNS_LISTED_MAX}, each clipped, and
+ * counts the rest, so that the fix after it is not cut off. Composed raw.
+ */
+export function missingSentColumnsPhrase(
+  missing: ReadonlyArray<string>,
+): string {
+  const names = missing
+    .slice(0, MISSING_COLUMNS_LISTED_MAX)
+    .map((name) =>
+      clipToRenderedCost(
+        redactPrivateKeyMaterial(name),
+        MISSING_COLUMN_NAME_BUDGET,
+      ),
+    )
+    .join(", ");
+  const remaining = missing.length - MISSING_COLUMNS_LISTED_MAX;
+  return (
+    `${missing.length > 1 ? `${missing.length} columns` : "a column"} you ` +
+    `send to your partner: ${names}` +
+    (remaining > 0 ? `, and ${remaining} more` : "")
+  );
+}
+
 /**
  * Refuse metadata that declares a column as sent ({@link isDisclosedToPartner})
  * when the input does not hold it ({@link missingDeclaredPayloadColumns}),
  * naming each such column, before the run connects. Stands on the metadata and the input header alone.
  *
- * @throws {OperatorConfigError} naming the missing columns, which are this
+ * @throws {SentColumnsMissingError} naming the missing columns, which are this
  *   party's own metadata names.
  */
 export function assertDeclaredPayloadColumnsPresent(
@@ -2075,12 +2099,12 @@ export function assertDeclaredPayloadColumnsPresent(
 ): void {
   const missing = missingDeclaredPayloadColumns(metadata, columnNames);
   if (missing.length === 0) return;
-  const plural = missing.length > 1;
-  throw new OperatorConfigError(
-    `the metadata declares ${plural ? "columns" : "a column"} as sent to ` +
-      `the partner that the input file does not hold: ${missing.join(", ")}. ` +
-      `Add ${plural ? "them" : "it"} to the input file, or set ` +
-      `is_payload: false on ${plural ? "their metadata entries" : "its metadata entry"}.`,
+  const them = missing.length > 1 ? "them" : "it";
+  throw new SentColumnsMissingError(
+    `Your file lacks ${missingSentColumnsPhrase(missing)}. Add ${them} back, ` +
+      "check that this is the right file, or change the exchange so that it " +
+      `does not send ${them}.`,
+    missing,
   );
 }
 

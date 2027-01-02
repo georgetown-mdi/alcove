@@ -10,7 +10,11 @@ import {
   undeclaredColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import {
+  OperatorConfigError,
+  SentColumnsMissingError,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   prepareForExchange,
   resolveExchangeInputs,
@@ -31,6 +35,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -147,12 +152,10 @@ describe("the undeclared-column list", () => {
 
   test("the notice names each column and ends with the remedy", () => {
     expect(describeUndeclaredColumns(["notes"], REMEDY)).toBe(
-      "1 input column is not sent to your partner because the exchange's " +
-        `column settings do not declare it: notes. ${REMEDY}`,
+      `Not sent to your partner: notes. ${REMEDY}`,
     );
     expect(describeUndeclaredColumns(["notes", "amount"], REMEDY)).toBe(
-      "2 input columns are not sent to your partner because the exchange's " +
-        `column settings do not declare them: notes, amount. ${REMEDY}`,
+      `Not sent to your partner: notes, amount. ${REMEDY}`,
     );
   });
 
@@ -162,7 +165,6 @@ describe("the undeclared-column list", () => {
     const listed = undeclared.slice(0, UNDECLARED_COLUMNS_LISTED_MAX);
     expect(notice).toContain(`: ${listed.join(", ")}, and 280 more. `);
     expect(notice).not.toContain(undeclared[UNDECLARED_COLUMNS_LISTED_MAX]);
-    expect(notice.startsWith("300 input columns")).toBe(true);
     expect(notice.endsWith(REMEDY)).toBe(true);
   });
 
@@ -207,17 +209,17 @@ describe("the undeclared-column list", () => {
         REMEDY,
       ) ?? "";
     expect(notice).toBe(
-      "2 input columns are not sent to your partner because the exchange's " +
-        `column settings do not declare them: [redacted private key], notes. ${REMEDY}`,
+      `Not sent to your partner: [redacted private key], notes. ${REMEDY}`,
     );
   });
 
-  test("a single overlong name is counted rather than listed", () => {
-    const notice =
-      describeUndeclaredColumns(["x".repeat(10_000)], REMEDY) ?? "";
-    expect(notice).toBe(
-      "1 input column is not sent to your partner because the exchange's " +
-        `column settings do not declare it. ${REMEDY}`,
+  test("overlong names are counted rather than listed", () => {
+    const overlong = "x".repeat(10_000);
+    expect(describeUndeclaredColumns([overlong], REMEDY)).toBe(
+      `Not sent to your partner: 1 column. ${REMEDY}`,
+    );
+    expect(describeUndeclaredColumns([overlong, "notes"], REMEDY)).toBe(
+      `Not sent to your partner: 2 columns. ${REMEDY}`,
     );
   });
 
@@ -482,8 +484,34 @@ describe("a sent column the input does not hold", () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(OperatorConfigError);
-    expect((caught as Error).message).toContain(
-      "the input file does not hold: notes, amount.",
+    expect(caught).toBeInstanceOf(SentColumnsMissingError);
+    expect((caught as SentColumnsMissingError).missing).toEqual([
+      "notes",
+      "amount",
+    ]);
+    expect((caught as Error).message).toBe(
+      "Your file lacks 2 columns you send to your partner: notes, amount. " +
+        "Add them back, check that this is the right file, or change the " +
+        "exchange so that it does not send them.",
+    );
+  });
+
+  test("keeps the fix in view however many and however long the names are", () => {
+    const sent: Metadata = Array.from({ length: 30 }, (_, i) => ({
+      name: `${i}${"\u0430".repeat(200)}`,
+      type: "other",
+      role: "payload",
+      isPayload: true,
+    }));
+    let caught: unknown;
+    try {
+      assertDeclaredPayloadColumnsPresent(sent, ["first_name"]);
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as Error).message).toContain(", and 20 more. ");
+    expect(sanitizeErrorForDisplay(caught)).toContain(
+      "change the exchange so that it does not send them.",
     );
   });
 
@@ -501,7 +529,7 @@ describe("a sent column the input does not hold", () => {
   test("is refused by resolveExchangeInputs, before any preparation", () => {
     expect(() =>
       resolveExchangeInputs({ metadata }, "alice", ["first_name", "notes"], []),
-    ).toThrow(/does not hold: amount\./);
+    ).toThrow(/lacks a column you send to your partner: amount\./);
   });
 
   test("is refused by prepareForExchange with no commitment on record", () => {

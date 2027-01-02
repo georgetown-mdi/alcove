@@ -3609,6 +3609,75 @@ describe("assertLinkageTermsSatisfiable", () => {
     expect(rendered).not.toContain(CSV_DELIMITER_DETECT);
   });
 
+  describe("keyless terms the run inferred from the file's own columns", () => {
+    const refusal = (columns: string[]): string => {
+      const metadata = inferMetadata(columns, [], { mode: "direct" });
+      const terms = linkageTermsFromRuleSet(
+        DEFAULT_LINKAGE_RULE_SET,
+        "Party",
+        metadata,
+      );
+      expect(terms.linkageKeys).toEqual([]);
+      try {
+        assertLinkageTermsSatisfiable(
+          columns,
+          terms,
+          undefined,
+          metadata,
+          true,
+        );
+      } catch (err) {
+        expect(err).toBeInstanceOf(LinkageTermsUnsatisfiableError);
+        return (err as Error).message;
+      }
+      throw new Error("expected a refusal");
+    };
+    const DELIMITER =
+      "This input read as a single column with the delimiter in effect, so " +
+      "its fields may be separated by a different character: name your " +
+      "file's separator as the CSV delimiter, or name `detect` to take it " +
+      "from the file, and run again. ";
+
+    test.each<[string, string[], string]>([
+      [
+        "no column it can match on",
+        ["program", "enrolled_on"],
+        "No column in your file has a name Alcove matches on, such as " +
+          "first_name, last_name, date_of_birth, or ssn. Nothing was sent. " +
+          "Rename your columns, then run again.",
+      ],
+      [
+        "too few columns to match on",
+        ["first_name", "program"],
+        "Your file has too few columns to match on. Nothing was sent. Add " +
+          "more, such as last_name, date_of_birth, or ssn, then run again.",
+      ],
+      [
+        "the wrong separator",
+        ["first_name;last_name;ssn"],
+        'This input read as a single column because its fields are separated by ";": ' +
+          'set the CSV delimiter to ";", or to `detect`, and run again. ' +
+          "Nothing was sent.",
+      ],
+      [
+        "one column it cannot match on and no separator shown",
+        ["program"],
+        "No column in your file has a name Alcove matches on, such as " +
+          "first_name, last_name, date_of_birth, or ssn. Nothing was sent. " +
+          `${DELIMITER}Otherwise, rename your columns, then run again.`,
+      ],
+      [
+        "one column to match on and no separator shown",
+        ["first_name"],
+        "Your file has too few columns to match on. Nothing was sent. " +
+          `${DELIMITER}Otherwise, add more, such as last_name, ` +
+          "date_of_birth, or ssn, then run again.",
+      ],
+    ])("speak of the file alone: %s", (_name, columns, message) => {
+      expect(refusal(columns)).toBe(message);
+    });
+  });
+
   test("a partner-authored key name spends only its own display budget", () => {
     // The names ride cause links of their own, so a key name packed to the
     // display cap cannot truncate the summary or the remedy sentence.
