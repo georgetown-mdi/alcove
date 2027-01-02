@@ -18,6 +18,11 @@ import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
  *
  * `reveal` stops the filtering, once the reading should catch up mid-click;
  * leaving it unrevealed keeps the surface from ever seeing the run.
+ *
+ * While the lock is hidden, an operation's own `ifAvailable` request for it
+ * leaves every reading begun afterwards unanswered until `restore`. A poll
+ * that read the record free would clear the refusal the surface shows, before
+ * a test can see it.
  */
 export function filterLockFromReadings(id: string): {
   reveal: () => void;
@@ -25,8 +30,28 @@ export function filterLockFromReadings(id: string): {
 } {
   const name = managedExchangeLockName(id);
   const realQuery = navigator.locks.query.bind(navigator.locks);
+  const realRequest = navigator.locks.request.bind(navigator.locks) as (
+    ...args: Array<unknown>
+  ) => Promise<unknown>;
   let hidden = true;
+  let requested = false;
+  let answerWithheld: () => void = () => undefined;
+  const restored = new Promise<void>((resolve) => {
+    answerWithheld = resolve;
+  });
+  (navigator.locks as unknown as { request: unknown }).request = (
+    ...args: Array<unknown>
+  ) => {
+    const options = args[1] as LockOptions;
+    if (hidden && args[0] === name && options.ifAvailable === true)
+      requested = true;
+    return realRequest(...args);
+  };
   (navigator.locks as unknown as { query: unknown }).query = async () => {
+    if (requested) {
+      await restored;
+      return realQuery();
+    }
     const snapshot = await realQuery();
     if (!hidden) return snapshot;
     return {
@@ -41,6 +66,9 @@ export function filterLockFromReadings(id: string): {
     restore: () => {
       (navigator.locks as unknown as { query: typeof realQuery }).query =
         realQuery;
+      (navigator.locks as unknown as { request: unknown }).request =
+        realRequest;
+      answerWithheld();
     },
   };
 }
