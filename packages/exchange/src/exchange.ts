@@ -1768,9 +1768,8 @@ export async function runExchange(
   // Whether THIS party will disclose payload to a partner entitled to output:
   // true when its metadata transmits any column (isDisclosedToPartner, the single
   // source of truth preparePayload gathers on). Advertised on the terms exchange
-  // so the partner can gate the single-pass association-table withholding on it --
-  // payload disclosure is per-party-local and lazy, so the partner cannot infer it
-  // and needs the explicit, authenticated signal (see the withhold gate below).
+  // so a partner whose terms declare an empty `payload.receive` can refuse the
+  // run before any round (see resolvePayloadDisclosureOrAbort below).
   const localDisclosesPayload = prepared.metadata.some(isDisclosedToPartner);
 
   // The per-round candidate widths the agreed terms declare, and their sum. Both
@@ -1961,9 +1960,10 @@ export async function runExchange(
   // payload -- whichever seat role resolution goes on to give them. A direction
   // whose receiving party is entitled to no output resolves to no disclosure
   // instead: the send gate below transmits nothing that way, so a declaration
-  // there contradicts nothing. An absent partner flag (a peer that advertised
-  // none) is taken as "discloses payload", so it never blinds a helper that
-  // needs its table. See resolveBothDirectionsDisclosePayload.
+  // there contradicts nothing. Each direction is decided by the columns the
+  // disclosing party's terms state; the partner's flag is read for the refusal
+  // alone, where an absent one (a peer that advertised none) is taken as
+  // "discloses payload". See resolveBothDirectionsDisclosePayload.
   const payloadDisclosure = await resolvePayloadDisclosureOrAbort(conn, {
     localDisclosesPayload,
     localTerms: linkageTerms,
@@ -2043,10 +2043,10 @@ export async function runExchange(
   );
   const isReceiver = resolvedRole === "receiver";
 
-  // Single-pass association-table withholding, derived from symmetric
-  // authenticated session state so both parties reach the same verdict: when the
-  // resolved SENDER is a non-receiving helper (expectsOutput false) disclosing no
-  // payload, it needs nothing back, so the receiver suppresses its
+  // Single-pass association-table withholding, derived from the agreed terms
+  // so both parties reach the same verdict: when the resolved SENDER is a
+  // non-receiving helper (expectsOutput false) whose terms state no payload
+  // column, it needs nothing back, so the receiver suppresses its
   // association-table half entirely and the sender skips awaiting it -- keeping a
   // blind helper blind to its own membership. The verdict below is consulted on
   // the single-pass path alone (see withholdsSenderAssociationTable and singlePassLink.ts);

@@ -1187,6 +1187,8 @@ test("a partner presenting a deduplicate its invitation did not declare is refus
   );
   expect(reason).toBeInstanceOf(InvitationTermDivergenceError);
   expect(reason?.message).toMatch(/differ from the invitation/);
+  // The terms and the record count have gone by then, and no record has.
+  expect(reason?.message).toContain("None of your records were sent.");
   // The refusal names the two booleans and no partner-controlled value: the
   // identity the partner authored is the string most likely to be reached for.
   expect(reason?.message).not.toContain("Presented Partner Identity");

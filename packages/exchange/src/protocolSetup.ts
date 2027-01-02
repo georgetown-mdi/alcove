@@ -215,11 +215,10 @@ export const PROTOCOL_VERSION_MISMATCH_MESSAGE =
 //
 // Two optionality choices this schema fixes. `disclosesPayload` is optional
 // even though the production caller always passes a definite boolean, and
-// the payload-disclosure resolution reads an absent value as an assertion
-// of disclosure: a non-conforming peer that omits it can never drive the
-// blind path against a helper that needs its table, and against a party
-// whose agreed terms declare an empty `payload.receive` it is refused
-// before any round, as an asserted disclosure would be. `recordCount` is
+// the payload-disclosure refusal reads an absent value as an assertion of
+// disclosure: a non-conforming peer that omits it and states no
+// `payload.send` is refused before any round by a party whose agreed terms
+// declare an empty `payload.receive`. `recordCount` is
 // required here because this frame is never an abort, so a missing count
 // is a clean decode failure rather than an unenforced assumption, and
 // `receiveCeiling` is required for the same reason.
@@ -812,11 +811,10 @@ export interface TermsExchangeResult {
   /**
    * Whether the partner advertised that it will disclose payload (a
    * metadata column disclosed to us) on this terms exchange. `undefined`
-   * when omitted, which the single-pass withhold gate treats as "discloses
-   * payload" (do not withhold), so a missing advertisement never blinds a
-   * helper that needs its table. Consumed only by that gate (see
-   * {@link resolveRole}'s caller in exchange.ts and
-   * `withholdsSenderAssociationTable` in linkageTermsPolicy.ts); never affects agreement.
+   * when omitted, which its one reader, the payload-disclosure refusal,
+   * treats as "discloses payload" (`resolvePayloadDisclosureOrAbort`,
+   * termsRefusals.ts). It does not decide whether the partner is sent its
+   * association-table half, and never affects agreement.
    */
   partnerDisclosesPayload: boolean | undefined;
   /**
@@ -1265,10 +1263,10 @@ export async function exchangeTerms(
   // The payload-intent advertisement: spread when the caller supplies it
   // (the production caller always does, as a definite boolean), so both a
   // payload-disclosing and a no-payload party holds an explicit flag the
-  // partner's single-pass withhold gate reads. Omitted only by a caller
-  // that passes nothing (test helpers that do not exercise the withhold
-  // path); an omitted flag is read by the gate as "discloses payload" (do
-  // not withhold). See the schema comment.
+  // partner's payload-disclosure refusal reads. Omitted only by a caller
+  // that passes nothing (test helpers that do not exercise that refusal);
+  // the refusal reads an omitted flag as "discloses payload". See the schema
+  // comment.
   const disclosesPayloadField =
     localDisclosesPayload !== undefined
       ? { disclosesPayload: localDisclosesPayload }

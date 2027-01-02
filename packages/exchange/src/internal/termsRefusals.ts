@@ -36,8 +36,9 @@ export function assertPresentedDeduplicateMatchesInvitation(
     "your partner presented linkage terms that differ from the invitation " +
       `you accepted: the invitation declared deduplicate ` +
       `${invitationDeclared}, and the terms your partner presented declare ` +
-      `${presented}. Nothing was sent. Ask your partner for an invitation ` +
-      "that declares the setting they will run, and accept that one.",
+      `${presented}. None of your records were sent. Ask your partner for ` +
+      "an invitation that declares the setting they will run, and accept " +
+      "that one.",
   );
 }
 
@@ -70,10 +71,11 @@ export async function assertPresentedDeduplicateOrAbort(
 /**
  * Resolve whether ONE direction of the exchange discloses payload -- the
  * party whose document is `disclosingPartyTerms` to the party whose document
- * is `receivingPartyTerms` -- from the two agreed terms documents and the
- * disclosing party's own assertion (`disclosingPartyAsserts`: that party's
- * `disclosesPayload` flag off the terms exchange, or this party's own
- * metadata for its own direction).
+ * is `receivingPartyTerms`. The agreed terms decide: it does where the
+ * receiving party is entitled to output and the disclosing party's
+ * `payload.send` names a column. An absent list and an empty one both resolve
+ * to no disclosure. A conforming party states the list from what its metadata
+ * transmits (`termsStatingDeclaredPayloadSend`).
  *
  * A direction whose RECEIVING party is entitled to no output discloses
  * nothing, whatever either document declares and whatever the disclosing
@@ -83,20 +85,16 @@ export async function assertPresentedDeduplicateOrAbort(
  * agreed document, so both resolve the direction identically -- and false is
  * the value the withhold gate reads for a direction that moves no payload.
  *
- * Otherwise the assertion rides the envelope rather than the agreed-terms
- * hash, so it can only ADD disclosure to what the terms declare. Three cases:
+ * The disclosing party's own assertion (`disclosingPartyAsserts`: its
+ * `disclosesPayload` flag off the terms exchange, or this party's own metadata
+ * for its own direction) can refuse the exchange and never decides the
+ * direction. It refuses where the receiving party's `payload.receive` is
+ * declared present and empty and the disclosing party's `payload.send` is not.
  *
- * - The disclosing party's `payload.send` declared present and empty binds
- *   it to disclosing no column whatever it asserts, so this direction moves
- *   nothing and the exchange continues. A conforming party states its send
- *   set from what its metadata transmits (`termsStatingDeclaredPayloadSend`),
- *   so one in this shape discloses none.
- * - The receiving party's `payload.receive` declared present and empty, with
- *   no such declaration on the disclosing party's own document to hold it
- *   to, while that party asserts disclosure: the two contradict, and the
- *   exchange is refused rather than narrowed to a run whose payload never
- *   moves.
- * - Neither direction declared present and empty: the assertion decides.
+ * Stated limit: where the receiver's terms leave `payload.receive` unset, a
+ * party owed no result and set to send a column while its terms state none is
+ * not refused here (docs/spec/PROTOCOL.md, Withholding the sender's table from a
+ * blind helper).
  */
 export function resolveDirectionDisclosesPayload(
   disclosingPartyAsserts: boolean,
@@ -110,7 +108,7 @@ export function resolveDirectionDisclosesPayload(
     declaresNoPayloadColumn(receivingPartyTerms.payload?.receive)
   )
     throw new PayloadDisclosureDivergenceError();
-  return disclosingPartyAsserts;
+  return (disclosingPartyTerms.payload?.send ?? []).length > 0;
 }
 
 /** Which payload disclosure each direction of one exchange resolves to. */
@@ -130,15 +128,12 @@ export interface PayloadDisclosureDirections {
  * association-table withhold gate reads follows the seat
  * ({@link withholdsSenderAssociationTable}); the refusal does not.
  *
- * Both parties read the same pair of agreed documents but not the same pair
- * of assertions: each takes its own direction from its own metadata and the
- * other direction from the partner's advertised flag. A conforming party
- * advertises exactly what its metadata discloses, so against such a partner
- * the two resolutions match and a suppression, a skip and a refusal all
- * agree -- at this same point, before the linkage round, the association
- * table, and the payload. Where a partner's advertisement diverges from its
- * own metadata the two differ and one party can refuse alone, so the
- * refusal's call site sends the partner an abort before the throw.
+ * Both parties read the same pair of agreed documents, so a suppression and
+ * a skip agree. They do not read the same pair of assertions: each takes its
+ * own direction from its own metadata and the other direction from the
+ * partner's advertised flag. Where a partner's advertisement diverges from its
+ * own metadata one party can refuse alone, so the refusal's call site sends
+ * the partner an abort before the throw.
  */
 export function resolveBothDirectionsDisclosePayload(
   localAsserts: boolean,
