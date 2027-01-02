@@ -819,11 +819,11 @@ function columnsBlockedReason(
 ): HeldReason | undefined {
   if (!verdict.fullySatisfied) {
     if (verdict.satisfiableKeyCount === 0)
-      return waiting(
+      return refused(
         "Set your columns to the missing field types above before you can start.",
       );
     if (verdict.satisfiableKeyCount < verdict.totalKeys)
-      return waiting(
+      return refused(
         "Cover the remaining agreed linkage keys above before you can start, " +
           "or agree on terms with your partner over the keys both files can supply.",
       );

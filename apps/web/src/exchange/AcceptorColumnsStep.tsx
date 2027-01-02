@@ -266,8 +266,8 @@ export function AcceptorColumnsStep({
     verdict.kind === "allClear"
       ? undefined
       : acceptorPartnerNote(columns, linkageTerms, editorState);
-  // What the last edit here changed beside its own column; every other edit on
-  // this step clears it.
+  // What the last edit here changed beside its own column; every other column
+  // edit on this step clears it.
   const [editNotice, setEditNotice] = useState("");
   const applyColumnEdit = ({
     metadata,

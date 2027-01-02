@@ -1277,7 +1277,7 @@ describe("acceptor launch gates", () => {
       acceptorLaunchBlockedReason(verdict, editorState, nameTerms),
     ).toEqual({
       line: "Set your columns to the missing field types above before you can start.",
-      kind: "waiting",
+      kind: "refused",
     });
   });
 
@@ -1311,7 +1311,7 @@ describe("acceptor launch gates", () => {
       line:
         "Cover the remaining agreed linkage keys above before you can start, " +
         "or agree on terms with your partner over the keys both files can supply.",
-      kind: "waiting",
+      kind: "refused",
     });
   });
 
@@ -1875,7 +1875,7 @@ describe("acceptor launch gates", () => {
       }),
     ).toEqual({
       line: "Set your columns to the missing field types above before you can start.",
-      kind: "waiting",
+      kind: "refused",
     });
   });
 });
@@ -2200,7 +2200,7 @@ describe("the invitation's declared payload set against the marks", () => {
       line:
         "Cover the remaining agreed linkage keys above before you can start, " +
         "or agree on terms with your partner over the keys both files can supply.",
-      kind: "waiting",
+      kind: "refused",
     });
 
     const cleared = setColumnDisclosure(partly, "first_name", "match").metadata;
@@ -2317,7 +2317,7 @@ describe("the invitation's declared payload set against the marks", () => {
       line:
         "Cover the remaining agreed linkage keys above before you can start, " +
         "or agree on terms with your partner over the keys both files can supply.",
-      kind: "waiting",
+      kind: "refused",
     });
   });
 
