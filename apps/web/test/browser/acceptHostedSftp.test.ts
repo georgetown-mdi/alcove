@@ -413,14 +413,15 @@ describe("a hosted SFTP accept run in this tab", () => {
       const long = "a-long-folder-name-with-no-place-to-break".repeat(5);
       const named: SFTPEndpoint = {
         ...ENDPOINT,
-        host: "https://evil.example/<b>x</b>",
+        host: "sftp.riverb\u0435nd.example.gov",
         port: 2222,
-        path: `/${long}`,
+        path: `/https://evil.example/<b>x</b>/${long}`,
         relayUrl: `${INVITATION_RELAY}/${long}`,
       };
       await reachColumns(named);
       expect(partnerServer()).toBe(
-        `SFTP server address: ${named.host}\nPort: 2222\nFolder: /${long}`,
+        "SFTP server address: sftp.riverb\\u0435nd.example.gov\n" +
+          `Port: 2222\nFolder: ${named.path}`,
       );
       const block = page.getByText("From your partner's invitation:").element()
         .nextElementSibling as HTMLElement;
