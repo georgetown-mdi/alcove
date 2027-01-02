@@ -263,16 +263,17 @@ function buildZeroSetupHandoffTemplate(
   };
 }
 
-/** `entry` with each credential whose file is among `filePaths` set to its
- * placeholder. */
+/** `entry` with each credential set to its placeholder where `pastedFiles`
+ * gives it a file among `deletedFiles`. */
 export function withCredentialPlaceholders(
   entry: JobSftpServerEntry,
-  filePaths: ReadonlyArray<string>,
+  pastedFiles: Partial<Record<CredentialFileField, string>>,
+  deletedFiles: ReadonlyArray<string>,
 ): JobSftpServerEntry {
   const replaced: JobSftpServerEntry = { ...entry };
-  for (const { field, value } of composedCredentialFields(entry)) {
-    const filePath = credentialFileReference(value);
-    if (filePath !== undefined && filePaths.includes(filePath))
+  for (const { field } of composedCredentialFields(entry)) {
+    const filePath = pastedFiles[field];
+    if (filePath !== undefined && deletedFiles.includes(filePath))
       replaced[field] = CREDENTIAL_FILE_FIELD_SPELLINGS[field].placeholder;
   }
   return replaced;

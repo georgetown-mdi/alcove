@@ -473,28 +473,44 @@ export class AuthoredResources {
 
   /** The files that the credential `@path`s among `credentials` name, opened
    * from `referenceBase` ({@link credentialReferencePath}), that are in the
-   * pasted-credential scratch directory, links followed, each by its path
-   * there, which is the one the sweep compares. */
-  namedPastedCredentials(
+   * pasted-credential scratch directory, links followed, each under its field
+   * and by its path there, which is the one the sweep compares. */
+  pastedCredentialFiles(
     credentials: Partial<Record<CredentialFileField, string>>,
     referenceBase: string,
-  ): Array<string> {
+  ): Partial<Record<CredentialFileField, string>> {
+    const files: Partial<Record<CredentialFileField, string>> = {};
     const scratchDir = this.credentialScratchDir;
-    if (scratchDir === undefined) return [];
-    return CREDENTIAL_FILE_FIELDS.flatMap((field) => {
+    if (scratchDir === undefined) return files;
+    for (const field of CREDENTIAL_FILE_FIELDS) {
       const filePath = credentialReferencePath(
         credentials[field],
         referenceBase,
       );
-      if (filePath === undefined) return [];
-      if (isPathWithin(scratchDir, filePath, "strictly-under"))
-        return [filePath];
+      if (filePath === undefined) continue;
+      if (isPathWithin(scratchDir, filePath, "strictly-under")) {
+        files[field] = filePath;
+        continue;
+      }
       const realScratchDir = realpathOrResolved(scratchDir);
       const realPath = realpathOrResolved(filePath);
-      return isPathWithin(realScratchDir, realPath, "strictly-under")
-        ? [path.join(scratchDir, path.relative(realScratchDir, realPath))]
-        : [];
-    });
+      if (isPathWithin(realScratchDir, realPath, "strictly-under"))
+        files[field] = path.join(
+          scratchDir,
+          path.relative(realScratchDir, realPath),
+        );
+    }
+    return files;
+  }
+
+  /** The files of {@link pastedCredentialFiles}. */
+  namedPastedCredentials(
+    credentials: Partial<Record<CredentialFileField, string>>,
+    referenceBase: string,
+  ): Array<string> {
+    return Object.values(
+      this.pastedCredentialFiles(credentials, referenceBase),
+    );
   }
 
   /** Where the pasted credentials at `filePaths` are kept, undefined where

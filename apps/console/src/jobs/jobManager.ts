@@ -837,6 +837,10 @@ interface RunSource {
 interface RunCredential {
   /** The files of those pasted into the console. */
   pastedPaths: ReadonlyArray<string>;
+  /** Of the authored connection's, each pasted file under its field
+   * ({@link AuthoredResources.pastedCredentialFiles}), read while the console
+   * holds the files, since a link to a deleted one cannot be followed. */
+  authoredPastedFiles: Partial<Record<CredentialFileField, string>>;
   fields: Partial<Record<CredentialFileField, string>>;
   /** The `--server-*` tokens for supplied credentials
    * ({@link AuthoredResources.suppliedCredentialArgv}). */
@@ -1207,6 +1211,7 @@ export class JobManager {
     let serverEntry: JobSftpServerEntry | undefined;
     const credential: RunCredential = {
       pastedPaths: [],
+      authoredPastedFiles: {},
       fields: {},
       args: [],
     };
@@ -1238,6 +1243,11 @@ export class JobManager {
       credential.fields = serverEntry;
       credential.pastedPaths =
         this.authoredResources.authoredMaterializedCredentialPaths;
+      credential.authoredPastedFiles =
+        this.authoredResources.pastedCredentialFiles(
+          serverEntry,
+          referenceBase,
+        );
     }
     return { serverEntry, credential };
   }
@@ -2791,6 +2801,7 @@ export class JobManager {
               serverEntry &&
                 withCredentialPlaceholders(
                   serverEntry,
+                  credential.authoredPastedFiles,
                   this.authoredResources.unkeptPastedCredentials(
                     credential.pastedPaths,
                   ),
