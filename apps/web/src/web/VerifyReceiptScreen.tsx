@@ -74,11 +74,11 @@ import {
   verdictViewModel,
 } from "./verifyReceiptModel";
 
+import type { ReactNode, Ref } from "react";
 import type {
-  ExchangeRecord,
+  ReadExchangeRecord,
   VerificationKeys,
 } from "@alcove/records/exchangeRecord";
-import type { ReactNode, Ref } from "react";
 import type {
   SavedExchangePartnerValues,
   SignedRecordAnchors,
@@ -162,7 +162,7 @@ interface ParsedRecordState {
   file: ChosenFile;
   /** The labels of the files this one cleared. */
   cleared: ReadonlyArray<string>;
-  record?: ExchangeRecord;
+  record?: ReadExchangeRecord;
   alert?: string;
 }
 
@@ -1070,6 +1070,9 @@ export function VerifyReceiptScreen() {
                 {verdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
+                {verdict.recordTermsNotRead !== undefined && (
+                  <VerdictCheckRow row={verdict.recordTermsNotRead} />
+                )}
                 {verdict.recordAgainstTerms.map((row) => (
                   <VerdictCheckRow key={row.label} row={row} />
                 ))}
@@ -1110,6 +1113,9 @@ export function VerifyReceiptScreen() {
                 {signedVerdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
+                {signedVerdict.recordTermsNotRead !== undefined && (
+                  <VerdictCheckRow row={signedVerdict.recordTermsNotRead} />
+                )}
                 {signedVerdict.recordAgainstTerms.map((row) => (
                   <VerdictCheckRow key={row.label} row={row} />
                 ))}

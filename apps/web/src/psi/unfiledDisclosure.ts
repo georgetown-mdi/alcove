@@ -19,8 +19,8 @@ import {
 } from "@alcove/document-schema/formatMigration";
 import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 
-import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
+import type { ReadExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ZodType } from "zod";
 
 /** The format version this build writes for a stored note; a reader migrates an
@@ -218,7 +218,7 @@ export interface UnfiledDisclosure {
   at: string;
   /** The retained record, where the run built one and this build admits it;
    * without it the entry cannot be filed. */
-  record?: ExchangeRecord;
+  record?: ReadExchangeRecord;
   /** Set where a record for this run is stored and this build's record format
    * refuses it, so the UI does not claim nothing was kept. */
   unreadableRecordRetained?: true;

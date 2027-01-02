@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
+import { exchangeRecordWithoutTerms } from "@alcove/records/exchangeRecord";
 
 import {
   UNFILED_DISCLOSURE_VERSION,
@@ -17,6 +18,7 @@ import {
   UNMIGRATED_RECORD_VERSION,
   disclosureRecord,
   storedEntry,
+  withUnreadPartnerTerms,
 } from "../../utils/disclosureFixtures.js";
 import {
   UNMOVABLE_CAUSE,
@@ -309,6 +311,20 @@ describe("reading the noted runs", () => {
     const read = unfiledDisclosuresOf(noted([{ at: NOTED_AT, record }]));
 
     expect(read).toEqual([{ at: record.createdAt, record }]);
+  });
+
+  test("a retained record whose terms this build cannot read can be filed", async () => {
+    const record = await disclosureRecord();
+
+    const read = unfiledDisclosuresOf(
+      noted([{ at: NOTED_AT, record: withUnreadPartnerTerms(record) }]),
+    );
+
+    expect(read).toMatchObject([{ at: record.createdAt }]);
+    expect(read[0].unreadableRecordRetained).toBeUndefined();
+    expect(exchangeRecordWithoutTerms(read[0].record!)).toEqual(
+      storedEntry(record),
+    );
   });
 
   test("a run that retained no record is reported as the fact alone", () => {

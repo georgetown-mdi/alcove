@@ -39,8 +39,8 @@ import type {
   RecoveredDisclosureAccounting,
 } from "@psi/disclosureAccounting";
 import type {
-  ExchangeRecord,
   ExchangeRecordOutcome,
+  ReadExchangeRecord,
 } from "@alcove/records/exchangeRecord";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -173,7 +173,7 @@ const CERTIFICATE_MISMATCH_DISCLOSURE = displayText`Your partner ${CERTIFICATE_N
 
 /** The values the outcome fact holds: how the run ended, and -- on the one arm
  * that has it -- what the run observed about the partner's certificate. */
-function outcomeValues(record: ExchangeRecord): ReadonlyArray<Displayable> {
+function outcomeValues(record: ReadExchangeRecord): ReadonlyArray<Displayable> {
   return record.certificateMismatchObserved
     ? [OUTCOME_DISCLOSURE[record.outcome], CERTIFICATE_MISMATCH_DISCLOSURE]
     : [OUTCOME_DISCLOSURE[record.outcome]];
@@ -213,7 +213,7 @@ const TERMINATED_DISCLOSURE_NOTE =
 const ARRIVED_COLUMNS_LABEL = "Columns that arrived before the run stopped";
 
 /** Whether the record's run stopped after disclosing rather than finishing. */
-function terminatedRun(record: Pick<ExchangeRecord, "outcome">): boolean {
+function terminatedRun(record: Pick<ReadExchangeRecord, "outcome">): boolean {
   return record.outcome === "receipt-swap-terminated";
 }
 
@@ -276,7 +276,7 @@ function categoryLabel(column: {
  * ({@link CERTIFICATE_MISMATCH_DISCLOSURE}) and changes no label.
  */
 export function disclosureFacts(
-  record: ExchangeRecord,
+  record: ReadExchangeRecord,
 ): ReadonlyArray<DisclosureFact> {
   const { governance } = record;
   return [

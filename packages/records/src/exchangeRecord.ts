@@ -32,10 +32,10 @@ import {
 } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
-import { AgreedTermsSchema } from "./agreedTerms.ts";
+import { AgreedTermsSchema, ReadAgreedTermsSchema } from "./agreedTerms.ts";
 import { boundedBase64UrlSchema } from "@alcove/signing/boundedBase64Url";
 
-import type { AgreedTerms } from "./agreedTerms.ts";
+import type { AgreedTerms, ReadAgreedTerms } from "./agreedTerms.ts";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type {
   CanonicalArraySource,
@@ -337,6 +337,21 @@ export interface ExchangeRecord {
   agreedTerms?: AgreedTerms;
 }
 
+/**
+ * An {@link ExchangeRecord} as {@link parseExchangeRecord} reads it: a half of
+ * the agreed terms this build cannot read is marked as set aside. An
+ * {@link ExchangeRecord} is one, and not the reverse, so a record with a half
+ * set aside is never written out again as a record.
+ */
+export interface ReadExchangeRecord extends Omit<
+  ExchangeRecord,
+  "agreedTerms"
+> {
+  /** As in {@link ExchangeRecord}, with each half this build could not read
+   * marked. */
+  agreedTerms?: ReadAgreedTerms;
+}
+
 /** Per-commitment salts, the secret HMAC keys, mirroring the commitments. */
 interface CommitmentSalts {
   localPayloadSent: string;
@@ -461,12 +476,12 @@ const recordFieldsSchema = z.object({
   commitments: ExchangeRecordCommitmentsSchema,
 });
 
-const ExchangeRecordSchema: z.ZodType<ExchangeRecord> =
-  recordFieldsSchema.extend({ agreedTerms: AgreedTermsSchema });
+const ExchangeRecordSchema: z.ZodType<ReadExchangeRecord> =
+  recordFieldsSchema.extend({ agreedTerms: ReadAgreedTermsSchema });
 
 /** A record migrated from a version that holds no agreed terms. */
-const MigratedExchangeRecordSchema: z.ZodType<ExchangeRecord> =
-  recordFieldsSchema.extend({ agreedTerms: AgreedTermsSchema.optional() });
+const MigratedExchangeRecordSchema: z.ZodType<ReadExchangeRecord> =
+  recordFieldsSchema.extend({ agreedTerms: ReadAgreedTermsSchema.optional() });
 
 const CommitmentSaltsSchema: z.ZodType<CommitmentSalts> =
   base64UrlCommitmentTripleSchema;
@@ -761,7 +776,7 @@ export type ExchangeRecordWithoutTerms = Omit<
 
 /** `record` as a store that keeps no agreed terms holds it. */
 export function exchangeRecordWithoutTerms(
-  record: ExchangeRecord,
+  record: ReadExchangeRecord,
 ): ExchangeRecordWithoutTerms {
   const { agreedTerms: _notStored, ...rest } = record;
   return { ...rest, version: RECORD_VERSION_WITHOUT_TERMS };
@@ -773,10 +788,12 @@ export function serializeVerificationKeys(keys: VerificationKeys): string {
 }
 
 /**
- * Parse and validate an {@link ExchangeRecord} from a raw value (e.g. the result
- * of `JSON.parse`). An earlier version a migration reads is migrated in memory,
+ * Parse and validate an exchange record from a raw value (e.g. the result of
+ * `JSON.parse`). An earlier version a migration reads is migrated in memory,
  * `raw` left as it is; any other `version` than the current one is refused. So
- * is a document at the current version with no agreed terms.
+ * is a document at the current version whose agreed terms are missing, lack a
+ * half, or have another member. A half the linkage-terms schema refuses is set
+ * aside and the rest is read.
  *
  * @param migrations the format's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails.
@@ -785,7 +802,7 @@ export function serializeVerificationKeys(keys: VerificationKeys): string {
 export function parseExchangeRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = EXCHANGE_RECORD_MIGRATIONS,
-): ExchangeRecord {
+): ReadExchangeRecord {
   const document = migrateOnRead(raw, migrations);
   // migrateOnRead returns `raw` itself where it is already at the current
   // version, which states its agreed terms.
@@ -822,7 +839,7 @@ type RecordCommitmentVerdicts = Partial<Record<CommitmentName, boolean>>;
  * @internal
  */
 export async function verifyRecordCommitments(
-  record: ExchangeRecord,
+  record: ReadExchangeRecord,
   keys: VerificationKeys,
   data: Partial<Record<CommitmentName, CanonicalValue>>,
 ): Promise<{ verdicts: RecordCommitmentVerdicts; allValid: boolean }> {

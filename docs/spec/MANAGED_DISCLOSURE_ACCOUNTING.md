@@ -40,7 +40,10 @@ agreed terms, and is migrated on read as any other (`accountingEntry`,
 A record of either version is filed or imported this way: the entry holds the
 members of that format and no others, so a member the format does not name, in a
 backup file for example, is not stored. A valid `v1` record is stored equal in
-content.
+content. A record holding [terms this build cannot
+read](EXCHANGE_RECORD.md#terms-a-reader-cannot-read) is filed the same way, and
+its entry is the one it would leave had they been read: every field but the
+terms, the agreed-terms hash included.
 
 **Why it cannot be a record field.** The managed record's `lastRun` and
 `recentRuns` are timestamps and closed enums by design, `recentRuns` bounded

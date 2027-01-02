@@ -79,11 +79,14 @@ import {
 } from "../utils/disclosureFixtures";
 
 import type {
+  ExchangeRecord,
+  ReadExchangeRecord,
+} from "@alcove/records/exchangeRecord";
+import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
@@ -260,7 +263,7 @@ async function putRawDisclosureStored(
  * never be silently reading a classified failure as an empty history. */
 async function accountingEntries(
   id: string,
-): Promise<ReadonlyArray<ExchangeRecord>> {
+): Promise<ReadonlyArray<ReadExchangeRecord>> {
   const read = await readDisclosureAccounting(id);
   expect(read.kind).toBe("accounting");
   return read.kind === "accounting" ? read.accounting.entries : [];

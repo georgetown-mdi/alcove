@@ -62,6 +62,10 @@ import {
 } from "./unfiledDisclosure";
 
 import type {
+  ExchangeRecord,
+  ReadExchangeRecord,
+} from "@alcove/records/exchangeRecord";
+import type {
   SiblingStoreTransaction,
   StoredExchangeWrite,
 } from "./managed/managedExchangeStore";
@@ -69,7 +73,6 @@ import type {
   StoredUnfiledDisclosures,
   UnfiledDisclosure,
 } from "./unfiledDisclosure";
-import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { StoredDisclosureAccounting } from "./disclosureAccounting";
 
 const log = getLogger("unfiledDisclosureStore");
@@ -366,7 +369,7 @@ export async function fileUnfiledDisclosures(id: string): Promise<void> {
       let accounting: StoredDisclosureAccounting | undefined;
       for (const entry of stored.entries) {
         if (entry.record === undefined) continue;
-        let record: ExchangeRecord;
+        let record: ReadExchangeRecord;
         try {
           record = parseExchangeRecord(entry.record);
         } catch {

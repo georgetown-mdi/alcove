@@ -614,6 +614,30 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     expect(shown).not.toContain("Supply the input and result files you kept");
   });
 
+  test("a record with terms this version cannot read is checked short of them, and the page says so", async () => {
+    const audit = await buildFixture();
+    const raw = JSON.parse(serializeExchangeRecord(audit.record)) as {
+      agreedTerms: { partnerTerms: Record<string, unknown> };
+    };
+    raw.agreedTerms.partnerTerms.laterMember = "x";
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", JSON.stringify(raw)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(audit.keys)),
+    );
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+
+    const verdict = page.getByTestId("verdict");
+    await expect.element(verdict.getByText("Incomplete")).toHaveFocus();
+    const shown = verdict.element().textContent;
+    expect(shown).toContain("The terms in the exchange record: Not checked");
+    expect(shown).toContain(
+      "This version of Alcove cannot read the partner's terms in the record",
+    );
+    expect(shown).not.toContain("laterMember");
+  });
+
   test("verifies the files a recurring run left in its working folder", async () => {
     const audit = await buildFixture();
     const root = await navigator.storage.getDirectory();

@@ -7,6 +7,7 @@ import { loadCSVFile } from "@alcove/csv/file";
 import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import {
+  halvesSetAside,
   MAX_AGREED_TERMS_FILE_BYTES,
   parseAgreedTerms,
 } from "@alcove/records/agreedTerms";
@@ -40,6 +41,7 @@ import {
 import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
 import { readableFormatVersions } from "@alcove/document-schema/formatMigration";
 import { recordedRunSentences } from "@alcove/records/recordedRunFacts";
+import { recordTermsSetAsideSentence } from "@alcove/records/recordTermsSetAsideText";
 import { verificationTerms } from "@alcove/records/verificationTerms";
 import {
   keepOperatorSuppliedText,
@@ -51,9 +53,9 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { AgreedTerms } from "@alcove/records/agreedTerms";
+import type { AgreedTerms, AgreedTermsHalf } from "@alcove/records/agreedTerms";
 import type {
-  ExchangeRecord,
+  ReadExchangeRecord,
   VerificationKeys,
 } from "@alcove/records/exchangeRecord";
 import type {
@@ -304,7 +306,7 @@ function readJsonFile(pathValue: string, kind: string): unknown {
   );
 }
 
-function parseRecord(raw: unknown, pathValue: string): ExchangeRecord {
+function parseRecord(raw: unknown, pathValue: string): ReadExchangeRecord {
   try {
     return parseExchangeRecord(raw);
   } catch (err) {
@@ -335,7 +337,7 @@ function parseSignedRecord(
 }
 
 /** @internal exported for testing */
-export function readExchangeRecordFile(pathValue: string): ExchangeRecord {
+export function readExchangeRecordFile(pathValue: string): ReadExchangeRecord {
   const raw = readJsonFile(pathValue, "record");
   assertRecognizedVersion(raw, EXCHANGE_RECORD_MIGRATIONS, pathValue, "record");
   return parseRecord(raw, pathValue);
@@ -356,7 +358,7 @@ export function readSignedRecordFile(pathValue: string): ReadDualSignedRecord {
 /** The artifact named by the positional, which accepts either of the two files an
  * exchange produces. @internal exported for testing */
 export type VerifiableArtifact =
-  | { kind: "record"; record: ExchangeRecord }
+  | { kind: "record"; record: ReadExchangeRecord }
   | { kind: "signed"; signed: ReadDualSignedRecord };
 
 /**
@@ -465,6 +467,10 @@ export interface SuppliedVerificationInputs {
   agreedTermsFile?: string;
   /** Whether the exchange record states the agreed terms itself. */
   recordHoldsTerms?: boolean;
+  /** The halves of the exchange record's own terms this version could not
+   * read, where there are any: its hash then waits on the other sources of
+   * those halves, and no agreed-terms file is read for it. */
+  recordTermsSetAside?: readonly AgreedTermsHalf[];
   /** Whether this section includes the note explaining a config that defines no
    * `linkage_terms`. A run reporting both artifacts prints it once, under the
    * first agreed-terms line it explains. Defaults to including it. */
@@ -534,6 +540,35 @@ function recordTermsRemediation(
   );
 }
 
+// What supplies the halves an exchange record states and this version cannot
+// read. A signed receipt in hand that supplied no partner's half leaves none to
+// name, unless it is the partner's copy.
+function setAsideTermsRemediation(
+  supplied: SuppliedVerificationInputs,
+  signedRecordSupplied: boolean,
+): string {
+  refuseCompleteTerms(supplied);
+  const remedies = [
+    ...(supplied.localTerms
+      ? []
+      : [`pass your terms with ${localTermsFlag(supplied)}`]),
+    ...(supplied.partnerTerms
+      ? []
+      : supplied.receiptStatesLocalTerms === true
+        ? ["pass your own copy of the signed receipt with --signed-record"]
+        : signedRecordSupplied
+          ? []
+          : [
+              "if the exchange signed a receipt, pass your own copy of it " +
+                "with --signed-record",
+            ]),
+  ];
+  return [
+    "this version cannot read all the terms in the exchange record",
+    ...(remedies.length > 0 ? [remedies.join(", and ")] : []),
+  ].join("; ");
+}
+
 // What supplies the terms a signed receipt verified alone is still waiting on.
 // The exchange record holds the hash outright; this party's configuration
 // serves only beside this party's own copy of the receipt, and without the
@@ -569,7 +604,11 @@ function termsWord(
 ): string {
   if (status === "verified") return "re-derives and matches";
   if (status === "mismatch") return "DOES NOT MATCH";
-  return `not checked (${receiptTermsCause(supplied)}${recordTermsRemediation(supplied, signedRecordSupplied)})`;
+  const remediation =
+    supplied.recordTermsSetAside === undefined
+      ? recordTermsRemediation(supplied, signedRecordSupplied)
+      : setAsideTermsRemediation(supplied, signedRecordSupplied);
+  return `not checked (${receiptTermsCause(supplied)}${remediation})`;
 }
 
 // The note a config defining no linkage_terms earns: it names a path the
@@ -717,6 +756,9 @@ export function formatVerificationReport(
   // line reads "not checked", and the two are unreadable apart.
   const configNote = configTermsNote(supplied);
   if (configNote !== undefined) lines.push(configNote);
+  const setAside = recordTermsSetAsideSentence(report.recordTermsSetAside);
+  if (setAside !== undefined)
+    lines.push(`  terms in the exchange record: not checked. ${setAside}`);
   for (const difference of report.agreedTermsDifferences ?? [])
     lines.push(agreedTermsDifferenceLine(difference, supplied.agreedTermsFile));
   // Each explanation was escaped and cut value by value where it was composed.
@@ -1159,16 +1201,21 @@ function agreedTermsBesideRecord(
 }
 
 /** Says that a file at the agreed-terms path of a record that states the terms
- * itself is not read. */
+ * itself is not read, also where this version cannot read them all. */
 function noteUnreadTermsFile(
   recordPath: string,
+  termsRead: boolean,
   log: { info: (message: string) => void },
 ): void {
   const termsPath = agreedTermsPathFor(recordPath);
   if (!fs.existsSync(expandTilde(termsPath))) return;
   log.info(
-    `the agreed-terms file ${shownPath(termsPath)} was not read: the exchange ` +
-      "record holds the agreed terms itself, and they are checked from there",
+    `the agreed-terms file ${shownPath(termsPath)} was not read: ` +
+      (termsRead
+        ? "the exchange record holds the agreed terms itself, and they are " +
+          "checked from there"
+        : "such a file is used only with an exchange record that holds no " +
+          "terms, and this one holds terms this version cannot read"),
   );
 }
 
@@ -1509,8 +1556,9 @@ export async function handler(argv: Arguments): Promise<void> {
       const waitsOnTermsFile =
         exchangeRecord !== undefined &&
         exchangeRecord.agreedTerms === undefined;
+      const recordTermsSetAside = halvesSetAside(exchangeRecord?.agreedTerms);
       if (exchangeRecord !== undefined && !waitsOnTermsFile)
-        noteUnreadTermsFile(recordPath, log);
+        noteUnreadTermsFile(recordPath, recordTermsSetAside.length === 0, log);
       const agreedTermsFile = waitsOnTermsFile
         ? agreedTermsBesideRecord(recordPath, log)
         : undefined;
@@ -1556,6 +1604,7 @@ export async function handler(argv: Arguments): Promise<void> {
         ...(waitsOnTermsFile
           ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
           : {}),
+        ...(recordTermsSetAside.length > 0 ? { recordTermsSetAside } : {}),
       };
       const lines: string[] = [];
       let exitCode = 0;
