@@ -1,13 +1,15 @@
+import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
-import { isSeq } from "yaml";
 import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { describeConfigSchemaError } from "@alcove/party-files/configDocument";
 import {
+  configFileLabel,
   configFileRefusal,
-  editConfigInPlace,
+  errnoClause,
+  refuseAnchoredWrite,
   writeConfigInPlace,
 } from "@alcove/party-files/configInPlaceEdit";
 import {
@@ -15,15 +17,19 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { withAdded } from "@alcove/standardization/columnSettingsToSave";
-import type { Document } from "yaml";
+import type { Document, YAMLSeq } from "yaml";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ColumnSettingsAdded } from "@alcove/standardization/columnSettingsToSave";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 
 import { removeInferredSectionsHint } from "../configTemplate";
-import { loadEditedConfig } from "./editedConfigLoad";
+import {
+  describeYamlSyntaxPosition,
+  editSensitiveYamlDocument,
+  SensitiveYamlParseError,
+} from "../sensitiveFile";
+import { editedConfigLoadError, loadEditedConfig } from "./editedConfigLoad";
 
 const BLOCKS = ["metadata", "standardization"] as const;
 
@@ -41,17 +47,18 @@ export class ConfigChangedError extends UsageError {}
  * entry of `added.entries` at the end of the block the file has. Where a block
  * is added, the commented example of the two that `alcove init` writes is
  * removed ({@link removeInferredSectionsHint}). Every other line stays as it
- * is ({@link editConfigInPlace}).
+ * is ({@link editSensitiveYamlDocument}).
  *
  * `stated` is what the file stated of the two when the run read it, and
  * `statedTerms` its `linkage_terms` then: `added` was chosen for those columns,
- * that cleaning, and those linkage fields and keys.
+ * that cleaning, and those linkage fields and keys. The file is read once, so
+ * what is compared with them is what is added to.
  *
- * @throws {ConfigChangedError} where the file states a block to be added,
- *   other linkage fields or keys than `statedTerms`, or other columns or
- *   cleaning than `stated`; it is left unchanged.
- * @throws {UsageError} where the file cannot be written or would not load with
- *   the additions; it is left unchanged.
+ * @throws {ConfigChangedError} where the file cannot be read or no longer
+ *   loads, or states other linkage fields or keys than `statedTerms` or other
+ *   columns or cleaning than `stated`; it is left unchanged.
+ * @throws {UsageError} where the file cannot be written, has an anchor where
+ *   the additions go, or would not load with them; it is left unchanged.
  */
 export function persistColumnSettings(
   configPath: string,
@@ -62,73 +69,88 @@ export function persistColumnSettings(
   const { add, entries } = added;
   const adds = BLOCKS.filter((block) => add[block] !== undefined);
   const gains = BLOCKS.filter((block) => entries[block] !== undefined);
-  const serialized = editConfigInPlace(
-    configPath,
+  const source = unchangedSource(configPath, stated, statedTerms);
+  const serialized = editSensitiveYamlDocument(
+    source,
+    configFileLabel(configPath),
     (doc) => {
-      for (const block of adds) {
-        if (doc.has(block))
-          throw changedRefusal(
-            configPath,
-            `already states ${block}; it was left unchanged.`,
-          );
+      for (const block of [...adds, ...gains])
+        refuseAnchoredWrite(configPath, doc, source, [block], ANCHOR_REFUSAL);
+      for (const block of adds)
         doc.set(block, doc.createNode(snakeizeKeys(add[block])));
-      }
       for (const block of gains)
-        if (!appendEntries(doc, block, entries[block] ?? []))
-          throw changedSinceRead(configPath);
+        appendEntries(doc, block, entries[block] ?? []);
       if (adds.length > 0) removeInferredSectionsHint(doc);
     },
-    {
-      writes: [...adds, ...gains].map((block) => [block]),
-      write: false,
-      anchorRefusal: ANCHOR_REFUSAL,
-    },
   );
-  let edited: ExchangeSpec;
-  try {
-    edited = loadEditedConfig(configPath, serialized);
-  } catch (err) {
+  const loadError = editedConfigLoadError(configPath, serialized);
+  if (loadError !== undefined)
     throw configFileRefusal(
       configPath,
       "was left unchanged: with the settings added it would not load " +
-        `(${describeConfigSchemaError(err)}).`,
+        `(${describeConfigSchemaError(loadError)}).`,
     );
-  }
-  const expected = withAdded(stated, added);
-  if (
-    !isDeepStrictEqual(
-      fieldsAndKeys(edited.linkageTerms),
-      fieldsAndKeys(statedTerms),
-    ) ||
-    !BLOCKS.every((block) =>
-      isDeepStrictEqual(asWritten(edited[block]), asWritten(expected[block])),
-    )
-  )
-    throw changedSinceRead(configPath);
   writeConfigInPlace(configPath, serialized, "a later run tries again");
 }
 
-/** Add `entries` after the ones in the list at `block` of `doc`; false where
- * there is no list. */
+/** The text of the configuration, where it still loads and states what the run
+ * read. */
+function unchangedSource(
+  configPath: string,
+  stated: StatedColumnSettings,
+  statedTerms: LinkageTerms | undefined,
+): string {
+  let source: string;
+  try {
+    source = fs.readFileSync(configPath, "utf8");
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    throw changedRefusal(
+      configPath,
+      `could not be read${errnoClause(code)}; it was left unchanged.`,
+    );
+  }
+  let current: ExchangeSpec;
+  try {
+    current = loadEditedConfig(configPath, source);
+  } catch (err) {
+    const why =
+      err instanceof SensitiveYamlParseError && err.position !== undefined
+        ? describeYamlSyntaxPosition(err.position)
+        : describeConfigSchemaError(err);
+    throw changedRefusal(
+      configPath,
+      `no longer loads (${why}); it was left unchanged.`,
+    );
+  }
+  if (
+    !isDeepStrictEqual(
+      fieldsAndKeys(current.linkageTerms),
+      fieldsAndKeys(statedTerms),
+    ) ||
+    !BLOCKS.every((block) =>
+      isDeepStrictEqual(asWritten(current[block]), asWritten(stated[block])),
+    )
+  )
+    throw changedRefusal(
+      configPath,
+      "has other terms, columns, or cleaning than when this run read it; it " +
+        "was left unchanged.",
+    );
+  return source;
+}
+
+/** Add `entries` after the ones in the list `doc` has at `block`. */
 function appendEntries(
   doc: Document,
   block: (typeof BLOCKS)[number],
   entries: ReadonlyArray<object>,
-): boolean {
-  const list = doc.get(block, true);
-  if (!isSeq(list)) return false;
+): void {
+  const list = doc.get(block, true) as YAMLSeq;
   // An empty list is written `[]`, which would hold every entry on one line.
   if (list.items.length === 0) list.flow = false;
   for (const entry of entries) list.add(doc.createNode(snakeizeKeys(entry)));
-  return true;
 }
-
-const changedSinceRead = (configPath: string) =>
-  changedRefusal(
-    configPath,
-    "has other terms, columns, or cleaning than when this run read it; it was " +
-      "left unchanged.",
-  );
 
 /** {@link configFileRefusal} as a {@link ConfigChangedError}. */
 function changedRefusal(configPath: string, rest: string): ConfigChangedError {

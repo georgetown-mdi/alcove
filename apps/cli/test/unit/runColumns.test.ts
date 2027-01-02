@@ -149,7 +149,9 @@ describe("adding the blocks to a configuration", () => {
     fs.writeFileSync(configPath, TEMPLATE);
     addBlocks({ metadata: ADDED.metadata });
     const once = read();
-    expect(() => addBlocks(ADDED)).toThrow(/already states metadata/);
+    expect(() => addBlocks(ADDED)).toThrow(
+      /has other terms, columns, or cleaning than when this run read it/,
+    );
     expect(read()).toBe(once);
   });
 
@@ -428,8 +430,11 @@ describe("what a completed run saves and prints", () => {
   test.each([
     {
       why: "a merge key on the document",
-      source: `%YAML 1.1\n---\nbase: &base {about: {}}\n<<: *base\n${TEMPLATE}`,
-      reason: /uses a YAML anchor, alias, or merge key for metadata at line 4/,
+      // YAML 1.1 reads an unquoted date as a timestamp, which does not load.
+      source:
+        "%YAML 1.1\n---\n<<: {}\n" +
+        TEMPLATE.replace(/^( +date): (\S+)$/m, '$1: "$2"'),
+      reason: /uses a YAML anchor, alias, or merge key for metadata at line 3/,
     },
     {
       why: "a folder that is gone",
@@ -857,8 +862,9 @@ describe("a column found by its name, in the configuration a run leaves", () => 
         expect(warnings).toEqual([
           "This exchange is complete, but how it cleaned its columns could " +
             "not be saved, so a later run may clean them another way: config " +
-            `file ${configPath} already states standardization; it was left ` +
-            "unchanged. The next run tries again.",
+            `file ${configPath} has other terms, columns, or cleaning than ` +
+            "when this run read it; it was left unchanged. The next run " +
+            "tries again.",
         ]);
         expect(printed).toEqual([`${NOTICE}you list it.`]);
         expect(events).toEqual([`cleaningNotSaved: ${NOTICE}you list it.`]);
@@ -932,25 +938,31 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       source: PLAIN,
       edited: PLAIN.replace(/^( +role): linkage$/m, "$1: ignored"),
       unsaved: "the column it found by its name, date of birth (dob), ",
-      reason: CHANGED,
     },
     {
       why: "a block that lost its list while the exchange ran",
       source: PLAIN,
       edited: TEMPLATE,
       unsaved: "the column it found by its name, date of birth (dob), ",
-      reason: CHANGED,
+    },
+    {
+      why: "the found column, added while the exchange ran",
+      source: PLAIN,
+      edited: stating({
+        metadata: [...STATED, ...inferMetadata(["dob"], [])],
+        standardization: CLEANING,
+      }),
+      unsaved: "the column it found by its name, date of birth (dob), ",
     },
     {
       why: "a block written while the exchange ran",
       source: TEMPLATE,
       edited: stating({ metadata: STATED }),
       unsaved: "the columns and the cleaning it used ",
-      reason: "already states metadata; it was left unchanged.",
     },
   ])(
     "is not added over $why, and the warning gives no lines",
-    ({ source, edited, unsaved, reason }) => {
+    ({ source, edited, unsaved }) => {
       fs.writeFileSync(configPath, source);
       const { finish } = save();
       expect(edited).not.toBe(source);
@@ -963,8 +975,46 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       expect(warnings).toEqual([
         `This exchange is complete, but ${unsaved}could not be saved, so a ` +
           "later run may choose other columns: config file " +
-          `${configPath} ${reason} The next run tries again.`,
+          `${configPath} ${CHANGED} The next run tries again.`,
       ]);
+      expect(fs.existsSync(PROPOSED())).toBe(false);
+    },
+  );
+
+  test.each([
+    {
+      what: "no longer YAML",
+      during: () => fs.writeFileSync(configPath, `${PLAIN}broken: [\n`),
+      reason: /no longer loads \(.+ at line \d+, column \d+\); it was left/,
+    },
+    {
+      what: "no longer a configuration",
+      during: () =>
+        fs.writeFileSync(
+          configPath,
+          PLAIN.replace(/^( +algorithm): psi$/m, "$1: other"),
+        ),
+      reason: /no longer loads \(.*algorithm.*\); it was left unchanged\./,
+    },
+    {
+      what: "gone",
+      during: () => fs.rmSync(configPath),
+      reason: /could not be read \(ENOENT\); it was left unchanged\./,
+    },
+  ])(
+    "is not added to a file that is $what, and the warning gives no lines",
+    ({ during, reason }) => {
+      fs.writeFileSync(configPath, PLAIN);
+      const { finish } = save();
+      during();
+      const left = () => (fs.existsSync(configPath) ? read() : undefined);
+      const edited = left();
+      expect(edited).not.toBe(PLAIN);
+      const { printed, warnings } = finish();
+      expect(left()).toBe(edited);
+      expect(printed).toEqual([]);
+      expect(warnings).toEqual([expect.stringMatching(reason)]);
+      expect(warnings[0]).toMatch(/The next run tries again\.$/);
       expect(fs.existsSync(PROPOSED())).toBe(false);
     },
   );
