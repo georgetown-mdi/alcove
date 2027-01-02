@@ -641,8 +641,9 @@ anything, except a `key_store` it reads first where a bullet below says so.
   the other, which counts as a change: it is written only where the file then
   loads, and it is listed. The checks of `signing.identity_file` and `key_store`
   take every value stated, in either spelling, whatever else in the file is
-  wrong. A `key_store` block that does not say which secret it names is left
-  out, since no run read from it.
+  wrong. A `key_store` block that does not say which secret it names, or whose
+  address, mount, or path the schema refuses, is left out, since no run read
+  from it.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** A refusal under this rule never holds a host, a
@@ -759,10 +760,15 @@ credential and stays out of both, with the exceptions below.
   quote inside it is doubled, which keeps it from ending its quotation, and the
   command never holds it: it shows `PATH` in its place. Where the file names one
   shared folder and also one for a direction, the refusal says so, with no
-  folder name and no command, and names the file's other problems.
-- **A `format_version`, `provision.mode`, `peer_id` field, or relay url the
-  schema's own message repeats.** The refusal of a file as it stands repeats it.
-  The refusal of an edit gives the same reason without it, since a value the edit
+  folder name and no command, and names the file's other problems. Where the
+  file's shared folder is not set, an edit that leaves one without a full path
+  is refused in the same words, without a folder name the edit gave or one that
+  repeats a value it gave. Its command works on the file as it is: it sets every
+  folder that is not a full path there, and removes each folder setting the edit
+  removes.
+- **A `format_version`, `provision.mode`, `peer_id` field, or WebSocket relay
+  url the schema's own message repeats.** The refusal of a file as it stands
+  repeats it. The refusal of an edit gives the same reason without it, since a value the edit
   gave may be a secret pasted by mistake. Any other reason that repeats a given
   value of four characters or more is replaced by one that does not, unless the
   value is true, false, or a word its setting takes as one of a fixed set, such

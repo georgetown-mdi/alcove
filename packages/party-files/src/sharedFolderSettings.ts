@@ -1,3 +1,4 @@
+import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 import { camelizeKey } from "@alcove/document-schema/camelizeKeys";
 import { OperatorConfigError } from "@alcove/errors/errors";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
@@ -35,15 +36,17 @@ export const FOLDER_KEYS = Object.keys(
  * The `alcove config set` command that sets each folder of `keys` in
  * `configPath`, its value left to fill in. It is one command, since the file
  * loads only once every folder is a full path. It takes no folder name: a
- * partner can have chosen the one in the file.
+ * partner can have chosen the one in the file. It removes each of `removed`.
  */
 export function setFoldersCommand(
   configPath: string,
   keys: readonly FolderKey[],
+  removed: readonly FolderKey[] = [],
 ): string {
   return (
     `alcove config set${configFileArgument(configPath)}` +
-    keys.map((key) => ` ${FOLDER_SETTINGS[key]}=PATH`).join("")
+    keys.map((key) => ` ${FOLDER_SETTINGS[key]}=PATH`).join("") +
+    removed.map((key) => ` --unset ${FOLDER_SETTINGS[key]}`).join("")
   );
 }
 
@@ -63,30 +66,44 @@ export function quotedFolderName(name: string): string {
 const named = (keys: readonly FolderKey[]): string =>
   keys.map((key) => FOLDER_SETTINGS[key]).join(" and ");
 
+/** The `connection` block of `document`, where it states one. */
+const connectionIn = (document: unknown): object | undefined =>
+  (document as { connection?: object } | null)?.connection;
+
 /** The value of each folder setting the `connection` block of `document`
  * states. */
 function foldersStated(document: unknown): Map<FolderKey, unknown> {
-  const connection = (document as { connection?: object } | null)?.connection;
   return new Map(
-    Object.entries(connection ?? {}).flatMap(([name, value]) => {
+    Object.entries(connectionIn(document) ?? {}).flatMap(([name, value]) => {
       const key = FOLDER_KEYS.find((each) => each === camelizeKey(name));
       return key === undefined || value === null ? [] : [[key, value] as const];
     }),
   );
 }
 
-/** The folder setting `issue` refuses, with the text the file has
- * there (`stated`), where there is one. */
-function folderRefusedBy(
-  issue: SchemaIssue,
-  stated: ReadonlyMap<FolderKey, unknown>,
-): { key: FolderKey; written: string } | undefined {
-  const [block, field, ...rest] = issue.path ?? [];
-  const key = FOLDER_KEYS.find((each) => each === field);
-  if (block !== "connection" || key === undefined || rest.length > 0)
-    return undefined;
-  const written = stated.get(key);
-  return typeof written === "string" ? { key, written } : undefined;
+/** Whether `document` has a `filedrop` connection with no folder, or with one
+ * that is not a full path. */
+function hasFolderNotSet(document: unknown): boolean {
+  const { channel } = (connectionIn(document) ?? {}) as { channel?: unknown };
+  const folders = [...foldersStated(document).values()];
+  return (
+    channel === "filedrop" &&
+    (folders.length === 0 || !folders.every(isFullPath))
+  );
+}
+
+/** Whether `value` is a full path, by the `filedrop` connection's own rule. */
+function isFullPath(value: unknown): boolean {
+  return safeParseConnectionConfig({ channel: "filedrop", path: value })
+    .success;
+}
+
+/** The folder setting `issue` refuses, where it refuses one. */
+function folderRefusedBy({ path = [] }: SchemaIssue): FolderKey | undefined {
+  const [block, field, ...rest] = path;
+  return block === "connection" && rest.length === 0
+    ? FOLDER_KEYS.find((each) => each === field)
+    : undefined;
 }
 
 /** Whether `issue` is about which of the folder settings the connection names
@@ -99,14 +116,103 @@ function isOfFolderForms({ code, path, message }: SchemaIssue): boolean {
   );
 }
 
+/** What a refusal of a `filedrop` connection's folders says. */
+export interface FoldersNotSet {
+  /** What is wrong and what to do, as what follows the file's name. Unescaped:
+   * it can quote a folder name a partner chose. */
+  fault: string;
+  /** Every problem that is not of the folders. */
+  others: SchemaIssue[];
+  /** The command that sets the folders, where one corrects them. */
+  commands: string[];
+}
+
+/** The edit whose document {@link foldersNotSet} judges. */
+export interface FoldersEdit {
+  /** The document as the file holds it, without the edit. */
+  before: unknown;
+  /** Whether `value`, at `setting`, is or repeats a value the edit gave, which
+   * is not shown. */
+  gave: (setting: string, value: unknown) => boolean;
+}
+
 /**
- * The refusal of a configuration whose `filedrop` connection names a folder
- * without its full path, as an acceptance writes it from an invitation: the
- * setting, its value, the command that sets it, and any other problem the
- * schema found (`err`). `undefined` where no folder is refused. The value is
- * left unmarked, so the display escapes it: the partner can have chosen it. A
- * file that names one shared folder and also one for a direction gets no
- * command, since no value of either corrects it.
+ * What is wrong with a configuration whose `filedrop` connection names a folder
+ * without its full path, as an acceptance writes it from an invitation, by the
+ * `issues` the schema found in `document`: the setting, its value, and the
+ * command that sets it. `undefined` where no folder is refused, and for an
+ * `edit` of a file whose folders were set. The command works on the file as it
+ * is, so for an edit it sets every folder that file has without a full path and
+ * removes each the edit removed. A file that names one shared folder and also
+ * one for a direction gets no command, since no value of either corrects it.
+ */
+export function foldersNotSet(
+  configFile: string,
+  document: unknown,
+  issues: readonly SchemaIssue[],
+  edit?: FoldersEdit,
+): FoldersNotSet | undefined {
+  if (edit !== undefined && !hasFolderNotSet(edit.before)) return undefined;
+  const inFile = foldersStated(document);
+  const directions = FOLDER_KEYS.filter(
+    (key) => key !== "path" && inFile.has(key),
+  );
+  const bothForms = inFile.has("path") && directions.length > 0;
+  // The name of each folder refused, `undefined` where it is not shown.
+  const folders = new Map<FolderKey, string | undefined>();
+  const others: SchemaIssue[] = [];
+  for (const issue of issues) {
+    const key = folderRefusedBy(issue);
+    const written = key && inFile.get(key);
+    if (key !== undefined && edit?.gave(FOLDER_SETTINGS[key], written))
+      folders.set(key, undefined);
+    else if (key !== undefined && typeof written === "string")
+      folders.set(key, written);
+    else if (!bothForms || !isOfFolderForms(issue)) others.push(issue);
+  }
+  if (folders.size === 0) return undefined;
+  const one = folders.size === 1;
+  const allShown = ![...folders.values()].includes(undefined);
+  const each = [...folders].map(([key, written]) =>
+    written === undefined
+      ? `${FOLDER_SETTINGS[key]} is not a full path`
+      : `${FOLDER_SETTINGS[key]} is ${quotedFolderName(written)}` +
+        (allShown && !one ? "" : ", not a full path"),
+  );
+  const stated =
+    allShown && !one
+      ? `${each.join(" and ")}, not full paths`
+      : each.join(", and ");
+  const fault = bothForms
+    ? `names one shared folder (${named(["path"])}) and also one for ` +
+      `${directions.length > 1 ? "each" : "a"} direction ` +
+      `(${named(directions)}). Remove one of the two forms, and give each ` +
+      "folder you keep its full path."
+    : one
+      ? `does not say where your shared folder is: ${stated}. ` +
+        "Set it to the full path of your own folder."
+      : `does not say where your shared folders are: ${stated}. ` +
+        "Set each to the full path of your own folder.";
+  const before = edit === undefined ? inFile : foldersStated(edit.before);
+  const toSet = FOLDER_KEYS.filter(
+    (key) =>
+      folders.has(key) || (inFile.has(key) && !isFullPath(before.get(key))),
+  );
+  const removed = FOLDER_KEYS.filter(
+    (key) => before.has(key) && !inFile.has(key),
+  );
+  return {
+    fault,
+    others,
+    commands: bothForms ? [] : [setFoldersCommand(configFile, toSet, removed)],
+  };
+}
+
+/**
+ * The refusal of a configuration {@link foldersNotSet} finds a folder not set
+ * in, with any other problem the schema found (`err`); `undefined` where it
+ * finds none. A folder name is left unmarked, so the display escapes it: the
+ * partner can have chosen it.
  */
 export function foldersNotSetRefusal(
   configFile: string,
@@ -114,36 +220,9 @@ export function foldersNotSetRefusal(
   err: unknown,
 ): OperatorConfigError | undefined {
   const { issues = [] } = err as { issues?: ReadonlyArray<SchemaIssue> };
-  const inFile = foldersStated(document);
-  const directions = FOLDER_KEYS.filter(
-    (key) => key !== "path" && inFile.has(key),
-  );
-  const bothForms = inFile.has("path") && directions.length > 0;
-  const folders = new Map<FolderKey, string>();
-  const others: SchemaIssue[] = [];
-  for (const issue of issues) {
-    const folder = folderRefusedBy(issue, inFile);
-    if (folder !== undefined) folders.set(folder.key, folder.written);
-    else if (!bothForms || !isOfFolderForms(issue)) others.push(issue);
-  }
-  if (folders.size === 0) return undefined;
-  const one = folders.size === 1;
-  const stated = [...folders]
-    .map(
-      ([key, written]) =>
-        `${FOLDER_SETTINGS[key]} is ${quotedFolderName(written)}`,
-    )
-    .join(" and ");
-  const fault = bothForms
-    ? `names one shared folder (${named(["path"])}) and also one for ` +
-      `${directions.length > 1 ? "each" : "a"} direction ` +
-      `(${named(directions)}). Remove one of the two forms, and give each ` +
-      "folder you keep its full path."
-    : one
-      ? `does not say where your shared folder is: ${stated}, not a full path. ` +
-        "Set it to the full path of your own folder."
-      : `does not say where your shared folders are: ${stated}, not full ` +
-        "paths. Set each to the full path of your own folder.";
+  const found = foldersNotSet(configFile, document, issues);
+  if (found === undefined) return undefined;
+  const { fault, others, commands } = found;
   const other =
     others.length === 0
       ? ""
@@ -155,9 +234,5 @@ export function foldersNotSetRefusal(
     new OperatorConfigError(message.text),
     message,
   );
-  return bothForms
-    ? refusal
-    : withCommandsToCopy(refusal, [
-        setFoldersCommand(configFile, [...folders.keys()]),
-      ]);
+  return withCommandsToCopy(refusal, commands);
 }

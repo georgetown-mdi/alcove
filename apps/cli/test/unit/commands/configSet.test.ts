@@ -11,6 +11,7 @@ import {
   serializeSigningIdentity,
 } from "@alcove/signing/signingIdentity";
 import { changeableSettings } from "@alcove/party-files/changeableSettings";
+import { configFileArgument } from "@alcove/party-files/commandLine";
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { SigningIdentity } from "@alcove/signing/signingIdentity";
@@ -783,40 +784,130 @@ describe("a file that does not load", () => {
     );
   });
 
-  test("names a second folder that is not set", async () => {
-    const split = FILEDROP.replace(
+  const withFolders = (...folders: string[]) =>
+    FILEDROP.replace(
       "path: /mnt/share/drop",
-      "inbound_path: in\n  outbound_path: out\n  options:\n" +
-        "    retain_files: true\n    timestamp_in_filename: true\n" +
-        "    lockless_rendezvous: true",
+      `${folders.join("\n  ")}\n  options:\n    retain_files: true\n` +
+        "    timestamp_in_filename: true\n    lockless_rendezvous: true",
     );
-    const stderr = await runRefused(split, ["connection.inbound_path=/mnt/in"]);
-    expect(stderr).toContain("still would not load (connection.outbound_path:");
-    seed(split);
-    const { exit } = await runSet([
-      "connection.inbound_path=/mnt/in",
-      "connection.outbound_path=/mnt/out",
-    ]);
-    expect(exit).toBe("");
+  const SPLIT = withFolders("inbound_path: in", "outbound_path: out");
+  const IN = "connection.inbound_path";
+  const OUT = "connection.outbound_path";
+  const SET_IT = "Set it to the full path of your own folder.";
+  const SET_EACH = "Set each to the full path of your own folder.";
+
+  test.each([
+    [
+      "another setting",
+      NO_PATH,
+      ["csv_delimiter=;"],
+      `folder is: connection.path is "drop", not a full path. ${SET_IT}`,
+      "connection.path=PATH",
+    ],
+    [
+      "another setting, with two folders",
+      SPLIT,
+      ["csv_delimiter=;"],
+      `folders are: ${IN} is "in" and ${OUT} is "out", not full paths. ${SET_EACH}`,
+      `${IN}=PATH ${OUT}=PATH`,
+    ],
+    [
+      "one of two folders",
+      SPLIT,
+      [`${IN}=/mnt/in`],
+      `folder is: ${OUT} is "out", not a full path. ${SET_IT}`,
+      `${IN}=PATH ${OUT}=PATH`,
+    ],
+    [
+      "one of two folders, wrongly",
+      SPLIT,
+      [`${IN}=elsewhere`],
+      `folders are: ${IN} is not a full path, and ${OUT} is "out", not a full path. ${SET_EACH}`,
+      `${IN}=PATH ${OUT}=PATH`,
+    ],
+    [
+      "the folder, wrongly",
+      NO_PATH,
+      ["connection.path=elsewhere"],
+      `folder is: connection.path is not a full path. ${SET_IT}`,
+      "connection.path=PATH",
+    ],
+    [
+      "the folder, to a number",
+      NO_PATH,
+      ["connection.path=5551212"],
+      `folder is: connection.path is not a full path. ${SET_IT}`,
+      "connection.path=PATH",
+    ],
+    [
+      "another setting, to text the folder's name repeats",
+      withFolders("path: elsewhere"),
+      ["retention_disposition=elsewhere"],
+      `folder is: connection.path is not a full path. ${SET_IT}`,
+      "connection.path=PATH",
+    ],
+    [
+      "one folder for two, wrongly",
+      withFolders("path: drop"),
+      [`${IN}=/mnt/in`, `${OUT}=elsewhere`, "--unset", "connection.path"],
+      `folder is: ${OUT} is not a full path. ${SET_IT}`,
+      `${IN}=PATH ${OUT}=PATH --unset connection.path`,
+    ],
+    [
+      "the folder of a file that names none, wrongly",
+      FILEDROP.replace("  path: /mnt/share/drop\n", ""),
+      ["connection.path=elsewhere"],
+      `folder is: connection.path is not a full path. ${SET_IT}`,
+      "connection.path=PATH",
+    ],
+  ])(
+    "is refused as a run refuses it where its folder stays unset by a change of %s",
+    async (_label, text, change, why, settings) => {
+      const stderr = await runRefused(text, change);
+      expect(stderr).toContain(
+        "was left unchanged: with these settings it does not say where your " +
+          `shared ${why}`,
+      );
+      expect(stderr).toContain(
+        `\n  alcove config set${configFileArgument(configFile)} ${settings}\n`,
+      );
+      expect(stderr).not.toMatch(/elsewhere|5551212/);
+      let folder = 0;
+      const { exit, stderr: after } = await runSet(
+        settings.replace(/PATH/g, () => `/mnt/${++folder}`).split(" "),
+      );
+      expect(exit, after).toBe("");
+    },
+  );
+
+  test("is refused with no command where a change leaves both forms of folder", async () => {
+    const stderr = await runRefused(NO_PATH, [`${IN}=/mnt/in`]);
+    expect(stderr).toContain(
+      "was left unchanged: with these settings it names one shared folder " +
+        `(connection.path) and also one for a direction (${IN}).`,
+    );
+    expect(stderr).not.toContain("alcove config set");
   });
 
-  test("refuses a given value that is wrong as the change's own problem", async () => {
-    const stderr = await runRefused(NO_PATH, ["connection.path=elsewhere"]);
+  test("names a problem beside a folder that is not set", async () => {
+    const stderr = await runRefused(`${NO_PATH}${UNKNOWN}`, [
+      "csv_delimiter=;",
+    ]);
     expect(stderr).toContain(
-      "was left unchanged: with these settings it would not load " +
-        "(connection: path must be an absolute path).",
+      `${SET_IT} There is another problem (Unrecognized key: "unknown_setting".`,
     );
-    expect(stderr).not.toContain("still");
-    expect(stderr).not.toContain("elsewhere");
+    expect(stderr).toContain(
+      "). Correct that too, then run the command again.",
+    );
   });
 
   test("tells a wrong value given from a problem the file had", async () => {
-    const stderr = await runRefused(`${NO_PATH}${UNKNOWN}`, [
+    const stderr = await runRefused(`${FILEDROP}${UNKNOWN}`, [
       "connection.path=elsewhere",
     ]);
     expect(stderr).toContain(
       "with these settings it would not load (connection: path must be an " +
-        "absolute path). The file has another problem (Unrecognized key: " +
+        "absolute path). There is another problem (Unrecognized key: " +
         '"unknown_setting".',
     );
     expect(stderr).toContain("). Correct both, then run the command again.");
@@ -920,7 +1011,8 @@ describe("a refused value", () => {
           for (const file of files) {
             seed(file);
             const { exit, stderr } = await runSet([`${name}=${shape}`]);
-            if (file !== source) expect(exit).toBe("exit:64");
+            if (file !== source)
+              expect(exit, `${name}=${shape}: ${stderr}`).toBe("exit:64");
             if (exit === "") continue;
             expect(stderr, `${name}=${shape}`).not.toMatch(REPEATED);
             // A reason may say which value another setting must have.
@@ -988,7 +1080,7 @@ test("a problem above a refused list is still named", async () => {
     1,
   );
   expect(stderr).toContain(
-    'The file has another problem (Unrecognized key: "unknown_setting".',
+    'There is another problem (Unrecognized key: "unknown_setting".',
   );
 });
 
@@ -1171,6 +1263,17 @@ describe("a file with one key in two spellings", () => {
         expect(stderr).toContain("Changed config file");
         expect(stderr).not.toMatch(/still|shared secret/);
       }
+    },
+  );
+
+  test.each(["../a", "/alcove/a"])(
+    "a key store path %s is corrected with no warning",
+    async (refused) => {
+      seed(FILEDROP + keyStore("key_store", refused));
+      const { exit, stderr } = await runSet(["key_store.path=alcove/a"]);
+      expect(exit, stderr).toBe("");
+      expect(stderr).toContain("Changed config file");
+      expect(stderr).not.toMatch(/still|shared secret/);
     },
   );
 

@@ -8,7 +8,6 @@
 
 import { z } from "zod";
 
-import { quotesValue } from "@alcove/document-schema/quotedValue";
 import { UsageError } from "@alcove/errors/errors";
 
 /** Upper bound on an SFTP relay url, in UTF-16 code units. */
@@ -92,16 +91,7 @@ export function sftpRelayUrlSchema(name: string): z.ZodType<string> {
       ctx.addIssue({
         code: "custom",
         message: refusal.message,
-        params: {
-          sftpRelayUrlProblem: refusal.problem,
-          ...(refusal.problem === "notCanonical"
-            ? quotesValue(
-                `${name} is not in canonical form; write it as ` +
-                  `${SFTP_RELAY_URL_FORM}, with the host in lowercase and no ` +
-                  "port 443",
-              )
-            : {}),
-        },
+        params: { sftpRelayUrlProblem: refusal.problem },
       });
   });
 }

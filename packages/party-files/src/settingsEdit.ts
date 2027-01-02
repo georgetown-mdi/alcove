@@ -5,7 +5,10 @@ import {
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "@alcove/exchange-file/exchangeSpec";
-import { keyStoreLocation } from "@alcove/exchange-file/keyStore";
+import {
+  keyStoreLocation,
+  safeParseKeyStoreConfig,
+} from "@alcove/exchange-file/keyStore";
 import { settingForms } from "@alcove/exchange-file/settingKinds";
 import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import {
@@ -18,6 +21,7 @@ import {
   messageWithoutValue,
   repeatsValue,
 } from "@alcove/document-schema/quotedValue";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";
@@ -48,6 +52,7 @@ import {
   type RemovedSpelling,
 } from "./configInPlaceEdit.ts";
 import { CONFIG_SET_WORDS } from "./editWords.ts";
+import { foldersNotSet } from "./sharedFolderSettings.ts";
 import { applyTurnEntriesEdit } from "./turnEntriesEdit.ts";
 import type { TurnEntriesEdit } from "./turnEntriesEdit.ts";
 
@@ -361,6 +366,8 @@ export function persistOwnSettings(
   if (!edited.success)
     throw editedFileRefusal({
       configPath,
+      before: raw,
+      document,
       issues: edited.error.issues,
       edits,
       loadedBefore: loaded !== undefined,
@@ -400,16 +407,15 @@ function valuesStated(block: unknown, key: string): unknown[] {
 function keyStoreNamedBy(block: unknown): string | undefined {
   if (!isMapping(block)) return undefined;
   const { backend, address, path, mount } = block;
-  if (
-    backend !== "vault" ||
-    typeof address !== "string" ||
-    !URL.canParse(address) ||
-    !/^https?:$/.test(new URL(address).protocol) ||
-    typeof path !== "string" ||
-    !(mount === undefined || typeof mount === "string")
-  )
-    return undefined;
-  return keyStoreLocation({ address, path, mount });
+  const named = safeParseKeyStoreConfig({
+    backend,
+    address,
+    path,
+    mount,
+    // Stands in for the block's own, which does not name the secret.
+    auth: { method: "kubernetes", role: "unread" },
+  });
+  return named.success ? keyStoreLocation(named.data) : undefined;
 }
 
 /** The {@link SettingsBefore} of the document `raw`. */
@@ -459,6 +465,17 @@ function givesFixedChoice({ keyPath, value }: SettingEdit): boolean {
   );
 }
 
+/** Whether `text` repeats a value `edits` give, other than a fixed choice of
+ * its setting. */
+function repeatsGivenValue(
+  text: string,
+  edits: readonly SettingEdit[],
+): boolean {
+  return edits.some(
+    (each) => repeatsValue(text, each.value) && !givesFixedChoice(each),
+  );
+}
+
 /** The path of `issue` as the file spells it in snake_case. */
 function issuePathWritten({ path = [] }: SchemaIssue): string[] {
   return path.map((key) => snakeizeKey(String(key)));
@@ -491,12 +508,7 @@ function withoutGivenValue(
   const message = messageWithoutValue(issue);
   const worded = message === undefined ? issue : { ...issue, message };
   const { reason } = schemaIssueLocation(worded, "camelized");
-  if (
-    !edits.some(
-      (each) => repeatsValue(reason, each.value) && !givesFixedChoice(each),
-    )
-  )
-    return worded;
+  if (!repeatsGivenValue(reason, edits)) return worded;
   return {
     path: issue.path,
     message:
@@ -507,20 +519,25 @@ function withoutGivenValue(
 }
 
 /**
- * The refusal of an edit whose document would not load, for `issues`. Where
- * the file loaded before the edit, the edit made every one of them. Otherwise
- * it made those at the settings it gives or removes, which come first, and the
- * rest are stated without saying what made them: a problem the schema reports
- * only once another is corrected was in the file all along.
+ * The refusal of an edit whose `document` would not load, for `issues`. A
+ * shared folder the file had not set (`before`) and the edit leaves so is
+ * refused as a run refuses it ({@link foldersNotSet}). Otherwise, where the
+ * file loaded before the edit, the edit made every issue. Where it did not, the
+ * edit made those at the settings it gives or removes, which come first, and
+ * the rest are stated without saying what made them: a problem the schema
+ * reports only once another is corrected was in the file all along.
  */
 function editedFileRefusal(params: {
   configPath: string;
+  before: unknown;
+  document: unknown;
   issues: readonly SchemaIssue[];
   edits: readonly SettingEdit[];
   loadedBefore: boolean;
   again: string;
 }): Error {
-  const { configPath, issues, edits, loadedBefore, again } = params;
+  const { configPath, before, document, issues, edits, loadedBefore, again } =
+    params;
   const atAnEdit = (issue: SchemaIssue): boolean => {
     const at = issuePathWritten(issue);
     return edits.some(({ keyPath }) =>
@@ -531,9 +548,29 @@ function editedFileRefusal(params: {
     describeConfigSchemaError({
       issues: found.map((issue) => withoutGivenValue(issue, edits)),
     });
+  const unchanged = "was left unchanged: with these settings it";
+  const folders = foldersNotSet(configPath, document, issues, {
+    before,
+    gave: (setting, value) =>
+      edits.some(
+        (edit) =>
+          edit.value !== undefined && edit.keyPath.join(".") === setting,
+      ) || repeatsGivenValue(String(value), edits),
+  });
+  if (folders !== undefined) {
+    const { fault, others, commands } = folders;
+    const other =
+      others.length === 0
+        ? ""
+        : ` There is another problem (${inWords(others)}). Correct that too, ` +
+          `then ${again}.`;
+    return withCommandsToCopy(
+      configFileRefusal(configPath, `${unchanged} ${fault}${other}`),
+      commands,
+    );
+  }
   const made = loadedBefore ? issues : issues.filter(atAnEdit);
   const rest = issues.filter((issue) => !made.includes(issue));
-  const unchanged = "was left unchanged: with these settings it";
   if (rest.length === 0)
     return configFileRefusal(
       configPath,
@@ -547,7 +584,7 @@ function editedFileRefusal(params: {
     );
   return configFileRefusal(
     configPath,
-    `${unchanged} would not load (${inWords(made)}). The file has another ` +
+    `${unchanged} would not load (${inWords(made)}). There is another ` +
       `problem (${inWords(rest)}). Correct both, then ${again}.`,
   );
 }
