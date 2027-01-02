@@ -635,7 +635,8 @@ partner calls the connection lost, and the two parties' holds add up
   not all of them. With the records times the keys: the index each single-pass
   party builds over its own values before the first masking
   (`getDistinctValuesAndIndices`). With the pairs: the rank check and the sorts
-  inside each round's resolution (`roundCandidatePairSweep`), the check of the
+  inside each round's resolution (`roundCandidatePairSweep`), the two sorts and
+  the count at the start of the `many-to-many` closure check, the check of the
   returned list under `many-to-many` (`resolveRunGroupedReturn`), building the
   cascade's table and its blocks, the sort that turns the single-pass receiver's
   table round for the sender and the copies made around it, the single-pass
