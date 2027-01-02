@@ -54,6 +54,11 @@ before any content is written, then atomically renamed into place, mirroring the
 Windows create-then-restrict discipline below: a symlink planted at the temp
 path cannot redirect the write to another file.
 
+A process killed between the temp file's creation and the last step leaves it,
+owner-only, as `<name>.tmp.<process id>` beside the key file or signing identity
+it was for. A later run removes it only where its process id is the same, as in
+a plain `docker run`.
+
 **Create-if-absent is a second final step, not a second write path.** The writer
 takes one option, and under it the temp file is `link`ed to the destination
 instead of being renamed onto it. `link()` refuses an existing destination, so
@@ -821,13 +826,26 @@ POSIX that is an exclusive, non-following create
 `0600` on that descriptor, and the extended-ACL strip of the temp path,
 without following a link. On Windows it is an exclusive create whose ACL is
 narrowed while its handle stays open, the rows then written through that
-handle. A temp file of the same name that a crashed run left is removed first;
-the name carries the process id and the result name changes each run, so a
-later run does not clear a different one. Closing the stream after its last
+handle. The temp file's name carries the process id, and the result's name the
+time of the run. Closing the stream after its last
 row flushes the temp file's data, renames it onto the output path, and
 flushes the parent directory, as the
 [POSIX write discipline](#posix-write-discipline) does for the key file, and
 the write is reported complete only once that rename has returned.
+
+**What each way of ending leaves.** The exchange record, its keys, and the
+signed receipt, where the run makes them, are written before the first row, so a
+run that ends during this write has them.
+
+- **The write completes.** The result is at the output path, and no temp file.
+- **The write fails.** No temp file, and the output path as it was, except where
+  only the parent directory's flush failed (below).
+- **`SIGINT` or `SIGTERM`.** No temp file, and the output path as it was: the run
+  removes the temp file just before it exits, on a second signal too, and with a PSI worker still busy. It does not wait for the result; one
+  whose last row is written while the connection closes is saved.
+- **The process is killed, or the power fails.** `<result>.csv.tmp.<process id>`
+  stays in the output folder, owner-only, with the rows written so far. No later
+  run removes it, because the result's name differs each run.
 
 **What already holds the output path is replaced, not written through.** The
 rename puts the new file at the output path whatever entry was there before:
