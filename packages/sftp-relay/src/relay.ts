@@ -155,7 +155,9 @@ export function attachSftpRelay(
     testing.maxControlFrames ?? SFTP_RELAY_MAX_CONTROL_FRAMES;
   const connectTarget =
     testing.connectTarget ??
-    (({ host, port }: Readonly<SftpRelayTarget>) => connect({ host, port }));
+    // Half-open, so the relay's side stays writable after the target's end.
+    (({ host, port }: Readonly<SftpRelayTarget>) =>
+      connect({ host, port, allowHalfOpen: true }));
   const observer = testing.observer ?? {};
   const unreachableReports = createFaultLatch(
     SFTP_RELAY_FAULT_REPORT_WINDOW_MS,
@@ -214,8 +216,8 @@ export function attachSftpRelay(
   }
 
   // Ends the TCP connection behind every byte already accepted for it, and
-  // drops it if the target has not closed within the close wait. What the
-  // target sends after this is read and dropped, so its close is seen.
+  // drops it if the target has not closed within the close wait. What either
+  // side sends after this is read and dropped, so its close is seen.
   function endTarget(connection: Connection): void {
     const { target } = connection;
     if (target.destroyed || target.writableEnded) return;
@@ -224,6 +226,7 @@ export function attachSftpRelay(
     }
     target.end();
     releaseTarget(connection);
+    releaseBrowser(connection);
     connection.targetCloseTimer = setTimeout(
       () => target.destroy(),
       closeWaitMs,
@@ -345,6 +348,7 @@ export function attachSftpRelay(
       tcp.destroy(new Error(`no answer within ${connectTimeoutMs} ms`)),
     );
     tcp.on("data", (chunk: Buffer) => toBrowser(connection, chunk));
+    tcp.on("end", () => endTarget(connection));
     tcp.on("error", (error: Error) => {
       if (connection.connected || !unreachableReports.admit("")) return;
       reportFault(
