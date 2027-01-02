@@ -92,10 +92,13 @@ stream {
     ssl_certificate /etc/nginx/certs/fullchain.pem;
     ssl_certificate_key /etc/nginx/certs/privkey.pem;
     # TLS 1.2 and 1.3, the registrar's floor too; TLS 1.2 with forward-secret
-    # AEAD suites only. TLS 1.3's suites are OpenSSL's defaults.
+    # AEAD suites only. TLS 1.3's suites are OpenSSL's defaults. Every
+    # connection makes a full handshake.
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
     ssl_prefer_server_ciphers off;
+    ssl_session_tickets off;
+    ssl_session_cache off;
     ssl_handshake_timeout 10s;
     proxy_connect_timeout 5s;
     proxy_timeout 900s;
@@ -142,6 +145,8 @@ stream {
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
     ssl_prefer_server_ciphers off;
+    ssl_session_tickets off;
+    ssl_session_cache off;
     ssl_handshake_timeout 10s;
     proxy_connect_timeout 5s;
     proxy_timeout 300s;

@@ -36,10 +36,11 @@
 // request) contains a request's query string, a request or the time after the
 // last one writes an error-log line, a request's access-log line names an
 // address other than the one it was sent from, a failure kind's access-log line
-// does not show the fields README.md, Logging, says identify it, one address
-// holds a number of connections other than the per-address limit, a refused one is
-// answered or writes no line, the second address is not upgraded, or
-// 127.0.0.1's upgrades never run the front out of connections.
+// does not show the fields README.md, Logging, says identify it, the broker gets
+// a connection for a body over the limit, one address holds a number of
+// connections other than the per-address limit, a refused one is answered or
+// writes no line, the second address is not upgraded, or 127.0.0.1's upgrades
+// never run the front out of connections.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -69,9 +70,8 @@ const SETTLE_MS = 1500;
 // Over the template's proxy_read_timeout of 300 s, so the timed-out upstream
 // request is answered by nginx and not cut off here.
 const RESPONSE_DEADLINE_MS = 330_000;
-// nginx's default client_body_buffer_size on x86-64, two 4 KiB memory pages: a
-// request whose body is larger is buffered to a file under /tmp.
-const CLIENT_BODY_BUFFER_BYTES = 8192;
+// Over the template's client_max_body_size.
+const OVERSIZED_BODY = "b".repeat(20_000);
 // Each on the loopback, which Linux answers on all of 127.0.0.0/8.
 // Not 127.0.0.1, which is also the front's and the stand-in broker's address.
 const CASE_CLIENT = "127.0.0.4";
@@ -142,47 +142,53 @@ const UPGRADE_HEADERS = [
 const yesNo = (present) => (present ? "yes" : "no");
 
 /** The access-log fields README.md, Logging, says tell one failure kind from another. */
-const identity = (status, upstreamStatus, connected, bodyBuffered) =>
-  `status=${status} upstream_status=${upstreamStatus} connected=${yesNo(connected)} body_buffered=${yesNo(bodyBuffered)}`;
+const identity = (status, upstreamStatus, connected) =>
+  `status=${status} upstream_status=${upstreamStatus} connected=${yesNo(connected)}`;
 
 /**
  * Each request, the upstream behavior it meets, and for a failure kind the
- * access-log identity that names it.
+ * access-log identity that names it. `sameFailureAs` names the case whose
+ * failure this one repeats, and `neverReachesBroker` fails the run if the
+ * stand-in broker gets a connection.
  */
 const CASES = [
   {
     id: "refused",
     title: "WebSocket upgrade, upstream refuses the connection",
-    identifiedBy: identity("502", "502", false, false),
+    identifiedBy: identity("502", "502", false),
     upstream: "none",
     bytes: request("refused", { extra: UPGRADE_HEADERS }),
   },
   {
     id: "closed",
     title: "GET, upstream closes before answering",
-    identifiedBy: identity("502", "502", true, false),
+    identifiedBy: identity("502", "502", true),
     upstream: "close",
     bytes: request("closed", { extra: ["Connection: close"] }),
   },
   {
-    id: "buffered",
-    title: "POST with a 20000-byte body, upstream refuses the connection",
-    identifiedBy: identity("502", "502", false, true),
-    upstream: "none",
-    bytes: request("buffered", {
+    id: "bodylength",
+    title: `POST with a ${OVERSIZED_BODY.length}-byte body, sent with its length`,
+    identifiedBy: identity("413", "-", false),
+    neverReachesBroker: true,
+    upstream: "close",
+    bytes: request("bodylength", {
       method: "POST",
-      extra: ["Content-Length: 20000", "Connection: close"],
-      body: "b".repeat(20000),
+      extra: [`Content-Length: ${OVERSIZED_BODY.length}`, "Connection: close"],
+      body: OVERSIZED_BODY,
     }),
   },
   {
-    id: "toolarge",
-    title: "POST declaring a body over client_max_body_size",
-    identifiedBy: identity("413", "-", false, false),
-    upstream: "none",
-    bytes: request("toolarge", {
+    id: "bodychunked",
+    title: `POST with a ${OVERSIZED_BODY.length}-byte body, sent chunked`,
+    identifiedBy: identity("413", "-", false),
+    sameFailureAs: "bodylength",
+    neverReachesBroker: true,
+    upstream: "close",
+    bytes: request("bodychunked", {
       method: "POST",
-      extra: ["Content-Length: 2000000", "Connection: close"],
+      extra: ["Transfer-Encoding: chunked", "Connection: close"],
+      body: `${OVERSIZED_BODY.length.toString(16)}\r\n${OVERSIZED_BODY}\r\n0\r\n\r\n`,
     }),
   },
   {
@@ -219,7 +225,7 @@ const CASES = [
   {
     id: "timedout",
     title: "GET, upstream accepts and never answers (proxy_read_timeout)",
-    identifiedBy: identity("504", "504", true, false),
+    identifiedBy: identity("504", "504", true),
     upstream: "hang",
     bytes: request("timedout", { extra: ["Connection: close"] }),
   },
@@ -254,13 +260,16 @@ const delay = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /**
  * Starts a stand-in broker that closes every connection, holds it unanswered,
- * or answers its upgrade and holds it, or none for a refused port.
+ * or answers its upgrade and holds it, or none for a refused port. It counts
+ * the connections it gets.
  */
 const startUpstream = (behavior) =>
   new Promise((done, reject) => {
     if (behavior === "none") return done(null);
     const held = new Set();
+    let connections = 0;
     const server = createServer((socket) => {
+      connections++;
       socket.on("error", () => {});
       if (behavior === "close") return socket.destroy();
       held.add(socket);
@@ -279,6 +288,7 @@ const startUpstream = (behavior) =>
     server.on("error", reject);
     server.listen(UPSTREAM_PORT, "127.0.0.1", () =>
       done({
+        connections: () => connections,
         close: () =>
           new Promise((closed) => {
             for (const socket of held) socket.destroy();
@@ -547,7 +557,6 @@ const observedIdentity = (line) => {
     fields.status,
     fields.upstream_status,
     /^\d/.test(fields.upstream_connect ?? ""),
-    Number(fields.request_bytes) > CLIENT_BODY_BUFFER_BYTES,
   );
 };
 
@@ -809,6 +818,11 @@ const main = async () => {
       }
       console.log();
       if (!status) fail(`${testCase.id}: no response from the front`);
+      if (testCase.neverReachesBroker && upstream.connections()) {
+        fail(
+          `${testCase.id}: the broker got ${upstream.connections()} connections, not none`,
+        );
+      }
       if (front.exited) return fail("the front exited during the run");
     }
     for (const [title, open] of [
@@ -939,7 +953,7 @@ const main = async () => {
         );
       }
       const twin = identities.get(observed);
-      if (observed && twin) {
+      if (observed && twin && twin !== testCase.sameFailureAs) {
         fail(`${testCase.id} and ${twin} have one access-log identity`);
       }
       identities.set(observed, testCase.id);

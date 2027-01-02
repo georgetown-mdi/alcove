@@ -734,6 +734,9 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   the registrar's floor too, and on TLS 1.2 only ECDHE suites with AES-GCM
   or ChaCha20-Poly1305 (`ssl_protocols`, `ssl_ciphers` in
   `front.conf.tmpl`); TLS 1.3's suites are OpenSSL's defaults.
+  The TURN server and the WebSocket relay server make a full handshake for
+  every connection and resume no session (`ssl_session_tickets off`,
+  `ssl_session_cache off`).
   **Dated, 2026-10-14:** TLS for TURN is the front's, at the settings above.
   coturn opens no TLS listener and `turnserver.conf.tmpl` sets no TLS
   option, so nothing coturn does or ignores sets the relay's TLS floor.

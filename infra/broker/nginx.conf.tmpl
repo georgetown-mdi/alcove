@@ -52,7 +52,7 @@ stream {
 http {
   # $proxy_protocol_addr, not $remote_addr: on the line for a request refused
   # while nginx reads it, $remote_addr is the Unix socket's "unix:".
-  log_format conn '$time_iso8601 $proxy_protocol_addr "$request_method $uri $server_protocol" $status upgrade=$http_upgrade bytes=$bytes_sent dur=$request_time request_bytes=$request_length upstream_status=$upstream_status upstream_connect=$upstream_connect_time upstream_dur=$upstream_response_time';
+  log_format conn '$time_iso8601 $proxy_protocol_addr "$request_method $uri $server_protocol" $status upgrade="$http_upgrade" bytes=$bytes_sent dur=$request_time request_bytes=$request_length upstream_status=$upstream_status upstream_connect=$upstream_connect_time upstream_dur=$upstream_response_time';
   access_log /dev/stdout conn;
   client_body_temp_path /tmp/client_body;
   proxy_temp_path /tmp/proxy;
@@ -74,6 +74,11 @@ http {
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
     ssl_prefer_server_ciphers off;
+    # Every connection makes a full handshake.
+    ssl_session_tickets off;
+    ssl_session_cache off;
+    # No Alcove client sends a body, and the broker reads none.
+    client_max_body_size 1k;
     client_header_timeout 30s;
     send_timeout 30s;
     location /api/ {
