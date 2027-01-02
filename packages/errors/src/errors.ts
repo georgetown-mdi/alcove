@@ -895,7 +895,8 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
  * decode (`decodePsiBinaryFrame`, `packages/psi/src/internal/psiBinaryFrame.ts`). Every other
  * failure crosses that boundary unchanged, so a fault on this party's machine,
  * the library running out of memory or stopping included, a step stopped on
- * connection loss, or a refusal the engine names keeps its own message.
+ * connection loss, or a refusal the engine names is not reported as the
+ * partner's.
  *
  * An annotation rather than a subclass, on {@link markPeerWaitTimeout}'s
  * reasoning, and because the library throws errors of its own classes.

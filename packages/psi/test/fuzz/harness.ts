@@ -187,7 +187,7 @@ export function frameBytes(frames: ReadonlyArray<unknown>): number {
 // A failure that is not a refusal of the partner's bytes, whatever wraps it: a
 // finding raised inside an engine call, the engine stopped, a status other than
 // "invalid argument", or an error JavaScript itself raised. `@alcove/psi`
-// raises each of these unchanged, not as the partner's frame failing to decode.
+// raises none of these as the partner's frame failing to decode.
 const ENGINE_INVALID_ARGUMENT = 3;
 
 function faultBehind(error: unknown): string | undefined {

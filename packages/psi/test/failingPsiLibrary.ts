@@ -35,6 +35,14 @@ export const LOCAL_ENGINE_FAULTS: ReadonlyArray<
   ["INVALID_ARGUMENT from a stopped engine", 3, true],
 ];
 
+/**
+ * The message a run ends on where the engine failed with `engineText` on this
+ * computer.
+ */
+export function stoppedEncryptionMessage(engineText: string): string {
+  return `The encryption stopped on this computer, which may be out of memory (${engineText}). Close other programs, or use a computer with more memory, and run the exchange again.`;
+}
+
 /** An engine call a {@link PackedEngine} user makes over a partner's frame. */
 export type PartnerFrameStep =
   | "reMaskPoints"

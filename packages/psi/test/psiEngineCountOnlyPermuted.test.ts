@@ -36,6 +36,7 @@ import {
   engineError,
   failingPsiLibrary,
   LOCAL_ENGINE_FAULTS,
+  stoppedEncryptionMessage,
 } from "./failingPsiLibrary.ts";
 import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
@@ -868,7 +869,10 @@ describe("the count-only-permuted engine refuses", () => {
               await receiver.createClientRequest(frames.receiverValues);
               await receiver.matchPermutedRound(frames.response);
             };
-            await expect(round()).rejects.toBe(failure);
+            await expect(round()).rejects.toMatchObject({
+              message: stoppedEncryptionMessage(failure.message),
+              cause: failure,
+            });
             for (const later of [
               () => receiver.receiveServerSetupPiece(frames.setup),
               () => receiver.finishPermutedCount(),

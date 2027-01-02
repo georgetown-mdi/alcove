@@ -44,8 +44,14 @@ export type { PackedEngine };
  */
 export const PSI_ENGINE_SUITE: (typeof PackedSuites)["P384"]["id"] = 0;
 
-// The engine's status for data it refuses, held to the engine's type as above.
-const ENGINE_INVALID_ARGUMENT: (typeof PackedStatusCode)["INVALID_ARGUMENT"] = 3;
+// The engine's status codes, held to the engine's type as above.
+const ENGINE_STATUS: typeof PackedStatusCode = {
+  INVALID_ARGUMENT: 3,
+  RESOURCE_EXHAUSTED: 8,
+  FAILED_PRECONDITION: 9,
+  INTERNAL: 13,
+};
+const ENGINE_STATUS_CODES = new Set<unknown>(Object.values(ENGINE_STATUS));
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
 interface SetupInProgress {
@@ -115,25 +121,30 @@ export function knownEngineMode(mode: PsiEngineMode): PsiEngineMode {
 }
 
 // What to throw for an `error` raised while the engine handled a partner's
-// frame: the library's refusal of the data, tagged, which the frame boundary
+// frame. The engine's refusal of the data is tagged, which the frame boundary
 // reports as the frame failing to decode (decodePsiBinaryFrame,
-// psiBinaryFrame.ts), or any other error unchanged. Any other status, or a
-// stopped engine, is a fault on this computer, such as a lack of memory.
-function tagRefusalOfPartnerData(error: unknown): unknown {
+// psiBinaryFrame.ts). Any other engine error, a stopped engine's included, is
+// a fault on this computer, raised as this party's own sentence with the
+// engine's error as its cause. What the engine did not raise is unchanged.
+function partnerFrameError(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
   const { code, engineStopped } = error as Partial<PackedEngineError>;
-  return code === ENGINE_INVALID_ARGUMENT && engineStopped === false
-    ? markPsiLibraryFailure(error)
-    : error;
+  if (code === ENGINE_STATUS.INVALID_ARGUMENT && engineStopped === false)
+    return markPsiLibraryFailure(error);
+  if (engineStopped !== true && !ENGINE_STATUS_CODES.has(code)) return error;
+  return new Error(
+    `The encryption stopped on this computer, which may be out of memory (${error.message.replace(/\.$/, "")}). Close other programs, or use a computer with more memory, and run the exchange again.`,
+    { cause: error },
+  );
 }
 
 // Runs a PSI library call over a partner's frame, throwing what
-// tagRefusalOfPartnerData makes of its error.
+// partnerFrameError makes of its error.
 function fromLibrary<T>(call: () => T): T {
   try {
     return call();
   } catch (error) {
-    throw tagRefusalOfPartnerData(error);
+    throw partnerFrameError(error);
   }
 }
 
@@ -225,7 +236,9 @@ export interface PsiFrameHandOff {
  * operations refuse. The PSI library's refusal of the data in a partner's
  * frame is tagged with `markPsiLibraryFailure` (`errors.ts`), and only that
  * failure, so the caller can report it as the frame failing to decode. A fault
- * on this party's computer, such as a lack of memory, is not tagged.
+ * of the library on this party's computer over that frame, such as a lack of
+ * memory, is not tagged and is raised as an error that says the encryption
+ * stopped on this computer.
  */
 export interface PsiEngine {
   /**
@@ -1002,7 +1015,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   // A failure frees the setup and raises a protocol error for the condition
-  // the engine names, or else what tagRefusalOfPartnerData makes of it.
+  // the engine names, or else what partnerFrameError makes of it.
   private setupStep(receiving: SetupInProgress, step: () => void): void {
     try {
       step();
@@ -1014,7 +1027,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
         throw setupNotStrictlyAscendingError(this.id);
       if (ENGINE_SETUP_PARTIAL_POINT.test(message))
         throw setupNotWholePointsError(this.id);
-      throw tagRefusalOfPartnerData(error);
+      throw partnerFrameError(error);
     }
   }
 

@@ -567,6 +567,7 @@ A run that has already started reaches 64 too, when the refusal is decided by wh
 
 - **A party or the storage between them.** The exchange server, peer, or shared storage was unreachable, rejected an operation, or went silent, or the partner never arrived.
 - **No progress on this machine.** A run whose encrypting or matching made no progress on this machine for 10 minutes; on Windows such a run ends with exit code 1 instead, with the same message on screen.
+- **Encryption stopped on this machine.** A run whose encryption stopped on this machine, such as for lack of memory.
 - **Messages arriving too fast.** Past the key exchange, a partner's messages that arrived faster than this side read them, over the bound on messages not yet read ([The inbound queue](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)): a run on a less busy machine can complete.
 - **On-demand server provisioning.** A server provisioning endpoint that could not be reached, answered that it cannot start the server (`500`, for example), or did not say within 11 minutes that the server is up, and an SFTP server it started whose port did not answer within those 11 minutes.
 - **A rotated secret either side could not save:** before either party saved it, or after the first party saved it and kept the one the run used, which the next run heals. In an online `alcove invite` or `alcove accept` run, and for a WebRTC inviter that cannot tell whether its acceptor kept the one the run used, that second case still exits 77 ([Out-of-sync tokens](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens)).

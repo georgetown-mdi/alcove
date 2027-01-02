@@ -41,6 +41,7 @@ import {
   engineError,
   failingPsiLibrary,
   LOCAL_ENGINE_FAULTS,
+  stoppedEncryptionMessage,
 } from "./failingPsiLibrary.ts";
 import { repeatedSetupElement } from "./psiChunkIdentity.ts";
 
@@ -305,7 +306,7 @@ test("a library failure stays recognizable after the worker round trip", async (
 });
 
 test.each(LOCAL_ENGINE_FAULTS)(
-  "%s in the worker ends the run on the engine's message, not as the partner's frame failing to decode",
+  "%s in the worker ends the run as a fault on this computer, not as the partner's frame failing to decode",
   async (_name, code, engineStopped) => {
     const failure = engineError(
       code,
@@ -327,10 +328,12 @@ test.each(LOCAL_ENGINE_FAULTS)(
       participant.computeValueMatches(setup, response),
     );
 
-    expect(raised?.message).toBe("could not allocate the setup");
+    const sentence = stoppedEncryptionMessage("could not allocate the setup");
+    expect(raised?.message).toBe(sentence);
     expect(raised).not.toBeInstanceOf(ConnectionError);
     expect(isPsiLibraryFailure(raised)).toBe(false);
     expect(classifyFailure(raised)).toBe("unavailable");
+    expect(sanitizeErrorForDisplay(raised)).toBe(sentence);
   },
 );
 
