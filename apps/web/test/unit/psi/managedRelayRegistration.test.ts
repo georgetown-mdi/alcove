@@ -44,11 +44,13 @@ import { persistManagedExchangeRotation } from "@psi/managed/managedExchangeStor
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { rotatedFrom } from "../../utils/rotatedFrom";
 
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeRunRotationSource } from "@psi/managed/managedRecordRotation";
 import type { ManagedRelayRegistrationStore } from "@psi/managed/managedRelayRegistration";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
@@ -66,7 +68,13 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getManagedExchange: vi.fn(() => Promise.resolve(storedRecord.value)),
   markManagedExchangeRotationInFlight: vi.fn(() => Promise.resolve()),
-  persistManagedExchangeRotation: vi.fn(() => Promise.resolve()),
+  persistManagedExchangeRotation: vi.fn(
+    (
+      _id: string,
+      _expected: string,
+      rotation: ManagedExchangeRunRotationSource,
+    ) => Promise.resolve(rotatedFrom(storedRecord.value!, rotation)),
+  ),
   recordManagedExchangeLastRun: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@psi/managed/managedLocalState", async (importOriginal) => ({
@@ -259,12 +267,18 @@ function rotatingSeams(nextSecret: string = generateSharedSecret()) {
     handshake: () => Promise.resolve("carried"),
     dataExchange: async (
       _carried: string,
-      persistNextSecret: (secret: string) => Promise<void>,
+      persistNextSecret: (secret: string) => Promise<unknown>,
     ) => {
       await persistNextSecret(nextSecret);
       return "exchanged";
     },
   };
+}
+
+/** The record the run's rotation write left. */
+function writtenByTheRun(): Promise<RunnableManagedExchangeRecord> {
+  return vi.mocked(persistManagedExchangeRotation).mock.results[0]
+    .value as Promise<RunnableManagedExchangeRecord>;
 }
 
 describe("the rotation write", () => {
@@ -278,12 +292,12 @@ describe("the rotation write", () => {
     expect(persistManagedExchangeRotation).toHaveBeenCalledWith(
       "record-under-test",
       storedRecord.value.sharedSecret,
-      {
-        sharedSecret: rotatedSecret,
-        expires: null,
-        relayRegistrationPendingSince: NOW.toISOString(),
-      },
+      expect.any(Function),
     );
+    const written = await writtenByTheRun();
+    expect(written.sharedSecret).toBe(rotatedSecret);
+    expect(written).not.toHaveProperty("expires");
+    expect(written.relayRegistrationPendingSince).toBe(NOW.toISOString());
   });
 
   test("stores it on an exchange whose invitation named a relay as well", async () => {
@@ -296,9 +310,7 @@ describe("the rotation write", () => {
     await runManagedRerun(storedRecord.value, rotatingSeams(), {
       now: () => NOW.getTime(),
     });
-    const rotation = vi.mocked(persistManagedExchangeRotation).mock
-      .calls[0]?.[2];
-    expect(rotation).toHaveProperty(
+    expect(await writtenByTheRun()).toHaveProperty(
       "relayRegistrationPendingSince",
       NOW.toISOString(),
     );
@@ -308,9 +320,9 @@ describe("the rotation write", () => {
     stubGrantingWebLocks();
     storedRecord.value = record({});
     await runManagedRerun(storedRecord.value, rotatingSeams());
-    const rotation = vi.mocked(persistManagedExchangeRotation).mock
-      .calls[0]?.[2];
-    expect(rotation).not.toHaveProperty("relayRegistrationPendingSince");
+    expect(await writtenByTheRun()).not.toHaveProperty(
+      "relayRegistrationPendingSince",
+    );
   });
 
   test("keeps a re-invite's reason beside the marker it sets, since no rotation recovers the key the registrar holds", () => {
@@ -336,9 +348,9 @@ describe("the rotation write", () => {
     stubGrantingWebLocks();
     storedRecord.value = record();
     await runManagedRerun(storedRecord.value, rotatingSeams());
-    const rotation = vi.mocked(persistManagedExchangeRotation).mock
-      .calls[0]?.[2];
-    expect(rotation).not.toHaveProperty("relayRegistrationPendingSince");
+    expect(await writtenByTheRun()).not.toHaveProperty(
+      "relayRegistrationPendingSince",
+    );
   });
 
   test("a rotation sets the pending registration it is given", () => {

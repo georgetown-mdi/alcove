@@ -8,7 +8,7 @@ export function rotatingDataExchange<TCarried, TExchange>(
   payload: (carried: TCarried) => TExchange | Promise<TExchange>,
 ): (
   carried: TCarried,
-  persistNextSecret: (nextSecret: string) => Promise<void>,
+  persistNextSecret: (nextSecret: string) => Promise<unknown>,
 ) => Promise<TExchange> {
   return async (carried, persistNextSecret) => {
     await persistNextSecret(nextSecret);

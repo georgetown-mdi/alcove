@@ -32,10 +32,13 @@ begin through the success stamp it writes, so **one exchange of a record is in
 flight at a time** on a browser profile: a second tab, a second attended Run, and
 a scheduled attempt are each refused or queued across the whole run, the payload
 exchange included, rather than across its rotation alone. Once it holds the
-lock, a run reads the record again and runs that copy -- its secret, side,
-terms, and max-age policy -- rather than one its surface or its scheduled window
+lock, a run reads the record again and runs that copy -- its secret, side, and
+terms -- rather than one its surface or its scheduled window
 read earlier, so each run, attended or scheduled, authenticates with and rotates
-the secret stored when it takes the lock.
+the secret stored when it takes the lock. The max-age policy is not fixed there:
+the new secret's `expires` comes from the `tokenMaxAgeDays` the record holds
+when that secret is stored ([Persist-before-success
+ordering](#persist-before-success-ordering)).
 
 A run, attended or scheduled, a [re-invite](MANAGED_EXCHANGE_RUNS.md#a-re-invite-while-a-run-is-in-flight), a
 partner's invitation [taken in place](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp), a
@@ -202,7 +205,8 @@ within a single run:
    [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), and the run hands
    `nextSecretInputs` and its rotation write to the terms exchange.
 3. At this side's point in the terms exchange, `sharedSecret` (and `expires`,
-   refreshed from `tokenMaxAgeDays` when a policy is set) is written, with the
+   worked out inside the write's transaction from the `tokenMaxAgeDays` of the
+   record read there, and cleared when no policy is set) is written, with the
    initiator's `previousSharedSecret` and `rotationHistory`, and the
    marker removed, in one write to IndexedDB in a transaction opened with
    **`{ durability: "strict" }`**, and the terms exchange awaits the write to

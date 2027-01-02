@@ -482,8 +482,8 @@ next attempt can send the same partner this party's records a second time.
 #### What each attempt reads
 
 The record itself is read on that same per-attempt cadence, and each attempt
-runs the record that read returns -- its secret, input handle, document, and
-max-age policy -- never the copy the window was claimed on, so an edit, a
+runs the record that read returns -- its secret, input handle, and
+document -- never the copy the window was claimed on, so an edit, a
 re-pointed input, or an attended rotation reaches the attempts after it. The
 same read ends the occupancy:
 

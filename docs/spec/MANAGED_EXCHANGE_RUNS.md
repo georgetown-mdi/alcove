@@ -35,6 +35,11 @@ reads, is treated as an unexplained failure, and its run history states
 - **Never a desync or an attack.** A no-show is never routed through that framing
   ([A missed window is neither desync nor
   attack](../MANAGED_EXCHANGE.md#a-missed-window-is-neither-desync-nor-attack)).
+- **A secret that expires during a run.** A run that stops because it finds that
+  the record's `expires` passed before it stored the next secret writes no entry,
+  since the record states the expiry. A run that fails for any other cause is recorded as
+  that cause is, whether or not the `expires` it began under has passed by then.
+  A partner that refuses the expired secret first is such a cause.
 
 ### The failure kinds
 

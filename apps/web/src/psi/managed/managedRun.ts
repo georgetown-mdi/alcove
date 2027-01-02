@@ -19,7 +19,6 @@
  */
 
 import {
-  InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   OtherRunFilesAtEntryError,
   PeerAbortError,
@@ -62,7 +61,6 @@ import {
 import { blankColumnsStoppedOver } from "../blankColumns";
 import { browserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
 import { failedWithDefaultRelayOff } from "../transport/iceGathering";
-import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
 import { serverExcessErrorIn } from "../transport/browserSsh/browserSshErrors";
 
@@ -113,6 +111,7 @@ import type {
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
+import type { StoredRotation } from "./managedRunRotate";
 
 /** The platform operations a re-run injects, each the wiring the pure
  * orchestration cannot own. Split so the run's decisions and ordering are
@@ -147,17 +146,17 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
   ) => Promise<THandshake>;
   /** Run the data exchange. Receives the handshake's output value, the
    * durable rotation write, which it hands the library's terms exchange as the
-   * store of the next secret with the secrets the key exchange used, the
-   * report the library's terms exchange makes of whether the partner may hold a
-   * next secret this side has not stored
-   * (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal of
-   * the previous secret (`TermsRotation.partnerStored`). */
+   * store of the next secret with the secrets the key exchange used and which
+   * resolves with what it stored, the report the library's terms exchange
+   * makes of whether the partner may hold a next secret this side has not
+   * stored (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal
+   * of the previous secret (`TermsRotation.partnerStored`). */
   dataExchange: (
     handshake: THandshake,
     persistNextSecret: (
       nextSecret: string,
       secretUsed?: ManagedRunSecretUsed,
-    ) => Promise<void>,
+    ) => Promise<StoredRotation>,
     partnerMayHoldNextSecret: (mayHold: boolean) => void,
     partnerStored: () => Promise<void>,
   ) => Promise<TExchange>;
@@ -239,15 +238,16 @@ export interface ManagedRerunOptions {
  * run is already in progress in another tab) propagates for the caller to show
  * as the benign "already running elsewhere" state. A handshake or data-exchange
  * failure is stamped into the record's `lastRun` best-effort
- * ({@link rerunFailureLastRun}) and then propagates unchanged. A bound that
- * lapses mid-run -- after the pre-connection check but before the handshake
- * completes -- fails the handshake through `@alcove/session`'s own expiry
- * guards and is re-mapped to the same {@link ManagedExchangeExpiredError} the
- * pre-connection check raises ({@link remapLapsedRunFailure}).
+ * ({@link rerunFailureLastRun}) and then propagates unchanged, also where the
+ * bound the run began under has lapsed by then. Only the library's own refusal
+ * of an expired secret, at the key exchange or before this side stores the
+ * next secret, is re-mapped to the {@link ManagedExchangeExpiredError} the
+ * pre-connection check raises, and recorded as little
+ * ({@link remapLapsedRunFailure}).
  *
  * @throws {ManagedExchangeExpiredError} if the stored secret has lapsed -- before
- *   any input read or connection, or during the run (re-mapped from the
- *   handshake's own expiry failure).
+ *   any input read or connection, or during the run, before this side stored
+ *   the next secret.
  * @throws {ManagedExchangeNotRunnableError} if the record read under the lock
  *   is gone, does not validate, or holds a configuration only, before any
  *   input is read or connection attempted; or if the record is gone as the key
@@ -330,10 +330,11 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
         seams.dataExchange(
           handshake,
           async (nextSecret, secretUsed) => {
-            await persistNextSecret(nextSecret, secretUsed);
+            const stored = await persistNextSecret(nextSecret, secretUsed);
             storedSecret = nextSecret;
             options.onStoredSecret?.(nextSecret);
             rotation.stored = true;
+            return stored;
           },
           partnerMayHoldNextSecret,
           partnerStored,
@@ -374,7 +375,7 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
     const stopRequested = stopReason instanceof ManagedRunStoppedError;
     if (stopRequested && (phase.handshakeBegan || error === stopReason))
       throw stopReason;
-    // A bound that lapsed mid-run remaps to the same benign expiry (see
+    // A secret refused as expired mid-run shows the same benign expiry (see
     // remapLapsedRunFailure).
     const lapsed = remapLapsedRunFailure(error, current ?? record, now());
     if (lapsed !== undefined) throw lapsed;
@@ -407,34 +408,24 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
 }
 
 /**
- * Re-map a run failure caused by the bound lapsing MID-RUN -- after the
- * pre-connection expiry check passed but before the handshake completed -- to
- * the benign {@link ManagedExchangeExpiredError}, or `undefined` when the
- * failure is not that case. The expiry guards throw errors marked as
- * stating their own next step (the mark survives the security re-wrap; see
- * {@link hasRecoveryHint}); the re-map additionally requires the record's bound
- * has in fact lapsed by `now`, since the mark alone also covers a
- * malformed-secret error (which cannot arise here: a stored secret is
- * regex-validated on every read).
+ * Re-map a run's refusal of a secret that expired after the pre-connection
+ * check to the benign {@link ManagedExchangeExpiredError}, or `undefined` for
+ * any other failure, whatever the bound reads by `now`.
  *
- * {@link InternalConsistencyError} is excluded by type: the single-pass reply-
- * cap safety check also raises it mid-data-exchange, coinciding with a bound
- * lapsing during a long run as readily as with a real expiry, and re-mapping it
- * would report a defect in Alcove as a benign expiry that a fresh invitation
- * cannot fix. A set too large to send ({@link isSetTooLargeError}) is excluded
- * the same way: it holds the mark too, and a fresh invitation leaves the set it
- * refused as large. So is a partner's set too large for this browser
- * ({@link RoundCapacityError}), for the same reason.
+ * Only an error whose failure cause is `shared-secret-unusable` with the
+ * problem `expired` is re-mapped, and only where the record's bound has lapsed
+ * by `now`. `@alcove/session` raises that cause before the key exchange, and
+ * the terms exchange before this side stores the next secret, so a run that
+ * stored one keeps its own failure.
  */
 export function remapLapsedRunFailure(
   error: unknown,
   record: Pick<ManagedExchangeRecord, "expires">,
   now: number,
 ): ManagedExchangeExpiredError | undefined {
-  if (error instanceof InternalConsistencyError) return undefined;
-  if (isSetTooLargeError(error)) return undefined;
-  if (error instanceof RoundCapacityError) return undefined;
-  if (!hasRecoveryHint(error)) return undefined;
+  const cause = failureCauseOf(error);
+  if (cause?.kind !== "shared-secret-unusable" || cause.problem !== "expired")
+    return undefined;
   if (!managedExchangeLapsed(record, now)) return undefined;
   // expires is defined here: managedExchangeLapsed returns true only when it is
   // set.

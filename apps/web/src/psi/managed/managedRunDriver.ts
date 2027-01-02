@@ -167,6 +167,7 @@ import type { ManagedTermsChangeAsk } from "./managedTermsProposal";
 import type { ManagedTermsRunInput } from "./managedTermsDecision";
 import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { PeerCloseOutcome } from "../transport/waitForPeerClose";
+import type { StoredRotation } from "./managedRunRotate";
 
 const log = getLogger("managedRunDriver");
 
@@ -197,15 +198,15 @@ interface ManagedRerunCarried {
   relayRegistration?: {
     registrar: RelayRegistrar;
     preRotationSecret: string;
-    maxAgeDays: number | null;
   };
   /** What the terms exchange derives the next secret from, until the data
    * exchange takes it into the rotation it hands the library
    * ({@link takeNextSecretInputs}). */
   nextSecretInputs?: NextSecretInputs;
-  /** The next secret, once the terms exchange has stored it: a run that
-   * stopped before its store registers no rotated relay key. */
-  rotatedSecret?: string;
+  /** The next secret and the age limit stored with it, once the terms
+   * exchange has stored it: a run that stopped before its store registers no
+   * rotated relay key. */
+  storedRotation?: StoredRotation;
   /** The terms the run read when it took the lock, which its own terms writes
    * compare the stored terms with. */
   linkageTerms: LinkageTerms;
@@ -606,7 +607,6 @@ export function runManagedExchangeInBrowser(
               relayRegistration: {
                 registrar: runRegistrar,
                 preRotationSecret: current.sharedSecret,
-                maxAgeDays: current.tokenMaxAgeDays ?? null,
               },
             }),
           };
@@ -651,8 +651,10 @@ export function runManagedExchangeInBrowser(
         const rotation = releasableTermsRotation({
           inputs: takeNextSecretInputs(carried),
           store: async (nextSecret) => {
-            await persistNextSecret(nextSecret, carried.secretUsed);
-            carried.rotatedSecret = nextSecret;
+            carried.storedRotation = await persistNextSecret(
+              nextSecret,
+              carried.secretUsed,
+            );
             if (carried.exchangeRole === "responder") stateHeal();
           },
           partnerMayHoldNextSecret,
@@ -1035,14 +1037,15 @@ export function runManagedExchangeInBrowser(
   ): Promise<void> {
     if (
       carried.relayRegistration === undefined ||
-      carried.rotatedSecret === undefined
+      carried.storedRotation === undefined
     )
       return;
     const result = await registerRotatedManagedRelayKey(
       {
         id: record.id,
         ...carried.relayRegistration,
-        rotatedSecret: carried.rotatedSecret,
+        rotatedSecret: carried.storedRotation.sharedSecret,
+        maxAgeDays: carried.storedRotation.tokenMaxAgeDays ?? null,
       },
       { cancel: signal },
     );

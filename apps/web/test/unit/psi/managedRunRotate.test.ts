@@ -9,8 +9,13 @@ import {
   storeRotatedSecret,
   succeededRun,
 } from "@psi/managed/managedRunRotate";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import type { RotationWriteBack } from "@psi/managed/managedRunRotate";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { rotatedFrom } from "../../utils/rotatedFrom";
+
+import type { ManagedExchangeRunRotation } from "@psi/managed/managedRecordRotation";
+import type { ManagedRotationPersist } from "@psi/managed/managedRunRotate";
 
 // The pure ordering and decision half of the run+rotate critical section, tested
 // in Node without a database or a real Web Lock: the rotation write the
@@ -105,45 +110,53 @@ describe("lastRun bookkeeping builders", () => {
 });
 
 describe("storeRotatedSecret: the write the terms exchange awaits", () => {
-  test("persists the next secret's write-back and resolves only once it commits", async () => {
+  const stored = (tokenMaxAgeDays?: number) =>
+    runnableManagedExchangeOrRefuse(
+      managedRecordFixture(
+        tokenMaxAgeDays === undefined ? {} : { tokenMaxAgeDays },
+      ),
+    );
+
+  const section = (
+    persist: ManagedRotationPersist["persist"],
+  ): ManagedRotationPersist => ({
+    persist,
+    besideSecret: () => ({}),
+    now: () => ROTATION_AT,
+  });
+
+  test("persists the next secret's rotation and resolves only once it commits", async () => {
     const order: Array<string> = [];
     const nextSecret = generateSharedSecret();
     let commit: () => void = () => {};
-    const stored = storeRotatedSecret(
-      {
-        persist: () => {
-          order.push("persist");
-          return new Promise<void>((resolve) => {
-            commit = resolve;
-          });
-        },
-        tokenMaxAgeDays: undefined,
-        now: () => ROTATION_AT,
-      },
+    const storing = storeRotatedSecret(
+      section((rotationOf) => {
+        order.push("persist");
+        return new Promise((resolve) => {
+          commit = () => resolve(rotatedFrom(stored(), rotationOf));
+        });
+      }),
       nextSecret,
-    ).then((secret) => {
+    ).then((result) => {
       order.push("resolved");
-      return secret;
+      return result;
     });
     await Promise.resolve();
     expect(order).toEqual(["persist"]);
     commit();
-    expect(await stored).toBe(nextSecret);
+    expect((await storing).sharedSecret).toBe(nextSecret);
     expect(order).toEqual(["persist", "resolved"]);
   });
 
-  test("the persist receives the restamped write-back when a policy is set", async () => {
-    const seen: Array<RotationWriteBack> = [];
+  test("the bound follows the max-age policy of the record the write reads, which is returned", async () => {
+    const seen: Array<ManagedExchangeRunRotation> = [];
     const nextSecret = generateSharedSecret();
-    await storeRotatedSecret(
-      {
-        persist: (writeBack) => {
-          seen.push(writeBack);
-          return Promise.resolve();
-        },
-        tokenMaxAgeDays: 30,
-        now: () => ROTATION_AT,
-      },
+    const result = await storeRotatedSecret(
+      section((rotationOf) => {
+        const existing = stored(30);
+        seen.push(rotationOf(existing));
+        return Promise.resolve(rotatedFrom(existing, rotationOf));
+      }),
       nextSecret,
     );
     expect(seen).toEqual([
@@ -152,15 +165,12 @@ describe("storeRotatedSecret: the write the terms exchange awaits", () => {
         expires: new Date(ROTATION_AT + 30 * MS_PER_DAY).toISOString(),
       },
     ]);
+    expect(result).toEqual({ sharedSecret: nextSecret, tokenMaxAgeDays: 30 });
   });
 
   test("a persist failure raises the storage bookkeeping with its cause", async () => {
     const error: unknown = await storeRotatedSecret(
-      {
-        persist: () => Promise.reject(new Error("quota exceeded")),
-        tokenMaxAgeDays: undefined,
-        now: () => ROTATION_AT,
-      },
+      section(() => Promise.reject(new Error("quota exceeded"))),
       generateSharedSecret(),
     ).catch((reason: unknown) => reason);
 
