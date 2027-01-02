@@ -5174,6 +5174,60 @@ test("a key store other than the key file keeps the rotated secret, written with
   );
 }, 40_000);
 
+test("on a volume with no hard links an online setup is refused before any contact, and a recurring exchange rotates", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  const run = (keyFilePath: string, loggerName: string, online: boolean) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: TWO_PARTY_OPTIONS,
+      },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(keyFilePath),
+        saveKeyFileExclusively: online,
+      },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName,
+    });
+  const linkSpy = vi.spyOn(fs, "linkSync").mockImplementation(() => {
+    throw Object.assign(new Error("ENOTSUP: not supported, link"), {
+      code: "ENOTSUP",
+      syscall: "link",
+    });
+  });
+  try {
+    const refusal = await run(keyFileA, "test-a", true).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect((refusal as Error).message).toContain(
+      "is on a volume that cannot hold the key file safely",
+    );
+    expect(exitCodeForError(refusal)).toBe(64);
+    expect(fs.readdirSync(dropDir)).toEqual([]);
+
+    for (const keyFilePath of [keyFileA, keyFileB])
+      saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
+    const b = run(keyFileB, "test-b", false);
+    await waitForFirstPartyHello(dropDir);
+    const results = await Promise.allSettled([
+      run(keyFileA, "test-a", false),
+      b,
+    ]);
+    for (const result of results) expect(result.status).toBe("fulfilled");
+    const rotated = loadKeyFile(keyFileA)?.sharedSecret;
+    expect(rotated).not.toBe(TOKEN_A);
+    expect(loadKeyFile(keyFileB)?.sharedSecret).toBe(rotated);
+  } finally {
+    linkSpy.mockRestore();
+  }
+}, 20_000);
+
 test("an online setup responding from an empty Vault store marks nothing and creates the secret with one check-and-set write", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
   const server = fakeVault();

@@ -17,6 +17,7 @@ import {
 import {
   ownerOnlyTempPath,
   warnIfHardLinked,
+  writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
@@ -91,6 +92,86 @@ function danglingKeyLinkError(keyFilePath: string): UsageError {
   return operatorUsageError(message);
 }
 
+/** A write probe's name, or the temp name the writer gives it first. */
+const PROBE_NAME = /^\.alcove-write-probe-\d+-[0-9a-f]{8}(\.tmp\.\d+)?$/;
+
+/**
+ * How old a probe's temp file is before the sweep removes it: another run's
+ * probe fails if its temp file goes before the rename or link. An arbitrary
+ * working value, above the 5 s the writer gives each command it runs.
+ */
+const STALE_PROBE_TEMP_MS = 60_000;
+
+/** Remove the probe files an interrupted run left in `folder`, best effort. */
+function sweepStaleProbes(folder: string): void {
+  let names: string[];
+  try {
+    names = fs.readdirSync(folder);
+  } catch {
+    // The probe reports what is wrong with the folder.
+    return;
+  }
+  for (const name of names) {
+    const match = PROBE_NAME.exec(name);
+    if (match === null) continue;
+    const probe = pathInFolder(folder, name);
+    try {
+      if (
+        match[1] !== undefined &&
+        Date.now() - fs.lstatSync(probe).mtimeMs < STALE_PROBE_TEMP_MS
+      )
+        continue;
+      fs.unlinkSync(probe);
+    } catch {
+      /* a concurrent run may have removed it first */
+    }
+  }
+}
+
+/** The writer's system calls that the folder's permissions can refuse. */
+const FOLDER_WRITE_CALLS: ReadonlySet<string> = new Set([
+  "mkdir",
+  "unlink",
+  "open",
+  "rename",
+]);
+
+/**
+ * The refusal for the write probe's failure: a folder that cannot be written,
+ * or read for the writer's directory flush, or else a volume on which a step
+ * of the save does not work.
+ */
+function probeFailureError(
+  parent: string,
+  probePath: string,
+  err: unknown,
+): UsageError {
+  const { syscall, code, path: failedPath } = err as NodeJS.ErrnoException;
+  const parentText = operatorSuppliedText(parent);
+  const errorText = operatorSuppliedText(
+    err instanceof Error ? err.message : String(err),
+  );
+  if (syscall === "open" && failedPath === path.dirname(probePath))
+    return operatorUsageError(
+      messageWithOperatorText`key file parent directory ${parentText} is not readable: ${errorText}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+    );
+  if (syscall !== undefined && FOLDER_WRITE_CALLS.has(syscall))
+    return operatorUsageError(
+      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${errorText}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+    );
+  // The writer's own access-list error is no system error, and its text gives
+  // steps for a file that exists, which the probe's does not.
+  const reason =
+    syscall === undefined
+      ? messageWithOperatorText`access to a file there could not be limited to its owner`
+      : syscall === "link"
+        ? messageWithOperatorText`a hard link could not be made there (${code ?? "no error code"})`
+        : messageWithOperatorText`${errorText}`;
+  return operatorUsageError(
+    messageWithOperatorText`key file parent directory ${parentText} is on a volume that cannot hold the key file safely: ${reason}. Choose a key file path on another volume before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+  );
+}
+
 /**
  * The mount points `/proc/self/mountinfo` lists: the fifth field of each line,
  * with the octal escapes the kernel writes for a space, tab, newline, or
@@ -132,12 +213,11 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
 
 /**
  * Pre-flight validation for an authenticated exchange's key-file path, run
- * before any credential is presented. Mirrors what {@link saveKeyFile} does
- * post-handshake (recursive parent `mkdir`, a write, and on POSIX a
- * parent-directory fsync that opens the parent for reading) and rejects up
- * front the cases where that write would fail. Why the check runs
- * pre-handshake: docs/spec/CREDENTIAL_STORAGE.md, "Writable-and-readable-
- * parent pre-flight".
+ * before any credential is presented. Creates the parent as
+ * {@link saveKeyFile} does post-handshake, writes an empty probe file through
+ * the writer that save uses, and rejects up front the cases where the save
+ * would fail. Why the check runs pre-handshake:
+ * docs/spec/CREDENTIAL_STORAGE.md, "Writable-and-readable-parent pre-flight".
  *
  * Returns the trimmed key-file path (leading/trailing whitespace removed,
  * without mutating the caller's value); the trimmed result is what the
@@ -153,6 +233,8 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
  * - the path, or the temp name the write creates beside it, is too long;
  * - the parent exists but is not a directory, or cannot be created, written,
  *   or (on POSIX) read;
+ * - the parent's volume refuses another step of the save, such as the macOS
+ *   access-list strip or, with `exclusive`, the hard link;
  * - on Linux, the key file is a mount point of its own.
  *
  * Where the path is a symbolic link, the checks after the first two test the
@@ -165,12 +247,14 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
  * more, since a path such as `new/../key` names nothing until `new` exists.
  *
  * `log` receives the parent-directory-created notice; pass the same logger
- * `runProtocol` uses so the message holds the run's context.
+ * `runProtocol` uses so the message holds the run's context. `exclusive`
+ * states that the run's next save is an exclusive one.
  * `afterCreatingParent` marks that second run; callers leave it unset.
  */
 export function preflightKeyFilePath(
   keyFilePath: string,
   log: ReturnType<typeof getLogger>,
+  { exclusive = false }: { exclusive?: boolean } = {},
   afterCreatingParent = false,
 ): string {
   // A missing or whitespace-only keyFilePath would otherwise create a file
@@ -267,7 +351,8 @@ export function preflightKeyFilePath(
         messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
-    if (!afterCreatingParent) return preflightKeyFilePath(kfp, log, true);
+    if (!afterCreatingParent)
+      return preflightKeyFilePath(kfp, log, { exclusive }, true);
   }
   if (!parentStat.isDirectory())
     throw operatorUsageError(
@@ -285,89 +370,26 @@ export function preflightKeyFilePath(
         throw nameTooLongError(target, name);
     }
   }
-  // Best-effort writability check for the common case of a read-only parent
-  // before the secret rotates: fs.accessSync(W_OK) is unreliable here
-  // (Windows checks only the read-only attribute; Linux can misreport under
-  // capabilities like CAP_DAC_OVERRIDE), so a create-and-unlink probe on a
-  // sentinel file exercises the real permission path saveKeyFile will use.
-  // PID + a random nonce avoid collisions between concurrent runs; the
-  // `finally` unlink cleans up even on a partial failure.
-  //
-  // Sweep stale probe files left by an earlier SIGKILL'd/OOM'd run so the
-  // directory does not accumulate zero-byte litter, matching the exact name
-  // pattern (`.alcove-write-probe-<pid>-<8 hex chars>`) so an unrelated
-  // file with this prefix is not unlinked. Safe on POSIX even against a
-  // concurrent run's open probe (unlink does not invalidate its fd); on
-  // Windows a peer's open probe cannot be unlinked (EPERM, swallowed) and
-  // is left as cosmetic litter for the next sweep.
-  const PROBE_NAME_RE = /^\.alcove-write-probe-\d+-[0-9a-f]{8}$/;
+  // fs.accessSync(W_OK) is unreliable here (Windows checks only the read-only
+  // attribute; Linux can misreport under capabilities like CAP_DAC_OVERRIDE),
+  // so an empty file goes through the save's own writer. The random part of
+  // the name keeps concurrent runs apart.
+  sweepStaleProbes(parent);
+  const probePath = pathInFolder(
+    parent,
+    `.alcove-write-probe-${process.pid}-` + crypto.randomUUID().slice(0, 8),
+  );
   try {
-    for (const entry of fs.readdirSync(parent)) {
-      if (PROBE_NAME_RE.test(entry)) {
-        try {
-          fs.unlinkSync(pathInFolder(parent, entry));
-        } catch {
-          /* best-effort cleanup; ignore failures (e.g. ENOENT from a
-           * concurrent run that just unlinked its own probe). */
-        }
-      }
-    }
-  } catch {
-    /* readdir failure (permission, transient) is non-fatal: the probe
-     * itself will report the underlying access problem with a clearer
-     * message. */
-  }
-  const probeName =
-    `.alcove-write-probe-${process.pid}-` + crypto.randomUUID().slice(0, 8);
-  const probePath = pathInFolder(parent, probeName);
-  let probeFd: number | undefined;
-  try {
-    probeFd = fs.openSync(
-      probePath,
-      fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
-    );
+    writeFileOwnerOnly(probePath, "", { exclusive });
   } catch (err) {
-    throw operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
-    );
+    throw probeFailureError(parent, probePath, err);
   } finally {
-    if (probeFd !== undefined) {
-      try {
-        fs.closeSync(probeFd);
-      } catch {
-        /* best-effort cleanup */
-      }
-    }
+    // The writer removes its temp file; the probe itself is there after a
+    // success, or after a rename whose directory flush failed.
     try {
       fs.unlinkSync(probePath);
     } catch {
-      /* best-effort cleanup; open() may have failed before the file was
-       * created, in which case unlink ENOENT is expected. */
-    }
-  }
-  // Mirrors saveKeyFile's post-rename durability step (fsyncParentDir opens
-  // the parent for read); a write+execute-but-not-readable parent (mode
-  // 0o300) would pass the write probe above yet fail that read-open after
-  // the handshake. Why the pre-flight covers it up front: docs/spec/
-  // CREDENTIAL_STORAGE.md, "Writable-and-readable-parent pre-flight".
-  // POSIX-only: on Windows openSync on a directory fails outright and the
-  // parent fsync is skipped, so there is no read requirement to verify.
-  if (process.platform !== "win32") {
-    let parentReadFd: number | undefined;
-    try {
-      parentReadFd = fs.openSync(parent, "r");
-    } catch (err) {
-      throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} is not readable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
-      );
-    } finally {
-      if (parentReadFd !== undefined) {
-        try {
-          fs.closeSync(parentReadFd);
-        } catch {
-          /* best-effort cleanup */
-        }
-      }
+      /* absent after most failures */
     }
   }
   // A bind mount of the key file alone passes every check above, but the

@@ -482,6 +482,7 @@ async function checkRunLocalInputs(params: {
   prepared: PreparedExchange;
   output: string | undefined;
   auth: AuthPersist | null;
+  savesInvitedKey: boolean;
   verbosity: number;
   logFile: string | undefined;
   memoryBudgetReported: boolean;
@@ -493,6 +494,7 @@ async function checkRunLocalInputs(params: {
     prepared,
     output,
     auth,
+    savesInvitedKey,
     verbosity,
     logFile,
     memoryBudgetReported,
@@ -517,7 +519,9 @@ async function checkRunLocalInputs(params: {
     // saveKeyFile post-handshake, before the partner could be left holding
     // a rotated token this side cannot persist. The store it returns, on the
     // trimmed path, is the one the run writes through after the handshake.
-    keyStore = auth.keyStore.preflight(log);
+    keyStore = auth.keyStore.preflight(log, {
+      exclusive: savesInvitedKey || auth.saveKeyFileExclusively === true,
+    });
   }
   if (!memoryBudgetReported) reportRunMemory({ prepared, log, emit });
   // A first round over the protocol's per-set maximum is refused before the
@@ -665,6 +669,9 @@ export interface PreflightRunResult {
 export async function preflightRun(options: {
   connection: ProtocolConnectionConfig;
   auth: AuthPersist | null;
+  /** The command stores the key an invitation provides (the store's
+   * `saveInvited`) once this passes. */
+  savesInvitedKey?: boolean;
   prepared: PreparedExchange;
   /** The run's `OUTPUT` folder, as `runProtocol` is given it. */
   output: string | undefined;
@@ -683,6 +690,7 @@ export async function preflightRun(options: {
   const {
     connection,
     auth,
+    savesInvitedKey = false,
     prepared,
     output,
     signing = null,
@@ -727,6 +735,7 @@ export async function preflightRun(options: {
       prepared,
       output,
       auth,
+      savesInvitedKey,
       verbosity,
       logFile,
       memoryBudgetReported: false,
@@ -942,6 +951,7 @@ export async function prepareTransport(
     prepared,
     output,
     auth,
+    savesInvitedKey: false,
     verbosity,
     logFile,
     memoryBudgetReported,

@@ -60,9 +60,13 @@ export interface KeyStore {
   /**
    * Check, before any credential is presented, that the rotated secret can be
    * stored, and return the store the run writes through: the key file checks
-   * and trims its path ({@link preflightKeyFilePath}).
+   * and trims its path ({@link preflightKeyFilePath}). `exclusive` is the one
+   * the run's next {@link save} takes.
    */
-  preflight(log: ReturnType<typeof getLogger>): KeyStore;
+  preflight(
+    log: ReturnType<typeof getLogger>,
+    options: { exclusive: boolean },
+  ): KeyStore;
   /**
    * See `markRotationInFlight` in keyFile.ts. This and the three edits below
    * leave a key file holding another secret unchanged; a secrets manager
@@ -88,7 +92,8 @@ export function fileKeyStore(keyFilePath: string): KeyStore {
     holdsKey: async () => detectFileConflicts([keyFilePath]).length > 0,
     save: async (data, options) => saveKeyFile(keyFilePath, data, options),
     saveInvited: async (data) => saveInvitedKeyFile(keyFilePath, data),
-    preflight: (log) => fileKeyStore(preflightKeyFilePath(keyFilePath, log)),
+    preflight: (log, options) =>
+      fileKeyStore(preflightKeyFilePath(keyFilePath, log, options)),
     markRotationInFlight: async (sharedSecret, now) =>
       markRotationInFlight(keyFilePath, sharedSecret, now),
     clearRotationInFlight: async (sharedSecret) =>

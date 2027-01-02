@@ -4231,6 +4231,44 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
+  test("refuses a key file folder with no hard links before any contact", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    const configPath = path.join(dir, "alcove.yaml");
+    const linkSpy = vi.spyOn(fs, "linkSync").mockImplementation(() => {
+      throw Object.assign(new Error("ENOTSUP: not supported, link"), {
+        code: "ENOTSUP",
+        syscall: "link",
+      });
+    });
+    vi.mocked(establishHostKeyTrust).mockClear();
+    vi.mocked(runProtocol).mockReset();
+    const issueInvitation = vi.fn();
+    try {
+      const refusal = await runOnlineBootstrap({
+        ...onlineBootstrapParams(configPath),
+        connection: {
+          channel: "sftp",
+          server: { host: "sftp.example.org" },
+        },
+        issueInvitation,
+      }).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect((refusal as Error).message).toContain(
+        "is on a volume that cannot hold the key file safely",
+      );
+      expect(exitCodeForError(refusal)).toBe(64);
+      expect(issueInvitation).not.toHaveBeenCalled();
+      expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
+      expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      linkSpy.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("dials the connection the host-key step pinned", async () => {
     // The other half of reading the credential files early: the connection handed
     // to runProtocol is still cloned AFTER the host-key step, so the pin that step

@@ -550,8 +550,8 @@ write (`ls -le` to inspect, `chmod -N` to clear) is in
 
 ## Writable-and-readable-parent pre-flight
 
-Before a recurring exchange's handshake, Alcove validates that the key file can
-be written, because a write of the rotated shared secret that fails at the
+Before the handshake of a recurring exchange or an online setup, Alcove
+validates that the key file can be written, because a write of the rotated shared secret that fails at the
 terms exchange can desynchronize the two parties' tokens and force a
 re-invitation. On POSIX the key file's parent directory must be both writable
 and readable by the owner: the post-write parent-directory `fsync` opens the
@@ -593,15 +593,33 @@ writes with. In order:
    measures the final component, so step 3 alone passes an over-long name
    there. The temp name's final component is longer than the key's own, so a
    name within a few bytes of the limit fits and would fail at the write.
-7. **Writability is established by creating and removing a probe file**, not by
-   an access check: `access()` reports only the read-only attribute on Windows
-   and can misreport under Linux capabilities such as `CAP_DAC_OVERRIDE`. The
-   probe is named `.alcove-write-probe-<pid>-<8 hex>`, created exclusively, and
-   removed in a `finally`; a stale probe left by an earlier run is swept first,
-   and every failure of that sweep is ignored as cosmetic.
-8. **Readability is established by opening the parent for reading**, on POSIX
-   only -- on Windows opening a directory fails outright and the parent flush is
-   skipped, so there is no read requirement to verify there.
+7. **An empty probe file is written through the save's own writer**
+   (`writeFileOwnerOnly`) and removed, not an access check made: `access()`
+   reports only the read-only attribute on Windows and can misreport under Linux
+   capabilities such as `CAP_DAC_OVERRIDE`.
+   - The probe takes each step the save takes: the exclusive create of the temp
+     file, its owner-only mode, the macOS access-list strip or the Windows
+     `icacls` narrowing, the file's flush, the rename or link into place, and on
+     POSIX the parent directory's flush.
+   - The probe is put in place with a hard link only where the run's next save
+     is exclusive: an online `invite` or `accept`, and the
+     `exchange --invitation` run that stores the invitation's key. Every other
+     run's probe is renamed into place, so a recurring exchange runs on a volume
+     with no hard links.
+   - A `mkdir`, `unlink`, `open`, or `rename` that fails is refused as a parent
+     that is not writable. Any other step that fails is refused as a volume that
+     cannot hold the key file safely, with the remedy to choose a key file path
+     on another volume.
+   - The probe is named `.alcove-write-probe-<pid>-<8 hex>`, and its temp file
+     has `.tmp.<pid>` after that. Both are removed whether or not the probe
+     passes. A probe left by an interrupted run is swept first, its temp file
+     only once it was last modified at least 60 seconds ago, since a concurrent
+     run's probe fails if its temp file is removed. That age is an arbitrary
+     working value. Every failure of the sweep is ignored as cosmetic.
+8. **Readability is established by the probe's parent-directory flush**, which
+   opens the parent for reading, on POSIX only -- on Windows opening a directory
+   fails outright and the parent flush is skipped, so there is no read
+   requirement to verify there.
 9. **A key file that is a mount point of its own is rejected**, as a key file
    bind-mounted alone into a container is: the write's rename cannot replace a
    mount point and fails `EBUSY`. The key path's directory entry, its parent
@@ -611,8 +629,8 @@ writes with. In order:
    the directory it is mounted into.
 
 Each rejection is a usage error (exit 64) that says what is wrong with the key
-path or its parent, states the remedy to apply before running the exchange, and
-ends with the one consequence every rejection shares: otherwise saving the
+path, its parent, or its volume, states the remedy to apply before running the
+exchange, and ends with the one consequence every rejection shares: otherwise saving the
 rotated key would fail after the key exchange and both parties would need to
 re-invite. That failure is what the pre-flight exists to prevent.
 
