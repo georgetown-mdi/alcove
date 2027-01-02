@@ -11,9 +11,19 @@ import {
   entityClusters,
 } from "../../src/entityClosure.ts";
 import { linkViaPSI } from "../../src/cascadeLink.ts";
+import { matchedListParts } from "../../src/matchedListParts.ts";
+import {
+  MAPPED_ELEMENT_LAYOUT,
+  RETURNED_ELEMENT_LAYOUT,
+  wordListSource,
+} from "../../src/uint32ListParts.ts";
+import { assertPartnerIndices } from "../../src/internal/partnerIndices.ts";
 import { describeLocalRoundGrouping } from "../../src/internal/roundGrouping.ts";
 
-import type { ClosureBlock } from "../../src/entityClosure.ts";
+import type {
+  ClosureBlock,
+  EntityClusterSummary,
+} from "../../src/entityClosure.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   PSIParticipant,
@@ -28,6 +38,8 @@ export const PROBE_CASES = [
   "partnerRanks",
   "entityClusters",
   "closurePairs",
+  "returnedList",
+  "repeatDetector",
 ] as const;
 export type ProbeCase = (typeof PROBE_CASES)[number];
 
@@ -165,6 +177,91 @@ function closurePairs(entries: number): void {
   );
 }
 
+// A whole `many-to-many` link through the list the partner returns, the table
+// and the closure check, each of this party's records matching `GROUP` of the
+// partner's. The partner omits its grouping, as a party holding one value a
+// record may, and its two lists are built as they are read.
+async function returnedList(partnerRecords: number): Promise<void> {
+  const values = Math.ceil(partnerRecords / GROUP);
+  const pairs = values * GROUP;
+  const key = Array.from({ length: values }, (_, i) => i.toString(36));
+  const matched = Array.from({ length: values }, (_, k) => k);
+  const participant = {
+    id: "probe",
+    config: { role: "starter", verbose: 0 },
+    identifyIntersection: async (
+      _conn: MessageConnection,
+      _set: Array<string>,
+      grouping?: RoundGroupingExchange,
+    ): Promise<AssociationTable> => {
+      if (grouping === undefined)
+        throw new Error("the probe's round did not take the expected form");
+      grouping.describe(matched);
+      grouping.accept(undefined, matched);
+      return [matched, matched];
+    },
+  } as unknown as PSIParticipant;
+  function* partnerFrames(): Generator<Uint8Array> {
+    yield* matchedListParts(
+      wordListSource(MAPPED_ELEMENT_LAYOUT, {
+        entries: pairs,
+        column: () => 0,
+        ragged: (index) => [Math.floor(index / GROUP)],
+      }),
+      Number.MAX_SAFE_INTEGER,
+    );
+    yield* matchedListParts(
+      wordListSource(RETURNED_ELEMENT_LAYOUT, {
+        entries: pairs,
+        column: (_column, index) => index,
+      }),
+      Number.MAX_SAFE_INTEGER,
+    );
+  }
+  const frames = partnerFrames();
+  const conn: MessageConnection = {
+    send: () => Promise.resolve(),
+    receive: () => Promise.resolve(frames.next().value),
+    close: () => Promise.resolve(),
+  };
+  let clusters: EntityClusterSummary | undefined;
+  const [localRows, partnerRows] = await linkViaPSI(
+    { cardinality: "many-to-many" },
+    participant,
+    conn,
+    [key],
+    { partnerRecordCount: pairs, keyWidths: [1] },
+    0,
+    undefined,
+    (summary) => {
+      clusters = summary;
+    },
+  );
+  let wrong = localRows.length === pairs ? 0 : 1;
+  for (let i = 0; i < pairs; ++i)
+    if (localRows[i] !== Math.floor(i / GROUP) || partnerRows[i] !== i) ++wrong;
+  if (wrong > 0 || clusters?.clusterCount !== values)
+    throw new Error("the probe's link gave another table than its pairs");
+}
+
+// A list against a declared record count 256 times as long, its rows running
+// past 2^32: accepted as it is, and refused once its last entry repeats its
+// first.
+function repeatDetector(entries: number): void {
+  const rows = Array.from({ length: entries }, (_, i) => i * 256);
+  const check = () =>
+    assertPartnerIndices("probe", "the list", rows, entries * 256);
+  check();
+  rows[entries - 1] = rows[0];
+  try {
+    check();
+  } catch (error) {
+    if ((error as Error).message.endsWith("the list repeats an index")) return;
+    throw error;
+  }
+  throw new Error("the probe's list with a repeated row was accepted");
+}
+
 async function run(probe: ProbeCase, entries: number): Promise<void> {
   switch (probe) {
     case "localGrouping":
@@ -178,6 +275,10 @@ async function run(probe: ProbeCase, entries: number): Promise<void> {
       return;
     case "closurePairs":
       return closurePairs(entries);
+    case "returnedList":
+      return returnedList(entries);
+    case "repeatDetector":
+      return repeatDetector(entries);
   }
 }
 

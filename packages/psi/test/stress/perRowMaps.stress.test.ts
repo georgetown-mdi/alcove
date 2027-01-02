@@ -7,10 +7,10 @@ import { expect, test } from "vitest";
 import type { ProbeCase, ProbeResult } from "./perRowMaps.probe.ts";
 import { stressMemory } from "@alcove/testkit/stressMemory";
 
-// The per-row structures of a linkage round and of the entity closure, driven
-// past the 2^24 entries a V8 Map or Set holds and at a 50-million-record input
-// (docs/spec/LINKAGE_MEMORY.md, One round's matched records, and the CSV intake
-// cap). Each run is its own process, so the peak resident set it reports is
+// The per-row structures of a linkage round, of the list the partner returns
+// and of the entity closure, driven past the 2^24 entries a V8 Map or Set holds,
+// and some at a 50-million-record input (docs/spec/LINKAGE_MEMORY.md, One
+// round's matched records, and the CSV intake cap). Each run is its own process, so the peak resident set it reports is
 // its own, and each completes. Minutes and up to about 13 GB resident, which
 // is why it is the opt-in tier.
 
@@ -82,6 +82,8 @@ const cases: ReadonlyArray<[ProbeCase, number, number]> = [
   ["entityClusters", TARGET, 13],
   ["closurePairs", PAST_MAP_LIMIT, 2],
   ["closurePairs", TARGET, 5],
+  ["returnedList", PAST_MAP_LIMIT, 13],
+  ["repeatDetector", PAST_MAP_LIMIT, 1],
 ];
 
 test.for(cases)(

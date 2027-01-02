@@ -71,6 +71,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - When the encryption runs out of memory on your computer, the run says that the encryption stopped on your computer, and what to do, whether it was working on your data or your partner's. It no longer says that your partner's data failed to decode: on the command line such a run ends with exit code 69, not 76, and no longer tells you to contact your partner. Running out while it reads a single value from your partner can still be reported as a fault in the data. See `docs/spec/LINKAGE_MESSAGES.md`.
 - A CSV file whose lines end in both ways, CRLF and LF, such as one made by joining two exports, is read whole. Before, where the CRLF lines came first, a file with one column could lose most of its records without a message and one with more could be refused; where the LF lines came first, a carriage return stayed on later values. A large file with quoted values and CRLF line ends is no longer refused as malformed. The record of an earlier exchange that read such a file wrongly may not match the file when it is verified. See `docs/spec/PARSED_INPUT_BOUNDS.md`.
 - In the web app, an SFTP exchange works with a server that renews its encryption keys during a connection, after a set amount of data or a set time.
+- An exchange in which both partners turn on `deduplicate` completes however many of your partner's records match, as far as your computer's memory allows.
 
 ## [0.9.0-beta.3] - 2026-12-28
 

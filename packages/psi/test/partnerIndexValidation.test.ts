@@ -42,10 +42,13 @@ import {
   type RoundGroupingField,
 } from "../src/internal/roundGrouping.ts";
 import { MAX_RECORD_COUNT } from "@alcove/connection/frameSize";
+import { closureBlocks } from "../src/internal/linkageCardinality.ts";
+import { runUnpaced } from "@alcove/large-collections/eventLoop";
 import { psiElementBounds } from "../src/singlePassSizing.ts";
 import {
   assertPartnerIndices,
   resolveRunGroupedReturn,
+  rowsOfAcceptedRank,
 } from "../src/internal/partnerIndices.ts";
 import { fanOutFreeBounds } from "../src/testing/singlePassBounds.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
@@ -647,6 +650,19 @@ test("a distinct in-range list is accepted at either bound scale", () => {
   ).not.toThrow();
 });
 
+test("rows 2^32 apart are two rows to the repeat detector", () => {
+  const wide = 2 ** 33;
+  expect(() =>
+    assertPartnerIndices("me", "the list", [2 ** 32, 0, 1], wide),
+  ).not.toThrow();
+  expectProtocolRefusal(
+    refusalFrom(() =>
+      assertPartnerIndices("me", "the list", [2 ** 32, 0, 2 ** 32], wide),
+    ),
+    /the list repeats an index/,
+  );
+});
+
 // --- The ascending rule -------------------------------------------------------
 // Opt-in per list, so an out-of-order list is refused only where the order is the
 // list's own property. A list that both repeats and descends is reported as the
@@ -748,6 +764,30 @@ test("a grouping that does not run parallel to the list is a caller fault", () =
 // party's own records the return claims each row for, and holds that partition
 // to the one its pairing states.
 
+// The reader run without yielding, its result read as each round's ranks and the
+// rows each stands for.
+const resolveReturn = (
+  ...[id, what, indices, exclusiveBound, runs]: Parameters<
+    typeof resolveRunGroupedReturn
+  >
+): Map<number, Map<number, Array<number>>> => {
+  const returned = runUnpaced(
+    resolveRunGroupedReturn(id, what, indices, exclusiveBound, runs),
+  );
+  const rowsOfRank = new Map<number, Map<number, Array<number>>>();
+  for (let run = 0; run < runs.rounds.length; ++run) {
+    const round = runs.rounds[run];
+    const byRank = rowsOfRank.get(round) ?? new Map<number, Array<number>>();
+    rowsOfRank.set(round, byRank);
+    for (let k = runs.ownerStarts[run]; k < runs.ownerStarts[run + 1]; ++k)
+      byRank.set(
+        runs.owners[k],
+        rowsOfAcceptedRank(returned, round, runs.owners[k]),
+      );
+  }
+  return rowsOfRank;
+};
+
 const expectCallerFault = (run: () => void, detail: RegExp): void => {
   const err = refusalFrom(run);
   expect(err).toBeInstanceOf(Error);
@@ -767,7 +807,7 @@ test("a run holds the rows of the groups its own entry was accepted with", () =>
     owners: [0, 0, 1],
   };
   expect(
-    resolveRunGroupedReturn("me", "the list", [1, 2, 2, 1, 4], 5, runs),
+    resolveReturn("me", "the list", [1, 2, 2, 1, 4], 5, runs),
   ).toStrictEqual(
     new Map([
       [
@@ -792,9 +832,7 @@ test("a run naming a row the round did not pair with its entry is refused", () =
     owners: [0, 1],
   };
   expectProtocolRefusal(
-    refusalFrom(() =>
-      resolveRunGroupedReturn("me", "the list", [1, 1], 5, runs),
-    ),
+    refusalFrom(() => resolveReturn("me", "the list", [1, 1], 5, runs)),
     /the list names one partner row for a set of this side's records the round did not accept together/,
   );
 });
@@ -810,14 +848,69 @@ test("overlapping owner sets keep the rows they share", () => {
     owners: [0, 1, 1],
   };
   expect(() =>
-    resolveRunGroupedReturn("me", "the list", [0, 3, 3], 5, runs),
+    resolveReturn("me", "the list", [0, 3, 3], 5, runs),
   ).not.toThrow();
   // Which of its rows the partner puts behind which of its groups is its own
   // word throughout, so exchanging the two rows is admitted: what the rule
   // holds is which of THIS party's records share a row, and that is unmoved.
   expect(() =>
-    resolveRunGroupedReturn("me", "the list", [3, 0, 0], 5, runs),
+    resolveReturn("me", "the list", [3, 0, 0], 5, runs),
   ).not.toThrow();
+});
+
+test("rows past 2^32 are resolved as the rows they are", () => {
+  // Three rows equal in their low 32 bits, two of them behind rank 0.
+  const runs = {
+    rounds: [0, 0],
+    runLengths: [2, 1],
+    ownerStarts: [0, 1, 2],
+    owners: [0, 1],
+  };
+  const list = [2 ** 33 + 5, 5, 2 ** 32 + 5];
+  expect(resolveReturn("me", "the list", list, 2 ** 34, runs)).toStrictEqual(
+    new Map([
+      [
+        0,
+        new Map([
+          [0, [5, 2 ** 33 + 5]],
+          [1, [2 ** 32 + 5]],
+        ]),
+      ],
+    ]),
+  );
+});
+
+test("a round's blocks name each partner row once, in the order of its ranks", () => {
+  // Ranks 0 and 2 were accepted with entry 0 alone and share rows 6 and 8;
+  // rank 1 was accepted with both entries. Round 1 numbers its ranks anew.
+  const runs = {
+    rounds: [0, 0, 1],
+    runLengths: [3, 1, 1],
+    ownerStarts: [0, 3, 4, 5],
+    owners: [0, 1, 2, 1, 0],
+  };
+  const returned = runUnpaced(
+    resolveRunGroupedReturn("me", "the list", [8, 3, 6, 3, 4], 9, runs),
+  );
+  const block = (partnerRanks: Array<number>) => ({
+    localRows: [0],
+    partnerRanks,
+  });
+  expect(
+    closureBlocks([[block([1, 0, 2]), block([2])], [block([0])]], returned).map(
+      ({ partnerRows }) => partnerRows,
+    ),
+  ).toStrictEqual([[3, 6, 8], [6, 8], [4]]);
+  // No rank past a round's own is read as the next round's.
+  for (const round of [0, 1, 2])
+    expectCallerFault(
+      () =>
+        closureBlocks(
+          [0, 1, 2].map((j) => (j === round ? [block([3])] : [])),
+          returned,
+        ),
+      /left without a row/,
+    );
 });
 
 test("a group the return leaves without a row is refused", () => {
@@ -828,7 +921,7 @@ test("a group the return leaves without a row is refused", () => {
   // own resolution.
   expectProtocolRefusal(
     refusalFrom(() =>
-      resolveRunGroupedReturn("me", "the list", [2, 2], 5, {
+      resolveReturn("me", "the list", [2, 2], 5, {
         rounds: [0, 0],
         runLengths: [1, 1],
         ownerStarts: [0, 2, 3],
@@ -844,7 +937,7 @@ test("a run naming one partner row twice is refused within the run", () => {
   // named twice for one of this party's records is a repeated pair.
   expectProtocolRefusal(
     refusalFrom(() =>
-      resolveRunGroupedReturn("me", "the list", [3, 3, 5], 6, {
+      resolveReturn("me", "the list", [3, 3, 5], 6, {
         rounds: [0, 0],
         runLengths: [2, 1],
         ownerStarts: [0, 2, 3],
@@ -860,7 +953,7 @@ test("each round resolves its own ranks", () => {
   // groups that round accepted, so one round's rank 0 and another's are
   // resolved separately and may stand for different rows.
   expect(
-    resolveRunGroupedReturn("me", "the list", [1, 2], 5, {
+    resolveReturn("me", "the list", [1, 2], 5, {
       rounds: [0, 1],
       runLengths: [1, 1],
       ownerStarts: [0, 1, 2],
@@ -882,7 +975,7 @@ test("a row named in two key rounds is refused", () => {
   // over the whole list.
   expectProtocolRefusal(
     refusalFrom(() =>
-      resolveRunGroupedReturn("me", "the list", [1, 1], 5, {
+      resolveReturn("me", "the list", [1, 1], 5, {
         rounds: [0, 1],
         runLengths: [1, 1],
         ownerStarts: [0, 1, 2],
@@ -901,13 +994,11 @@ test("an out-of-range or fractional entry is refused before the pairing", () => 
     owners: [0],
   };
   expectProtocolRefusal(
-    refusalFrom(() => resolveRunGroupedReturn("me", "the list", [5], 5, runs)),
+    refusalFrom(() => resolveReturn("me", "the list", [5], 5, runs)),
     /the list has an index outside \[0, 5\)/,
   );
   expectProtocolRefusal(
-    refusalFrom(() =>
-      resolveRunGroupedReturn("me", "the list", [0.5], 5, runs),
-    ),
+    refusalFrom(() => resolveReturn("me", "the list", [0.5], 5, runs)),
     /the list has an entry that is not a whole number/,
   );
 });
@@ -918,7 +1009,7 @@ test("runs that do not cover the list are a caller fault", () => {
   // than the partner's violation.
   expectCallerFault(
     () =>
-      resolveRunGroupedReturn("me", "the list", [0, 1, 2], ROWS, {
+      resolveReturn("me", "the list", [0, 1, 2], ROWS, {
         rounds: [0, 0],
         runLengths: [1, 1],
         ownerStarts: [0, 1, 2],
@@ -928,7 +1019,7 @@ test("runs that do not cover the list are a caller fault", () => {
   );
   expectCallerFault(
     () =>
-      resolveRunGroupedReturn("me", "the list", [0, 1], ROWS, {
+      resolveReturn("me", "the list", [0, 1], ROWS, {
         rounds: [0, 0],
         runLengths: [1, 2],
         ownerStarts: [0, 1, 2],
@@ -938,7 +1029,7 @@ test("runs that do not cover the list are a caller fault", () => {
   );
   expectCallerFault(
     () =>
-      resolveRunGroupedReturn("me", "the list", [0, 1], ROWS, {
+      resolveReturn("me", "the list", [0, 1], ROWS, {
         rounds: [0, 0],
         runLengths: [1, 1],
         ownerStarts: [0, 1],
