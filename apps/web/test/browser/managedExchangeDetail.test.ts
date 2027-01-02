@@ -84,6 +84,8 @@ import { MANAGED_REINVITE_FAILURE_ALERTS } from "@recurring/managedRunRecoveryMo
 import { RELAY_REGISTRATION_TITLE } from "@recurring/ManagedRelayRegistration";
 import { TERMS_UPDATE_WITHHELD_TEXT } from "@recurring/managedTermsUpdateModel";
 import { dateTimeLabel } from "@psi/formatting";
+import { stoppedRunFailure } from "@recurring/managedRunLaunchModel";
+import { termsShortfallText } from "@psi/managed/managedFailureNotice";
 
 import {
   FILEABLE_DISCLOSURE_NOTE,
@@ -510,7 +512,7 @@ describe("managed exchange detail local fields", () => {
       managedDetail({
         record: record("inviter", {
           tokenMaxAgeDays: 90,
-          expires: "2026-10-01T00:00:00.000Z",
+          expires: new Date(Date.now() + 86_400_000).toISOString(),
         }),
       }),
     );
@@ -4917,6 +4919,97 @@ describe("the sections of the page closed on arrival", () => {
       .element(toggle("Connection settings"))
       .toHaveAttribute("aria-expanded", "false");
     expect(openOnes()).toEqual([]);
+  });
+
+  test.each([
+    [
+      "a run stopped while it exchanged data",
+      stoppedRunFailure(true, new Error("stopped")).message,
+      "Accounting of disclosures",
+    ],
+    [
+      "an input file read as one column",
+      termsShortfallText(true).step,
+      "Local settings",
+    ],
+  ])(
+    "the text of %s opens the section it names in lower case",
+    async (_name, message, title) => {
+      renderClosed({ shownFailures: [message] });
+      await expect
+        .element(toggle(title))
+        .toHaveAttribute("aria-expanded", "true");
+      expect(openOnes()).toHaveLength(1);
+    },
+  );
+
+  test("a section closed while one reason to be open lasts opens for a new one alone", async () => {
+    const held = record("inviter", {
+      ownRelay: {
+        turn: [],
+        stun: [],
+        provider: { provider: "cloudflare", keyId: "saved-key" },
+      },
+    });
+    const render = async (...shownFailures: Array<string>) => {
+      app.render(managedDetail({ record: held, shownFailures }));
+      await flushPendingUpdates();
+    };
+    const connection = () => toggle("Connection settings");
+    const close = async () => {
+      await clickSettled(connection());
+      await expect
+        .element(connection())
+        .toHaveAttribute("aria-expanded", "false");
+    };
+    const first = "Check the server under Connection settings.";
+    const second = "Check the relay under Connection settings.";
+
+    await render();
+    await expect.element(connection()).toHaveAttribute("aria-expanded", "true");
+    await close();
+    await render();
+    await expect
+      .element(connection())
+      .toHaveAttribute("aria-expanded", "false");
+
+    await render(first);
+    await expect.element(connection()).toHaveAttribute("aria-expanded", "true");
+    await close();
+    await render(first);
+    await expect
+      .element(connection())
+      .toHaveAttribute("aria-expanded", "false");
+
+    await render(first, second);
+    await expect.element(connection()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a refusal with no column to choose shows under a heading, with nothing to open", async () => {
+    renderClosed({}, { expires: "2026-01-01T00:00:00.000Z" });
+    await expect
+      .element(page.getByRole("heading", { level: 2, name: "Change terms" }))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_WITHHELD_TEXT.lapsed))
+      .toBeVisible();
+    await expect.element(toggle("Change terms")).not.toBeInTheDocument();
+  });
+
+  test("an expired secret is said to have expired", async () => {
+    const expires = "2026-01-01T00:00:00.000Z";
+    renderClosed({}, { expires });
+    await expect
+      .element(
+        page.getByText(
+          `The shared secret expired ${dateTimeLabel(new Date(expires))}.`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+    expect(app.container.textContent).not.toContain(
+      "unless the exchange runs first",
+    );
   });
 
   test("the saved list's link to the Label field opens its section and lands on it", async () => {

@@ -28,17 +28,24 @@ export const ShownFailures = createContext<ReadonlyArray<string>>([]);
 
 const OpenSection = createContext<() => void>(() => undefined);
 
+/** What `opens` counts as among the reasons a section is asked for; no
+ * failure's text is empty. */
+const OPENS_REASON = "";
+
 /**
  * A section of a saved exchange's page, closed until it is asked for: by the
  * operator, by `opens`, by a shown failure whose text names it
  * ({@link ShownFailures}), or by an alert or status line inside it
- * ({@link OpensSection}). `notices` shows whether it is open or closed. What is
+ * ({@link OpensSection}). `opens` and each such failure open it when they are
+ * new since the last render, so one that only lasts does not reopen a section
+ * the operator closed. `notices` shows whether it is open or closed. What is
  * inside keeps running while it is closed, so an edit typed there still holds
  * an app update back.
  */
 export function SettingsSection({
   title,
   label = title,
+  failureNames = [title],
   summary,
   notices,
   opens = false,
@@ -49,6 +56,8 @@ export function SettingsSection({
   title: SettingsSectionTitle;
   /** What the toggle says, where that is not the title. */
   label?: string;
+  /** The words a failure's text may name the section by, matched as written. */
+  failureNames?: ReadonlyArray<string>;
   /** The section's state, beside the title while it is closed. */
   summary?: ReactNode;
   notices?: ReactNode;
@@ -57,13 +66,16 @@ export function SettingsSection({
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
-  const named = useContext(ShownFailures).some((text) => text.includes(title));
-  const asked = opens || named;
-  const [open, setOpen] = useState(asked);
-  const [wasAsked, setWasAsked] = useState(asked);
-  if (asked !== wasAsked) {
-    setWasAsked(asked);
-    if (asked) setOpen(true);
+  const named = useContext(ShownFailures).filter((text) =>
+    failureNames.some((name) => text.includes(name)),
+  );
+  const reasons = new Set(opens ? [OPENS_REASON, ...named] : named);
+  const [open, setOpen] = useState(reasons.size > 0);
+  const [lastReasons, setLastReasons] = useState(reasons);
+  const added = [...reasons].some((reason) => !lastReasons.has(reason));
+  if (added || reasons.size !== lastReasons.size) {
+    setLastReasons(reasons);
+    if (added) setOpen(true);
   }
   const openSection = useCallback(() => setOpen(true), []);
   return (

@@ -238,8 +238,9 @@ describe("a saved exchange's receipt setting", () => {
     await expect
       .element(cardHeader().getByText("Off", { exact: true }))
       .toBeInTheDocument();
-    await expect.element(saveButton()).toBeDisabled();
+    await expect.element(saveButton()).not.toBeInTheDocument();
     await clickSettled(cardHeader());
+    await expect.element(saveButton()).toBeDisabled();
     await clickSettled(signCheckbox());
     await expect
       .element(
@@ -333,6 +334,26 @@ describe("a saved exchange's receipt setting", () => {
       mode: "certificate",
       partnerFingerprint: PARTNER_PIN,
     });
+  });
+
+  test("keeps its Save button while closed only over an edit not saved", async () => {
+    renderSaving(record());
+
+    await clickSettled(cardHeader());
+    await clickSettled(cardHeader());
+    await expect.element(saveButton()).not.toBeInTheDocument();
+
+    await clickSettled(cardHeader());
+    await clickSettled(signCheckbox());
+    await expect.element(saveButton()).toBeEnabled();
+    await clickSettled(cardHeader());
+    await expect.element(saveButton()).toBeVisible();
+
+    await clickSettled(saveButton());
+    await expect
+      .element(page.getByText("Receipt setting saved."))
+      .toBeInTheDocument();
+    await expect.element(saveButton()).not.toBeInTheDocument();
   });
 
   test("refuses an identity for another name with the screen's sentence, and saves nothing", async () => {

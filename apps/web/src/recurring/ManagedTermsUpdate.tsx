@@ -122,6 +122,18 @@ export function ManagedTermsUpdate({
   const [save, setSave] = useState<SentColumnsSave>();
   const columnsShown = managedSentColumnsEditable(record.exchangeFile);
   const inputFile = useInputFileColumns(record, columnsShown);
+  const withheld = refusal !== null && (
+    <p className={styles.small}>{TERMS_UPDATE_WITHHELD_TEXT[refusal]}</p>
+  );
+  // With no column to choose and no update to make or apply, only a refused
+  // save leaves a line to open to.
+  if (refusal !== null && !columnsShown && save !== "refused")
+    return (
+      <div className={styles.callout}>
+        <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
+        {withheld}
+      </div>
+    );
   return (
     <div className={styles.callout}>
       <SettingsSection
@@ -129,13 +141,7 @@ export function ManagedTermsUpdate({
         summary={
           columnsShown ? sentColumnsSummary(record.exchangeFile) : undefined
         }
-        notices={
-          refusal !== null && (
-            <p className={styles.small}>
-              {TERMS_UPDATE_WITHHELD_TEXT[refusal]}
-            </p>
-          )
-        }
+        notices={withheld}
       >
         <SectionStatus>
           {save === "refused" && (

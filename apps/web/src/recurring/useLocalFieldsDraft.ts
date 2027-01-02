@@ -127,9 +127,6 @@ export interface LocalFieldsDraft {
   allowedRelaysError: string | undefined;
   /** What the save writes: only the settings the operator changed. */
   edits: ManagedExchangeLocalEdits;
-  /** Note an edit to a field the surface holds itself, so a save already
-   * reported stops being reported as this draft's state. */
-  markEdited: () => void;
   /** The field error the max-age input shows, absent where there is none or the
    * policy is off. */
   maxAgeError: string | undefined;
@@ -165,8 +162,7 @@ export interface LocalFieldsDraft {
  * Shared because both surfaces that edit local fields ({@link
  * ./ManagedExchangeDetail.tsx} for a browser-run exchange, {@link
  * ./ManagedConfigurationSurface.tsx} for a configuration-only one) edit them
- * on the same terms, while what each SAVES differs: the detail surface also
- * writes a schedule, and each reaches the store its own way. So this holds the
+ * on the same terms, while each reaches the store its own way. So this holds the
  * draft and the save's state, and `submit` takes the write.
  *
  * An invalid day count is representable here -- the NumberInput reports a string
@@ -218,10 +214,9 @@ export function useLocalFieldsDraft(
     relaysError === undefined &&
     delimiterRecheck?.kind !== "reading";
 
-  const markEdited = () => setSaved(false);
   function edit(fields: Partial<LocalFieldValues>): void {
     editForm(fields);
-    markEdited();
+    setSaved(false);
   }
 
   return {
@@ -283,7 +278,6 @@ export function useLocalFieldsDraft(
       }),
       ...localDocumentFieldEdits(document, values),
     },
-    markEdited,
     maxAgeError,
     tokenMaxAgeDays,
     labelValid,

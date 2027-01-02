@@ -62,6 +62,7 @@ export function ManagedReceiptSetting({
   const partyName = record.exchangeFile.linkageTerms.identity ?? "";
   const [read, setRead] = useState<StoredReceiptSetting>();
   const [choice, setChoice] = useState<BrowserSigningChoice>();
+  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -129,6 +130,7 @@ export function ManagedReceiptSetting({
         choice={choice}
         partyName={partyName}
         partyNameFixed
+        onOpenChange={setOpen}
         onChoice={choose}
       />
       {partnerNote !== undefined && (
@@ -151,14 +153,16 @@ export function ManagedReceiptSetting({
           </p>
         )}
       </StatusRegion>
-      <BusyButton
-        mt="sm"
-        onClick={save}
-        busy={saving}
-        disabled={change === "none" || !edit.ok}
-      >
-        Save receipt setting
-      </BusyButton>
+      {(open || change !== "none") && (
+        <BusyButton
+          mt="sm"
+          onClick={save}
+          busy={saving}
+          disabled={change === "none" || !edit.ok}
+        >
+          Save receipt setting
+        </BusyButton>
+      )}
     </div>
   );
 }

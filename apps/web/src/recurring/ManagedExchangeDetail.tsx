@@ -43,6 +43,7 @@ import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
+import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useHashTarget } from "@components/useHashTarget";
@@ -630,6 +631,7 @@ function LocalFieldsEditor({
     <div className={styles.callout}>
       <SettingsSection
         title="Local settings"
+        failureNames={["Local settings", "local settings"]}
         summary={folderSummary(grant)}
         opens={labelLinked}
         notices={<FolderChangeFailure failed={folder.failed} grant={grant} />}
@@ -1217,8 +1219,9 @@ function RunSchedule({
       )}
       {record.expires !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
-          The shared secret expires {dateTimeLabel(new Date(record.expires))}{" "}
-          unless the exchange runs first.
+          {managedExchangeLapsed(record, Date.now())
+            ? `The shared secret expired ${dateTimeLabel(new Date(record.expires))}.`
+            : `The shared secret expires ${dateTimeLabel(new Date(record.expires))} unless the exchange runs first.`}
         </p>
       )}
       {view !== undefined && <ScheduledFilesKeptNote />}
@@ -1676,6 +1679,10 @@ function DisclosureAccountingView({
     <div className={styles.callout}>
       <SettingsSection
         title="Accounting of disclosures"
+        failureNames={[
+          "Accounting of disclosures",
+          "accounting of disclosures",
+        ]}
         headingRef={headingRef}
         summary={
           read === undefined

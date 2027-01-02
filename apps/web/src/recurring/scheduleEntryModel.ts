@@ -595,7 +595,7 @@ export function cadenceAgainstTokenBound(
     tokenMaxAgeDays === 1 ? "1 day" : `${String(tokenMaxAgeDays)} days`;
   const cadence =
     intervalDays === 1 ? "every day" : `every ${String(intervalDays)} days`;
-  return `This exchange must run within ${bound}, but a run window opens only ${cadence}. Shorten the cadence, or raise the days of inactivity.`;
+  return `This exchange must run within ${bound}, but a run window opens only ${cadence}. Shorten the cadence under Run schedule, or raise the days of inactivity under Local settings.`;
 }
 
 /** The title over {@link cadenceAgainstTokenBound}'s message. */

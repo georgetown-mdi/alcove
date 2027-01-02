@@ -399,7 +399,7 @@ describe("a cadence weighed against the max-token-age bound", () => {
     // It names the settings that clear it rather than leaving the operator with
     // a warning they cannot act on.
     expect(problem).toMatch(
-      /Shorten the cadence, or raise the days of inactivity/,
+      /Shorten the cadence under Run schedule, or raise the days of inactivity under Local settings\./,
     );
   });
 
