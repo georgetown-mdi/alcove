@@ -292,7 +292,7 @@ function SavedExchangeSteps({
   saved: SavedExchange;
 }) {
   const { invitation, fileName, fields } = saved;
-  const { docker, dockerWindows, notice, installed } = savedRunCommands(
+  const { docker, notice, installed } = savedRunCommands(
     transport,
     fields,
     fileName,
@@ -375,26 +375,11 @@ function SavedExchangeSteps({
             />
           </>
         )}
-        {dockerWindows !== undefined && (
-          <>
-            <p className={styles.small}>
-              Windows (in PowerShell), running Alcove from its Docker image.{" "}
-              {dockerWindows.replace}
-            </p>
-            <CopyableCode
-              code={dockerWindows.command}
-              ariaLabel="exchange command for Docker for Windows"
-            />
-          </>
-        )}
         {notice !== undefined && <p className={styles.small}>{notice}</p>}
         {installed !== undefined && (
           <>
             <p className={styles.small}>
-              With Alcove installed,{" "}
-              {dockerWindows !== undefined &&
-                `where that machine has the shared folder at ${fields.sharedDirectory.trim()}, `}
-              run from the folder that holds those files:
+              With Alcove installed, run from the folder that holds those files:
             </p>
             <CopyableCode
               code={installed}

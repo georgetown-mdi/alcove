@@ -1,10 +1,6 @@
-import {
-  bindPathHostSource,
-  windowsPlaceholder,
-} from "@alcove/printed-run-commands/handoffBindPaths";
-import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
 import { RETAIN_MODE_OPTIONS } from "@alcove/exchange-file/invitationFileHandling";
+import { bindPathHostSource } from "@alcove/printed-run-commands/handoffBindPaths";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 
@@ -468,43 +464,20 @@ export function installedRunCommand(fileName: string): string {
   );
 }
 
-/** Why a shared folder on Windows has no Docker command, and how to get one:
- * the container reads the folder at the path the file names, so the file has to
- * name the path the command mounts the folder at. */
+/** Why a shared folder on Windows has no Docker command: the container reads
+ * the folder at the path the file names, which a Windows path cannot be. */
 export const WINDOWS_PATH_NOT_OPENED_BY_IMAGE =
-  "Alcove's Docker image cannot open a folder by its Windows path. To use " +
-  "the image, choose Change, enter " +
-  `${CONSOLE_MOUNT_POINTS.sharedFolder} as the shared folder, and save ` +
-  "again: the command then has a place for your folder. Send your partner " +
-  "the new invitation.";
-
-/** A command running the image, and what to replace in it. */
-interface ImageRunCommand {
-  command: string;
-  replace: string;
-}
-
-/** What to replace in an image command: the folder to run from, and the shared
- * folder where the command leaves it to be filled in. */
-function replaceInImageCommand(
-  runFolder: string,
-  sharedFolder: string | undefined,
-): string {
-  return (
-    `Replace ${runFolder} with the folder that holds those files` +
-    (sharedFolder === undefined
-      ? "."
-      : `, and ${sharedFolder} with the shared folder.`)
-  );
-}
+  "Alcove's Docker image cannot open a folder by its Windows path, so the " +
+  "command here is the one for an installed Alcove.";
 
 /** The commands that run a saved file, or why one is not shown. */
 export interface SavedRunCommands {
   /** The image's command for Linux and macOS. */
-  docker?: ImageRunCommand;
-  /** The image's command for Windows, for a file that names the path the image
-   * mounts a shared folder at. */
-  dockerWindows?: ImageRunCommand;
+  docker?: {
+    command: string;
+    /** What to replace in the command. */
+    replace: string;
+  };
   /** Why a command is not shown, and what to do. */
   notice?: string;
   installed?: string;
@@ -512,10 +485,9 @@ export interface SavedRunCommands {
 
 /**
  * The commands that run the saved file `fileName`. The image's command mounts
- * the shared folder at the path the file names. Windows has one only where that
- * path is the image's shared folder path, since a Windows command mounts no
- * other. An SFTP file has the installed command alone, since where its key or
- * password file is mounted is not known here.
+ * the shared folder at the path the file names. An SFTP file has the installed
+ * command alone, since where its key or password file is mounted is not known
+ * here.
  */
 export function savedRunCommands(
   transport: CliTransport,
@@ -534,24 +506,15 @@ export function savedRunCommands(
   if (lines.dockerLinesNotice !== undefined)
     return { notice: lines.dockerLinesNotice, installed };
   const mountedFrom = bindPathHostSource(folder, bindPaths);
-  const toFillIn = mountedFrom === folder ? undefined : mountedFrom;
   return {
     docker: {
       command: lines.runCommand,
-      replace: replaceInImageCommand(EXCHANGE_FOLDER_PLACEHOLDER, toFillIn),
+      replace:
+        `Replace ${EXCHANGE_FOLDER_PLACEHOLDER} with the folder that holds those files` +
+        (mountedFrom === folder
+          ? "."
+          : `, and ${mountedFrom} with the shared folder.`),
     },
-    ...(folder === CONSOLE_MOUNT_POINTS.sharedFolder &&
-    lines.windowsRunCommand !== undefined
-      ? {
-          dockerWindows: {
-            command: lines.windowsRunCommand,
-            replace: replaceInImageCommand(
-              windowsPlaceholder(EXCHANGE_FOLDER_PLACEHOLDER),
-              windowsPlaceholder(mountedFrom),
-            ),
-          },
-        }
-      : {}),
     installed,
   };
 }

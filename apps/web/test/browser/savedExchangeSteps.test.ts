@@ -103,17 +103,10 @@ const save = () => page.getByRole("button", { name: "Save exchange file" });
 const folder = () => page.getByRole("textbox", { name: "Shared folder" });
 const change = () => page.getByRole("button", { name: "Change shared folder" });
 const copyDocker = () =>
-  page.getByRole("button", {
-    name: "Copy exchange command for Docker",
-    exact: true,
-  });
+  page.getByRole("button", { name: "Copy exchange command for Docker" });
 const copyInstalled = () =>
   page.getByRole("button", {
     name: "Copy exchange command for an installed Alcove",
-  });
-const copyWindows = () =>
-  page.getByRole("button", {
-    name: "Copy exchange command for Docker for Windows",
   });
 const commandsShown = (start: string) =>
   [...document.querySelectorAll("pre")]
@@ -182,10 +175,9 @@ describe("a saved shared-folder exchange", () => {
       expect(pageText()).toContain(said);
     expect(pageText()).not.toContain("Windows");
     expect(commandsShown("docker run")).toHaveLength(1);
-    expect(copyWindows().query()).toBeNull();
   });
 
-  test("on Windows says how to use the image, and then has both its commands", async () => {
+  test("on Windows has the installed command alone, and says why", async () => {
     renderPage("filedrop", { sharedDirectory: "C:\\Shared\\alcove" });
     await save().click();
     await expect.element(copyInstalled()).toBeVisible();
@@ -194,31 +186,11 @@ describe("a saved shared-folder exchange", () => {
         page.getByText(WINDOWS_PATH_NOT_OPENED_BY_IMAGE, { exact: true }),
       )
       .toBeVisible();
+    expect(pageText()).toContain(
+      "With Alcove installed, run from the folder that holds those files:",
+    );
     expect(copyDocker().query()).toBeNull();
-    expect(copyWindows().query()).toBeNull();
-
-    await change().click();
-    await userEvent.fill(folder(), "/rendezvous");
-    await save().click();
-    await expect.element(page.getByText("INVITATION_2")).toBeInTheDocument();
-    await expect.element(copyDocker()).toBeVisible();
-    await expect.element(copyWindows()).toBeVisible();
-    await expect.element(copyInstalled()).toBeVisible();
-    const commands = commandsShown("docker run");
-    expect(commands).toHaveLength(2);
-    expect(commands[0]).toContain(
-      "src=/path/to/your/shared-directory,dst=/rendezvous",
-    );
-    expect(commands[1]).toContain(
-      "src=C:\\path\\to\\your\\shared-directory,dst=/rendezvous",
-    );
-    for (const said of [
-      "Linux/macOS, running Alcove from its Docker image. Replace /path/to/your/exchange-folder with the folder that holds those files, and /path/to/your/shared-directory with the shared folder.",
-      "Windows (in PowerShell), running Alcove from its Docker image. Replace C:\\path\\to\\your\\exchange-folder with the folder that holds those files, and C:\\path\\to\\your\\shared-directory with the shared folder.",
-      "With Alcove installed, where that machine has the shared folder at /rendezvous, run from the folder that holds those files:",
-    ])
-      expect(pageText()).toContain(said);
-    expect(pageText()).not.toContain("cannot open a folder");
+    expect(commandsShown("docker run")).toHaveLength(0);
   });
 
   test("gives the focus to the page's heading, and says where the invitation is", async () => {
