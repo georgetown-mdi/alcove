@@ -15,6 +15,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
@@ -27,10 +28,12 @@ import { expectConsole } from "./expectedConsole";
 import { failureArea } from "./failureArea";
 import { signInWithKeyFile } from "./signInWithKeyFile";
 
+import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type {
   InvitationToken,
   SFTPEndpoint,
 } from "@alcove/exchange-file/invitation";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -112,13 +115,23 @@ afterEach(() => {
 });
 
 /** Open the invitation, consent, choose a file, and reach the columns step,
- * where the SFTP account is typed. */
+ * where the SFTP account is typed. `onceOpen` runs while the invitation's first
+ * step is shown. */
 async function reachColumns(
   endpoint?: SFTPEndpoint,
   declarations?: Pick<InvitationToken, "inviterRetainsFiles">,
+  onceOpen?: () => void,
 ) {
   window.location.hash = await encodeSftpInvitation(endpoint, declarations);
   app.render(createElement(WebAcceptorScreen));
+  if (onceOpen !== undefined) {
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue: consent & your file" }),
+      )
+      .toBeInTheDocument();
+    onceOpen();
+  }
   if (declarations?.inviterRetainsFiles === true)
     await expect
       .element(page.getByText(CONSENT_FACTS.retainedFiles.note).first())
@@ -143,13 +156,24 @@ async function reachColumns(
     .toBeInTheDocument();
 }
 
-/** The block naming the partner's server, as its text reads. */
-function partnerServer(): string {
+/** The list naming the partner's server. */
+function partnerServerList(): HTMLElement {
   const list = page
     .getByText("From your partner's invitation:")
     .element().nextElementSibling;
   if (!(list instanceof HTMLElement)) throw new Error("no server block");
-  return list.innerText;
+  return list;
+}
+
+/** That list as its text reads, a label and its value to a line. */
+function partnerServer(): string {
+  return [...partnerServerList().children]
+    .map((row) =>
+      [...row.children]
+        .map((cell) => (cell as HTMLElement).innerText)
+        .join(" "),
+    )
+    .join("\n");
 }
 
 const start = () => page.getByRole("button", { name: "Start exchange" });
@@ -423,8 +447,7 @@ describe("a hosted SFTP accept run in this tab", () => {
         "SFTP server address: sftp.riverb\\u0435nd.example.gov\n" +
           `Port: 2222\nFolder: ${named.path}`,
       );
-      const block = page.getByText("From your partner's invitation:").element()
-        .nextElementSibling as HTMLElement;
+      const block = partnerServerList();
       const relay = page.getByText(/^SFTP relay: /).element();
       for (const shown of [block, relay]) {
         expect(shown.querySelector("a, b")).toBeNull();
@@ -441,6 +464,35 @@ describe("a hosted SFTP accept run in this tab", () => {
     await reachColumns({ ...ENDPOINT, path: "/exchanges/a  b " });
     expect(partnerServer()).toContain("Folder: /exchanges/a  b ");
   });
+
+  for (const width of [1280, 390])
+    test(`starts no line of a folder left of the values, at ${width} px`, async () => {
+      const before = window.innerWidth;
+      await page.viewport(width, 900);
+      try {
+        // Which count starts a line with the forged label depends on the width.
+        for (let spaces = 20; spaces < 100; spaces += 20) {
+          await reachColumns({
+            ...ENDPOINT,
+            path: `/drop${" ".repeat(spaces)}Server fingerprint: SHA256:${"A".repeat(43)}`,
+          });
+          const list = partnerServerList();
+          const values = [...list.querySelectorAll("dd")];
+          const column = values[0].getBoundingClientRect().left;
+          for (const label of list.querySelectorAll("dt"))
+            expect(label.getBoundingClientRect().right).toBeLessThan(column);
+          const text = document.createRange();
+          text.selectNodeContents(values[2]);
+          const lines = [...text.getClientRects()];
+          expect(new Set(lines.map(({ top }) => top)).size).toBeGreaterThan(1);
+          for (const line of lines)
+            expect(line.left).toBeGreaterThanOrEqual(column - 0.5);
+          app.unmount();
+        }
+      } finally {
+        await page.viewport(before, 900);
+      }
+    });
 
   test("names the account's home folder where the invitation names none", async () => {
     const { path: _, ...withoutPath } = ENDPOINT;
@@ -509,6 +561,71 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(sftpRunHarness.openedWith[0]).toMatchObject({
       relayUrl: OWN_RELAY,
     });
+  });
+
+  test.each([
+    {
+      change: "set",
+      atOpen: undefined,
+      later: OWN_RELAY,
+      named: `SFTP relay: ${INVITATION_RELAY}, from your partner's invitation.`,
+      dialed: INVITATION_RELAY,
+    },
+    {
+      change: "removed",
+      atOpen: OWN_RELAY,
+      later: undefined,
+      named: `SFTP relay: ${OWN_RELAY}`,
+      dialed: OWN_RELAY,
+    },
+  ])(
+    "names the relay the run dials where another tab has $change this browser's own since the page opened",
+    async ({ atOpen, later, named, dialed }) => {
+      writeSftpRelaySetting(atOpen);
+      await reachColumns(undefined, undefined, () =>
+        writeSftpRelaySetting(later),
+      );
+      await expect
+        .element(page.getByText(/^SFTP relay: /))
+        .toHaveTextContent(named);
+      expect(
+        page
+          .getByText(/^This exchange uses your SFTP relay instead/)
+          .query() !== null,
+      ).toBe(dialed === OWN_RELAY);
+      await typeAccountAndStart();
+      await acquire(0, "Trust this fingerprint");
+      expect(sftpRunHarness.probedWith).toEqual([
+        { relayUrl: dialed, password: PASSWORD },
+      ]);
+      expect(sftpRunHarness.openedWith[0]).toMatchObject({ relayUrl: dialed });
+    },
+  );
+
+  test("says once why the server's key could not be read", async () => {
+    expectConsole("error", /^Error: could not read the server's host key/);
+    const { browserSftpHostKeyProbe } = await vi.importActual<
+      typeof SftpRunConnection
+    >("@psi/transport/sftpRunConnection");
+    const why = "The SFTP relay closed the connection (code 1006).";
+    const error: unknown = await browserSftpHostKeyProbe({
+      relayUrl: INVITATION_RELAY,
+      transport: () =>
+        ({
+          connect: () =>
+            Promise.reject(new BrowserSshRelayClosedError(1006, "", false)),
+          end: () => Promise.resolve(),
+        }) as unknown as FileTransportClient,
+    })({
+      channel: "sftp",
+      server: { host: ENDPOINT.host, username: "sam" },
+    }).catch((thrown: unknown) => thrown);
+
+    await reachColumns();
+    (await typeAccountAndStart()).onError({ category: "exchange", error });
+    const shown = (await failureArea()).element().textContent;
+    expect(shown).toContain(`could not read the server's host key: ${why}`);
+    expect(shown.split(why)).toHaveLength(2);
   });
 
   test("runs an invitation whose inviter keeps the files in that file handling, stating it before consent", async () => {
