@@ -174,7 +174,7 @@ describe("createCappedSink", () => {
   });
 
   test("holds under twice the bytes received, in chunks of one byte each", async () => {
-    const received = 100_000;
+    const received = 400_000;
     const maxBytes = 1 << 30;
     const { sink, result, complete } = createCappedSink("/p/ok.bin", maxBytes);
     const before = memoryHeld();
