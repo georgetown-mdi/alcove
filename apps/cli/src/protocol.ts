@@ -3422,10 +3422,11 @@ export async function runProtocol(
     //
     // Both are emitted before cleanup, as on the success path above and after
     // the abort marker this catch may have written, so the fault reaches a
-    // consumer without waiting on a close that may run to its ceiling. A close
-    // that throws past its own per-layer catch is logged at debug, as the
-    // interrupt paths do, rather than propagating: it must not displace the
-    // original fault.
+    // consumer without waiting on a close that may run to its ceiling. A
+    // connection that has already failed, such as one the partner aborted, may
+    // have begun to close earlier. A close that throws past its own per-layer
+    // catch is logged at debug, as the interrupt paths do, rather than
+    // propagating: it must not displace the original fault.
     emitMetrics();
     emit((e) => e.error(terminal, terminalPhase));
     try {
