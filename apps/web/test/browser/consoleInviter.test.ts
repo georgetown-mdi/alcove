@@ -3225,7 +3225,10 @@ describe("console inviter picker re-profile", () => {
     await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await expect
       .element(
-        page.getByText("your customizations were reset", { exact: false }),
+        page.getByText(
+          "The file's columns changed, so your customizations were reset",
+          { exact: false },
+        ),
       )
       .toBeInTheDocument();
   });

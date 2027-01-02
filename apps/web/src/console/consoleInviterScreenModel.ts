@@ -10,6 +10,7 @@ import {
 import { availableTransports, transportOffered } from "@psi/transportChooser";
 import {
   editorFromCsv,
+  editorReprofiled,
   editorWithIdentity,
   editorWithTransport,
 } from "@psi/inviterEditor";
@@ -266,6 +267,42 @@ export function consoleFileSeeded({
     acquired,
     editor,
     sanitizedPositions: profile.sanitizedColumnPositions,
+  };
+}
+
+/** The same file read again with its columns unchanged. Terms the person edited,
+ * or an opened configuration states, stand; any others are derived again, so
+ * their cleaning follows the values the file has. */
+export function consoleFileReread({
+  held,
+  termsStated,
+  name,
+  profile,
+  delimiter,
+}: {
+  held: HeldConsoleFile;
+  termsStated: boolean;
+  name: string;
+  profile: ProfiledJobInput;
+  delimiter: string | undefined;
+}): Extract<ConsoleInviterScreenAction, { type: "console-file-reprofiled" }> {
+  const acquired = profiledCsv(profile);
+  const kept = termsStated || consoleTermsEdited(held);
+  return {
+    type: "console-file-reprofiled",
+    source: profile,
+    delimiter,
+    acquired,
+    editor: kept
+      ? editorWithIdentity(editorReprofiled(held.editor, acquired), name)
+      : {
+          ...editorFromCsv(name, acquired),
+          transport: held.editor.transport,
+        },
+    sanitizedPositions: profile.sanitizedColumnPositions,
+    announcement: kept
+      ? "The file was read again. Your changes to the terms are kept."
+      : "The file was read again.",
   };
 }
 

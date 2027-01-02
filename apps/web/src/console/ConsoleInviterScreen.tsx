@@ -22,7 +22,6 @@ import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
 
-import { editorReprofiled, editorWithIdentity } from "@psi/inviterEditor";
 import { emptyColumnPositions } from "@psi/columnNames";
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -88,6 +87,7 @@ import {
 } from "./connectionTuningModel";
 import {
   consoleFileHeld,
+  consoleFileReread,
   consoleFileSeeded,
   consoleInviterScreenReducer,
   consoleInviterScreenStart,
@@ -101,7 +101,6 @@ import {
 import { ConsoleInviterExchangeSection } from "./ConsoleInviterExchangeSection";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { keptFilesMintNotice } from "./consoleInvitationModel";
-import { profiledCsv } from "./consoleAcquiredCsv";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
 import {
@@ -540,8 +539,8 @@ export function ConsoleInviterScreen() {
   // Commit a mounted file the console picker read as the acquired file. A blank
   // header cell is refused early, or @alcove/linkage-terms's inferMetadata would
   // throw at seed time and unmount the console. A read of the same file, held or
-  // set aside, keeps the authored draft when its columns are unchanged and only
-  // refreshes the profile-derived facts; any other reseeds from the profile.
+  // set aside, keeps the authored draft when its columns are unchanged
+  // (consoleFileReread); any other reseeds from the profile.
   function commitConsoleFile(profile: ProfiledJobInput) {
     const sanitizedPositions = profile.sanitizedColumnPositions;
     const emptyPositions = emptyColumnPositions(profile.columns);
@@ -561,22 +560,25 @@ export function ConsoleInviterScreen() {
         (column, index) => column === profile.columns[index],
       )
     ) {
-      const csv = profiledCsv(profile);
-      dispatch({
-        type: "console-file-reprofiled",
-        source: profile,
-        delimiter: csvDelimiter,
-        acquired: csv,
-        editor: editorWithIdentity(editorReprofiled(held.editor, csv), name),
-        sanitizedPositions,
-        announcement:
-          "The file was read again. Your changes to the terms are kept.",
-      });
+      dispatch(
+        consoleFileReread({
+          held,
+          termsStated:
+            keptTerms !== undefined || loadedConfiguration !== undefined,
+          name,
+          profile,
+          delimiter: csvDelimiter,
+        }),
+      );
       return;
     }
+    const resetCause =
+      held?.source.name === profile.name
+        ? "The file's columns changed"
+        : "You chose another file";
     const reset =
       held !== undefined && consoleTermsEdited(held)
-        ? "The file's columns changed, so your customizations were reset to the defaults."
+        ? `${resetCause}, so your customizations were reset to the defaults.`
         : undefined;
     const seeded = consoleFileSeeded({
       name,

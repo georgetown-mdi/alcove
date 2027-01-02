@@ -269,7 +269,7 @@ describe("a read that fails keeps the terms", () => {
   const CLIENTS_ROUTE = `${PROFILE}clients.csv&delimiter=%2C`;
   const UNUSABLE = "Choose a file that can be used to proceed.";
   const RESET =
-    "The file's columns changed, so your customizations were reset to the defaults.";
+    "You chose another file, so your customizations were reset to the defaults.";
 
   /** The first matching key, which {@link editTerms} turns off. */
   const firstKey = () => page.getByRole("checkbox", { name: /^Key 1 - / });

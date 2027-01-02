@@ -30,6 +30,7 @@ import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import {
   CONSOLE_INVITER_SCREEN_INITIAL,
   consoleFileHeld,
+  consoleFileReread,
   consoleFileSeeded,
   consoleInviterScreenReducer,
   consoleTermsEdited,
@@ -684,6 +685,57 @@ describe("the console's mounted-file commit", () => {
     const state = edited();
     const sealed = { ...state, editor: sealEditor(state.editor!) };
     expect(consoleFileHeld(sealed)).toBeUndefined();
+  });
+
+  describe("the same file read again with another date layout", () => {
+    const withDates = (format: string): ProfiledJobInput => ({
+      ...PROFILE,
+      dateInputFormats: new Map([["dob", format]]),
+    });
+    const first = consoleInviterScreenReducer(
+      CONSOLE_INVITER_SCREEN_INITIAL,
+      consoleFileSeeded({
+        name: "Dana Okafor",
+        profile: withDates("MM/DD/YYYY"),
+        delimiter: ",",
+      }),
+    );
+    const chosen = consoleInviterScreenReducer(first, {
+      type: "transport-chosen",
+      editor: editorWithTransport(first.editor!, "sftp"),
+    });
+    const reread = (state: ConsoleInviterScreenState, termsStated = false) =>
+      consoleFileReread({
+        held: consoleFileHeld(state)!,
+        termsStated,
+        name: "Dana Okafor",
+        profile: withDates("YYYY-MM-DD"),
+        delimiter: ",",
+      });
+
+    test("derives terms nobody edited again, and keeps the connection", () => {
+      const { editor, announcement } = reread(chosen);
+      expect(JSON.stringify(editor.draft)).toContain("YYYY-MM-DD");
+      expect(JSON.stringify(editor.draft)).not.toContain("MM/DD/YYYY");
+      expect(editor.transport).toBe("sftp");
+      expect(announcement).toBe("The file was read again.");
+    });
+
+    test.each([
+      [
+        "edited terms",
+        consoleInviterScreenReducer(first, {
+          type: "editor-applied",
+          editor: editorWithIncludeOwnColumns(first.editor!, "all"),
+        }),
+        false,
+      ],
+      ["the terms of an opened configuration", first, true],
+    ])("keeps %s", (_, state, termsStated) => {
+      const { editor, announcement } = reread(state, termsStated);
+      expect(editor.draft).toEqual(state.editor!.draft);
+      expect(announcement).toContain("Your changes to the terms are kept.");
+    });
   });
 
   test("only a draft other than the one the columns give counts as edited", () => {

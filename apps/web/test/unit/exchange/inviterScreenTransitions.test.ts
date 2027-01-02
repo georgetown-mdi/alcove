@@ -336,6 +336,7 @@ describe("the web app's screen after one action", () => {
     expect(abandoned.reading).toBe(false);
     expect(abandoned.acquired).toBeUndefined();
     expect(abandoned.sourceFile).toBeUndefined();
+    expect(abandoned.sanitizedPositions).toEqual([]);
     expect(abandoned.name).toBe(held.name);
   });
 

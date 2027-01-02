@@ -250,7 +250,12 @@ function applyAction(
     case "read-finished":
       return { ...state, reading: false };
     case "read-abandoned":
-      return { ...state, ...NO_WEB_FILE, reading: false };
+      return {
+        ...state,
+        ...NO_WEB_FILE,
+        sanitizedPositions: [],
+        reading: false,
+      };
     case "sample-cleared":
       return {
         ...state,
