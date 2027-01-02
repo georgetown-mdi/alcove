@@ -272,6 +272,20 @@ directly, keep working.
      [turn enrollment without a token off](#4-turn-enrollment-without-a-token-off).
    - If one address stands out in the connection table, [block
      it](#3-block-an-address).
+   - If step 1 shows a count on a `protocol="udp"` line, those clients are not
+     in the connection table, which lists TCP connections only. This lists them.
+     It prints each request to keep a connection open, and runs for 10 minutes
+     because a client may send only one in that time:
+
+     ```sh
+     timeout 600 tcpdump -nn -q -i any -c 500 'udp dst port 3478 and udp[8:2] = 4'
+     ```
+
+     The client is the address before the `>`, without its last number, which is
+     the port. If one address stands out, [block it](#3-block-an-address), with
+     two differences. Leave out `ss -K -tn`, which ends TCP connections only. For
+     the check, use the two `iptables -S` commands alone: `diagnose.sh` never
+     lists this address, so its absence there shows nothing.
 3. **Free the relay.** This closes every relayed connection through coturn:
 
    ```sh
@@ -482,8 +496,9 @@ Least disruptive first. Commands run
   4, 5, and their undo commands.
 - **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
   itself, with `--restore`, has run only against a stand-in for AWS.
-- **In a dev container,** against coturn built from its source: a restart
-  closed every connection, though not through `systemctl`.
+- **In Docker, not on the relay host,** on 2027-01-01, against the pinned
+  coturn image: a restart closed every connection, though not through
+  `systemctl`.
 - **Not run:** the rest of [the relay is full](#the-relay-is-full),
   [resuming the relays early](#resume-the-relays-early),
   the steps for [a certificate that is not renewing](#a-certificate-is-not-renewing), `ip6tables`, the `tcpdump` command, the root shell commands, the

@@ -16,7 +16,8 @@
 # before reading it to a file it opens under /var/tmp.
 log-file=stdout
 
-# TURNS on 443 is the whole TURN client surface. A restrictive network leaves
+# TURN clients are given TURNS on 443. UDP 3478, below, also takes a TURN
+# allocation made with a valid credential. A restrictive network leaves
 # 443/tcp open and nothing else, which is the case this relay exists for. The
 # host's 443 front (front.conf.tmpl) holds 443, terminates a TURN client's
 # TLS, and passes plain TURN over TCP to the proxy port on loopback, each
@@ -73,6 +74,9 @@ realm=__REALM__
 # 169.254.169.254 -- which on a misconfigured instance hands out role
 # credentials. Loopback is denied explicitly rather than left to coturn's
 # default, so the posture is readable here and cannot change under us.
+#
+# The exception is the host itself, over UDP, named by its private or its public
+# address. Keep every UDP service you add to the host listening on loopback only.
 denied-peer-ip=0.0.0.0-0.255.255.255
 denied-peer-ip=10.0.0.0-10.255.255.255
 denied-peer-ip=127.0.0.0-127.255.255.255

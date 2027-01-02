@@ -50,9 +50,9 @@ admits inbound:
 
 | Port | Protocol | Source | Why |
 | --- | --- | --- | --- |
-| 443 | TCP | any IPv4 address | [The 443 front](../README.md#the-443-front): TURNS, and, where the host runs a registrar, the registrar, and each other service it routes by name, and the certificate authority's TLS-ALPN-01 validations. The whole client-facing surface, and the one port a restrictive network leaves open |
+| 443 | TCP | any IPv4 address | [The 443 front](../README.md#the-443-front): TURNS, and, where the host runs a registrar, the registrar, and each other service it routes by name, and the certificate authority's TLS-ALPN-01 validations. The one port a restrictive network leaves open |
 | 8443 | TCP | any IPv4 address | The broker's front, for clients that still name 8443 ([infra/broker/README.md](../../broker/README.md#port-8443-and-443-through-the-relays-front)) |
-| 3478 | UDP | any IPv4 address | [STUN over UDP](../README.md#stun-over-udp): a party asks it for its public address |
+| 3478 | UDP | any IPv4 address | [STUN over UDP](../README.md#stun-over-udp): a party asks it for its public address. It also takes a TURN allocation made with a valid credential |
 | 49152-49200 | UDP | any IPv4 address | The relay range. A peer's traffic leaves here whatever transport the client arrived on |
 | 22 | TCP | only the CIDRs in `ssh_source_cidrs` | Administration. The template's list is empty, which opens no port 22: the host is administered over SSM |
 | `registrar_port`, the host's `ALCOVE_RELAY_REGISTRAR_PORT` | TCP | only the CIDRs in `registrar_port_source_cidrs` | The registrar's own port, only for an exchange still configured with it ([README.md, The registrar](../README.md#the-registrar)); one configured with the registrar's name reaches it on 443. The template's list is empty, which opens no rule. Each machine that uses this port needs it open outbound on its own network as well |
@@ -62,13 +62,12 @@ unrestricted.
 
 No other port is opened, TCP 3478 among them. coturn listens on `127.0.0.1`
 for the plain TURN over TCP port the front passes TURN to (5350), and on the
-instance's private address for STUN on 3478 (`aux-server` in
-`turnserver.conf.tmpl`), over UDP alone: it opens no TCP listener on that
-address ([README.md, STUN over UDP](../README.md#stun-over-udp)). The front's
-own servers behind 443 (5347, 5348) and the ACME client's TLS-ALPN-01
-listener (444) bind
-`127.0.0.1`, so none is in the group,
-and none would be reachable from outside if one were added.
+instance's private address on 3478, for STUN and for a TURN allocation made
+with a valid credential (`aux-server` in `turnserver.conf.tmpl`), over UDP
+alone: it opens no TCP listener on that address ([README.md, STUN over UDP](../README.md#stun-over-udp)). The front's
+own servers behind 443 (5347, 5348, and 5351 where the host runs the WebSocket
+relay) and the ACME client's TLS-ALPN-01 listener (444) bind `127.0.0.1`, so
+none is in the group, and none would be reachable from outside if one were added.
 
 ## The instance role
 

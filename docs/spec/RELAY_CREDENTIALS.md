@@ -44,6 +44,10 @@ HMAC-SHA-1 appears here only because coturn's credential format fixes it; it is 
 
 **A stated limit: one key holder can hold every allocation the relay allows.** The relay's quotas bound how many allocations are open at once, not how long each is held. While one holds them all, a new exchange is refused the relay, until the operator restarts coturn ([infra/relay/README.md](../../infra/relay/README.md#per-exchange-keys), Revoking). A holder whose key is still registered can open new ones after the restart. The reference relay counts the allocations open, and an alarm tells the operator when it is full.
 
+**What the relay refuses to reach.** The reference relay's `denied-peer-ip` list (`infra/relay/turnserver.conf.tmpl`) covers the private, loopback, link-local and multicast ranges, 0.0.0.0/8 and 240.0.0.0/4, and no others.
+
+**A stated limit: the relay reaches its own host.** The refusals do not apply to the relay host itself over UDP, named by its private or its public address, so its operator keeps every UDP service they add to that host listening on loopback only.
+
 **Compatibility.** The project's TURN relay is coturn, which speaks TURN as coturn does; its one Alcove-specific input is the credential above, and the relay reads no version of it. The version of the relay key and of the exchange id is the `v2` of their labels alone, which no message states. The project's relay keeps the credential of every supported release (the rule of [RELEASES.md, Project-run services](../RELEASES.md#compatibility-policy)) by holding the relay key that release derives. Two builds that derive different keys hold different keys at a relay, and the key exchange's version negotiation does not reach them, since a relay comes before it.
 
 ## The invitation's relay locator
