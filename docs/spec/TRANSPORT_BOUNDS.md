@@ -31,7 +31,8 @@ The bound is enforced at the transport read layer, which is the meaningful enfor
 The poll loop refuses a message file whose listed or declared size exceeds the cap before calling `get()`.
 The rendezvous gate holds a peer hello to a much smaller control-file cap of **1,024 bytes** (`HELLO_MAX_BYTES`), since it may re-read the hello every poll cycle: it refuses a hello listed or named over that size before calling `get()`, with a terminal `FrameSizeExceededError`.
 In both cases -- so a server that under-reports a file's size in its directory listing cannot slip past that check -- each `FileTransportClient` adapter also enforces a hard per-read byte cap.
-The local-filesystem adapter `fstat`s the open handle and reads exactly that many bytes, closing the append-after-stat TOCTOU; the SFTP adapter streams into a counting sink that aborts the transfer once the running total crosses the cap, buffering at most one stream chunk past it.
+The local-filesystem adapter `fstat`s the open handle and reads exactly that many bytes, closing the append-after-stat TOCTOU; the SFTP adapter streams into a counting sink that copies each chunk into one buffer, never longer than the cap and under twice the bytes received, and aborts the transfer once the running total crosses the cap, without keeping the chunk that crossed it.
+While that buffer grows, and when the file ends before that buffer is full, two copies exist at once.
 Each reader passes as its per-read cap the byte count the file's name states, which the refusals above hold within the static cap, so a file that grows after listing is refused at that count rather than buffered up to the static cap.
 A binary length check on the AEAD decorator's inbound envelope caps it at the same value, or at the per-exchange cap where one is set -- a byte-length check on the raw envelope -- but that is documented defense-in-depth only, not the primary control: by the time the decorator runs, the inner transport has already read the frame, so the dominant allocation has already happened.
 
@@ -248,7 +249,9 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from `@a
 
 - **Inbound frame size.**
   `get()` refuses a file once it holds more than the `maxBytes` its caller passes, with a `FrameSizeExceededError`, whatever size the listing reported.
-  Its READs ask for disjoint ranges that together reach no more than one byte past the cap, and a reply holding that byte is refused whichever replies are still outstanding, so the transport holds at most `maxBytes` bytes of the file.
+  Its READs ask for disjoint ranges that together reach no more than one byte past the cap, and a reply holding that byte is refused whichever replies are still outstanding, so the buffer the transport reads the file into is never longer than `maxBytes`.
+  Each reply is copied into that buffer, which grows with the highest offset received, and leaves nothing else held, so the memory a read takes follows the file's size, whatever the size of the replies.
+  While the buffer grows, and when the read returns the file in a buffer of its own, two copies exist at once.
   The caller's cap is the one the [frame-size bound](#inbound-frame-size-bound) sets for the CLI.
 - **Requests in flight.**
   `get()` and `put()` keep up to **32** READ or WRITE requests in flight (`SFTP_TRANSFER_WINDOW`), and take replies in any order.

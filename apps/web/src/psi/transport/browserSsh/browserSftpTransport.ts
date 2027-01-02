@@ -328,34 +328,58 @@ function frameSizeExceededError(
 
 /**
  * A deadline over an operation, or, re-armed on each sign of progress, an idle
- * window. It only races: the request it abandons can still settle.
+ * window. It only races: the request it abandons can still settle. A wait that
+ * has ended leaves nothing on the clock, and a deadline that passes while
+ * nothing waits fails the next wait.
+ * @internal
  */
-class OperationClock {
+export class OperationClock {
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private fire!: (error: Error) => void;
-  private readonly expired: Promise<never>;
+  private expiry: Error | undefined;
+  private readonly waits = new Set<(error: Error) => void>();
 
   constructor(
     private readonly ms: number,
     private readonly makeError: () => Error,
   ) {
-    this.expired = new Promise<never>((_, reject) => (this.fire = reject));
-    this.expired.catch(() => {});
     this.arm();
   }
 
   arm(): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.fire(this.makeError()), this.ms);
+    this.timer = setTimeout(() => {
+      this.expiry ??= this.makeError();
+      for (const fail of this.waits) this.failWith(this.expiry, fail);
+      this.waits.clear();
+    }, this.ms);
   }
 
+  /** `work`, or the clock's error where the deadline passes first. Work already
+   * settled wins over a deadline that has passed. */
   race<T>(work: Promise<T>): Promise<T> {
-    work.catch(() => {});
-    return Promise.race([work, this.expired]);
+    return new Promise<T>((resolve, reject) => {
+      work.then(
+        (value) => {
+          this.waits.delete(reject);
+          resolve(value);
+        },
+        (error: unknown) => {
+          this.waits.delete(reject);
+          reject(error);
+        },
+      );
+      if (this.expiry === undefined) this.waits.add(reject);
+      else this.failWith(this.expiry, reject);
+    });
   }
 
   stop(): void {
     clearTimeout(this.timer);
+  }
+
+  /** In a microtask, which runs after those of work that has settled. */
+  private failWith(error: Error, fail: (error: Error) => void): void {
+    queueMicrotask(() => fail(error));
   }
 }
 
@@ -397,32 +421,48 @@ async function drain(
   return parts;
 }
 
-/** Requests in flight, each keyed so the reply that settles first is found. */
-class InFlight<T> {
-  private readonly requests = new Map<
-    number,
-    Promise<{ key: number; value: T }>
-  >();
-  private nextKey = 0;
+/**
+ * Requests in flight, taken in the order they settle. One that stays unanswered
+ * keeps nothing of those answered meanwhile.
+ * @internal
+ */
+export class InFlight<T> {
+  /** What each settled request not yet taken returns or throws. */
+  private readonly settled: Array<() => T> = [];
+  private unanswered = 0;
+  private wake = () => {};
 
+  /** The requests not yet taken, answered or not. */
   get size(): number {
-    return this.requests.size;
+    return this.unanswered + this.settled.length;
   }
 
   add(request: Promise<T>): void {
-    const key = this.nextKey++;
-    const keyed = request.then((value) => ({ key, value }));
-    keyed.catch(() => {});
-    this.requests.set(key, keyed);
+    this.unanswered++;
+    request.then(
+      (value) => this.settle(() => value),
+      (error: unknown) =>
+        this.settle(() => {
+          throw error;
+        }),
+    );
   }
 
-  /** The first request to settle, under `clock`; a rejection rejects. */
+  private settle(outcome: () => T): void {
+    this.unanswered--;
+    this.settled.push(outcome);
+    this.wake();
+  }
+
+  /** The first request to settle, waited for under `clock`; a rejection
+   * rejects. */
   async next(clock: OperationClock): Promise<T> {
-    const { key, value } = await clock.race(
-      Promise.race(this.requests.values()),
-    );
-    this.requests.delete(key);
-    return value;
+    let outcome = this.settled.shift();
+    while (outcome === undefined) {
+      await clock.race(new Promise<void>((resolve) => (this.wake = resolve)));
+      outcome = this.settled.shift();
+    }
+    return outcome();
   }
 }
 
@@ -504,8 +544,8 @@ async function readPipelined(
 
 /**
  * The bytes of one file, each reply copied in at its offset. The buffer grows
- * to the highest offset received, so it never holds more than `limit` bytes
- * whatever the number or size of the replies.
+ * to the highest offset received and is never longer than `limit`, whatever the
+ * number or size of the replies. While it grows the old one exists beside it.
  */
 class ReadAssembly {
   private bytes = new Uint8Array(0);
@@ -1224,9 +1264,10 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * The file at `path`, refused once it holds more than `options.maxBytes`
-   * bytes whatever its listed size, with at most `maxBytes` bytes held. Up to
-   * {@link SFTP_TRANSFER_WINDOW} READs are in flight. Fails when the server
-   * sends no data for the stall deadline.
+   * bytes whatever its listed size. Each reply is copied into one buffer, which
+   * grows with the bytes received to at most `maxBytes`, and leaves nothing else
+   * held, whatever its size. Up to {@link SFTP_TRANSFER_WINDOW} READs are in
+   * flight. Fails when the server sends no data for the stall deadline.
    */
   async get(
     path: string,

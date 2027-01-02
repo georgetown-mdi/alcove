@@ -26,6 +26,8 @@ import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import {
   BrowserSftpConnectTimeoutError,
   BrowserSftpTransport,
+  InFlight,
+  OperationClock,
   SFTP_TRANSFER_WINDOW,
 } from "@psi/transport/browserSsh/browserSftpTransport";
 import {
@@ -176,12 +178,164 @@ function withheldReplies(sftp: FakeSftp): {
   };
 }
 
+const realSetImmediate = globalThis.setImmediate;
+
+/** One turn of the real event loop, with every microtask before it. */
+const realTurn = () =>
+  new Promise<void>((resolve) => void realSetImmediate(resolve));
+
+/** The heap in use after repeated full collections. */
+function heapUsed(): number {
+  v8.setFlagsFromString("--expose-gc");
+  const collect = vm.runInNewContext("gc") as () => void;
+  for (let pass = 0; pass < 5; pass++) collect();
+  return process.memoryUsage().heapUsed;
+}
+
+/** The rejections nothing handles from here to the returned call. */
+function watchUnhandledRejections(): () => Promise<Array<unknown>> {
+  const seen: Array<unknown> = [];
+  const onRejection = (reason: unknown) => seen.push(reason);
+  process.on("unhandledRejection", onRejection);
+  return async () => {
+    await realTurn();
+    await realTurn();
+    process.off("unhandledRejection", onRejection);
+    return seen;
+  };
+}
+
+/** A promise a case settles by hand. */
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (error: Error) => void;
+} {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((onValue, onError) => {
+    resolve = onValue;
+    reject = onError;
+  });
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
 });
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("the clock of an operation", () => {
+  const DEADLINE_MS = 1_000;
+  const expired = new Error("deadline passed");
+  const startClock = () => new OperationClock(DEADLINE_MS, () => expired);
+
+  test("a deadline that passes while nothing waits fails the next wait, and each later one", async () => {
+    const unhandled = watchUnhandledRejections();
+    const clock = startClock();
+    expect(await clock.race(Promise.resolve("before"))).toBe("before");
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    expect(await failure(clock.race(never()))).toBe(expired);
+    clock.arm();
+    expect(await failure(clock.race(never()))).toBe(expired);
+    clock.stop();
+    expect(await unhandled()).toEqual([]);
+  });
+
+  test("a deadline that passes during a wait fails it, whatever the work then does", async () => {
+    const unhandled = watchUnhandledRejections();
+    for (const end of ["resolve", "reject"] as const) {
+      const clock = startClock();
+      const work = deferred<Error>();
+      const waiting = failure(clock.race(work.promise));
+      await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1);
+      expect(await pending(waiting)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await waiting).toBe(expired);
+      work[end](new Error("too late"));
+    }
+    expect(await unhandled()).toEqual([]);
+  });
+
+  test("of work and a deadline in one turn, the one that came first decides", async () => {
+    const unhandled = watchUnhandledRejections();
+    const answeredFirst = startClock();
+    const answer = deferred<string>();
+    const answered = answeredFirst.race(answer.promise);
+    answer.resolve("answer");
+    vi.advanceTimersByTime(DEADLINE_MS);
+    expect(await answered).toBe("answer");
+    expect(await answeredFirst.race(Promise.resolve("settled"))).toBe(
+      "settled",
+    );
+
+    const expiredFirst = startClock();
+    const late = deferred<string>();
+    const refused = failure(expiredFirst.race(late.promise));
+    vi.advanceTimersByTime(DEADLINE_MS);
+    late.resolve("late");
+    expect(await refused).toBe(expired);
+    expect(await unhandled()).toEqual([]);
+  });
+
+  test("work that fails rejects its wait, and the clock goes on", async () => {
+    const clock = startClock();
+    const refused = new Error("refused");
+    expect(await failure(clock.race(Promise.reject(refused)))).toBe(refused);
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1);
+    clock.arm();
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1);
+    expect(await clock.race(Promise.resolve("on time"))).toBe("on time");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await failure(clock.race(never()))).toBe(expired);
+  });
+});
+
+describe("the requests in flight", () => {
+  const startClock = () =>
+    new OperationClock(1_000, () => new Error("deadline passed"));
+
+  test("are taken in the order they settle, and count until taken", async () => {
+    const clock = startClock();
+    const inFlight = new InFlight<string>();
+    const [first, second, third] = [1, 2, 3].map(() => deferred<string>());
+    for (const { promise } of [first, second, third]) inFlight.add(promise);
+    third.resolve("third");
+    first.resolve("first");
+    expect(await inFlight.next(clock)).toBe("third");
+    expect(inFlight.size).toBe(2);
+    expect(await inFlight.next(clock)).toBe("first");
+    const waiting = inFlight.next(clock);
+    expect(await pending(waiting)).toBe(true);
+    expect(inFlight.size).toBe(1);
+    second.resolve("second");
+    expect(await waiting).toBe("second");
+    expect(inFlight.size).toBe(0);
+  });
+
+  test("one rejected while another is handled fails the next wait, with the rest unanswered", async () => {
+    const unhandled = watchUnhandledRejections();
+    const clock = startClock();
+    const inFlight = new InFlight<string>();
+    const [answered, refused, alsoRefused] = [1, 2, 3].map(() =>
+      deferred<string>(),
+    );
+    for (const { promise } of [answered, refused, alsoRefused])
+      inFlight.add(promise);
+    inFlight.add(never());
+    const handling = inFlight.next(clock);
+    answered.resolve("answer");
+    expect(await handling).toBe("answer");
+    const error = new Error("refused");
+    refused.reject(error);
+    alsoRefused.reject(new Error("refused too"));
+    await realTurn();
+    expect(await failure(inFlight.next(clock))).toBe(error);
+    expect(await unhandled()).toEqual([]);
+  });
 });
 
 describe("connect", () => {
@@ -735,6 +889,62 @@ describe("get", () => {
     expect(retained).toBeLessThan(8 * maxBytes);
   });
 
+  test.each([
+    ["every READ answered", SFTP_TRANSFER_WINDOW],
+    ["half of the READs never answered", SFTP_TRANSFER_WINDOW / 2],
+  ])(
+    "takes no more heap with each reply, with %s",
+    async (_name, answeredRanges) => {
+      vi.useRealTimers();
+      const { transport, sftp } = await connected();
+      const maxBytes = SFTP_TRANSFER_WINDOW * SFTP_MAX_READ_BYTES;
+      sftp.files.set(`${ROOT}/m.json`, bytes(1));
+      let replies = 0;
+      let allowed = 0;
+      let refusing = false;
+      const held: Array<() => void> = [];
+      const unanswered = new Set<number>();
+      const answer = () => {
+        replies += 1;
+        return bytes(1);
+      };
+      // In place of the fake's own read, which records each call.
+      sftp.read = (_handle, offset) => {
+        const range = Math.floor(offset / SFTP_MAX_READ_BYTES);
+        if (range >= answeredRanges) {
+          unanswered.add(range);
+          return never();
+        }
+        if (replies < allowed) return Promise.resolve(answer());
+        return new Promise((resolve, reject) =>
+          held.push(() =>
+            refusing
+              ? reject(new SftpPermissionDeniedError("", { name: "read" }))
+              : resolve(answer()),
+          ),
+        );
+      };
+      const heapAfter = async (count: number): Promise<number> => {
+        allowed = count;
+        for (const reply of held.splice(0)) reply();
+        await realTurn();
+        expect(replies).toBeGreaterThanOrEqual(count);
+        return heapUsed();
+      };
+      const reading = failure(transport.get(`${ROOT}/m.json`, { maxBytes }));
+      await realTurn();
+      const before = await heapAfter(10_000);
+      const after = await heapAfter(50_000);
+      expect(unanswered.size).toBe(SFTP_TRANSFER_WINDOW - answeredRanges);
+      expect(held.length).toBe(answeredRanges);
+      expect((after - before) / 40_000).toBeLessThan(64);
+      refusing = true;
+      for (const reply of held.splice(0)) reply();
+      expect(await reading).toBeInstanceOf(SftpPermissionDeniedError);
+      await transport.end();
+    },
+  );
+
   test("refuses a reply holding the byte past the cap before earlier replies arrive", async () => {
     const { transport, sftp } = await connected();
     const maxBytes = 2 * SFTP_MAX_READ_BYTES;
@@ -835,6 +1045,78 @@ describe("get", () => {
       "SFTP file read stalled; refusing to wait on the server further",
     );
     expect(sftp.closedHandles).toBe(1);
+  });
+
+  test("fails at once on a refused read, with every other read unanswered or answered in the same turn", async () => {
+    for (const answeredWithIt of [0, 3]) {
+      const unhandled = watchUnhandledRejections();
+      const { transport, sftp } = await connected();
+      const maxBytes = 2 * SFTP_TRANSFER_WINDOW * SFTP_MAX_READ_BYTES;
+      sftp.files.set(`${ROOT}/m.json`, bytes(1));
+      const reads: Array<{
+        length: number;
+        reply: ReturnType<typeof deferred<Uint8Array | null>>;
+      }> = [];
+      sftp.readReply = (_offset, length) => {
+        const reply = deferred<Uint8Array | null>();
+        reads.push({ length, reply });
+        return reply.promise;
+      };
+      const answerFirst = () => {
+        const { length, reply } = reads.shift()!;
+        reply.resolve(bytes(length));
+      };
+      const reading = failure(transport.get(`${ROOT}/m.json`, { maxBytes }));
+      await vi.advanceTimersByTimeAsync(0);
+      while (reads.length < SFTP_TRANSFER_WINDOW) {
+        answerFirst();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      const refused = new SftpPermissionDeniedError("", { name: "read" });
+      for (let count = 0; count < answeredWithIt; count++) answerFirst();
+      reads.pop()!.reply.reject(refused);
+      await realTurn();
+      expect(sftp.closedHandles).toBe(1);
+      expect(await reading).toBe(refused);
+      for (const { reply } of reads)
+        reply.reject(new Error("refused after the read failed"));
+      expect(await unhandled()).toEqual([]);
+      await transport.end();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+
+  test("an answer in the turn before the deadline keeps the read going, and one after it does not", async () => {
+    const unhandled = watchUnhandledRejections();
+    const { transport, sftp } = await connected();
+    sftp.files.set(`${ROOT}/m.json`, bytes(1));
+    const delays = [SFTP_STALL_DEADLINE_MS, SFTP_STALL_DEADLINE_MS + 1];
+    // Each timer starts before the clock's own, so at the same time it is first.
+    const replies = delays.map((delay) => {
+      const reply = deferred<Uint8Array | null>();
+      return {
+        promise: reply.promise,
+        start: () => setTimeout(() => reply.resolve(bytes(1)), delay),
+      };
+    });
+    replies[0].start();
+    let asked = 0;
+    sftp.readReply = () => {
+      const reply = replies.at(asked++);
+      if (reply === undefined) return never();
+      if (asked > 1) reply.start();
+      return reply.promise;
+    };
+    const reading = failure(transport.get(`${ROOT}/m.json`, { maxBytes: 10 }));
+    await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS);
+    expect(asked).toBe(2);
+    await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS - 1);
+    expect(await pending(reading)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await reading).toBeInstanceOf(TransportOperationStalledError);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toBe(2);
+    expect(await unhandled()).toEqual([]);
   });
 
   test("an empty data reply is not progress", async () => {
@@ -1156,6 +1438,37 @@ describe("createExclusive", () => {
 });
 
 describe("the session's end", () => {
+  test.each([
+    [
+      "read",
+      (transport: BrowserSftpTransport) =>
+        transport.get(`${ROOT}/m.json`, { maxBytes: 1 << 20 }),
+    ],
+    [
+      "write",
+      (transport: BrowserSftpTransport) =>
+        transport.put(
+          Buffer.from(bytes(4 * SFTP_PUT_PROGRESS_CHUNK_BYTES)),
+          `${ROOT}/a.tmp`,
+        ),
+    ],
+  ] as const)(
+    "end during a %s fails it at once, and leaves no timer and no unhandled rejection",
+    async (operation, start) => {
+      const unhandled = watchUnhandledRejections();
+      const { transport, sftp } = await connected();
+      sftp.files.set(`${ROOT}/m.json`, bytes(1));
+      sftp.withheld.add(operation);
+      const running = failure(start(transport));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sftp.count(operation)).toBe(operation === "read" ? 1 : 4);
+      await transport.end();
+      expect(await running).toBeInstanceOf(SftpSessionClosedError);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await unhandled()).toEqual([]);
+    },
+  );
+
   test("end closes the session at once and later operations reject", async () => {
     const opened = await connected();
     opened.sftp.withheld.add("end");

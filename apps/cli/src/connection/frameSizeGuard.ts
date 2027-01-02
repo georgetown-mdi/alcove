@@ -50,8 +50,8 @@ export interface CappedSink {
   /** Writable to hand to ssh2-sftp-client's `get(path, sink)`. */
   sink: Writable;
   /**
-   * Resolves with the concatenated under-cap bytes once
-   * {@link CappedSink.complete} is called; rejects with a
+   * Resolves with the bytes received, in a buffer that holds them and nothing
+   * else, once {@link CappedSink.complete} is called; rejects with a
    * {@link FrameSizeExceededError} once the running total crosses the cap,
    * or a {@link TransportOperationStalledError} if the transfer goes idle
    * past the stall deadline.
@@ -83,11 +83,21 @@ export interface CappedSink {
   fail: (err: unknown) => void;
 }
 
+const NO_BYTES: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+
+/** The first `length` bytes of `source` in a buffer of exactly that size. */
+function ownCopy(source: Buffer, length: number): Buffer<ArrayBufferLike> {
+  const copy = Buffer.allocUnsafeSlow(length);
+  copy.set(source.subarray(0, length));
+  return copy;
+}
+
 /**
  * Build a counting sink that bounds an inbound stream by size and by
- * liveness: bytes past `maxBytes` are counted but never retained, and an
- * idle timer (armed before the first chunk, reset on each chunk) tears the
- * transfer down after `stallDeadlineMs` of silence, defaulting to
+ * liveness. Each chunk is copied into one buffer, which grows as bytes arrive
+ * and never past `maxBytes`; bytes past `maxBytes` are counted but never
+ * retained. An idle timer (armed before the first chunk, reset on each chunk)
+ * tears the transfer down after `stallDeadlineMs` of silence, defaulting to
  * {@link SFTP_STALL_DEADLINE_MS}. Rationale for both bounds:
  * docs/spec/TRANSPORT_BOUNDS.md, "Inbound frame-size bound", and
  * docs/spec/TRANSPORT_LIVENESS.md, "Per-operation liveness bounds".
@@ -97,7 +107,7 @@ export function createCappedSink(
   maxBytes: number,
   stallDeadlineMs: number = SFTP_STALL_DEADLINE_MS,
 ): CappedSink {
-  const chunks: Buffer[] = [];
+  let held = NO_BYTES;
   let total = 0;
   let settled = false;
   let resolveResult!: (buf: Buffer<ArrayBufferLike>) => void;
@@ -106,6 +116,20 @@ export function createCappedSink(
     resolveResult = resolve;
     rejectResult = reject;
   });
+
+  // `total` already counts `chunk`. Doubling keeps `held` under twice the bytes
+  // received, and while it grows the old and the new buffer exist at once.
+  const keep = (chunk: Uint8Array): void => {
+    const start = total - chunk.length;
+    if (total > held.length) {
+      const grown = Buffer.allocUnsafeSlow(
+        Math.min(maxBytes, Math.max(total, 2 * held.length)),
+      );
+      grown.set(held.subarray(0, start));
+      held = grown;
+    }
+    held.set(chunk, start);
+  };
 
   // Idle/no-progress deadline. Re-armed on each chunk and cleared on every
   // terminal path; on expiry it settles `result` and destroys the sink.
@@ -125,7 +149,7 @@ export function createCappedSink(
             `the transfer)`,
         ),
       );
-      chunks.length = 0;
+      held = NO_BYTES;
       // Destroy WITH an error, not bare: a bare destroy() emits 'close', not
       // 'error', risking the server-side read left running until session
       // teardown -- a reading of ssh2-sftp-client's behavior, not a
@@ -154,19 +178,19 @@ export function createCappedSink(
         // Release the buffered under-cap prefix now (up to ~maxBytes) rather
         // than holding it until the closure is GC'd; `result` has already
         // rejected, so the buffer is never read again.
-        chunks.length = 0;
+        held = NO_BYTES;
         // The callback error exists only to make ssh2-sftp-client abort and
         // destroy the read stream; the typed error is already on `result`.
         callback(new Error("inbound frame exceeds the maximum frame size"));
         return;
       }
-      chunks.push(chunk);
-      // Progress: the transfer is alive, so reset the idle deadline -- but only
-      // while the read is still live. A chunk delivered after a terminal path
-      // (the idle timer fired, or complete()/fail() ran) already settled
-      // `result`; re-arming here would install a fresh timer that survives until
-      // it fires into the no-op `settled` guard, a small leak with no effect.
-      if (!settled) armIdle();
+      // A chunk delivered after a terminal path (the idle timer fired, or
+      // complete()/fail() ran) is only counted: `result` has settled, and
+      // re-arming would leave a timer running that has nothing to end.
+      if (!settled) {
+        keep(chunk);
+        armIdle();
+      }
       callback();
     },
   });
@@ -191,12 +215,16 @@ export function createCappedSink(
       if (settled) return;
       settled = true;
       clearTimeout(idleTimer);
-      resolveResult(Buffer.concat(chunks) as Buffer<ArrayBufferLike>);
+      resolveResult(
+        total > 0 && held.length === total ? held : ownCopy(held, total),
+      );
+      held = NO_BYTES;
     },
     fail: (err: unknown) => {
       if (settled) return;
       settled = true;
       clearTimeout(idleTimer);
+      held = NO_BYTES;
       rejectResult(err);
     },
   };
