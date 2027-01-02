@@ -249,6 +249,7 @@ import { settleWithinCeiling } from "./util/ceiling";
 import { endProcess, noteSignalOwnsExit } from "./util/exitGate";
 import { logToDisk, runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
+import { putOffSecondSignal } from "./util/stdinStopRequest";
 import {
   emitTo,
   openEventStream,
@@ -1853,8 +1854,8 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
 /**
  * How long the whole abort-marker write may take where a signal starts it; one a
  * fault had already started keeps its own bounds. An arbitrary working value,
- * below the 5 s after which the console sends its second signal, which ends the
- * process at once
+ * below the 5 s after which the console sends its second signal to a run that
+ * had not begun to send. That signal ends the process at once
  * (docs/spec/SERVER_JOB_SUBPROCESS.md#cancellation-escalation).
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
@@ -2803,6 +2804,11 @@ export async function runProtocol(
     // cursor mid-row, so dropping it here is what puts the lines below on rows
     // of their own. doCleanup closes it again, idempotently.
     psiProgress.close();
+    // Before the close, which a stalled connection can hold for minutes.
+    if (sends.recordPending() !== undefined) {
+      emit((e) => e.finishingRecord());
+      putOffSecondSignal();
+    }
     try {
       log.info(`caught ${signal}, stopping`);
       offerExitAtOnceWhilePsiWorkersStop(psiWorkerExitWait);

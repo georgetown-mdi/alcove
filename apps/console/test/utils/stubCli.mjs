@@ -95,6 +95,11 @@
 //                     the wait the process is interruptible.
 //   STUB_IGNORE_SIGINT  When "1", SIGINT is ignored (to test SIGTERM escalation).
 //   STUB_IGNORE_SIGTERM When "1", SIGTERM is ignored (to test SIGKILL).
+//   STUB_FINISH_RECORD_MS  When set, a stop (SIGINT, or the stop request the
+//                     console sends on Windows) makes the exchange write a
+//                     finishingRecord event, again every 100 ms, and exit 130
+//                     after this many milliseconds; a second SIGINT exits 130
+//                     at once.
 //   STUB_SIGTERM_CLEANUP_MS  Milliseconds a handled SIGTERM waits before the
 //                     exit 143, standing in for the real CLI's cleanup on that
 //                     signal (default 0). The pending exit is written to
@@ -348,10 +353,10 @@ function exitAfterDelay(code, delayVariable = "STUB_DELAY_MS") {
   else exitOnceFlushed();
 }
 
-function armStdinStop() {
+function armStdinStop(stop = () => process.exit(130)) {
   if (process.env.ALCOVE_STOP_ON_STDIN_END !== "1") return;
   process.stdin.on("end", () => {
-    if (process.env.STUB_IGNORE_STDIN_STOP !== "1") process.exit(130);
+    if (process.env.STUB_IGNORE_STDIN_STOP !== "1") stop();
   });
   process.stdin.resume();
 }
@@ -821,7 +826,17 @@ function runExchangeStub() {
 
   const exitCode = Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10);
 
-  armStdinStop();
+  const finishRecordMs = process.env.STUB_FINISH_RECORD_MS;
+  let stopped = false;
+  const stop = () => {
+    if (stopped || finishRecordMs === undefined) process.exit(130);
+    stopped = true;
+    const say = () => writeFd3('{"v":1,"type":"finishingRecord"}\n');
+    say();
+    setInterval(say, 100);
+    setTimeout(() => process.exit(130), Number.parseInt(finishRecordMs, 10));
+  };
+  armStdinStop(stop);
   if (process.env.STUB_IGNORE_SIGINT === "1")
     process.on("SIGINT", () => {
       /* swallow: force escalation to SIGTERM */
@@ -833,8 +848,7 @@ function runExchangeStub() {
 
   // A default SIGINT/SIGTERM (not ignored above) exits with the conventional
   // signal code so the driver's cancellation classification can be exercised.
-  if (process.env.STUB_IGNORE_SIGINT !== "1")
-    process.on("SIGINT", () => process.exit(130));
+  if (process.env.STUB_IGNORE_SIGINT !== "1") process.on("SIGINT", stop);
   if (process.env.STUB_IGNORE_SIGTERM !== "1")
     process.on("SIGTERM", () => {
       const cleanupMs = Number.parseInt(

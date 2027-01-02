@@ -354,6 +354,22 @@ describe("createServerJobExchangeDriver event mapping", () => {
     expect(onPartnerReached).toHaveBeenCalledTimes(1);
   });
 
+  test("a finishingRecord event reaches onFinishingRecord", async () => {
+    const { client } = scriptedClient([
+      { v: 1, type: "finishingRecord" },
+      result(true),
+    ]);
+    const driver = createServerJobExchangeDriver(driverConfig(), client);
+    const onFinishingRecord = vi.fn();
+
+    await driver.run({
+      ...driverEvents(new AbortController().signal),
+      onFinishingRecord,
+    });
+
+    expect(onFinishingRecord).toHaveBeenCalledTimes(1);
+  });
+
   test("a partnerProgress event reaches onPartnerProgress, and one with no figure clears it", async () => {
     const { client } = scriptedClient([
       { v: 1, type: "partnerProgress", percent: 40 },

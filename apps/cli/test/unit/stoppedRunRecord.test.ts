@@ -113,6 +113,7 @@ vi.mock("../../src/util/dataIo", async (importActual) => {
   return { ...actual, writeOutput };
 });
 
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
 import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -260,6 +261,71 @@ test.each([
     expect(notices()).toBe(1);
     expect(logged()).toContain("exchange record written for the run");
     expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test(
+  "a run stopped as it sends says that it finishes its record once, before it closes",
+  async () => {
+    const eventWrites = (): number =>
+      vi
+        .mocked(fs.writeSync)
+        .mock.calls.filter(([fd, bytes]) =>
+          fd === 3 ? bytes.toString().includes("finishingRecord") : false,
+        ).length;
+    // Whether the event was out as each connection began to close. Party B,
+    // which started first, is stopped and so closes first.
+    const outAtClose = new Map<unknown, boolean>();
+    const realClose = FileSyncConnection.prototype.close;
+    const close = vi
+      .spyOn(FileSyncConnection.prototype, "close")
+      .mockImplementation(function (this: FileSyncConnection) {
+        if (!outAtClose.has(this)) outAtClose.set(this, eventWrites() === 1);
+        return realClose.call(this);
+      });
+    seams.atSend = () => {
+      seams.atSend = undefined;
+      process.emit("SIGINT");
+    };
+    release();
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        fileSyncRuntime: { eventStream: true },
+      });
+      await settled;
+      await exitCount(2);
+    }).finally(() => close.mockRestore());
+    expect([...outAtClose.values()]).toEqual([false, true]);
+    expect(lines.filter(({ type }) => type === "finishingRecord")).toEqual([
+      { v: 1, type: "finishingRecord" },
+    ]);
+  },
+  TEST_MS,
+);
+
+test.each([
+  ["has not begun to send", "atStart", true, 2],
+  ["writes no record", "atSend", false, 2],
+  // Party B's run has finished by then.
+  ["has written its record", "atResult", true, 1],
+] as const)(
+  "a stopped run that %s does not say that it finishes one",
+  async (_which, moment, writeRecord, stoppedParties) => {
+    seams[moment] = () => {
+      seams[moment] = undefined;
+      process.emit("SIGINT");
+    };
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(writeRecord, {
+        fileSyncRuntime: { eventStream: true },
+      });
+      await exitCount(stoppedParties);
+      release();
+      await settled;
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.map(({ type }) => type)).not.toContain("finishingRecord");
   },
   TEST_MS,
 );

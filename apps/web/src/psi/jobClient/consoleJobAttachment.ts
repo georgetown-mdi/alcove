@@ -27,13 +27,17 @@ const STORAGE_KEY = "alcove-console-last-job";
 const ATTACHMENT_VERSION = 1;
 
 /** How long a discard waits for a graceful cancel to run to completion before
- * deleting: the CLI's SIGINT -> SIGTERM -> SIGKILL escalation is ~10s, so this
- * budget lets the child clean its rendezvous remnants before DELETE's own
- * SIGKILL, rather than jumping straight to it. */
+ * deleting, which lets the child clean its rendezvous remnants before DELETE's
+ * own SIGKILL, rather than jumping straight to it. */
 const DISCARD_POLL_BUDGET_MS = 15_000;
 
 /** The gap between discard status polls. */
 const DISCARD_POLL_INTERVAL_MS = 500;
+
+/** How many polls a discard makes before it cancels a run still going again,
+ * 5 s after the first. A run that began to send is otherwise given minutes to
+ * write its exchange record, which a discard deletes. */
+const DISCARD_POLLS_BEFORE_SECOND_CANCEL = 10;
 
 /** Which console seat started the exchange -- kept for the recovery surface's
  * initial run-state fold; the recovery re-attaches through the same per-id routes
@@ -155,17 +159,20 @@ export async function discardServerJob(
   try {
     const status = await client.fetchJobStatus(jobId, NEVER_ABORT);
     if (status.kind === "live" && status.status === "running") {
-      await client.cancelJob(jobId).catch((error) => {
-        whenDiagnostic(() => log.warn("server job cancel failed:", error));
-      });
+      const cancel = () =>
+        client.cancelJob(jobId).catch((error) => {
+          whenDiagnostic(() => log.warn("server job cancel failed:", error));
+        });
+      await cancel();
       const deadline = Date.now() + DISCARD_POLL_BUDGET_MS;
-      while (Date.now() < deadline) {
+      for (let polls = 1; Date.now() < deadline; polls++) {
         await delay(DISCARD_POLL_INTERVAL_MS);
         const polled = await client.fetchJobStatus(jobId, NEVER_ABORT);
         // Stop waiting once the job is no longer a live running child -- a
         // terminal status, a confirmed removal, or an unreachable blip -- then
         // fall through to the DELETE.
         if (polled.kind !== "live" || polled.status !== "running") break;
+        if (polls === DISCARD_POLLS_BEFORE_SECOND_CANCEL) await cancel();
       }
     }
     await client.deleteJob(jobId).catch((error) => {

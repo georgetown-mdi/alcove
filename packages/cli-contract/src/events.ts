@@ -53,6 +53,7 @@ export const EVENT_TYPES = [
   "partnerReached",
   "partnerProgress",
   "ownProgress",
+  "finishingRecord",
   "result",
   "error",
 ] as const;
@@ -252,6 +253,14 @@ function isWholeNumberFrom(least: number, value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= least;
 }
 
+/**
+ * A run that a signal stopped after it began to send is closing its connection
+ * and writing its exchange record. See docs/spec/CLI_EVENTS.md#finishingrecord.
+ */
+export interface FinishingRecordEvent extends EventBase {
+  type: "finishingRecord";
+}
+
 /** The success terminal event. See docs/spec/CLI_EVENTS.md#result. */
 export interface ResultEvent extends EventBase {
   type: "result";
@@ -446,5 +455,6 @@ export type StreamEvent =
   | PartnerReachedEvent
   | PartnerProgressEvent
   | OwnProgressEvent
+  | FinishingRecordEvent
   | ResultEvent
   | ErrorEvent;

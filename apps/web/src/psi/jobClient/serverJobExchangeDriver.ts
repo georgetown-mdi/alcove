@@ -292,8 +292,9 @@ export interface JobApiClient {
     jobId: string,
     signal: AbortSignal,
   ) => AsyncIterable<RelayEvent>;
-  /** `POST /api/jobs/:id/cancel`; best-effort, errors are swallowed by the
-   * caller since a cancel races a naturally-terminating job. */
+  /** `POST /api/jobs/:id/cancel`. Rejects with a {@link JobApiRequestError}
+   * when the console does not answer 2xx. A caller that does nothing about it
+   * swallows it, since a cancel races a naturally-terminating job. */
   cancelJob: (jobId: string) => Promise<void>;
   /** `DELETE /api/jobs/:id`; the one operation that removes the workdir.
    * Rejects with a {@link JobApiRequestError} holding the status when the
@@ -687,7 +688,14 @@ export function createFetchJobApiClient(
     openEventStream: (jobId, signal) =>
       streamJobEvents(fetchImpl, jobId, signal),
     cancelJob: async (jobId) => {
-      await fetchImpl(`/api/jobs/${jobId}/cancel`, { method: "POST" });
+      const response = await fetchImpl(`/api/jobs/${jobId}/cancel`, {
+        method: "POST",
+      });
+      if (!response.ok)
+        throw new JobApiRequestError(
+          response.status,
+          `POST /api/jobs/${jobId}/cancel failed with status ${response.status}`,
+        );
     },
     deleteJob: async (jobId) => {
       const response = await fetchImpl(`/api/jobs/${jobId}`, {
@@ -1962,6 +1970,7 @@ async function consumeJobStream(
     onPartnerReached,
     onPartnerProgress,
     onOwnProgress,
+    onFinishingRecord,
   }: ExchangeDriverEvents<RunOutputs>,
 ): Promise<void> {
   // Read the live abort state through a call so the re-checks across each
@@ -2047,6 +2056,9 @@ async function consumeJobStream(
         }
         case "ownProgress":
           onOwnProgress?.(ownProgressStep(event));
+          break;
+        case "finishingRecord":
+          onFinishingRecord?.();
           break;
         case "result": {
           const outputs = baseResultOutputs(event, jobId);

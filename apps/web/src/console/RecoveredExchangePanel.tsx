@@ -32,9 +32,11 @@ import { focusHeadingAbove } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
 import {
+  FINISHING_RECORD_TEXT,
   initialRun,
   runWithCompletion,
   runWithFailure,
+  runWithFinishingRecord,
   runWithStage,
   runWithStages,
 } from "@exchange/exchangeRun";
@@ -131,24 +133,31 @@ function exchangeOrigin(adoptedFromProbe: boolean): string {
  * came from the slot probe, so another browser (or this one before its attachment
  * was lost) may have started it -- and drops the "you", saying "started here" so
  * "it" refers only to the exchange and "here" names the console. `completed`
- * is a stopped run whose exchange completed, which must not run again. The
- * advice shown below a stopped run's lead names the run screens' controls, so
- * the lead says what stands for them here.
+ * is a stopped run whose exchange completed, which must not run again.
+ * `finishing` is a run that was stopped and is saving its record, which the
+ * status panel below explains. The advice shown below a stopped run's lead names
+ * the run screens' controls, so the lead says what stands for them here.
  */
 function recoveryLead(
   state: ReattachedRunState,
   adoptedFromProbe: boolean,
   completed: boolean,
+  finishing: boolean,
 ): string {
   const origin = exchangeOrigin(adoptedFromProbe);
   return state === "running"
-    ? `This console is still running ${origin}. Watch it finish, stop it, or discard it and its files.`
+    ? finishing
+      ? `This console is stopping ${origin}. Wait for it to stop, or discard it and its files.`
+      : `This console is still running ${origin}. Watch it finish, stop it, or discard it and its files.`
     : state === "finished"
       ? `This console finished ${origin}. Download its results below, or discard it to remove its files from this console.`
       : completed
         ? `This console completed ${origin}. What happened is shown below. Discarding it removes its files from this console.`
         : `This console stopped ${origin} before it finished, so there are no results to download. The reason and what to do are shown below. Where that says to try again, run it again or start over, discard this run first, then start the exchange again from the start page. Where it asks for a fresh invitation, create or accept one there instead. Discarding removes this run's files from this console.`;
 }
+
+/** The panel's heading over a stopped run that is saving its record. */
+const STOPPING_HEADING = "An exchange started from this console is stopping";
 
 /** The title over the panel's discard confirm where nothing beyond the exchange
  * and its results is at stake. */
@@ -375,8 +384,9 @@ function RecoveryPanel({
  * blip never destroys the way back to a live exchange. The run's event stream
  * is read alike once attached: a 404 takes the gone path, and a lost connection
  * keeps the state last known and asks for a reload. A live id renders the
- * panel: one of three headings -- still running, finished, or stopped
- * (failed/cancelled) -- the run's non-fatal warnings, the re-attached run's
+ * panel: one of four headings -- still running, stopping while it saves its
+ * record, finished, or stopped (failed/cancelled) -- the run's non-fatal
+ * warnings, the re-attached run's
  * timeline (replayed through the same run-state fold the hooks use), the
  * console download hrefs on a finished run only, the collapsed "run this on a
  * schedule" graduation hand-off on any run that is not stopped (self-gated away
@@ -438,6 +448,7 @@ export function RecoveredExchangePanel({
   const [initialStatus, setInitialStatus] = useState<JobRunStatus>("running");
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [stopping, setStopping] = useState(false);
   // A folder a restart left behind for the stored exchange, shown until the
   // operator keeps or discards it.
   const [leftover, setLeftover] = useState<DiscardFolder>();
@@ -518,6 +529,10 @@ export function RecoveredExchangePanel({
           setRun((current) =>
             current ? runWithStage(current, stageId, at) : current,
           ),
+        onFinishingRecord: () =>
+          setRun((current) =>
+            current ? runWithFinishingRecord(current) : current,
+          ),
         onResult: (generated, completion) => {
           setOutputs(generated);
           setRun((current) =>
@@ -570,10 +585,14 @@ export function RecoveredExchangePanel({
 
   // Stop halts the console's run without removing its files (a graceful cancel);
   // the re-attached stream then delivers the cancelled terminal and the panel
-  // settles. Discard is the explicit disk-remover.
+  // settles. A second cancel would end the run before its record is written, so
+  // the control is held once the first is asked for. Discard is the explicit
+  // disk-remover.
   function stop() {
     if (attachment == null) return;
+    setStopping(true);
     void client.cancelJob(attachment.jobId).catch((error) => {
+      setStopping(false);
       whenDiagnostic(() => console.error(error));
     });
   }
@@ -590,7 +609,7 @@ export function RecoveredExchangePanel({
     });
   }
 
-  // Three distinct renders. A delivered terminal wins over the probe's initial
+  // Three distinct states. A delivered terminal wins over the probe's initial
   // reading; before the replay lands, that reading drives the heading so a
   // re-attached terminal run never flashes the wrong copy. `stopped` (failed or
   // cancelled -- including this panel's own Stop) must NOT promise downloads:
@@ -605,6 +624,7 @@ export function RecoveredExchangePanel({
   });
   const stopped = runState === "stopped";
   const running = runState === "running";
+  const finishingRecord = running && run?.finishingRecord === true;
   // Shown once the exchange has left the panel. A run that ended first showed
   // its notice on the panel, in the words for how it ended.
   const keptNotices = running ? heldNotices : [];
@@ -710,6 +730,7 @@ export function RecoveredExchangePanel({
             runState,
             adoptedFromProbe,
             failure?.category === "output",
+            finishingRecord,
           )}
         </p>
       )}
@@ -782,6 +803,7 @@ export function RecoveredExchangePanel({
           <BusyButton
             variant="default"
             className={styles.wrapLabel}
+            busy={stopping || finishingRecord}
             onClick={stop}
           >
             Stop this exchange
@@ -831,7 +853,10 @@ export function RecoveredExchangePanel({
       gone={undefined}
       found={{
         label: "Recovered exchange",
-        heading: recoveredExchangeHeading(runState),
+        heading: finishingRecord
+          ? STOPPING_HEADING
+          : recoveredExchangeHeading(runState),
+        ...(finishingRecord && { spokenDetail: FINISHING_RECORD_TEXT }),
         ...(runState === "finished" &&
           warnings.length > 0 && {
             spokenDetail: `${runWarningsAnnouncement(warnings.length)}.`,

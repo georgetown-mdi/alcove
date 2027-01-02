@@ -5,6 +5,7 @@ import {
   RENDEZVOUS_SETTLE_TIMEOUT_MS,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
 } from "@alcove/file-sync/fileSyncConnection";
+import { STOPPED_RUN_RECORD_LIMIT_MS } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { TEARDOWN_NOTICE_OPENING } from "@alcove/connection/transportTeardownNotice";
 
@@ -65,6 +66,15 @@ test.each(["sftp", "filedrop"] as const)(
           extensionMs +
           CONNECTION_CLOSE_TIMEOUT_MS,
       );
+  },
+);
+
+test.each(CHANNEL_CEILINGS)(
+  "a stopped $channel run has time for its record after the longest close",
+  ({ channel }) => {
+    expect(STOPPED_RUN_RECORD_LIMIT_MS).toBeGreaterThan(
+      transportTeardownCeilingMs(channel),
+    );
   },
 );
 

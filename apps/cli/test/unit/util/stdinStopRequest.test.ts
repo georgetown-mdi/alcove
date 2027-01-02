@@ -5,7 +5,10 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { STOP_ON_STDIN_END_VARIABLE } from "@alcove/cli-contract";
+import {
+  STOPPED_RUN_RECORD_LIMIT_MS,
+  STOP_ON_STDIN_END_VARIABLE,
+} from "@alcove/cli-contract";
 
 import { armStdinStopRequest } from "../../../src/util/stdinStopRequest";
 import { recordProcessExit } from "../../exitCapture";
@@ -101,6 +104,36 @@ test("a run still going 9 s after the request is terminated, once", () => {
   vi.advanceTimersByTime(60_000);
   expect(interrupted).toHaveBeenCalledTimes(1);
   expect(terminated).toHaveBeenCalledTimes(1);
+});
+
+test("a run that goes on to write its record is terminated at the limit, once", async () => {
+  vi.resetModules();
+  const fresh = await import("../../../src/util/stdinStopRequest");
+  const interrupted = vi.fn(() => fresh.putOffSecondSignal());
+  const terminated = vi.fn(() => fresh.putOffSecondSignal());
+  process.on("SIGINT", interrupted);
+  process.on("SIGTERM", terminated);
+  const stdin = new PassThrough();
+  fresh.armStdinStopRequest({ [STOP_ON_STDIN_END_VARIABLE]: "1" }, () => stdin);
+
+  stdin.emit("error", new Error("closed"));
+  expect(interrupted).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(STOPPED_RUN_RECORD_LIMIT_MS - 1);
+  expect(terminated).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(terminated).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(2 * STOPPED_RUN_RECORD_LIMIT_MS);
+  expect(terminated).toHaveBeenCalledTimes(1);
+});
+
+test("putting off the second signal of a run nothing asked to stop sends none", async () => {
+  vi.resetModules();
+  const fresh = await import("../../../src/util/stdinStopRequest");
+  const terminated = vi.fn();
+  process.on("SIGTERM", terminated);
+  fresh.putOffSecondSignal();
+  vi.advanceTimersByTime(2 * STOPPED_RUN_RECORD_LIMIT_MS);
+  expect(terminated).not.toHaveBeenCalled();
 });
 
 test("with no terminate handler installed that run exits 143", () => {
