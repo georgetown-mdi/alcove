@@ -114,11 +114,13 @@ vi.mock("../../src/util/dataIo", async (importActual) => {
 });
 
 import { prepareForExchange } from "@alcove/exchange/exchange";
+import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
 import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { runProtocol } from "../../src/protocol";
 import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
+import { noteWorkerThreads } from "../../src/util/exitGate";
 import { configureLogging } from "../../src/util/logging";
 import { recordProcessExit } from "../exitCapture";
 
@@ -312,6 +314,47 @@ test(
     release();
     await settled;
     expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test.each([false, true])(
+  "a stop removes an open temp file before the process ends (worker busy: %s)",
+  async (busy) => {
+    fs.mkdirSync(outA);
+    const open = createOwnerOnlyWriteStream(path.join(outA, "rows.csv"));
+    open.on("error", () => {});
+    await new Promise((resolve) => open.write("a,b\n", resolve));
+    expect(fs.readdirSync(outA)).toHaveLength(1);
+    const ends: { by: string; left: string[] }[] = [];
+    const end = (by: string) => () => {
+      const left = fs.readdirSync(outA).filter((n) => n.includes("rows"));
+      ends.push({ by, left });
+    };
+    exitSpy.mockImplementation(end("exit") as never);
+    // With a busy worker the process image is replaced or the process killed.
+    const replace = vi
+      .spyOn(process as { execve: () => void }, "execve")
+      .mockImplementation(end("replaced"));
+    const kill = vi
+      .spyOn(process, "kill")
+      .mockImplementation(end("killed") as never);
+    noteWorkerThreads({ busy: () => busy, stalled: () => false });
+    seams.atStart = () => void process.emit("SIGINT");
+    try {
+      const { settled } = await runBoth(false);
+      await vi.waitFor(() => expect(ends.length).toBeGreaterThan(0), {
+        timeout: BUDGET_MS,
+      });
+      expect(ends[0]).toEqual({ by: busy ? "replaced" : "exit", left: [] });
+      release();
+      await settled;
+    } finally {
+      noteWorkerThreads({ busy: () => false, stalled: () => false });
+      replace.mockRestore();
+      kill.mockRestore();
+      open.destroy();
+    }
   },
   TEST_MS,
 );

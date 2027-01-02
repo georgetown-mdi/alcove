@@ -110,7 +110,10 @@ import {
   type ErrorPhase,
 } from "@alcove/cli-contract";
 import { shownPath } from "@alcove/party-files/commandLine";
-import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import {
+  removeOpenTempFiles,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
@@ -2654,7 +2657,10 @@ export async function runProtocol(
   // may not know that this run ended, which may still wait on a write when the
   // run ends.
   let warnOfUntoldPartner: (() => void) | undefined;
+  // Every way a signal ends the process: whatever it does is synchronous, so
+  // no write this run has open can go on between it and the exit.
   function endStoppedProcess(exitCode: number): void {
+    removeOpenTempFiles();
     warnOfUntoldPartner?.();
     endProcess(exitCode);
   }
@@ -2662,12 +2668,12 @@ export async function runProtocol(
     writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
     (line) => logToDisk(log, loggerName, line),
   );
+  const endOnSecondSigint = () => endStoppedProcess(INTERRUPTED_EXIT_CODE);
+  const endOnSecondSigterm = () => endStoppedProcess(TERMINATED_EXIT_CODE);
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
     exitAtOnce: (signal) =>
-      endStoppedProcess(
-        signal === "SIGINT" ? INTERRUPTED_EXIT_CODE : TERMINATED_EXIT_CODE,
-      ),
+      signal === "SIGINT" ? endOnSecondSigint() : endOnSecondSigterm(),
   };
   // The interrupted run's own cleanup, announced only when it is slow: a
   // file-channel close removes this run's files from the exchange folder, and
@@ -2699,7 +2705,12 @@ export async function runProtocol(
     exitCode: number,
     cleanup: () => Promise<void>,
   ): Promise<void> {
-    const repeated = run.signalReceived !== undefined;
+    if (run.signalReceived !== undefined) {
+      // endOnSecondSigint or endOnSecondSigterm, called after this, exits.
+      psiProgress.close();
+      log.info(`caught ${signal}, stopping`);
+      return;
+    }
     // Must be set synchronously, before the first await, so the runProtocol
     // catch block sees it as soon as the cleanup-induced failure propagates.
     run.signalReceived = signal;
@@ -2707,6 +2718,11 @@ export async function runProtocol(
     // normally on a signal, so the command promise settles while the teardown
     // here is still running, and nothing else may exit on that settlement.
     noteSignalOwnsExit();
+    // From here to the exit, past the cleanup that removes the handlers this
+    // runs in: a signal with no handler would end the process by itself, with
+    // a result file still open.
+    process.on("SIGINT", endOnSecondSigint);
+    process.on("SIGTERM", endOnSecondSigterm);
     // Synchronous too, and before the cleanup it cannot substitute for: an
     // in-flight rendezvous tears itself down on this rather than on doCleanup.
     interrupted.abort();
@@ -2733,13 +2749,19 @@ export async function runProtocol(
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
       // The cleanup ended the run's sends and its waits on the partner, so a
       // run that began to send is now building its record or writing it.
-      const record = repeated ? undefined : sends.recordPending();
+      const record = sends.recordPending();
       if (record !== undefined)
         await waitForRecord(record, {
-          ...psiWorkerExitWait,
+          announce: psiWorkerExitWait.announce,
           noticeDelayMs: TEARDOWN_WAIT_NOTICE_DELAY_MS,
         });
-      endStoppedProcess(exitCode);
+      try {
+        endStoppedProcess(exitCode);
+      } finally {
+        // Reached only where a test stands in for the exit.
+        process.off("SIGINT", endOnSecondSigint);
+        process.off("SIGTERM", endOnSecondSigterm);
+      }
     }
   }
   // 128 + the signal number (130, 143): the conventional exit codes for a

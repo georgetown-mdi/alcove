@@ -10,6 +10,7 @@ import {
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   createOwnerOnlyWriteStream,
+  removeOpenTempFiles,
   detectFileConflicts,
   expandTilde,
   FileExistsError,
@@ -895,6 +896,29 @@ describe("createOwnerOnlyWriteStream", () => {
 
     expect(fs.readFileSync(p, "utf8")).toBe("previous,result\n");
     expect(fs.readdirSync(dir)).toEqual(["result.csv"]);
+  });
+
+  test("removeOpenTempFiles removes an open stream's temp file and nothing else", async () => {
+    const finished = path.join(dir, "finished.csv");
+    const open = path.join(dir, "open.csv");
+    fs.writeFileSync(open, "previous,result\n");
+    await writeAndClose(createOwnerOnlyWriteStream(finished), "a,b\n");
+    const bystander = `${finished}.tmp.${process.pid}`;
+    fs.writeFileSync(bystander, "not this stream's\n");
+    const stream = createOwnerOnlyWriteStream(open);
+    stream.on("error", () => {});
+    await new Promise<void>((resolve, reject) => {
+      stream.write("fresh,data\n", (err) => (err ? reject(err) : resolve()));
+    });
+    expect(fs.existsSync(`${open}.tmp.${process.pid}`)).toBe(true);
+
+    removeOpenTempFiles();
+
+    expect(fs.readdirSync(dir).sort()).toEqual(
+      ["finished.csv", path.basename(bystander), "open.csv"].sort(),
+    );
+    expect(fs.readFileSync(open, "utf8")).toBe("previous,result\n");
+    stream.destroy();
   });
 
   test("a failed rename is the stream's error and leaves no temp file", async () => {

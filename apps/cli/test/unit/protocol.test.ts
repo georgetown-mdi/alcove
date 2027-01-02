@@ -6438,7 +6438,8 @@ test.each([
       for (let sending = 0; sending < signals; sending++)
         process.emit("SIGINT");
       expect(partnerNotToldWarnings()).toHaveLength(warnings);
-      expect(exitSpy).not.toHaveBeenCalled();
+      // The first signal waits for the close; a second ends the process.
+      expect(exitSpy).toHaveBeenCalledTimes(signals - 1);
 
       fs.unlinkSync(path.join(dropDir, first));
       await awaitSignalExits(exitSpy, 130, signals);

@@ -854,8 +854,8 @@ function linkIntoPlace(tmp: string, destPath: string): void {
       throw new FileExistsError(destPath);
     throw e;
   }
-  // destPath is the authoritative copy: an orphaned temp name is harmless and
-  // the next run's stale-temp removal clears it.
+  // destPath is the authoritative copy. A temp name this cannot remove is a
+  // second name for it, which only a later run with the same process id clears.
   removeBestEffort(tmp);
   // A create-if-absent write either creates the file or fails, so a failed
   // directory flush removes the entry just linked before it propagates.
@@ -865,6 +865,22 @@ function linkIntoPlace(tmp: string, destPath: string): void {
     removeBestEffort(destPath);
     throw flushErr;
   }
+}
+
+// The temp files a streamed write has open. The writers above need no entry:
+// each creates its temp file and places or removes it in one synchronous call,
+// which no signal handler can run inside.
+const openTempPaths = new Set<string>();
+
+/**
+ * Remove every temp file a streamed write of this process has open, for a
+ * process about to end: {@link createOwnerOnlyWriteStream} removes its own only
+ * once its stream closes. Synchronous and best-effort; a write still going then
+ * fails rather than placing its file.
+ */
+export function removeOpenTempFiles(): void {
+  for (const tmp of openTempPaths) removeBestEffort(tmp);
+  openTempPaths.clear();
 }
 
 // Remove a stale temp file a crashed run left, so the exclusive create makes
@@ -1011,13 +1027,15 @@ function closeBestEffort(fd: number): void {
  * was at `destPath` -- a file or a link -- is replaced, never written
  * through. The stream's `'close'` follows that rename, and a failure of any
  * step is its `'error'`. A stream destroyed before it finished removes the
- * temp file and leaves `destPath` as it was. Construction:
+ * temp file and leaves `destPath` as it was. A process ending on a signal calls
+ * {@link removeOpenTempFiles}. Construction:
  * docs/spec/CREDENTIAL_STORAGE.md#result-csv-output.
  */
 export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
   const tmp = ownerOnlyTempPath(destPath);
   removeStaleTemp(tmp);
   const fd = createTempFile(tmp, destPath, "owner-only");
+  openTempPaths.add(tmp);
   // The stream's own close step is where the temp file is placed: `flush`
   // fsyncs the descriptor before it runs, so the data is durable before the
   // rename, as in writeFileOwnerOnly. Node requires `fsync` here under
@@ -1050,6 +1068,8 @@ export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
         } catch (err) {
           removeBestEffort(tmp);
           callback(err as NodeJS.ErrnoException);
+        } finally {
+          openTempPaths.delete(tmp);
         }
       });
     },
