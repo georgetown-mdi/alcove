@@ -13263,7 +13263,7 @@ test("the terminal event is on the stream before the transport close begins", as
 test("a completed exchange states its result before its own close begins", async () => {
   // The same ordering on the path that has an outcome to state: two parties
   // complete the exchange, and the metrics and result of the party reading fd 3
-  // are already on the stream when its close starts -- the close that on this
+  // are already on the stream when its own close starts -- the close that on this
   // channel deletes its protocol files and can run to the teardown ceiling
   // (docs/spec/CLI_EVENTS.md, Terminal-event guarantees).
   const watched = snapshotStreamAtClose("a");
@@ -13309,23 +13309,26 @@ test("a completed exchange states its result before its own close begins", async
   expect(takeFd3Lines().map((line) => line.type)).toEqual(typesAtClose);
 }, 20_000);
 
-test("a failure after the handshake states its error before the close begins", async () => {
+test("a failure after the handshake states its error before its own close begins", async () => {
   // The failure path's own ordering, on the fault that has a handshake behind
-  // it: both parties rotate their token and then fail in the exchange, so this
-  // party reaches teardown holding a session, an armed abort marker and files
-  // of its own in the directory -- and its error is on the stream before any of
-  // that is closed (docs/spec/CLI_EVENTS.md, Terminal-event guarantees).
+  // it: both parties rotate their token, then this party fails in the exchange
+  // and reaches teardown holding a session, an armed abort marker and files of
+  // its own in the directory -- and its error is on the stream before any of
+  // that is closed (docs/spec/CLI_EVENTS.md, Terminal-event guarantees). The
+  // partner fails only on this party's abort: a partner failing first would
+  // have this party's connection close itself ahead of its error.
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
   saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
   saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
-  async function waitForRotationThenThrow(): Promise<never> {
+  async function failInTheExchange(conn: MessageConnection): Promise<never> {
     await waitForBothKeysRotated(keyFileA, keyFileB);
+    if (closeWatchParty.getStore() !== "a") await conn.receive();
     throw new Error("simulated transport error after token rotation");
   }
   vi.mocked(runExchange)
-    .mockImplementationOnce(waitForRotationThenThrow)
-    .mockImplementationOnce(waitForRotationThenThrow);
+    .mockImplementationOnce(failInTheExchange)
+    .mockImplementationOnce(failInTheExchange);
 
   const watched = snapshotStreamAtClose("a");
   mockFd3Open();
