@@ -192,6 +192,19 @@ A DATA reply, which an open does not allow either, is the exception: ssh2 report
 
 Both are driven against the real library in `apps/cli/test/unit/connection/sftpFatalInflight.test.ts`, and as whole runs in `apps/cli/test/integration/backendAgnostic/sftpUnusableReply.test.ts`.
 
+### A write or a close the server refuses
+
+A server with a full disk or a used-up quota can accept the open of a file and refuse a write to it, or refuse only its close.
+Either fails the `put()`, once the close is answered, with the status and the message of the first refusal, whatever the close answers.
+SFTP version 3 has no status for a full disk, so a server sends `SSH_FX_FAILURE` (4), or a later version's `SSH_FX_NO_SPACE_ON_FILESYSTEM` (14) or `SSH_FX_QUOTA_EXCEEDED` (15), which ssh2 passes on.
+
+- A status of 4 repeats the whole `put()` within the retry of [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md), which opens the file again and truncates it. Any other status is final.
+- A message whose write is refused is not renamed into place, and its temporary file is deleted. Under `write_without_renaming` the file has its final name, and the run's close deletes it in delete mode.
+- The run ends with exit code 69, which a scheduler may try again.
+- `createExclusive()` writes nothing to its file, and a refused close fails it.
+
+The statuses are driven against the real library in `apps/cli/test/unit/connection/sftpFatalInflight.test.ts`, and as whole runs in `apps/cli/test/integration/backendAgnostic/sftpUnusableReply.test.ts`.
+
 ### What these bounds assume of ssh2
 
 The bounds above reach past the public `ssh2-sftp-client` API and drive ssh2 internals directly, so they rest on assumptions about ssh2's internal behavior that an upgrade can silently break.

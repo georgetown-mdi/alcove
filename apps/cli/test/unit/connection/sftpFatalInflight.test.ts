@@ -423,6 +423,79 @@ describe("malformed in-flight SFTP reply", () => {
     });
   });
 
+  describe("a put the server refuses after its file is open", () => {
+    const REFUSALS = [
+      { status: 3, message: "Permission denied", attempts: 1 },
+      { status: 4, message: "Failure", attempts: 6 },
+      { status: 14, message: "No space left on device", attempts: 1 },
+      { status: 15, message: "Disk quota exceeded", attempts: 1 },
+    ];
+
+    const sendsTwoWrites = Buffer.alloc(40_000, 1);
+
+    beforeEach(() => srv.sessionControls.requests.reset());
+
+    test.each(
+      (
+        [
+          ["first write", "WRITE", 1],
+          ["second write", "WRITE", 2],
+          ["close", "CLOSE", 1],
+        ] as const
+      ).flatMap(([refused, request, nth]) =>
+        REFUSALS.map((refusal) => ({ ...refusal, refused, request, nth })),
+      ),
+    )(
+      "status $status to the $refused fails it with that status, after $attempts attempt(s)",
+      async ({ status, message, attempts, request, nth }) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        let inThisFile = 0;
+        srv.inject.answerInstead = ({ op }) => {
+          if (op === "OPEN") inThisFile = 0;
+          if (op !== request || ++inThisFile !== nth) return undefined;
+          return { status, message };
+        };
+        const err = await adapter
+          .put(sendsTwoWrites, remote("/file"))
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(Error);
+        expect(err).not.toBeInstanceOf(UsageError);
+        expect(err).toMatchObject({ code: status });
+        expect(sanitizeErrorForDisplay(err)).toContain(message);
+        expect(sanitizeErrorForDisplay(err)).toContain(remote("/file"));
+        expect(srv.sessionControls.requests.read().receivedByOp.OPEN).toBe(
+          attempts,
+        );
+        srv.inject.answerInstead = null;
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
+
+    test("a write refused once with a failure is sent again, and the file is whole", async () => {
+      const adapter = await connectAdapter(srv);
+      adapters.push(adapter);
+      answerOnce("WRITE", "failure");
+      await adapter.put(sendsTwoWrites, remote("/file"));
+      expect(await fsp.readFile(path.join(backingNamespace, "file"))).toEqual(
+        sendsTwoWrites,
+      );
+      expect(adapter.transportRetryCount).toBe(1);
+    });
+
+    test("createExclusive() fails on a failure to its CLOSE", async () => {
+      const adapter = await connectAdapter(srv);
+      adapters.push(adapter);
+      await fsp.rm(path.join(backingNamespace, "refused-lock.json"), {
+        force: true,
+      });
+      answerOnce("CLOSE", "failure");
+      await expect(
+        adapter.createExclusive(remote("/refused-lock.json")),
+      ).rejects.toMatchObject({ code: 4 });
+    });
+  });
+
   describe("an open answered with a well-formed reply of another type", () => {
     const WRONG_TYPES = ["name", "attrs", "ok"] as const;
 

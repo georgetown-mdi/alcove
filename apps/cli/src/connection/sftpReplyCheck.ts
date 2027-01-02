@@ -1,7 +1,8 @@
 // Checks that what an SFTP server answers a request with is a reply of the
 // type that request draws. ssh2 gives a callback the contents of any
 // well-formed reply as its value, and ssh2-sftp-client and ssh2's own file
-// streams read a callback without an error as success.
+// streams read a callback without an error as success. And makes a put fail
+// where one of its writes did.
 // Re-verify on any bump: docs/spec/SFTP_STACK.md.
 
 import { unusableReplyError } from "./sftpLivenessGuard";
@@ -46,13 +47,13 @@ const REPLY_CHECKS: Record<string, (...reply: unknown[]) => boolean> = {
  * wrapper. The check is on the request itself, because ssh2's `write` drops
  * the reply before its callback.
  *
- * A write that fails so fails the close of its file too, the error by which
- * ssh2's write stream fails the whole put.
+ * The error of the first write to a file that fails, by a status or so, becomes
+ * that of the file's close too, which is the one that fails the whole put.
  */
 export function refuseUnusableReplies(sftp: object): void {
   const requests = sftp as SftpRequestTable;
   const methods = sftp as Record<string, unknown>;
-  const unwrittenHandles = new WeakSet<object>();
+  const failedWrites = new WeakMap<object, unknown>();
   for (const [method, isUsable] of Object.entries(REPLY_CHECKS)) {
     const send = methods[method];
     if (typeof send !== "function" || requests._requests === undefined)
@@ -69,21 +70,19 @@ export function refuseUnusableReplies(sftp: object): void {
       const [target] = args;
       const handle = Buffer.isBuffer(target) ? target : undefined;
       request.cb = (err, ...reply) => {
-        const unwritten =
-          method === "close" &&
-          handle !== undefined &&
-          unwrittenHandles.has(handle);
-        if (!unwritten && (err || isUsable(...reply))) {
-          deliver(err, ...reply);
-          return;
-        }
-        if (method === "write" && handle !== undefined)
-          unwrittenHandles.add(handle);
-        deliver(
-          Object.assign(new Error("a reply of the wrong type"), {
+        let failure = err;
+        if (!err && !isUsable(...reply))
+          failure = Object.assign(new Error("a reply of the wrong type"), {
             code: UNUSABLE_REPLY_CODE,
-          }),
-        );
+          });
+        if (handle !== undefined) {
+          const failedWrite = failedWrites.get(handle);
+          if (method === "close") failure = failedWrite ?? failure;
+          else if (method === "write" && failure && !failedWrite)
+            failedWrites.set(handle, failure);
+        }
+        if (failure) deliver(failure);
+        else deliver(err, ...reply);
       };
     };
   }
