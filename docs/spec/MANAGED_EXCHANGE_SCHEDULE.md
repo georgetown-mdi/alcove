@@ -117,7 +117,7 @@ refusing it would block the form's other edits -- a label, a max-age policy -- o
 a value the operator never typed. Only a width the operator changes takes entry's
 bounds and the whole-hour rule the field asks for.
 
-One cross-field condition is **reported rather than refused**. When
+Two cross-field conditions are **reported rather than refused**. First, when
 [`tokenMaxAgeDays`](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs) is set and `intervalDays` is at or
 past it, the stored secret lapses before the window that would have refreshed
 it -- the partnership stops on a lapsed credential and recovery is a re-invite.
@@ -125,6 +125,12 @@ Entry states that in the bound's own terms ("must run or be renewed within N
 days") and leaves the save available, since an operator who renews by hand is
 entitled to the cadence. The policy remains opt-in and off by default, so the
 condition is unreachable for an exchange that set no bound.
+
+Second, where the first condition does not hold of the saved schedule, its next
+window opens at or after the record's `expires`. This is read from the saved
+schedule, not from what is typed, and the **Run schedule** section states it
+outside the form. It is not reported of a secret that has already expired, nor
+while a window is open that no run has succeeded in.
 
 ### Every admitted schedule renders
 

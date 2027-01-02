@@ -618,7 +618,7 @@ export function nextWindowPastExpiry(
   if (managedExchangeLapsed({ expires }, now)) return undefined;
   const expiresAt = new Date(expires);
   if (upcoming.opensAtMs < expiresAt.getTime()) return undefined;
-  return `The shared secret expires ${dateTimeLabel(expiresAt)}, and the next run window opens ${upcoming.opensAt}. Run this exchange before it expires, or set an earlier first window under Run schedule.`;
+  return `The shared secret expires ${dateTimeLabel(expiresAt)}, and the next run window opens ${upcoming.opensAt}. Run this exchange before it expires, or change the schedule so that a window opens before then.`;
 }
 
 /** The title over {@link nextWindowPastExpiry}'s message. */

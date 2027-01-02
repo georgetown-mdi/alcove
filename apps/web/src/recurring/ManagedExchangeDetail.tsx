@@ -814,6 +814,7 @@ function ScheduleEditor({
           mb="sm"
         >
           {typedCadenceProblem}
+          <OpensSection />
         </Alert>
       )}
       {schedule.enabled && managedSftpRunTarget(record) !== undefined && (

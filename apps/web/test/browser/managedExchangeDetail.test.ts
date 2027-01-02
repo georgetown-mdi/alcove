@@ -5045,14 +5045,26 @@ describe("the sections of the page closed on arrival", () => {
       expiresInDays === undefined
         ? undefined
         : new Date(Date.now() + expiresInDays * DAY).toISOString();
-    renderClosed(
-      {},
-      {
-        schedule: { ...weekly, anchor, nextWindow: anchor, intervalDays },
-        ...(limit !== undefined ? { tokenMaxAgeDays: limit } : {}),
-        ...(expires !== undefined ? { expires } : {}),
-      },
-    );
+    const held = record("inviter", {
+      schedule: { ...weekly, anchor, nextWindow: anchor, intervalDays },
+      ...(limit !== undefined ? { tokenMaxAgeDays: limit } : {}),
+      ...(expires !== undefined ? { expires } : {}),
+    });
+    const show = (shown: ManagedExchangeRecord) =>
+      app.render(
+        managedDetail({
+          record: shown,
+          shownFailures: [],
+          host: {
+            saveLocalFields: async (edits) => {
+              const next = await savedOver(held, edits, []);
+              show(next);
+              return next;
+            },
+          },
+        }),
+      );
+    show(held);
     return { anchor, expires };
   }
 
@@ -5113,13 +5125,34 @@ describe("the sections of the page closed on arrival", () => {
     expect(shownWarnings(BETWEEN_RUNS)).toEqual({ inForm: 0, outside: 0 });
   });
 
+  test("a newly saved limit that the typed cadence passes opens the form", async () => {
+    renderScheduled(7, 60);
+    await openSections("Change the schedule");
+    await page.getByLabelText("A window opens every (days)").fill("30");
+    await clickSettled(toggle("Change the schedule"));
+    await expect
+      .element(toggle("Change the schedule"))
+      .toHaveAttribute("aria-expanded", "false");
+
+    await openSections("Local settings");
+    await page.getByLabelText("Days of inactivity").fill("10");
+    await page.getByRole("button", { name: "Save settings" }).click();
+
+    await expect
+      .element(toggle("Change the schedule"))
+      .toHaveAttribute("aria-expanded", "true");
+    await expect
+      .poll(() => shownWarnings(BETWEEN_RUNS))
+      .toEqual({ inForm: 1, outside: 0 });
+  });
+
   test("a first window at or past the expiry is said outside the form", async () => {
     const { anchor, expires } = renderScheduled(7, 30, { opensInDays: 60 });
     await expect.element(page.getByText(BEFORE_NEXT_RUN)).toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          `The shared secret expires ${dateTimeLabel(new Date(expires!))}, and the next run window opens ${dateTimeLabel(new Date(anchor))}. Run this exchange before it expires, or set an earlier first window under Run schedule.`,
+          `The shared secret expires ${dateTimeLabel(new Date(expires!))}, and the next run window opens ${dateTimeLabel(new Date(anchor))}. Run this exchange before it expires, or change the schedule so that a window opens before then.`,
           { exact: true },
         ),
       )
