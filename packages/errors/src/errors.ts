@@ -274,9 +274,10 @@ function refusalCauseChain(
 
 /**
  * A local-configuration fault whose message, and that of any `cause`, contains
- * only this operator's own content, so the web's actionable "config" alert may
- * show it verbatim; docs/spec/CLI_EVENTS.md names the one that quotes a folder
- * name a partner may have chosen, which its display escapes. The alert
+ * only what this operator's own files and commands hold, so the web's
+ * actionable "config" alert may show it verbatim. An acceptance can have copied
+ * a name in those files from the partner, and the display escapes it
+ * (docs/spec/CLI_EVENTS.md, Error categories). The alert
  * keys on this type, not on any {@link UsageError}: a refusal whose message can
  * contain partner-influenced text stays outside it, as `assertPayloadSendDisclosed`
  * does. Membership does not imply phase. Every construction site is enumerated by
