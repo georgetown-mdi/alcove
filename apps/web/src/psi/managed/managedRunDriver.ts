@@ -103,6 +103,7 @@ import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSentColumnsEditable } from "./managedRecordTerms";
+import { noteManagedRunCaller } from "./managedWindowRuns";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 
 import {
@@ -371,6 +372,7 @@ export function runManagedExchangeInBrowser(
   // The owner's abort is forwarded past the run's end too: the close drains
   // after the run yields its outputs, and a cancel still has to cut it.
   const stop = new AbortController();
+  noteManagedRunCaller(stop, config.signal);
   const forwardOwnerAbort = () => stop.abort(config.signal.reason);
   if (config.signal.aborted) forwardOwnerAbort();
   else

@@ -132,8 +132,11 @@ waiting run and enroll"). **Stop this run**, which the exchange's page offers fo
 a run the operator started, in place of **Run exchange**, and not for a
 scheduled one, and the removal of the
 exchange in the run's own window, make the same stop with no operation to
-follow. The run decides whether the stop lands, not the page. Each run has its
-own stop, and is listed in its window's runs from taking the lock to releasing
+follow. The run decides whether the stop lands, not the page. The page reads
+where the run stands at an interval, so for a moment after the key exchange
+starts it can still say that the run waits, and a **Stop this run** made then is
+recorded as `"cancelled"` although none of this party's data was sent. Each run
+has its own stop, and is listed in its window's runs from taking the lock to releasing
 it (`apps/web/src/psi/managed/managedWindowRuns.ts`).
 Inside the lock, immediately before its key exchange starts, where a responder
 run writes the [rotation-in-flight marker](#the-rotation-in-flight-marker),

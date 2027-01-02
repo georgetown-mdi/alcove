@@ -88,6 +88,10 @@ import {
   readUnfiledDisclosures,
 } from "../../../src/psi/unfiledDisclosureStore.js";
 import {
+  enterManagedWindowRun,
+  managedWindowRunStartedWith,
+} from "../../../src/psi/managed/managedWindowRuns.js";
+import {
   managedRelayRegistrarForRun,
   registerRotatedManagedRelayKey,
   retryPendingManagedRelayRegistration,
@@ -618,6 +622,23 @@ afterEach(() => {
 });
 
 describe("runManagedExchangeInBrowser", () => {
+  test("gives the run a controller of its own, known by the caller's signal", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const { signal } = new AbortController();
+
+    await runDriver(signal);
+
+    const stop = vi.mocked(runManagedRerun).mock.calls[0][2]?.stop;
+    const listed = enterManagedWindowRun(RECORD.id, stop!);
+    expect(managedWindowRunStartedWith(RECORD.id, signal)).toBe(true);
+    expect(
+      managedWindowRunStartedWith(RECORD.id, new AbortController().signal),
+    ).toBe(false);
+    listed.release();
+  });
+
   test.each(SIDE_VECTORS)(
     "authenticates a stored $side in the vector's $handshakeRole role",
     async ({ side, handshakeRole }) => {

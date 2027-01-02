@@ -26,6 +26,7 @@ import { holdAppShellUpdateHere } from "@utils/appShellUpdateHold";
 import {
   ManagedRunStoppedError,
   cutManagedWindowRun,
+  managedWindowRunStartedWith,
   stopWaitingManagedWindowRun,
 } from "@psi/managed/managedWindowRuns";
 
@@ -540,8 +541,9 @@ export async function clearHeldRuns(
  * started in this window included, and drop every run's files. A run past that
  * point goes on, and holds nothing once it ends, unless the removal said it
  * stops the run (`saidItStops`): the run has met its partner since, and is cut.
- * A run the person started is left once its exchange is over; a scheduled one
- * is cut until it releases the lock.
+ * The run listed is left only where it is one the person started whose exchange
+ * is over; any other is cut until it releases the lock, beside an earlier run
+ * still writing its files too.
  */
 export function dropRunsOfRemovedExchange(
   id: string,
@@ -552,7 +554,9 @@ export function dropRunsOfRemovedExchange(
     saidItStops &&
     listed === "exchanging" &&
     !runsOf(id).some(
-      (run) => run.underWay && !managedRunStoppable(run.shown.state),
+      (run) =>
+        !managedRunStoppable(run.shown.state) &&
+        managedWindowRunStartedWith(id, run.stop.signal),
     )
   )
     cutManagedWindowRun(id);

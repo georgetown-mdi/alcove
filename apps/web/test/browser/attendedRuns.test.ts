@@ -20,8 +20,11 @@ import {
   deleteManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { clearParkedResults, readParkedResults } from "@psi/parkedResultsStore";
+import {
+  enterManagedWindowRun,
+  noteManagedRunCaller,
+} from "@psi/managed/managedWindowRuns";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { enterManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import { flushPendingUpdates } from "./renderApp";
 
@@ -398,14 +401,36 @@ describe("removing the exchange", () => {
   });
 
   test("leaves a run whose exchange with the partner is over to finish", () => {
-    const stop = new AbortController();
-    const listed = enterManagedWindowRun(id, stop);
     const run = beginAttendedRun(id);
+    const stop = new AbortController();
+    noteManagedRunCaller(stop, run.signal);
+    const listed = enterManagedWindowRun(id, stop);
     listed.enterKeyExchange();
     run.exchangeEnded();
     dropRunsOfRemovedExchange(id, true);
     expect(stop.signal.aborted).toBe(false);
     listed.release();
     run.end();
+  });
+
+  test("cuts a scheduled run while an earlier run of the person's still writes its files", () => {
+    const earlier = beginAttendedRun(id);
+    const own = new AbortController();
+    noteManagedRunCaller(own, earlier.signal);
+    const ownListed = enterManagedWindowRun(id, own);
+    ownListed.enterKeyExchange();
+    earlier.exchangeEnded();
+    ownListed.release();
+    const scheduled = new AbortController();
+    const listed = enterManagedWindowRun(id, scheduled);
+    listed.enterKeyExchange();
+
+    dropRunsOfRemovedExchange(id, true);
+
+    expect(scheduled.signal.aborted).toBe(true);
+    expect(earlier.signal.aborted).toBe(false);
+    expect(own.signal.aborted).toBe(false);
+    listed.release();
+    earlier.end();
   });
 });

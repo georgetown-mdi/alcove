@@ -41,6 +41,28 @@ interface WindowRunState {
 
 const windowRuns = new Map<string, WindowRunState>();
 
+/** The signal of the caller that started the run each controller belongs to. */
+const callerSignals = new WeakMap<AbortController, AbortSignal>();
+
+/** Note that `stop` is the controller of the run its caller started with
+ * `signal`, so that the caller can tell the run from another one listed here. */
+export function noteManagedRunCaller(
+  stop: AbortController,
+  signal: AbortSignal,
+): void {
+  callerSignals.set(stop, signal);
+}
+
+/** Whether this window's listed run of `id` is the one started with
+ * `signal`. */
+export function managedWindowRunStartedWith(
+  id: string,
+  signal: AbortSignal,
+): boolean {
+  const state = windowRuns.get(id);
+  return state !== undefined && callerSignals.get(state.stop) === signal;
+}
+
 /** A run's entry in this window's list, from taking the lock to releasing it. */
 export interface ManagedWindowRun {
   /**
