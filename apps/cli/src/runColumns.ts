@@ -1,6 +1,9 @@
 import { matchedFieldsWithColumns } from "@alcove/consent/invitationSummary";
 import { shownPath } from "@alcove/party-files/commandLine";
-import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
+import {
+  errnoClause,
+  withOwnPathMarked,
+} from "@alcove/party-files/ownPathError";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import {
   columnSettingsToSave,
@@ -416,7 +419,7 @@ function unsavedFoundText(
   const withReason =
     `${unsaved}, ${risk}: ` + sanitizeErrorForDisplay(withOwnPathMarked(err));
   if (err instanceof ConfigChangedError) return withReason;
-  const unwritable = err instanceof ConfigWriteError;
+  const unwritable = err instanceof ConfigWriteError && err.code !== undefined;
   const { edit, lines } = addLinesEdit(
     added,
     configPath,
@@ -425,7 +428,7 @@ function unsavedFoundText(
   );
   return (
     (unwritable
-      ? `${unsaved} in ${redactAndRenderWarning(err.named)} (${err.code}), ` +
+      ? `${unsaved} in ${redactAndRenderWarning(err.named)}${errnoClause(err)}, ` +
         `${risk}. To stop this warning, make the file and its folder ` +
         `writable, or, if you keep it read-only, ${edit}.`
       : `${withReason}\n` +
@@ -443,14 +446,14 @@ function unsavedText(add: StatedColumnSettings, err: unknown): string {
       : add.metadata !== undefined
         ? ["the columns it used", "choose other columns"]
         : ["how it cleaned its columns", "clean them another way"];
-  if (!(err instanceof ConfigWriteError))
+  if (!(err instanceof ConfigWriteError) || err.code === undefined)
     return (
       `This exchange is complete, but ${what} could not be saved, so a later ` +
       `run may ${later}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`
     );
   return (
     `This exchange is complete, but ${what} could not be saved in ` +
-    `${redactAndRenderWarning(err.named)} (${err.code}), so a later run may ` +
+    `${redactAndRenderWarning(err.named)}${errnoClause(err)}, so a later run may ` +
     `${later}. To stop this warning, make the file and its folder writable, ` +
     `or, if you keep it read-only, add the ${blocks.join(" and ")} ` +
     `${blocks.length > 1 ? "blocks" : "block"} to it: see ` +

@@ -1632,7 +1632,7 @@ Describe 'The setup flow, driven against a stub engine' {
             $script:MountWriteDenied = @(
                 'OK: /rendezvous is readable.',
                 'OK: the mount and the network checks agree on this folder.',
-                'FAIL: could not write and rename in this folder (EACCES).',
+                'FAIL: could not write and rename in this folder (permission denied, EACCES).',
                 'MEANING: the mount reached a folder but Alcove cannot write in it. Either',
                 '         the account this container runs as does not own the folder, or it',
                 '         can open the folder but not create files in it, or the share is out',
@@ -1645,7 +1645,7 @@ Describe 'The setup flow, driven against a stub engine' {
                 '',
                 'NOT READY YET - follow the ACTION lines above and run this again.')
             $script:MountUnreadable = @(
-                'FAIL: /rendezvous could not be read (ENOENT).',
+                'FAIL: /rendezvous could not be read (no such file or directory, ENOENT).',
                 'MEANING: the folder the exchange runs in is not there, or is not a directory',
                 '         this process can list. Nothing about the share itself has been',
                 '         established.',

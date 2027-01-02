@@ -21,10 +21,9 @@ import { markOwnValue } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderWarning,
   redactPrivateKeyMaterial,
-  sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
-import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -793,7 +792,7 @@ function warnOfUnfinishedRun(params: {
   } catch (err) {
     log.warn(
       `the note an earlier version of Alcove left at ${shownPath(notePath)} ` +
-        `could not be removed (${sanitizeErrorForDisplay(withOwnPathMarked(err))}). ` +
+        `could not be removed${errnoClause(err)}. ` +
         "Delete it, or the next run warns of the same earlier run again.",
     );
   }

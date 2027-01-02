@@ -5,6 +5,7 @@ import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 import {
   keepOperatorSuppliedText,
+  messageOfError,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
@@ -16,7 +17,12 @@ import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
 import type { Document, Node } from "yaml";
 
 import { writeFileInPlace } from "./fileUtils.ts";
-import { systemRealPath } from "./realPath.ts";
+import {
+  errnoClause,
+  isSystemCallError,
+  namesOwnPath,
+} from "./ownPathError.ts";
+import { resolvedPath, systemRealPath } from "./realPath.ts";
 
 // Reading a party's configuration file as a YAML document and writing it back
 // in place, so the lines an edit does not change keep their bytes.
@@ -51,11 +57,6 @@ function configFileMessage(configPath: string, rest: string) {
   return messageWithOperatorText`config file ${operatorSuppliedText(configPath)} ${rest}`;
 }
 
-/** An errno code as a read-failure message states it: " (EACCES)", or nothing. */
-export function errnoClause(code: string | undefined): string {
-  return code === undefined ? "" : ` (${code})`;
-}
-
 /**
  * The refusal for a configuration file that cannot be read, keeping the errno
  * `code` alone since the fs message repeats the path unmarked. A
@@ -76,13 +77,12 @@ function readConfigText(configPath: string): string {
   try {
     return fs.readFileSync(configPath, "utf8");
   } catch (err: unknown) {
-    const code = (err as NodeJS.ErrnoException).code;
     const message = configFileMessage(
       configPath,
-      `could not be read${errnoClause(code)}`,
+      `could not be read${errnoClause(err)}`,
     );
     throw keepOperatorSuppliedText(
-      new ConfigReadError(message.text, code),
+      new ConfigReadError(message.text, (err as NodeJS.ErrnoException).code),
       message,
     );
   }
@@ -90,24 +90,27 @@ function readConfigText(configPath: string): string {
 
 /**
  * The refusal for a configuration file that cannot be rewritten in place
- * ({@link writeConfigInPlace}), keeping the errno `code` alone as
- * {@link ConfigReadError} does, and `fault`, the message's first sentence
- * without its remedy and closing period, for a caller that states its own.
- * `fault` marks the path and the link target as the operator's, as `named`
- * does: the path, followed by the file it links to where it is a link.
+ * ({@link writeConfigInPlace}), keeping the errno `code` of a failed file
+ * system call alone, as {@link ConfigReadError} does, and `fault`, which names
+ * the file once and says what went wrong, without a closing period. With a
+ * `code` the message adds a remedy to `fault`, for a caller that states its
+ * own to leave out; without one the message is `fault`. `fault` marks the
+ * path and the link target as the operator's, as `named` does: the path,
+ * followed by the file it links to where it is a link.
  */
 export class ConfigWriteError extends UsageError {
-  readonly code: string;
+  readonly code: string | undefined;
   readonly fault: MessageWithOperatorText;
   readonly named: MessageWithOperatorText;
 
   constructor(
     message: string,
-    code: string,
+    code: string | undefined,
     fault: MessageWithOperatorText,
     named: MessageWithOperatorText,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.code = code;
     this.fault = fault;
     this.named = named;
@@ -122,13 +125,14 @@ const RUN_AGAIN = "run the command again";
  * one write every command editing the file makes ({@link writeFileInPlace}):
  * through a symlink to the file it names, leaving the link in place, keeping
  * the file's permission bits and adding none. A file the write would create is
- * owner-only. `again` is the step the refusal ends on, once the file is
- * writable.
+ * owner-only. `again` is the step the refusal of a failed file system call
+ * ends on, once the file is writable.
  *
- * @throws {ConfigWriteError} naming the file, and the file a link names, where
- *   the file or its directory cannot be written; the file is left as it was,
- *   except where flushing its folder fails after the rename, when it already
- *   holds the new content.
+ * @throws {ConfigWriteError} for every failure, naming the file, and the file
+ *   a link names; an access-list refusal, which names the file it resolves to,
+ *   is stated in its own words. The file is left as it was, except where
+ *   flushing its folder fails after the rename, when it already holds the new
+ *   content.
  */
 export function writeConfigInPlace(
   configPath: string,
@@ -138,16 +142,35 @@ export function writeConfigInPlace(
   try {
     writeFileInPlace(configPath, text);
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    // An access-list refusal from the temp-file create already names the file
-    // and states it unchanged.
-    if (typeof code !== "string") throw err;
     const target = linkTarget(configPath);
     const named =
       target === undefined
         ? messageWithOperatorText`${operatorSuppliedText(configPath)}`
         : messageWithOperatorText`${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}`;
-    const fault = messageWithOperatorText`config file ${named}${target === undefined ? "" : ","} could not be written (${code})`;
+    const unwritten = messageWithOperatorText`config file ${named}${target === undefined ? "" : ","} could not be written`;
+    if (!isSystemCallError(err)) {
+      const reason =
+        err instanceof Error
+          ? messageOfError(err)
+          : messageWithOperatorText`${String(err)}`;
+      const fault = namesOwnPath(reason, resolvedPath(configPath))
+        ? reason
+        : messageWithOperatorText`${unwritten}: ${reason}`;
+      throw keepOperatorSuppliedText(
+        new ConfigWriteError(
+          fault.text,
+          undefined,
+          fault,
+          named,
+          err instanceof Error && err.cause !== undefined
+            ? { cause: err.cause }
+            : undefined,
+        ),
+        fault,
+      );
+    }
+    const { code } = err;
+    const fault = messageWithOperatorText`${unwritten}${errnoClause(err)}`;
     const message = messageWithOperatorText`${fault}. Make that file and its folder writable by this user, then ${again}.`;
     throw keepOperatorSuppliedText(
       new ConfigWriteError(message.text, code, fault, named),
@@ -165,29 +188,6 @@ function linkTarget(configPath: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * What a caller that wraps its own error around a failure of
- * {@link editConfigInPlace} quotes of it, for the failures whose message the
- * path the wrapper already names would repeat: the errno code alone for a
- * read failure.
- */
-function failureText(err: unknown): string {
-  if (err instanceof ConfigReadError) return err.code ?? "read failed";
-  return err instanceof Error ? err.message : String(err);
-}
-
-/**
- * Where a wrapper reports a failure of {@link editConfigInPlace} on the file
- * at `configPath`: the path with {@link failureText} after it, or, for a
- * write failure, the path then the fault, which names the file a link names
- * as well.
- */
-export function failedAt(configPath: string, err: unknown) {
-  return err instanceof ConfigWriteError
-    ? messageWithOperatorText`${operatorSuppliedText(configPath)}: ${err.fault}`
-    : messageWithOperatorText`${operatorSuppliedText(configPath)} (${failureText(err)})`;
 }
 
 /**

@@ -98,7 +98,9 @@ describe("a folder on a drive Windows does not have", () => {
   test("doctor mount names the drive and the network path", () => {
     const { mount } = reports(FOLDER);
     expect(exists).toHaveBeenCalledWith("V:\\");
-    expect(mount.summary).toBe(`${FOLDER} could not be read (ENOENT).`);
+    expect(mount.summary).toBe(
+      `${FOLDER} could not be read (no such file or directory, ENOENT).`,
+    );
     expect(mount.meaning).toBe("this session has no drive V:.");
     expect(mount.action).toBe(STEP);
   });

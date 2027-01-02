@@ -9,6 +9,7 @@ import {
   markOwnValue,
   markOwnValues,
   messageFromReceivedSpans,
+  messageOfError,
   messageWithOperatorText,
   operatorUsageError,
   type MessageWithOperatorText,
@@ -639,6 +640,23 @@ describe("an own path in a relayed cause chain", () => {
     );
     expect(sanitizeErrorChainLinks(chain)[0]).toContain(
       "C:\\\\work\\\\results",
+    );
+  });
+});
+
+describe("messageOfError", () => {
+  it("keeps the operator's spans of a marked error in the message quoting it", () => {
+    const quoted = messageWithOperatorText`stopped: ${messageOfError(
+      operatorUsageError(
+        messageWithOperatorText`file ${operatorSuppliedText("a\\b")} at c\\d`,
+      ),
+    )}`;
+    expect(redactAndRenderWarning(quoted)).toBe("stopped: file a\\b at c\\\\d");
+  });
+
+  it("escapes the whole message of an error nobody marked", () => {
+    expect(redactAndRenderWarning(messageOfError(new Error("file a\\b")))).toBe(
+      "file a\\\\b",
     );
   });
 });

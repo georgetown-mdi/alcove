@@ -26,6 +26,7 @@ import type {
   OperatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -249,10 +250,6 @@ function outputFolderError(
   return operatorUsageError(message);
 }
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /**
  * Make sure the run can write its files in `output` before the partner is
  * contacted: a missing folder is created (recursively, and left in place if
@@ -272,7 +269,7 @@ export function preflightOutputFolder(
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
       throw outputFolderError(
         output,
-        `cannot be checked: ${errorText(err)}`,
+        `cannot be checked${errnoClause(err)}`,
         "Make the folder reachable, or name another folder as the output.",
       );
   }
@@ -282,7 +279,7 @@ export function preflightOutputFolder(
     } catch (err) {
       throw outputFolderError(
         output,
-        `cannot be created: ${errorText(err)}`,
+        `cannot be created${errnoClause(err)}`,
         "Create the folder, or name an existing writable folder as the output.",
       );
     }
@@ -296,10 +293,8 @@ export function preflightOutputFolder(
       "The output argument names the folder the run writes its result, " +
         "record, and receipt in: name a folder (for example ./).",
     );
-  const probe = pathInFolder(
-    output,
-    `.alcove-write-probe-${process.pid}-${crypto.randomUUID().slice(0, 8)}`,
-  );
+  const probeName = `.alcove-write-probe-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+  const probe = pathInFolder(output, probeName);
   let fd: number;
   try {
     fd = fs.openSync(
@@ -318,12 +313,12 @@ export function preflightOutputFolder(
   try {
     fs.rmSync(probe, { force: true });
   } catch (err) {
-    const removal = `the check could not remove its probe file ${probe}: ${errorText(err)}`;
+    const removal = `the check could not remove its probe file ${probeName}${errnoClause(err)}`;
     throw outputFolderError(
       output,
       writeError === undefined
         ? `was checked for write access, but ${removal}`
-        : `is not writable: ${errorText(writeError)}, and ${removal}`,
+        : `is not writable${errnoClause(writeError)}, and ${removal}`,
       `The probe file was left behind and can be deleted. Make sure the ` +
         `run's user can delete files in the folder, or name another folder ` +
         `as the output.`,
@@ -335,7 +330,7 @@ export function preflightOutputFolder(
 function notWritable(output: string, err: unknown): UsageError {
   return outputFolderError(
     output,
-    `is not writable: ${errorText(err)}`,
+    `is not writable${errnoClause(err)}`,
     "Restore write access to it - in a container, the folder's owner as " +
       "well as its permissions - or name another folder as the output.",
   );

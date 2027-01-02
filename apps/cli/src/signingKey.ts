@@ -30,6 +30,7 @@ import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
+import { isSystemCallError } from "@alcove/party-files/ownPathError";
 import {
   FileExistsError,
   warnIfHardLinked,
@@ -625,15 +626,8 @@ export async function resolveSigningIdentity(
  * other error as it is.
  */
 function keyWriteFailure(identityPath: string, err: unknown): unknown {
-  const { code, errno, syscall } = err as NodeJS.ErrnoException;
-  // A child process that did not start (`spawnSync whoami`) is no refusal of
-  // the folder.
-  if (
-    typeof code !== "string" ||
-    typeof syscall !== "string" ||
-    syscall.startsWith("spawn")
-  )
-    return err;
+  if (!isSystemCallError(err)) return err;
+  const { code, errno } = err;
   const reason = getSystemErrorMap().get(errno ?? 0)?.[1];
   const message = messageWithOperatorText`the signing key could not be written to ${operatorSuppliedText(
     identityPath,

@@ -14,12 +14,14 @@ import {
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   accessListCommandFailure,
   ownerOnlyTempPath,
   warnIfHardLinked,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { classifyKeyPath } from "./keyPathClassification";
@@ -57,7 +59,7 @@ function keyPathUncheckableError(
 ): UsageError {
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`;
+  )} cannot be checked${errnoClause(err)}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`;
   return operatorUsageError(message);
 }
 
@@ -146,6 +148,24 @@ function exitedNonZero(failure: unknown): boolean {
 }
 
 /**
+ * Why the write probe's check could not be made: the failure's own text, or,
+ * where that names the probe file, as the text of a command ended by a signal
+ * does, the signal or the error code alone.
+ */
+function uncheckedReason(
+  failure: unknown,
+  probePath: string,
+): MessageWithOperatorText {
+  const text = failure instanceof Error ? failure.message : String(failure);
+  if (!text.includes(path.basename(probePath)))
+    return messageWithOperatorText`: ${operatorSuppliedText(text)}`;
+  const { signal } = failure as { signal?: unknown };
+  return typeof signal === "string"
+    ? messageWithOperatorText`: the program that limits a file there to its owner was stopped (${signal})`
+    : messageWithOperatorText`${errnoClause(failure)}`;
+}
+
+/**
  * The refusal for the write probe's failure: a folder that cannot be written,
  * or read for the writer's directory flush; a volume that refused another step
  * of the save; or else a check that could not be made.
@@ -155,18 +175,15 @@ function probeFailureError(
   probePath: string,
   err: unknown,
 ): UsageError {
-  const { syscall, code, path: failedPath } = err as NodeJS.ErrnoException;
+  const { syscall, path: failedPath } = err as NodeJS.ErrnoException;
   const parentText = operatorSuppliedText(parent);
-  const errorText = operatorSuppliedText(
-    err instanceof Error ? err.message : String(err),
-  );
   if (syscall === "open" && failedPath === path.dirname(probePath))
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not readable: ${errorText}. Restore read permission on the directory before running the exchange; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not readable${errnoClause(err)}. Restore read permission on the directory before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   if (syscall !== undefined && FOLDER_WRITE_CALLS.has(syscall))
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${errorText}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not writable${errnoClause(err)}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   const command =
     err instanceof Error ? accessListCommandFailure(err) : undefined;
@@ -174,23 +191,18 @@ function probeFailureError(
     syscall === undefined
       ? exitedNonZero(command)
       : !syscall.startsWith("spawnSync");
-  if (!volumeRefused) {
-    const failure = command ?? err;
-    const failureText = operatorSuppliedText(
-      failure instanceof Error ? failure.message : String(failure),
-    );
+  if (!volumeRefused)
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} could not be checked: ${failureText}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} could not be checked${uncheckedReason(command ?? err, probePath)}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
     );
-  }
   // The writer's own access-list error is no system error, and its text gives
   // steps for a file that exists, which the probe's does not.
   const reason =
     syscall === undefined
       ? messageWithOperatorText`access to a file there could not be limited to its owner`
       : syscall === "link"
-        ? messageWithOperatorText`a hard link could not be made there (${code ?? "no error code"})`
-        : messageWithOperatorText`${errorText}`;
+        ? messageWithOperatorText`a hard link could not be made there${errnoClause(err)}`
+        : messageWithOperatorText`a file could not be saved there${errnoClause(err)}`;
   return operatorUsageError(
     messageWithOperatorText`key file parent directory ${parentText} is on a volume that cannot hold the key file safely: ${reason}. Choose a key file path on another volume before running the exchange; ${FAILS_AT_SAVE}.`,
   );
@@ -346,7 +358,7 @@ export function preflightKeyFilePath(
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
       throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} is not accessible${errnoClause(err)}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`,
       );
     const drive = missingDrive(parent);
     if (drive !== undefined)
@@ -368,12 +380,12 @@ export function preflightKeyFilePath(
       let hint = "";
       try {
         if (fs.lstatSync(parent).isSymbolicLink())
-          hint = " (path is a symbolic link, possibly dangling)";
+          hint = ": it is a symbolic link, possibly dangling";
       } catch {
         /* lstat failure: parent truly absent; default message applies. */
       }
       throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AT_SAVE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} cannot be created${errnoClause(createErr)}${hint}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AT_SAVE}.`,
       );
     }
     if (!afterCreatingParent)

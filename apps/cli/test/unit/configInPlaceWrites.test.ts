@@ -2,14 +2,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { UsageError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  ConfigWriteError,
+  writeConfigInPlace,
+} from "@alcove/party-files/configInPlaceEdit";
 import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
+import { windowsProgramPath } from "@alcove/party-files/windowsPrograms";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { refuseLocalWriteFault } from "../../src/commands/provision";
@@ -24,6 +30,23 @@ import {
   persistStatedPayloadSend,
   persistTermsUpdate,
 } from "../../src/config";
+
+// Answers a program the writer starts, in place of running it, where a test
+// sets one: a builtin module's namespace cannot be spied on.
+const programs = vi.hoisted(() => ({
+  answer: undefined as undefined | ((file: string) => string),
+}));
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    execFileSync: (...args: Parameters<typeof actual.execFileSync>) =>
+      programs.answer === undefined
+        ? actual.execFileSync(...args)
+        : programs.answer(args[0]),
+  };
+});
 
 // Every command that edits alcove.yaml in place writes it by one rule
 // (docs/spec/CREDENTIAL_STORAGE.md, "Rewriting the configuration in place"):
@@ -319,6 +342,165 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         ),
       );
       expectNamesBoth(err, link, target, FILEDROP);
+    });
+  },
+);
+
+// A refusal that is no failed file system call: one raised by the writer itself
+// over the file the path resolves to, or a program that did not start.
+describe.skipIf(process.platform === "win32")(
+  "a write that no file system call failed names the file once",
+  () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+    afterEach(() => {
+      Object.defineProperty(process, "platform", platform);
+      programs.answer = undefined;
+    });
+
+    /** macOS, where clearing the temp file's access list is refused. */
+    function refuseAccessListStrip(): void {
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      programs.answer = (file) => {
+        expect(file).toBe("/bin/chmod");
+        throw Object.assign(new Error("Command failed: /bin/chmod"), {
+          status: 1,
+        });
+      };
+    }
+
+    /** Windows, where the command that names the user gives nothing. */
+    function nameNoUser(): void {
+      Object.defineProperty(process, "platform", { value: "win32" });
+      programs.answer = (file) => {
+        expect(file).toBe(windowsProgramPath("whoami"));
+        return "";
+      };
+    }
+
+    /** Windows, where the command that names the user does not start. */
+    function startNoProgram(): string {
+      const whoami = windowsProgramPath("whoami");
+      const message = `spawnSync ${whoami} ENOENT`;
+      Object.defineProperty(process, "platform", { value: "win32" });
+      programs.answer = () => {
+        throw Object.assign(new Error(message), {
+          code: "ENOENT",
+          syscall: `spawnSync ${whoami}`,
+          path: whoami,
+        });
+      };
+      return message;
+    }
+
+    /** `source` in a file, by the path as typed and the file's real one. */
+    const TYPED: Record<
+      string,
+      (source: string) => { typed: string; real: string; whole: string }
+    > = {
+      "a relative path": (source) => {
+        const file = path.join(dir, "alcove.yaml");
+        fs.writeFileSync(file, source);
+        const typed = path.relative(process.cwd(), file);
+        return { typed, real: fs.realpathSync(file), whole: typed };
+      },
+      "a link": (source) => {
+        const { link, target } = linkedConfig(source);
+        const real = fs.realpathSync(target);
+        return { typed: link, real, whole: `${link}, a link to ${real},` };
+      },
+    };
+
+    const RECORDS = [
+      {
+        what: "the partner's fingerprint",
+        source: certificate(),
+        record: (file: string) => persistPartnerFingerprint(file, FINGERPRINT),
+        says: (fault: string) =>
+          `the fingerprint could not be recorded: ${fault}, so the run stops here.`,
+      },
+      {
+        what: "the payload columns",
+        source: FILEDROP,
+        record: (file: string) => persistFilledPayloadReceive(file, ["notes"]),
+        says: (fault: string) => `caused by: ${fault}`,
+      },
+    ];
+
+    const cases = Object.entries(TYPED).flatMap(([by, place]) =>
+      RECORDS.map((record) => ({ ...record, by, place })),
+    );
+
+    const timesNamed = (rendered: string) =>
+      rendered.split("alcove.yaml").length - 1;
+
+    test.each(cases)(
+      "an access list not cleared, recording $what by $by",
+      ({ source, record, says, place }) => {
+        const { typed, real } = place(source);
+        refuseAccessListStrip();
+        const rendered = sanitizeErrorForDisplay(thrownBy(() => record(typed)));
+        expect(rendered).toContain(
+          says(
+            `Could not clear extended ACLs on ${real}; inspect them with ` +
+              "`ls -le` and clear them manually with `chmod -N`",
+          ),
+        );
+        expect(timesNamed(rendered)).toBe(1);
+        expect(fs.readFileSync(real, "utf8")).toBe(source);
+      },
+    );
+
+    test.each(cases)(
+      "a user name command that gives nothing, recording $what by $by",
+      ({ source, record, says, place, by }) => {
+        const { typed, real, whole } = place(source);
+        nameNoUser();
+        const rendered = sanitizeErrorForDisplay(thrownBy(() => record(typed)));
+        expect(rendered).toContain(
+          says(
+            `config file ${whole} could not be written: whoami returned an ` +
+              "empty string; cannot identify the current user for key file " +
+              "ACL operations",
+          ),
+        );
+        // A link's own path, and the file it names.
+        expect(timesNamed(rendered)).toBe(by === "a link" ? 2 : 1);
+        expect(fs.readFileSync(real, "utf8")).toBe(source);
+      },
+    );
+
+    test("a program that did not start is stated in its own words, with no step for the file", () => {
+      const { link, target } = linkedConfig(FILEDROP);
+      const message = startNoProgram();
+      const thrown = thrownBy(() => writeConfigInPlace(link, FILEDROP));
+      expect(thrown).toBeInstanceOf(ConfigWriteError);
+      expect((thrown as ConfigWriteError).code).toBeUndefined();
+      expect((thrown as Error).message).toBe(
+        `config file ${link}, a link to ${fs.realpathSync(target)}, could ` +
+          `not be written: ${message}`,
+      );
+      expect(fs.readFileSync(target, "utf8")).toBe(FILEDROP);
+    });
+
+    test("an access list not cleared keeps the failure as its cause", () => {
+      const { link } = linkedConfig(FILEDROP);
+      refuseAccessListStrip();
+      expect(
+        sanitizeErrorForDisplay(
+          thrownBy(() => writeConfigInPlace(link, FILEDROP)),
+        ),
+      ).toContain("caused by: Command failed: /bin/chmod");
+    });
+
+    test.each(WRITERS)("$name: an access list not cleared", (writer) => {
+      const { link, target } = linkedConfig(writer.source);
+      refuseAccessListStrip();
+      const thrown = thrownBy(() => writer.write(link));
+      expect(thrown).toBeInstanceOf(UsageError);
+      const rendered = sanitizeErrorForDisplay(thrown);
+      expect(rendered).toContain(fs.realpathSync(target));
+      expect(timesNamed(rendered)).toBe(1);
     });
   },
 );

@@ -68,6 +68,7 @@ import {
 } from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
+  messageOfError,
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -116,7 +117,13 @@ import {
   removeOpenTempFiles,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
-import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
+import {
+  errnoClause,
+  isSystemCallError,
+  namesOwnPath,
+  withOwnPathMarked,
+} from "@alcove/party-files/ownPathError";
+import { resolvedPath } from "@alcove/party-files/realPath";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -1252,6 +1259,32 @@ async function openRunTransport(params: {
 }
 
 /**
+ * A failed write to the key store as a log line states it: the `store`, and
+ * the `clause` saying why, which ends the line. A failed system call is stated
+ * by its words and code, and any other failure in its own words. Where those
+ * name the key file, as an access-list refusal does, `store` leaves out the
+ * path.
+ */
+function keyStoreWriteFailure(
+  keyStore: KeyStore,
+  err: unknown,
+): { store: string; clause: string } {
+  const { lead, noun } = keyStoreWords(keyStore.kind);
+  const namesKeyFile =
+    keyStore.kind === "file" &&
+    err instanceof Error &&
+    namesOwnPath(messageOfError(err), resolvedPath(keyStore.location));
+  return {
+    store: namesKeyFile
+      ? `the ${noun}`
+      : `${lead}${shownPath(keyStore.location)}`,
+    clause: isSystemCallError(err)
+      ? errnoClause(err)
+      : `: ${sanitizeErrorForDisplay(err)}`,
+  };
+}
+
+/**
  * Remove the rotation-in-flight marker after a run whose recorded outcome
  * leaves nothing for the next run to report: a key exchange that failed
  * closed, whose failure is what the operator reads, or a responder's run that
@@ -1268,11 +1301,10 @@ async function clearRotationInFlightMarker(
   try {
     await keyStore.clearRotationInFlight(sharedSecret);
   } catch (err) {
-    const location = shownPath(keyStore.location);
+    const { store, clause } = keyStoreWriteFailure(keyStore, err);
     log.info(
-      `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
-        "key exchange as in flight, because removing " +
-        `that record failed: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
+      `${store} still records this key exchange as in flight, because ` +
+        `removing that record failed${clause}`,
     );
   }
 }
@@ -1668,11 +1700,9 @@ async function authenticateRun(params: {
             keyStore.kind,
             failure,
           );
-          const location = shownPath(keyStore.location);
+          const { store, clause } = keyStoreWriteFailure(keyStore, failure);
           log.warn(
-            "could not remove the previous shared secret from " +
-              `${keyStoreWords(keyStore.kind).lead}${location}: ` +
-              sanitizeErrorForDisplay(withOwnPathMarked(failure)),
+            `could not remove the previous shared secret from ${store}${clause}`,
           );
         }
       },

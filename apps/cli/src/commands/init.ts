@@ -9,6 +9,7 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "@alcove/standardization/inferDateInputFormat";
 import {
+  messageOfError,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
@@ -19,6 +20,11 @@ import {
   detectFileConflicts,
   FileExistsError,
 } from "@alcove/party-files/fileUtils";
+import {
+  errnoClause,
+  isSystemCallError,
+  namesOwnPath,
+} from "@alcove/party-files/ownPathError";
 
 import {
   configPlaceholderFields,
@@ -235,10 +241,7 @@ export async function handler(argv: Arguments): Promise<void> {
           )} after the overwrite check; refusing to overwrite it unprompted. Re-run to decide.`;
           throw operatorUsageError(appeared);
         }
-        const message = messageWithOperatorText`could not write ${operatorSuppliedText(
-          configFile,
-        )}: ${err instanceof Error ? err.message : String(err)}`;
-        throw operatorUsageError(message);
+        throw templateWriteFailure(configFile, err);
       }
 
       log.info(
@@ -249,6 +252,25 @@ export async function handler(argv: Arguments): Promise<void> {
   } finally {
     closeLogging?.();
   }
+}
+
+/**
+ * The refusal of a template that could not be written to `configFile`. An
+ * access list that could not be set is refused in the writer's own words,
+ * which name the file and the remedy.
+ */
+function templateWriteFailure(configFile: string, err: unknown): UsageError {
+  const unwritten = messageWithOperatorText`could not write ${operatorSuppliedText(configFile)}`;
+  if (isSystemCallError(err) || !(err instanceof Error))
+    return operatorUsageError(
+      messageWithOperatorText`${unwritten}${errnoClause(err)}`,
+    );
+  const reason = messageOfError(err);
+  return operatorUsageError(
+    namesOwnPath(reason, configFile)
+      ? reason
+      : messageWithOperatorText`${unwritten}: ${reason}`,
+  );
 }
 
 /**

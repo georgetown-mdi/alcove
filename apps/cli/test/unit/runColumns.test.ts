@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -10,6 +10,7 @@ import { getDefaultStandardization } from "@alcove/standardization/builtInStanda
 import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { prepareForExchange } from "@alcove/exchange/exchange";
+import * as fileUtils from "@alcove/party-files/fileUtils";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 
@@ -84,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -486,7 +488,7 @@ describe("what a completed run saves and prints", () => {
           printed: [],
           warnings: [
             "This exchange is complete, but the columns and the cleaning it " +
-              `used could not be saved in ${configPath} (EACCES), so a later ` +
+              `used could not be saved in ${configPath} (permission denied, EACCES), so a later ` +
               "run may choose other columns. " +
               ways("metadata and standardization blocks"),
           ],
@@ -501,7 +503,7 @@ describe("what a completed run saves and prints", () => {
         expect(save({ stated: { metadata } }).warnings).toEqual([
           "This exchange is complete, but how it cleaned its columns could " +
             `not be saved in ${configPath}, a link to ` +
-            `${fs.realpathSync(target)} (EACCES), so a later run may clean ` +
+            `${fs.realpathSync(target)} (permission denied, EACCES), so a later run may clean ` +
             `them another way. ${ways("standardization block")}`,
         ]);
       });
@@ -992,7 +994,7 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       what: "gone",
       during: () => fs.rmSync(configPath),
       reason:
-        /could not be read \(ENOENT\)\. Make sure it is there and can be read before the next run\.$/,
+        /could not be read \(no such file or directory, ENOENT\)\. Make sure it is there and can be read before the next run\.$/,
     },
   ])(
     "is not added to a file that is $what, and the warning gives no lines",
@@ -1086,7 +1088,7 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       expect(printed).toEqual([]);
       expect(warnings).toEqual([
         "This exchange is complete, but the column it found by its name, date " +
-          `of birth (dob), could not be saved in ${configPath} (EACCES), so ` +
+          `of birth (dob), could not be saved in ${configPath} (permission denied, EACCES), so ` +
           "a later run may choose other columns. To stop this warning, make the file and its folder " +
           "writable, or, if you keep it read-only, add the lines in " +
           `${PROPOSED()} to it, each part where its note says.`,
@@ -1098,6 +1100,38 @@ describe("a column found by its name, in the configuration a run leaves", () => 
         withProposalPasted(read(), fs.readFileSync(PROPOSED(), "utf8")),
       );
       expectSettled();
+    },
+  );
+
+  test.each([
+    {
+      settings: "a column it found by name",
+      source: PLAIN,
+      unsaved: "the column it found by its name, date of birth (dob),",
+      then: "\nIf what it would have saved is not there yet, add the lines in ",
+    },
+    {
+      settings: "every column",
+      source: TEMPLATE,
+      unsaved: "the columns and the cleaning it used",
+      then: "",
+    },
+  ])(
+    "states why a write without a system error code failed, for $settings",
+    ({ source, unsaved, then }) => {
+      fs.writeFileSync(configPath, source);
+      vi.spyOn(fileUtils, "writeFileInPlace").mockImplementationOnce(() => {
+        throw new Error("no user name");
+      });
+      const { warnings } = save().finish();
+      expect(warnings).toEqual([
+        expect.stringContaining(
+          `This exchange is complete, but ${unsaved} could not be saved, so ` +
+            "a later run may choose other columns: config file " +
+            `${configPath} could not be written: no user name${then}`,
+        ),
+      ]);
+      expect(read()).toBe(source);
     },
   );
 

@@ -20,6 +20,7 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 
 import {
   describeConfigSchemaError,
@@ -125,7 +126,7 @@ export function readPartnershipConfig(
     throw refusalAbout(
       "config file ",
       configPath,
-      ` could not be read: ${err instanceof Error ? err.message : String(err)}`,
+      ` could not be read${errnoClause(err)}`,
     );
   }
   const parsed = parseSensitiveYaml(

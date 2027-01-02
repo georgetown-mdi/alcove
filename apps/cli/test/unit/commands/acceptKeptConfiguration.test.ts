@@ -1022,7 +1022,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       const { exitCalls, stderr } = await accept(files, takeToken());
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        `config file ${files.configFile} could not be written (EACCES)`,
+        `config file ${files.configFile} could not be written (permission denied, EACCES)`,
       );
       expectUnchanged(files);
     },

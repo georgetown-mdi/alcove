@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
@@ -25,7 +25,12 @@ import {
 } from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedSpans,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -39,6 +44,8 @@ import {
 } from "../../../src/commands/accept";
 import {
   persistExpectedPartnerDeduplicate,
+  persistFilledPayloadReceive,
+  persistPartnerFingerprint,
   saveConfig,
 } from "../../../src/config";
 import {
@@ -74,6 +81,10 @@ import {
 import { finalizeBootstrap } from "../../../src/commands/zeroSetup";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { saveKeyFile } from "../../../src/keyFile";
+import { preflightKeyFilePath } from "../../../src/keyFilePreflight";
+import { preflightOutputFolder } from "../../../src/resultFile";
+import { readPartnershipConfig } from "../../../src/termsUpdateFiles";
+import { configureLogFile } from "../../../src/util/logging";
 import {
   captureStdio,
   snapshotDiagnosticSinkAndLevel,
@@ -557,7 +568,8 @@ for (const { name, says, drive } of REFUSALS)
 
 // A config read whose fs message names the path a second time, unmarked: a file
 // standing where a directory of the path should be (ENOTDIR off Windows, which
-// reports ENOENT instead). Each reader states the errno code alone.
+// reports ENOENT instead). Each reader states the system's words and the errno
+// code.
 const CONFIG_READERS: ReadonlyArray<[string, (filePath: string) => unknown]> = [
   [
     "exchange",
@@ -581,7 +593,9 @@ for (const [command, read] of CONFIG_READERS)
       expect(markedFragments(thrown)).toEqual([filePath]);
       expect((thrown as Error).message.split(filePath)).toHaveLength(2);
       const rendered = sanitizeErrorForDisplay(thrown);
-      expect(rendered).toContain(`${filePath} could not be read (ENOTDIR)`);
+      expect(rendered).toContain(
+        `${filePath} could not be read (not a directory, ENOTDIR)`,
+      );
       expect(rendered).not.toContain(escaped(filePath));
     },
   );
@@ -589,7 +603,7 @@ for (const [command, read] of CONFIG_READERS)
 // The in-place edit reads the same file, and fails the same way: a directory
 // standing where the file should be reads as EISDIR, whose fs message ("EISDIR:
 // illegal operation on a directory, read") would not mark the path at all.
-test("an in-place config edit that cannot read the file names the path once, with the errno code", async () => {
+test("an in-place config edit that cannot read the file names the path once, with the system's words and the errno code", async () => {
   const filePath = backslashedPath("a-directory");
   fs.mkdirSync(filePath);
 
@@ -600,9 +614,11 @@ test("an in-place config edit that cannot read the file names the path once, wit
   expect(markedFragments(thrown)).toEqual([filePath]);
   expect((thrown as Error).message.split(filePath)).toHaveLength(2);
   const rendered = sanitizeErrorForDisplay(thrown);
-  expect(rendered).toContain(`${filePath} could not be read (EISDIR)`);
+  expect(rendered).toContain(
+    `${filePath} could not be read (illegal operation on a directory, EISDIR)`,
+  );
   expect(rendered).not.toContain(escaped(filePath));
-  expect(rendered).not.toContain("illegal operation on a directory");
+  expect(rendered).not.toContain("EISDIR:");
 });
 
 // --- log and prompt lines ----------------------------------------------------
@@ -791,7 +807,7 @@ const COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "accept: a pre-existing config that cannot be read",
-    says: ["could not be read (EISDIR)"],
+    says: ["could not be read (illegal operation on a directory, EISDIR)"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       fs.mkdirSync(filePath);
@@ -1442,3 +1458,373 @@ for (const { name, says, drive } of INIT_WRITE_FAILURES)
   test(`${name} names the path as the operator typed it`, async () => {
     expectPathAsTyped(await drive(), says);
   });
+
+// --- a file or folder that cannot be read or written -------------------------
+//
+// The system's own message repeats the path, and where nobody marked it, the
+// repeat doubles each backslash and escapes each accented letter. Each refusal
+// names the path once, as typed, with the error code after it.
+
+const FAILED_ON = "once";
+
+/** The system's own error for `call` on `target`, as Node words it. */
+function systemError(
+  code: string,
+  syscall: string,
+  target?: string,
+): NodeJS.ErrnoException {
+  const on = target === undefined ? "" : ` '${target}'`;
+  return Object.assign(
+    new Error(`${code}: the code in words, ${syscall}${on}`),
+    { code, syscall, ...(target !== undefined && { path: target }) },
+  );
+}
+
+type FailingCall =
+  | "readFileSync"
+  | "statSync"
+  | "lstatSync"
+  | "mkdirSync"
+  | "openSync"
+  | "closeSync"
+  | "rmSync";
+
+/** Fail the next `call` on a path holding {@link FAILED_ON}, or the next call
+ * at all where it takes a descriptor. */
+function failNext(call: FailingCall, code: string, syscall: string): void {
+  const real = fs[call] as (...args: unknown[]) => unknown;
+  let failed = false;
+  vi.spyOn(fs, call).mockImplementation(((...args: unknown[]) => {
+    const [target] = args;
+    const named = typeof target === "string" ? target : undefined;
+    if (!failed && (named === undefined || named.includes(FAILED_ON))) {
+      failed = true;
+      throw systemError(code, syscall, named);
+    }
+    return real(...args);
+  }) as never);
+}
+
+interface PathOnceCase {
+  readonly name: string;
+  /** The message around the path, which stands at `PATH`. */
+  readonly says: string;
+  readonly drive: (target: string) => unknown;
+}
+
+const quietLog = () => stubLog().log;
+
+/** A configuration file at `target` that holds `text`. */
+function configHolding(target: string, text: string): string {
+  fs.writeFileSync(target, text);
+  return target;
+}
+
+const FILLABLE_CONFIG = "linkage_terms:\n  identity: A\n";
+const PINNABLE_CONFIG = "signing:\n  mode: certificate\n";
+const PIN = "WiJHb37O9YMHrcF0R6g0UXgzAjW60jWYVSTgqA326yg";
+
+const NO_CODE = "whoami returned an empty string";
+
+/** Fail the next rewrite of a configuration with an error that has no code and
+ * names no file. */
+function failWriteWithoutCode(): void {
+  vi.spyOn(fileUtils, "writeFileInPlace").mockImplementationOnce(() => {
+    throw new Error(NO_CODE);
+  });
+}
+
+const PATH_ONCE: readonly PathOnceCase[] = [
+  {
+    name: "signing key file: a read",
+    says: "signing key file at PATH could not be read (permission denied, EACCES)",
+    drive: (target) => {
+      failNext("readFileSync", "EACCES", "open");
+      return identityFile.loadSigningCertificate(target);
+    },
+  },
+  {
+    name: "output folder: a check",
+    says: "the output folder PATH cannot be checked (i/o error, EIO). Make the folder reachable, or name another folder as the output.",
+    drive: (target) => {
+      failNext("statSync", "EIO", "stat");
+      preflightOutputFolder(target, quietLog());
+    },
+  },
+  {
+    name: "output folder: its creation",
+    says: "the output folder PATH cannot be created (read-only file system, EROFS). Create the folder, or name an existing writable folder as the output.",
+    drive: (target) => {
+      failNext("mkdirSync", "EROFS", "mkdir");
+      preflightOutputFolder(target, quietLog());
+    },
+  },
+  {
+    name: "output folder: a write",
+    says: "the output folder PATH is not writable (permission denied, EACCES). Restore write access to it",
+    drive: (target) => {
+      fs.mkdirSync(target);
+      failNext("openSync", "EACCES", "open");
+      preflightOutputFolder(target, quietLog());
+    },
+  },
+  {
+    name: "output folder: a probe file left behind",
+    says: "the output folder PATH was checked for write access, but the check could not remove its probe file .alcove-write-probe-",
+    drive: (target) => {
+      fs.mkdirSync(target);
+      failNext("rmSync", "EBUSY", "rm");
+      preflightOutputFolder(target, quietLog());
+    },
+  },
+  {
+    name: "output folder: a full disk and a probe file left behind",
+    says: "the output folder PATH is not writable (no space left on device, ENOSPC), and the check could not remove its probe file .alcove-write-probe-",
+    drive: (target) => {
+      fs.mkdirSync(target);
+      failNext("closeSync", "ENOSPC", "close");
+      failNext("rmSync", "EBUSY", "rm");
+      preflightOutputFolder(target, quietLog());
+    },
+  },
+  {
+    name: "payload columns not recorded: a configuration it could not read",
+    says: "caused by: config file PATH could not be read (permission denied, EACCES)",
+    drive: (target) => {
+      failNext("readFileSync", "EACCES", "open");
+      persistFilledPayloadReceive(target, ["program"]);
+    },
+  },
+  {
+    name: "payload columns not recorded: a configuration that no longer parses",
+    says: "caused by: config file PATH",
+    drive: (target) =>
+      persistFilledPayloadReceive(configHolding(target, "a: ["), ["program"]),
+  },
+  {
+    name: "payload columns not recorded: a configuration with no linkage terms",
+    says: "caused by: config file PATH holds no linkage_terms mapping.",
+    drive: (target) =>
+      persistFilledPayloadReceive(configHolding(target, "a: 1\n"), ["program"]),
+  },
+  {
+    name: "payload columns not recorded: a configuration it could not write",
+    says: "caused by: config file PATH could not be written (read-only file system, EROFS)",
+    drive: (target) => {
+      configHolding(target, FILLABLE_CONFIG);
+      failNext("openSync", "EROFS", "open");
+      persistFilledPayloadReceive(target, ["program"]);
+    },
+  },
+  {
+    name: "payload columns not recorded: a payload that is no mapping",
+    says: "caused by: config file PATH was left unchanged: linkage_terms.payload is not a block of settings. Remove it, or write its settings on indented lines below it, then run again.",
+    drive: (target) =>
+      persistFilledPayloadReceive(
+        configHolding(target, `${FILLABLE_CONFIG}  payload: yes\n`),
+        ["program"],
+      ),
+  },
+  {
+    name: "payload columns not recorded: a write that failed without a code",
+    says: `caused by: config file PATH could not be written: ${NO_CODE}`,
+    drive: (target) => {
+      configHolding(target, FILLABLE_CONFIG);
+      failWriteWithoutCode();
+      persistFilledPayloadReceive(target, ["program"]);
+    },
+  },
+  {
+    name: "partner fingerprint not recorded: a write that failed without a code",
+    says: `the fingerprint could not be recorded: config file PATH could not be written: ${NO_CODE}, so the run stops here.`,
+    drive: (target) => {
+      configHolding(target, PINNABLE_CONFIG);
+      failWriteWithoutCode();
+      persistPartnerFingerprint(target, PIN);
+    },
+  },
+  {
+    name: "partner fingerprint not recorded: a configuration it could not write",
+    says: "the fingerprint could not be recorded in PATH (read-only file system, EROFS), so the run stops here.",
+    drive: (target) => {
+      configHolding(target, PINNABLE_CONFIG);
+      failNext("openSync", "EROFS", "open");
+      persistPartnerFingerprint(target, PIN);
+    },
+  },
+  {
+    name: "record verify: a file it could not read",
+    says: "record file PATH could not be read (permission denied, EACCES)",
+    drive: (target) => {
+      failNext("readFileSync", "EACCES", "open");
+      readExchangeRecordFile(target);
+    },
+  },
+  {
+    name: "terms update: a configuration it could not read",
+    says: "config file PATH could not be read (permission denied, EACCES)",
+    drive: (target) => {
+      configHolding(target, FILLABLE_CONFIG);
+      failNext("readFileSync", "EACCES", "open");
+      readPartnershipConfig(target, { warn: () => {} });
+    },
+  },
+  {
+    name: "key file preflight: a path it could not check",
+    says: "key file path PATH cannot be checked (i/o error, EIO). Make the path reachable",
+    drive: (target) => {
+      failNext("lstatSync", "EIO", "lstat");
+      preflightKeyFilePath(target, quietLog());
+    },
+  },
+  {
+    name: "key file preflight: a folder it could not check",
+    says: "key file parent directory PATH is not accessible (permission denied, EACCES). Make the directory reachable",
+    drive: (target) => {
+      failNext("statSync", "EACCES", "stat");
+      preflightKeyFilePath(path.join(target, "k"), quietLog());
+    },
+  },
+  {
+    name: "key file preflight: a folder it could not create",
+    says: "key file parent directory PATH cannot be created (read-only file system, EROFS). Create the directory",
+    drive: (target) => {
+      failNext("mkdirSync", "EROFS", "mkdir");
+      preflightKeyFilePath(path.join(target, "k"), quietLog());
+    },
+  },
+  {
+    name: "key file preflight: a folder it could not write in",
+    says: "key file parent directory PATH is not writable (no space left on device, ENOSPC). Restore write access",
+    drive: (target) => {
+      fs.mkdirSync(target);
+      failNext("openSync", "ENOSPC", "open");
+      preflightKeyFilePath(path.join(target, "k"), quietLog());
+    },
+  },
+  {
+    name: "log file: a file it could not open",
+    says: "could not open log file PATH (permission denied, EACCES)",
+    drive: (target) => {
+      failNext("openSync", "EACCES", "open");
+      configureLogFile(target);
+    },
+  },
+];
+
+const TYPED_NAMES: ReadonlyArray<[string, string]> = [
+  ["a backslash", `${FAILED_ON}\\b`],
+  ["an accented letter", `${FAILED_ON}-\u00e9`],
+];
+
+/** An access-list refusal of an owner-only write, in the writer's words. */
+function accessListRefusal(target: string): Error {
+  const message = messageWithOperatorText`Could not clear extended ACLs on ${operatorSuppliedText(target)}; inspect them`;
+  return keepOperatorSuppliedText(new Error(message.text), message);
+}
+
+/** Assert that `rendered` holds `says` with `target` in it, and names the
+ * target nowhere else, in any spelling. */
+function expectNamedOnce(rendered: string, says: string, target: string): void {
+  expect(rendered).toContain(says.replace("PATH", () => target));
+  expect(rendered.split(FAILED_ON)).toHaveLength(2);
+  expect(rendered).not.toContain("the code in words");
+}
+
+describe.each(TYPED_NAMES)("on a path with %s", (_label, name) => {
+  test.each(PATH_ONCE)(
+    "$name names the path once, as typed",
+    async ({ says, drive }) => {
+      const target = path.join(dir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const thrown = await raised(() => drive(target));
+      vi.restoreAllMocks();
+      expectNamedOnce(sanitizeErrorForDisplay(thrown), says, target);
+    },
+  );
+
+  test.each([
+    {
+      failure: "a system error",
+      says: "could not write PATH (read-only file system, EROFS)",
+      raise: (target: string) =>
+        systemError("EROFS", "open", `${target}.tmp.1`),
+    },
+    {
+      failure: "an access list that could not be cleared",
+      says: "Could not clear extended ACLs on PATH; inspect them",
+      raise: accessListRefusal,
+    },
+    {
+      failure: "a program that did not start",
+      says: "could not write PATH: spawnSync whoami ENOENT",
+      raise: () =>
+        Object.assign(new Error("spawnSync whoami ENOENT"), {
+          code: "ENOENT",
+          syscall: "spawnSync whoami",
+        }),
+    },
+  ])(
+    "init: a template stopped by $failure names the path once, as typed",
+    async ({ says, raise }) => {
+      const target = path.join(dir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      vi.spyOn(fileUtils, "writeFileOwnerOnly").mockImplementationOnce(() => {
+        throw raise(target);
+      });
+      const lines = await stderrLinesOf(() =>
+        initHandler(argvOf({ "config-file": target })),
+      );
+      expectNamedOnce(lines.join("\n"), says, target);
+    },
+  );
+});
+
+test("init: a one-letter path that occurs in an unrelated message is still named", async () => {
+  vi.spyOn(fileUtils, "writeFileOwnerOnly").mockImplementationOnce(() => {
+    throw new Error(NO_CODE);
+  });
+  const lines = await stderrLinesOf(() =>
+    initHandler(argvOf({ "config-file": "a" })),
+  );
+  expect(lines.join("\n")).toContain(`could not write a: ${NO_CODE}`);
+});
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "key file preflight: a folder it could not list names the path once, as typed (skipped as root)",
+  async () => {
+    const target = path.join(dir, `${FAILED_ON}\\b`);
+    fs.mkdirSync(target);
+    fs.chmodSync(target, 0o300);
+    const thrown = await raised(() =>
+      preflightKeyFilePath(path.join(target, "k"), quietLog()),
+    );
+    fs.chmodSync(target, 0o700);
+    expectNamedOnce(
+      sanitizeErrorForDisplay(thrown),
+      "key file parent directory PATH is not readable (permission denied, EACCES). Restore read permission",
+      target,
+    );
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "payload columns not recorded: a linked configuration it could not write names the link and its file once each",
+  async () => {
+    const link = path.join(dir, `${FAILED_ON}\\link`);
+    const target = path.join(fs.realpathSync(dir), "real\\alcove.yaml");
+    fs.writeFileSync(target, FILLABLE_CONFIG);
+    fs.symlinkSync(target, link);
+    vi.spyOn(fileUtils, "writeFileInPlace").mockImplementationOnce(() => {
+      throw systemError("EROFS", "open", `${target}.tmp.1`);
+    });
+    const rendered = sanitizeErrorForDisplay(
+      await raised(() => persistFilledPayloadReceive(link, ["program"])),
+    );
+    expect(rendered).toContain(
+      `caused by: config file ${link}, a link to ${target}, could not be written (read-only file system, EROFS)`,
+    );
+    expect(rendered.split(FAILED_ON)).toHaveLength(2);
+    expect(rendered.split("real")).toHaveLength(2);
+  },
+);

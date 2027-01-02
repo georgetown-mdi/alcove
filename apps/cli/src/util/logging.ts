@@ -21,6 +21,7 @@ import {
 import {
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderWarning,
@@ -32,6 +33,7 @@ import {
   restrictNewFileToOwnerOnWindows,
   stripExtendedAcls,
 } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 
 import { singleValue } from "./flags";
 
@@ -267,10 +269,10 @@ export function configureLogFile(logFilePath: string): LogSink {
     // An existing --log-file path keeps its own permissions.
     ({ fd, created } = openLogFileForAppend(normalized));
   } catch (err) {
-    throw new UsageError(
-      `could not open log file ${normalized}: ` +
-        (err instanceof Error ? err.message : String(err)),
-    );
+    const message = messageWithOperatorText`could not open log file ${operatorSuppliedText(
+      logFilePath,
+    )}${errnoClause(err)}`;
+    throw operatorUsageError(message);
   }
 
   if (created) {

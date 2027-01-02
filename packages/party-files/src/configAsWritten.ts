@@ -16,8 +16,7 @@ import {
   readConfigDocument,
   type ConfigDocumentFailure,
 } from "./configDocument.ts";
-import { errnoClause } from "./configInPlaceEdit.ts";
-import { withOwnPathMarked } from "./ownPathError.ts";
+import { errnoClause, withOwnPathMarked } from "./ownPathError.ts";
 import { pathForSystem } from "./realPath.ts";
 
 /** What {@link readConfigAsWritten} returns. */
@@ -111,7 +110,7 @@ export function configReadRefusal(
     case "unreadable": {
       const message = messageWithOperatorText`config file ${operatorSuppliedText(
         configFile,
-      )} could not be read${errnoClause(failure.code)}`;
+      )} could not be read${errnoClause(failure)}`;
       return keepOperatorSuppliedText(
         new OperatorConfigError(message.text),
         message,
