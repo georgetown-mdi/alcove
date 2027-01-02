@@ -310,10 +310,11 @@ export function CopyRow({
  * decides what the failure recoveries are and what the panel says.
  */
 
-/** A labelled download link. The accessible name includes the caveat as
- * well as the filename: the caveat is part of what the operator agrees to
- * by downloading, so a screen reader browsing links must hear it, not only
- * the filename. */
+/** A labelled download link, or a button of the same look where `href` is
+ * absent and `onDownload` saves the file. The accessible name includes the
+ * caveat as well as the filename: the caveat is part of what the operator
+ * agrees to by downloading, so a screen reader browsing links must hear it, not
+ * only the filename. */
 export function DownloadRow({
   label,
   caveat,
@@ -323,11 +324,16 @@ export function DownloadRow({
 }: {
   label: string;
   caveat?: "keep private";
-  href: string;
+  href?: string;
   fileName: string;
   /** Fires when the operator follows the link. */
   onDownload?: () => void;
 }) {
+  const control = {
+    className: `${styles.linkLike} ${styles.mono}`,
+    onClick: onDownload,
+    "aria-label": `${label}${caveat === undefined ? "" : ` (${caveat})`}: ${fileName}`,
+  };
   return (
     <div className={styles.dlRow}>
       <span className={styles.dlLabel}>
@@ -340,15 +346,15 @@ export function DownloadRow({
         )}
         :
       </span>
-      <a
-        className={`${styles.linkLike} ${styles.mono}`}
-        href={href}
-        download={fileName}
-        onClick={onDownload}
-        aria-label={`${label}${caveat === undefined ? "" : ` (${caveat})`}: ${fileName}`}
-      >
-        {fileName}
-      </a>
+      {href === undefined ? (
+        <button type="button" {...control}>
+          {fileName}
+        </button>
+      ) : (
+        <a {...control} href={href} download={fileName}>
+          {fileName}
+        </a>
+      )}
     </div>
   );
 }

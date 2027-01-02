@@ -72,14 +72,14 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
 
 // The stubbed run's script for one test, reset per test: how many runs it has served,
-// whether the first of them is the rotation persist failure rather than a no-show, the
+// which of them, if any, is the rotation persist failure rather than a no-show, the
 // lapsed instant to fail every run with instead (the bound the pre-connection check
 // reads, whose own recovery is the re-invite), and whether every run's handshake fails
 // closed with nothing to explain it.
 const driver = vi.hoisted(
   (): {
     runs: number;
-    persistFailsFirstRun: boolean;
+    persistFailsOnRun: number | undefined;
     lapsedAt?: string;
     handshakeFailsClosed: boolean;
     handshakeStampFails: boolean;
@@ -88,7 +88,7 @@ const driver = vi.hoisted(
     cutIn: "key exchange" | "data exchange" | undefined;
   } => ({
     runs: 0,
-    persistFailsFirstRun: false,
+    persistFailsOnRun: undefined,
     handshakeFailsClosed: false,
     handshakeStampFails: false,
     held: undefined,
@@ -124,10 +124,13 @@ vi.mock("@psi/managed/managedExchangeStore", async () => {
   );
   return {
     ...actual,
-    clearManagedExchangeStandingCondition: async (id: string) => {
+    clearManagedExchangeStandingCondition: async (
+      id: string,
+      since: string,
+    ) => {
       if (clearWrite.held !== undefined) await clearWrite.held;
       if (clearWrite.fails) throw new Error("the write failed");
-      return await actual.clearManagedExchangeStandingCondition(id);
+      return await actual.clearManagedExchangeStandingCondition(id, since);
     },
     updateManagedExchangeLocalFields: async (
       id: string,
@@ -224,7 +227,7 @@ vi.mock("@psi/managed/managedRunDriver", async () => {
         );
         throw new Error("the handshake failed closed");
       }
-      if (driver.persistFailsFirstRun && driver.runs === 1) {
+      if (driver.runs === driver.persistFailsOnRun) {
         await store.recordManagedExchangeLastRun(
           config.record.id,
           rotate.storageFailureRun(at),
@@ -321,7 +324,7 @@ async function runUntilItNoShows(): Promise<string> {
 
 beforeEach(async () => {
   driver.runs = 0;
-  driver.persistFailsFirstRun = false;
+  driver.persistFailsOnRun = undefined;
   driver.lapsedAt = undefined;
   driver.handshakeFailsClosed = false;
   driver.handshakeStampFails = false;
@@ -392,7 +395,7 @@ describe("a live no-show is read against the evidence standing at launch", () =>
     // different secrets produces every time. Nothing is seeded, so the only
     // standing evidence the second run can be read against is what the first run
     // itself wrote -- which a surface weighing its mount-time record never sees.
-    driver.persistFailsFirstRun = true;
+    driver.persistFailsOnRun = 1;
     const created = await createManagedExchange(
       newExchange({ workingDirectoryHandle: await workingFolder() }),
     );
@@ -628,7 +631,7 @@ describe("the suspected-compromise answer", () => {
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
     await page
-      .getByRole("button", { name: "Re-invite with the same terms" })
+      .getByRole("button", { name: "Create a fresh invitation" })
       .click();
     await expect
       .element(page.getByText("Send this fresh invitation"))
@@ -979,9 +982,7 @@ describe("the suspected-compromise answer", () => {
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
     await expect
-      .element(
-        page.getByRole("button", { name: "Re-invite with the same terms" }),
-      )
+      .element(page.getByRole("button", { name: "Create a fresh invitation" }))
       .toBeEnabled();
   });
 });
@@ -1105,6 +1106,52 @@ describe("a clear-and-acknowledge write that rejects", () => {
   });
 });
 
+describe("a clear of a condition another run has since replaced", () => {
+  test("clears nothing and asks about the one on file", async () => {
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: await workingFolder() }),
+    );
+    const firstAt = Date.now() - 120_000;
+    await recordManagedExchangeLastRun(
+      created.id,
+      failedRun(firstAt, "failed", "partner-storage"),
+      firstAt,
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    const clear = page.getByRole("button", {
+      name: STANDING_CONDITION_CLEAR_LABEL,
+    });
+    await expect.element(clear).toBeEnabled();
+
+    // A failed handshake stored behind the page, which is not told of it.
+    const secondAt = Date.now() - 60_000;
+    const replaced = await recordManagedExchangeLastRun(
+      created.id,
+      failedRun(secondAt, "failed", "auth"),
+      secondAt,
+    );
+    await clear.click();
+
+    await expect
+      .element(page.getByRole("button", { name: "Yes, they confirmed it" }))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect
+      .element(
+        page.getByText("A run failed and has not been explained").first(),
+      )
+      .toBeInTheDocument();
+    expect(clear.query()).toBeNull();
+    expect(
+      page.getByRole("button", { name: "Create a fresh invitation" }).query(),
+    ).toBeNull();
+    expect(page.getByText("Could not clear this").query()).toBeNull();
+    expect((await getManagedExchange(created.id))?.standingCondition).toEqual(
+      replaced.standingCondition,
+    );
+  });
+});
+
 describe("a standing condition beside a live failure of another tier", () => {
   test("leaves the re-invite to the live failure rather than offering a second", async () => {
     expectConsole(
@@ -1160,6 +1207,158 @@ describe("a standing condition beside a live failure of another tier", () => {
   });
 });
 
+describe("a secret that expired with the page open, beside an unexplained failure", () => {
+  test.each(["Yes, they confirmed it", "No, or I'm not sure"])(
+    "offers one re-invite, once the question is answered: %s",
+    async (answer) => {
+      expectConsole(
+        "error",
+        "ManagedExchangeExpiredError: managed exchange shared secret has expired; re-invite to run again",
+      );
+      driver.lapsedAt = "2026-07-01T00:00:00.000Z";
+      const created = await createManagedExchange(
+        newExchange({ workingDirectoryHandle: await workingFolder() }),
+      );
+      const failedAt = Date.now() - 60_000;
+      await recordManagedExchangeLastRun(
+        created.id,
+        failedRun(failedAt, "failed", "auth"),
+        failedAt,
+      );
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+      const runButton = page.getByRole("button", { name: "Run exchange" });
+      await expect.element(runButton).toBeEnabled();
+      await runButton.click();
+      await expect
+        .element(
+          page
+            .getByLabelText("The shared secret has expired")
+            .getByText("Its expiry date is not on file."),
+        )
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      const mint = page.getByRole("button", {
+        name: "Create a fresh invitation",
+      });
+      expect(mint.elements()).toHaveLength(0);
+      const step = page.getByText("to run this exchange again", {
+        exact: false,
+      });
+      expect(step.query()).toBeNull();
+      await expect.element(runButton).toBeInTheDocument();
+      // The stop is spoken as it is shown, without the step.
+      const spoken = page.getByTestId("stop-announcement");
+      await expect
+        .element(spoken, { timeout: AFTER_OTHER_LINES_MS + 2_000 })
+        .toMatchTextContent(
+          "The shared secret has expired. Its expiry date is not on file.",
+        );
+
+      await page.getByRole("button", { name: answer }).click();
+      await expect.element(mint).toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(mint.elements()).toHaveLength(1);
+      await expect.element(step.first()).toBeInTheDocument();
+      await expect
+        .element(page.getByLabelText("This exchange needs a fresh invitation"))
+        .toBeInTheDocument();
+      await expect.element(runButton).toBeInTheDocument();
+    },
+  );
+});
+
+describe("a failed handshake after a condition was cleared on the same visit", () => {
+  test.each([
+    {
+      next: "a no-show",
+      logged: "PartnerNoShowError: timed out waiting for the other party",
+      fail: () => undefined,
+      shown: "Your partner did not arrive",
+      answered: "Your partner did not arrive",
+    },
+    {
+      next: "an expired secret",
+      logged:
+        "ManagedExchangeExpiredError: managed exchange shared secret has expired; re-invite to run again",
+      fail: () => {
+        driver.lapsedAt = "2026-07-01T00:00:00.000Z";
+      },
+      shown: "The shared secret has expired",
+      answered: "This exchange needs a fresh invitation",
+    },
+    {
+      next: "a failure to save the secret",
+      logged:
+        "RotationPersistError: failed to persist the rotated shared secret",
+      fail: () => {
+        driver.persistFailsOnRun = 2;
+      },
+      shown: "This exchange may need a fresh invitation",
+      answered: "This exchange may need a fresh invitation",
+    },
+  ])(
+    "is still asked about once $next follows it",
+    async ({ logged, fail, shown, answered }) => {
+      expectConsole("error", "Error: the handshake failed closed", logged);
+      const created = await createManagedExchange(
+        newExchange({ workingDirectoryHandle: await workingFolder() }),
+      );
+      const failedAt = Date.now() - 120_000;
+      await recordManagedExchangeLastRun(
+        created.id,
+        failedRun(failedAt, "failed", "auth"),
+        failedAt,
+      );
+      const standing = async () =>
+        (await getManagedExchange(created.id))?.standingCondition;
+      const question = page.getByRole("group", {
+        name: "Did your partner confirm that it failed on their side too?",
+      });
+      const confirmed = page.getByRole("button", {
+        name: "Yes, they confirmed it",
+      });
+      const mint = page.getByRole("button", {
+        name: "Create a fresh invitation",
+      });
+      const runButton = page.getByRole("button", { name: "Run exchange" });
+
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+      await confirmed.click();
+      await expect.element(mint).toBeInTheDocument();
+      expect(question.query()).toBeNull();
+      expect(await standing()).toEqual(NO_STANDING_CONDITION);
+
+      driver.handshakeFailsClosed = true;
+      await runButton.click();
+      await expect.element(question).toBeInTheDocument();
+      await expect.element(runButton).toBeEnabled();
+      await flushPendingUpdates();
+      expect(question.elements()).toHaveLength(1);
+      expect(mint.elements()).toHaveLength(0);
+      const raised = await standing();
+      expect(raised?.kind).toBe("auth");
+
+      driver.handshakeFailsClosed = false;
+      fail();
+      await runButton.click();
+      await expect.element(page.getByLabelText(shown)).toBeInTheDocument();
+      await expect.element(runButton).toBeEnabled();
+      await flushPendingUpdates();
+      expect(await standing()).toEqual(raised);
+      expect(question.elements()).toHaveLength(1);
+      expect(mint.elements()).toHaveLength(0);
+
+      await confirmed.click();
+      await expect.element(mint).toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(mint.elements()).toHaveLength(1);
+      expect(question.query()).toBeNull();
+      expect(await standing()).toEqual(NO_STANDING_CONDITION);
+      await expect.element(page.getByLabelText(answered)).toBeInTheDocument();
+    },
+  );
+});
+
 describe("a re-invite control while a run is in flight", () => {
   test("both wait the run out and come back when it ends", async () => {
     expectConsole(
@@ -1188,15 +1387,13 @@ describe("a re-invite control while a run is in flight", () => {
     const recovery = page.getByRole("button", {
       name: "Create a fresh invitation",
     });
-    const terms = page.getByRole("button", {
-      name: "Re-invite with the same terms",
-    });
-    await expect.element(recovery).toBeEnabled();
+    const terms = recovery.nth(1);
+    await expect.element(recovery.first()).toBeEnabled();
     await expect.element(terms).toBeEnabled();
 
     const runButton = page.getByRole("button", { name: "Run exchange" });
     await runButton.click();
-    await expect.element(recovery).toBeDisabled();
+    await expect.element(recovery.first()).toBeDisabled();
     await expect.element(terms).toBeDisabled();
     // This page's own run, with no stop on offer once it is past waiting.
     expect(app.container.textContent).toContain(
@@ -1212,7 +1409,7 @@ describe("a re-invite control while a run is in flight", () => {
     await expect.element(runButton).toBeEnabled();
     await flushPendingUpdates();
 
-    await expect.element(recovery).toBeEnabled();
+    await expect.element(recovery.first()).toBeEnabled();
     await expect.element(terms).toBeEnabled();
     expect(app.container.textContent).not.toContain(
       REINVITE_HELD_BY_RUN_TEXT["here-exchanging"],
@@ -1372,10 +1569,8 @@ describe("a re-invite control while a run is in flight", () => {
       const recovery = page.getByRole("button", {
         name: "Create a fresh invitation",
       });
-      const terms = page.getByRole("button", {
-        name: "Re-invite with the same terms",
-      });
-      await expect.element(recovery).toBeDisabled();
+      const terms = recovery.nth(1);
+      await expect.element(recovery.first()).toBeDisabled();
       await expect.element(terms).toBeDisabled();
       // Both re-invite controls say so and offer the stop.
       await expect

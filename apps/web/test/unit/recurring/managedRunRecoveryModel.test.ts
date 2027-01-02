@@ -3,11 +3,14 @@ import { describe, expect, test } from "vitest";
 import {
   MANAGED_RECOVERY_INITIAL,
   managedConfirmationGranted,
-  managedFailureHoldsReinvite,
+  managedGateUnanswered,
+  managedPageOnExpiredSecret,
   managedRecoveryReducer,
   managedReinviteFailureAt,
   managedReinviteInFlight,
+  managedReinvitePlace,
   managedReinviteTermsRefusal,
+  managedStandingConditionSettled,
   managedStandingConditionShown,
 } from "@recurring/managedRunRecoveryModel";
 import {
@@ -60,7 +63,11 @@ const RETRY_FAILURE: ManagedRunFailure = {
   recovery: "retry",
 };
 
+const RAISED_AT = "2026-07-10T09:00:00.000Z";
+const LATER_AT = "2026-07-12T09:00:00.000Z";
+
 const STORAGE_VIEW: ManagedStandingConditionView = {
+  since: RAISED_AT,
   tier: "storage",
   title: "A run could not save this exchange's new secret",
   message: "Re-invite your partner to reconnect.",
@@ -164,7 +171,7 @@ describe("the suspected-compromise answer", () => {
     for (const action of [
       { type: "run-started" },
       { type: "confirmation-granted", runNumber: 1 },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(fold([action], answered).compromiseAnswer).toBe("none");
   });
@@ -203,7 +210,7 @@ describe("the suspected-compromise answer", () => {
     for (const action of [
       { type: "run-started" },
       { type: "confirmation-granted", runNumber: 1 },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
       { type: "invitation-taken" },
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(fold([action], stopped).compromiseRun).toBeUndefined();
@@ -226,9 +233,12 @@ describe("clearing the standing condition", () => {
   test("is in flight until its write lands, then settles the section", () => {
     const clearing = fold([{ type: "standing-clear-started" }]);
     expect(clearing.standing.clear.kind).toBe("clearing");
-    const cleared = fold([{ type: "standing-cleared" }], clearing);
+    const cleared = fold(
+      [{ type: "standing-cleared", since: RAISED_AT }],
+      clearing,
+    );
     expect(cleared.standing).toEqual({
-      settled: true,
+      clearedSince: RAISED_AT,
       clear: { kind: "idle" },
     });
   });
@@ -239,7 +249,7 @@ describe("clearing the standing condition", () => {
       { type: "standing-clear-failed" },
     ]);
     expect(failed.standing).toEqual({
-      settled: false,
+      clearedSince: undefined,
       clear: { kind: "failed" },
     });
     expect(
@@ -251,7 +261,7 @@ describe("clearing the standing condition", () => {
     const cleared = fold([
       { type: "confirmation-granted", runNumber: 1 },
       { type: "standing-clear-started" },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
     ]);
     expect(cleared.confirmationGrantedFor).toBe(1);
   });
@@ -544,7 +554,7 @@ describe("the standing condition's section", () => {
   test("keeps its place once cleared, even with the condition gone", () => {
     const cleared = fold([
       { type: "standing-clear-started" },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
     ]);
     expect(managedStandingConditionShown(cleared, undefined, undefined)).toBe(
       true,
@@ -554,10 +564,27 @@ describe("the standing condition's section", () => {
     ).toBe(true);
   });
 
+  test("shows a condition raised since the clearance as one not cleared", () => {
+    const cleared = fold([
+      { type: "standing-clear-started" },
+      { type: "standing-cleared", since: RAISED_AT },
+    ]);
+    const raisedSince = { ...STORAGE_VIEW, since: LATER_AT };
+    expect(managedStandingConditionSettled(cleared, undefined)).toBe(true);
+    expect(managedStandingConditionSettled(cleared, STORAGE_VIEW)).toBe(true);
+    expect(managedStandingConditionSettled(cleared, raisedSince)).toBe(false);
+    expect(managedStandingConditionShown(cleared, raisedSince, undefined)).toBe(
+      true,
+    );
+    expect(
+      managedStandingConditionShown(cleared, raisedSince, REINVITE_FAILURE),
+    ).toBe(false);
+  });
+
   test("is replaced by a composed re-invite", () => {
     const composed = fold([
       { type: "standing-clear-started" },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
       { type: "reinvite-started", site: "recovery" },
       { type: "reinvite-composed", reinvite: REINVITE },
     ]);
@@ -567,15 +594,193 @@ describe("the standing condition's section", () => {
   });
 });
 
-describe("a failure that holds the re-invite", () => {
-  test("offers the mint directly or through the confirmation gate", () => {
-    expect(managedFailureHoldsReinvite(REINVITE_FAILURE)).toBe(true);
-    expect(managedFailureHoldsReinvite(CONFIRM_FAILURE)).toBe(true);
+describe("a page opened on an expired secret", () => {
+  const composed = fold([
+    { type: "reinvite-started", site: "recovery" },
+    { type: "reinvite-composed", reinvite: REINVITE },
+  ]);
+
+  test("stays one until a run or a fresh invitation is under way", () => {
+    expect(
+      managedPageOnExpiredSecret(MANAGED_RECOVERY_INITIAL, true, false),
+    ).toBe(true);
+    expect(
+      managedPageOnExpiredSecret(MANAGED_RECOVERY_INITIAL, true, true),
+    ).toBe(false);
+    expect(managedPageOnExpiredSecret(composed, true, false)).toBe(false);
   });
 
-  test("is no other failure, and no failure at all", () => {
-    expect(managedFailureHoldsReinvite(RETRY_FAILURE)).toBe(false);
-    expect(managedFailureHoldsReinvite(undefined)).toBe(false);
+  test("is not one whose secret expired after it was opened", () => {
+    expect(
+      managedPageOnExpiredSecret(MANAGED_RECOVERY_INITIAL, false, false),
+    ).toBe(false);
+  });
+});
+
+describe("the one place that offers a fresh invitation", () => {
+  const EXPIRED_FAILURE: ManagedRunFailure = {
+    ...REINVITE_FAILURE,
+    kind: "expired",
+  };
+  const FAILURES = [
+    undefined,
+    EXPIRED_FAILURE,
+    REINVITE_FAILURE,
+    CONFIRM_FAILURE,
+    RETRY_FAILURE,
+  ];
+
+  test("is none while the two-outcome question has no answer, whatever the failure", () => {
+    for (const failure of FAILURES)
+      for (const onExpiredSecret of [true, false])
+        expect(
+          managedReinvitePlace({
+            onExpiredSecret,
+            gateUnanswered: true,
+            failure,
+            confirmed: false,
+          }),
+        ).toBeUndefined();
+  });
+
+  test("is the expired secret's on a page opened on one, whatever the failure", () => {
+    for (const failure of FAILURES)
+      for (const confirmed of [true, false])
+        expect(
+          managedReinvitePlace({
+            onExpiredSecret: true,
+            gateUnanswered: false,
+            failure,
+            confirmed,
+          }),
+        ).toBe("expired-notice");
+  });
+
+  test.each([
+    ["an expired secret", EXPIRED_FAILURE, false, "failure"],
+    [
+      "another failure a re-invite recovers",
+      REINVITE_FAILURE,
+      false,
+      "failure",
+    ],
+    ["a failure the partner confirmed", CONFIRM_FAILURE, true, "failure"],
+    ["a suspected compromise", CONFIRM_FAILURE, false, "standing"],
+    ["a failure a run recovers", RETRY_FAILURE, false, "standing"],
+    ["no failure", undefined, false, "standing"],
+  ] as const)("elsewhere, with %s", (_state, failure, confirmed, place) => {
+    expect(
+      managedReinvitePlace({
+        onExpiredSecret: false,
+        gateUnanswered: false,
+        failure,
+        confirmed,
+      }),
+    ).toBe(place);
+  });
+});
+
+describe("the two-outcome question", () => {
+  const UNEXPLAINED_VIEW: ManagedStandingConditionView = {
+    ...STORAGE_VIEW,
+    tier: "unexplained",
+    clearance: "confirmation",
+  };
+  const suspected = (...answers: ReadonlyArray<"written" | "failed">) =>
+    fold([
+      { type: "compromise-answered", answer: "writing", run: undefined },
+      ...answers.map(
+        (answer) => ({ type: "compromise-answered", answer }) as const,
+      ),
+    ]);
+
+  test.each([
+    ["the standing condition", UNEXPLAINED_VIEW, undefined],
+    ["the live failure", undefined, CONFIRM_FAILURE],
+    [
+      "the live failure on the condition's tier",
+      UNEXPLAINED_VIEW,
+      CONFIRM_FAILURE,
+    ],
+    ["the condition beside another failure", UNEXPLAINED_VIEW, RETRY_FAILURE],
+  ])("stands at %s until an answer is given", (_site, view, failure) => {
+    const unanswered = (state: ManagedRecoveryState) =>
+      managedGateUnanswered(state, view, failure, false);
+    expect(unanswered(MANAGED_RECOVERY_INITIAL)).toBe(true);
+    expect(unanswered(suspected())).toBe(false);
+    expect(unanswered(suspected("written"))).toBe(false);
+    expect(unanswered(suspected("failed"))).toBe(false);
+  });
+
+  test("is answered by the partner's confirmation, once that is stored", () => {
+    expect(
+      managedGateUnanswered(
+        MANAGED_RECOVERY_INITIAL,
+        UNEXPLAINED_VIEW,
+        CONFIRM_FAILURE,
+        true,
+      ),
+    ).toBe(false);
+    const clearing: ManagedRecoveryAction = { type: "standing-clear-started" };
+    for (const [end, unanswered] of [
+      [{ type: "standing-clear-failed" }, true],
+      [{ type: "standing-cleared", since: RAISED_AT }, false],
+    ] as const)
+      expect(
+        managedGateUnanswered(
+          fold([clearing, end]),
+          UNEXPLAINED_VIEW,
+          undefined,
+          false,
+        ),
+      ).toBe(unanswered);
+  });
+
+  test("is asked of a condition raised after the one the partner confirmed, whatever the failure", () => {
+    const cleared = fold([
+      { type: "standing-clear-started" },
+      { type: "standing-cleared", since: RAISED_AT },
+      { type: "run-started" },
+    ]);
+    const raisedSince = { ...UNEXPLAINED_VIEW, since: LATER_AT };
+    for (const failure of [
+      undefined,
+      RETRY_FAILURE,
+      REINVITE_FAILURE,
+      CONFIRM_FAILURE,
+    ])
+      expect(managedGateUnanswered(cleared, raisedSince, failure, false)).toBe(
+        true,
+      );
+    expect(
+      managedGateUnanswered(cleared, undefined, RETRY_FAILURE, false),
+    ).toBe(false);
+  });
+
+  test("is asked of a later condition also after a suspected compromise was answered", () => {
+    const cleared = fold([
+      { type: "compromise-answered", answer: "writing", run: undefined },
+      { type: "compromise-answered", answer: "written" },
+      { type: "standing-clear-started" },
+      { type: "standing-cleared", since: RAISED_AT },
+    ]);
+    expect(cleared.compromiseAnswer).toBe("none");
+    expect(
+      managedGateUnanswered(
+        cleared,
+        { ...UNEXPLAINED_VIEW, since: LATER_AT },
+        undefined,
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  test("is not asked where nothing is unexplained", () => {
+    for (const view of [undefined, STORAGE_VIEW])
+      for (const failure of [undefined, REINVITE_FAILURE, RETRY_FAILURE])
+        expect(
+          managedGateUnanswered(MANAGED_RECOVERY_INITIAL, view, failure, false),
+        ).toBe(false);
   });
 });
 

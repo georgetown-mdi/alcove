@@ -54,6 +54,8 @@ const RUNNABLE_LOAD: ManagedLoadState & ManagedRunnableLoad = {
 
 const ROTATED = runnableRecord("fresh-secret");
 
+const RAISED_AT = "2026-07-10T09:00:00.000Z";
+
 const OUTPUTS: RunOutputs = {
   kind: "matched",
   resultsUrl: "blob:results",
@@ -289,12 +291,12 @@ describe("the surface's reducer and the record load", () => {
     const cleared = foldSurface(
       [
         { type: "standing-clear-started" },
-        { type: "standing-cleared", record: ROTATED },
+        { type: "standing-cleared", since: RAISED_AT, record: ROTATED },
       ],
       { ...grantedVisit, load: RUNNABLE_LOAD },
     );
     expect(cleared.load).toEqual({ ...RUNNABLE_LOAD, record: ROTATED });
-    expect(cleared.recovery.standing.settled).toBe(true);
+    expect(cleared.recovery.standing.clearedSince).toBe(RAISED_AT);
   });
 
   test("a load event leaves the recovery as it was", () => {
@@ -460,7 +462,7 @@ const ROUTING: {
     owns: ["recovery"],
   },
   "standing-cleared": {
-    action: { type: "standing-cleared", record: ROTATED },
+    action: { type: "standing-cleared", since: RAISED_AT, record: ROTATED },
     owns: ["load", "recovery"],
   },
   "standing-clear-failed": {

@@ -26,6 +26,8 @@ import { z } from "zod";
 import {
   REINVITE_STOPS_RUNS_TEXT,
   classifyManagedRunFailure,
+  expiredSecretNotice,
+  failureBeforeAnswer,
   managedReinviteRecoveryCopy,
   managedRunCausePlacement,
   managedRunFailureFromRecord,
@@ -92,6 +94,7 @@ import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { applyManagedExchangeReplacedHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { changedServerKeyText } from "@psi/managed/managedFailureNotice";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { dateTimeLabel } from "@psi/formatting";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
@@ -3784,6 +3787,63 @@ describe("a rotation in flight across a crash", () => {
     );
     expect(failure.kind).toBe("partial-rotation");
     expect(failure.recovery).toBe("reinvite");
+  });
+});
+
+describe("failureBeforeAnswer: a failure shown while the two-outcome question has no answer", () => {
+  const expires = "2026-07-01T00:00:00.000Z";
+  const stored = record({ expires });
+  const classified = (error: Error, afterRun: ManagedExchangeRecord) =>
+    classifyManagedRunFailure(
+      error,
+      { atLaunch: stored, afterRun },
+      undefined,
+      Date.parse("2026-06-30T12:00:00.000Z"),
+      false,
+    );
+
+  test("an expired secret's says what the notice of one says, and no re-invite", () => {
+    const failure = classified(
+      new ManagedExchangeExpiredError(expires),
+      stored,
+    );
+    expect(failure.message).toContain("Re-invite your partner");
+    const shown = failureBeforeAnswer(failure, stored);
+    expect(shown).toEqual({ ...failure, ...expiredSecretNotice(stored, true) });
+    expect(shown.title).toBe("The shared secret has expired");
+    expect(shown.message).toMatch(/^It expired [^.]+\.$/);
+  });
+
+  test("the notice of an expired secret names a fresh invitation only once the question is answered", () => {
+    const when = dateTimeLabel(new Date(expires));
+    expect(expiredSecretNotice(stored, true)).toEqual({
+      title: "The shared secret has expired",
+      message: `It expired ${when}.`,
+    });
+    expect(expiredSecretNotice(stored, false)).toEqual({
+      title: "This exchange needs a fresh invitation",
+      message: `The shared secret expired ${when}.`,
+    });
+  });
+
+  test("the notice of an expired secret with no date on file says so", () => {
+    expect(expiredSecretNotice(record(), true)).toEqual({
+      title: "The shared secret has expired",
+      message: "Its expiry date is not on file.",
+    });
+  });
+
+  test("any other failure keeps its text", () => {
+    const error = new RotationPersistError(
+      Date.parse("2026-06-30T12:00:00.000Z"),
+      new Error("the write failed"),
+    );
+    const failure = classified(
+      error,
+      record({ expires, lastRun: error.lastRun }),
+    );
+    expect(failure.kind).toBe("storage");
+    expect(failureBeforeAnswer(failure, stored)).toBe(failure);
   });
 });
 

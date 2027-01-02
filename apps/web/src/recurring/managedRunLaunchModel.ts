@@ -111,6 +111,7 @@ import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendez
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { blankColumnsStoppedOver } from "@psi/blankColumns";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { dateTimeLabel } from "@psi/formatting";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
@@ -1322,6 +1323,39 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
       `${PARTNER_REINVITE_TITLE} on this page.`,
   ],
 };
+
+/** What the page says of `record`'s expired secret without naming a step. While
+ * the two-outcome question has no answer (`gateUnanswered`), the title names no
+ * fresh invitation either. */
+export function expiredSecretNotice(
+  record: ManagedExchangeRecord,
+  gateUnanswered: boolean,
+): Pick<ManagedRunFailure, "title" | "message"> {
+  const text = expiredText(record.expires);
+  if (!gateUnanswered)
+    return {
+      title: failureState("expired", text).title,
+      message: text.cause,
+    };
+  return {
+    title: "The shared secret has expired",
+    message:
+      record.expires === undefined
+        ? "Its expiry date is not on file."
+        : `It expired ${dateTimeLabel(new Date(record.expires))}.`,
+  };
+}
+
+/** `failure` as the page shows it while the two-outcome question has no answer:
+ * an expired secret's text names no re-invite until then. */
+export function failureBeforeAnswer(
+  failure: ManagedRunFailure,
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return failure.kind === "expired"
+    ? { ...failure, ...expiredSecretNotice(record, true) }
+    : failure;
+}
 
 /**
  * The re-invite recovery copy for a record, chosen from the record's OWN `side`

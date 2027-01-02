@@ -256,7 +256,7 @@ describe("the actions of a saved exchange's page", () => {
     await openSaved();
     await openSections("Configuration");
     await userEvent.click(
-      page.getByRole("button", { name: "Re-invite with the same terms" }),
+      page.getByRole("button", { name: "Create a fresh invitation" }),
     );
     await expect
       .element(page.getByText("Send this fresh invitation."))

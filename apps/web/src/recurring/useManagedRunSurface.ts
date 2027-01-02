@@ -48,6 +48,7 @@ import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArti
 import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { checkManagedSftpServerKey } from "@psi/managed/managedSftpRun";
+import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
@@ -193,7 +194,8 @@ export interface ManagedRunSurfaceHost {
   stopRunAndReinvite: (source: "recovery" | "detail") => void;
   /** Route the reply to the live failure's confirmation gate. */
   resolveConfirmation: (outcome: ConfirmationReply) => void;
-  /** Clear the standing condition. */
+  /** Clear the standing condition the page shows. Where the store holds
+   * another one, nothing is written and the page adopts the stored record. */
   clearStanding: () => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
@@ -643,11 +645,16 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
   // disappearing on the write.
   function clearStanding() {
     if (record === undefined || clearingStanding) return;
+    const condition = raisedStandingCondition(record);
+    if (condition === undefined) return;
     dispatchSurface({ type: "standing-clear-started" });
-    clearManagedExchangeStandingCondition(record.id)
+    clearManagedExchangeStandingCondition(record.id, condition.since)
       .then((updated) =>
+        // The record can hold another condition: the page adopts it and asks
+        // about that one.
         dispatchSurface({
           type: "standing-cleared",
+          since: condition.since,
           record: runnableManagedExchangeOrRefuse(updated),
         }),
       )
