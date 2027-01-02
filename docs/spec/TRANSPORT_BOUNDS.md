@@ -249,7 +249,9 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from `@a
 
 - **Inbound frame size.**
   `get()` refuses a file once it holds more than the `maxBytes` its caller passes, with a `FrameSizeExceededError`, whatever size the listing reported.
-  Its READs ask for disjoint ranges that together reach no more than one byte past the cap, and a reply holding that byte is refused whichever replies are still outstanding, so the transport holds at most `maxBytes` bytes of the file.
+  Its READs ask for disjoint ranges that together reach no more than one byte past the cap, and a reply holding that byte is refused whichever replies are still outstanding, so the buffer the transport reads the file into is never longer than `maxBytes`.
+  Each reply is copied into that buffer, which grows with the highest offset received, and leaves nothing else held, so the memory a read takes follows the file's size, whatever the size of the replies.
+  While the buffer grows, and when the read returns the file in a buffer of its own, two copies exist at once.
   The caller's cap is the one the [frame-size bound](#inbound-frame-size-bound) sets for the CLI.
 - **Requests in flight.**
   `get()` and `put()` keep up to **32** READ or WRITE requests in flight (`SFTP_TRANSFER_WINDOW`), and take replies in any order.
