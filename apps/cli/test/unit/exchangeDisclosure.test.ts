@@ -717,7 +717,7 @@ test.each([
   [
     "configuredExchange",
     "To leave them out, delete them from linkage_keys in your configuration, " +
-      "run alcove terms update, and have your partner apply what it prints. " +
+      "run alcove terms update, and have your partner apply the update it makes. " +
       "They run the command for their version of Alcove:\n" +
       '  alcove terms apply "@<file>"\n' +
       '  alcove apply "@<file>"         (Alcove 0.9.0-beta.1)',

@@ -93,6 +93,22 @@ test.each(TEMPLATES)(
   },
 );
 
+test
+  .skipIf(process.platform === "win32")
+  .each(TEMPLATES.filter(({ name }) => name !== "web app link"))(
+  "the $name accept template names the file a saved invitation is in",
+  ({ online }) => {
+    const saved = "invitation-20270102T090503Z-2.txt";
+    const instructions = partnerAcceptInstructions(online, saved);
+    expect(instructions).toContain(` "@${saved}" <INPUT_FILE>\n`);
+    expect(instructions).toContain("in the folder where they saved the file.");
+    expect(instructions).not.toMatch(/printed above|INVITATION FILE/);
+    const words = shellWords(filledAcceptCommand(instructions));
+    const resolved = resolveAcceptPositionals(words.slice(3));
+    expect(resolved.invitation).toBe(`@${saved}`);
+  },
+);
+
 test.each(TEMPLATES)(
   "the $name accept template says mail may rewrite links only where it prints a link",
   ({ name, online }) => {

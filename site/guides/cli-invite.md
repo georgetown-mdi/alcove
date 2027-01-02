@@ -130,41 +130,15 @@ A name Alcove does not recognize is listed commented out at the end of `metadata
 
 ### 4. Create the invitation
 
-`alcove invite` takes its terms from `alcove.yaml` and prints the invitation. Run it without `-it`, so only the invitation goes into the file:
-
-::: tabs platform
-
-== Linux
+`alcove invite` takes its terms from `alcove.yaml` and saves the invitation to a file:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcove:latest invite --expires-in 2d input.csv > invitation.txt
+alcove invite --expires-in 2d input.csv
 ```
-
-== Windows
-
-```powershell
-docker run --rm -v "${PWD}:/work" docker.io/gumdi/alcove:latest invite --expires-in 2d input.csv | Set-Content -Encoding ascii invitation.txt
-```
-
-Do not use `>` here: Windows PowerShell's `>` writes a file that `alcove accept` refuses.
-
-== macOS
-
-```sh
-docker run --rm -v "$PWD":/work docker.io/gumdi/alcove:latest invite --expires-in 2d input.csv > invitation.txt
-```
-
-== Podman
-
-```sh
-podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$PWD":/work docker.io/gumdi/alcove:latest invite --expires-in 2d input.csv > invitation.txt
-```
-
-:::
 
 The invitation lasts 1 hour without `--expires-in`. Give it time for your partner to accept and for the first exchange: `2d` is 2 days, and `365d` is the longest.
 
-You should see: `derived the invitation's linkage terms from ./alcove.yaml`, then the expiry in your local time. `.alcove.key` is now in the folder.
+You should see: `Invitation saved to invitation-<time>.txt`, with the time in UTC, then `derived the invitation's linkage terms from ./alcove.yaml` and the expiry in your local time. `.alcove.key` is now in the folder.
 
 The terms are fixed once the invitation exists. To change them, delete `.alcove.key`, which also withdraws the invitation, edit `alcove.yaml`, and run `alcove invite` again.
 
@@ -172,7 +146,7 @@ The terms are fixed once the invitation exists. To change them, delete `.alcove.
 
 Send:
 
-- **`invitation.txt`**, as an attachment over encrypted email or your secure file transfer. It is several thousand characters long, so it cannot be read aloud. It holds a one-time secret: anyone who has it can take your partner's place.
+- **The invitation file**, `invitation-<time>.txt`, as an attachment over encrypted email or your secure file transfer. It holds a one-time secret: anyone who has it can take your partner's place. Delete the file once you have sent it.
 - **The page to follow:** [Accept an invitation](./cli-accept.md) for a partner on the command line. For the console or the web app, see [If your partner uses the console or the web app](#if-your-partner-uses-the-console-or-the-web-app).
 - **On SFTP:** the server's host name and port, their account, the directory, and the server's fingerprint (below, [If you run the SFTP server](#if-you-run-the-sftp-server)).
 - **When you both run** the first exchange, before the invitation expires.
@@ -249,39 +223,19 @@ The console and the web app run an invitation only if it names where the exchang
 
 On SFTP, if the default terms are what you agreed on, one command, below, invites your partner and runs the exchange.
 
-Send the invitation text with [Accept with the web app](./web-accept.md) or [Accept in the console](./console-accept.md). In the web app, your partner pastes it under **Have an invitation? Paste it here**.
+Send the invitation file with [Accept with the web app](./web-accept.md) or [Accept in the console](./console-accept.md). In the web app, your partner chooses **Open an invitation file** and picks it.
 
 ### 1. Invite with the server's address on the command
 
-This one command prints the invitation, waits for your partner to accept, and runs the exchange. It takes its terms from your file's columns, not from `alcove.yaml`: broader matching, both of you receive the result, a list of matched records, and each column's use as Alcove infers it from its name. No column is sent to your partner, your ID column included. Run it in a new folder holding only `input.csv` and `passwd`: it stops if `alcove.yaml` or `.alcove.key` is there.
-
-::: tabs platform
-
-== Linux
+This one command saves the invitation to a file, waits for your partner to accept, and runs the exchange. It takes its terms from your file's columns, not from `alcove.yaml`: broader matching, both of you receive the result, a list of matched records, and each column's use as Alcove infers it from its name. No column is sent to your partner, your ID column included. Run it in a new folder holding only `input.csv` and `passwd`: it stops if `alcove.yaml` or `.alcove.key` is there.
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+alcove invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./
 ```
 
-== Windows
+This command is not tested on Windows. There, let your partner invite from the console instead.
 
-Not tested on Windows. Let your partner invite from the console instead.
-
-== macOS
-
-```sh
-docker run --rm -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
-```
-
-== Podman
-
-```sh
-podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
-```
-
-:::
-
-`--expires-in` is how long your partner has to accept, and how long the command waits for them (1 hour without it). The fingerprint is the server's, from [Read the fingerprint](#3-read-the-fingerprint). Leave the command running and send `invitation.txt`: it already holds the whole invitation.
+`--expires-in` is how long your partner has to accept, and how long the command waits for them (1 hour without it). The fingerprint is the server's, from [Read the fingerprint](#3-read-the-fingerprint). Leave the command running, and send the `invitation-<time>.txt` it names as in step 5.
 
 You should see: `exchange complete: 10 records matched, result written to` the results file, and the command exits 0. It saves `alcove.yaml`, with the password as `"@passwd"` and the fingerprint pinned, and `.alcove.key`, so later runs use `alcove exchange input.csv ./` from this folder.
 
@@ -311,7 +265,7 @@ More detail: [How host-key pinning works](../../docs/CLI.md#sftp-host-key-trust)
 
 | File | What it holds | Share or keep |
 | --- | --- | --- |
-| `invitation.txt` | The invitation, with its one-time secret. | Send to your partner only |
+| `invitation-<time>.txt` | The invitation, with its one-time secret. | Send to your partner only, then delete |
 | `alcove.yaml` | The terms and connection. | Keep; not secret if credentials are `@` file references |
 | `.alcove.key` | The shared secret. It changes after every run. | Keep private |
 | `alcove-results-<time>.csv` | Your matched records: your ID, `partner_row` (your partner's row number for that record, counting from 0), then the columns your partner sends. | Keep private |

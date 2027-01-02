@@ -184,7 +184,7 @@ If the file server does not answer, the console can take about 40 seconds to sta
    ```
 
 In PowerShell, put quotes around a file name that starts with `@`, as in `"@invitation.txt"`.
-Where a guide saves an invitation with `>`, use `| Set-Content -Encoding ascii invitation.txt` instead: Windows PowerShell's `>` writes a file that `alcove accept` refuses.
+Where a guide saves an invitation link with `>`, use `| Set-Content -Encoding ascii link.txt` instead: Windows PowerShell's `>` writes a file that `alcove accept` refuses.
 
 In `alcove.yaml`, write the real path of a shared folder, not a container path such as `/rendezvous`.
 

@@ -80,11 +80,11 @@ A block with `mode: create`, which 0.9.0-beta.1 and 0.9.0-beta.2 called from `al
 `alcove config show` and the console do not say that such a block has no effect; at the command line, `alcove check`, `alcove exchange`, and `alcove invite` warn of it.
 A `REPLACE_WITH_...` placeholder left in the block still stops `alcove exchange`, as in any other connection setting.
 
-An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
+An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is made or any file written.
 Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's block, unless it states `mode: create`, its auth `@path` references read before the terms are shown.
 No part of the block comes from the invitation.
-An `alcove invite` over `sftp` that sends the call prints its invitation once the server's port answers and before the host-key probe (`issueInvitation`); the invitation's lifetime and the wait for the partner start then, so neither is spent on the server's start.
-Over `webrtc` both start once the endpoint answers, and it prints the invitation at the first registration ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#when-a-cli-inviter-prints-its-invitation)).
+An `alcove invite` over `sftp` that sends the call prints or saves its invitation once the server's port answers and before the host-key probe (`issueInvitation`); the invitation's lifetime and the wait for the partner start then, so neither is spent on the server's start.
+Over `webrtc` both start once the endpoint answers, and it prints or saves the invitation at the first registration ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#when-a-cli-inviter-gives-out-its-invitation)).
 The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the memory report, the first round's size, the output folder, and the host-key refusal.
 
 An offline `alcove invite` or `alcove accept` sends no call.

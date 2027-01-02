@@ -45,6 +45,7 @@ import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import { captureStdio } from "../../loggingTestSupport";
+import { setStdoutTerminal } from "../../stdoutTerminal";
 import { pathAsShellWord } from "../../platformPaths";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
@@ -510,6 +511,61 @@ function savedUpdateFiles(): string[] {
     .readdirSync(partnership.dir)
     .filter((name) => name.startsWith("terms-update-"));
 }
+
+describe("alcove terms update at a terminal", () => {
+  let restoreStdout: () => void;
+
+  beforeEach(() => {
+    restoreStdout = setStdoutTerminal(true);
+  });
+
+  afterEach(() => {
+    restoreStdout();
+  });
+
+  test("prints the name of the file it saved, not the update", async () => {
+    const { printedLines, stderr } = await runUpdateWithStderr();
+
+    const [name] = savedUpdateFiles();
+    const saved = path.join(partnership.dir, name!);
+    expect(printedLines).toEqual([`Terms update saved to ${saved}`]);
+    const update = fs.readFileSync(saved, "utf8").trimEnd();
+    await decodeTermsUpdate(update, partnership.secret);
+    expect(stderr).not.toContain(update);
+    const oneLine = stderr.replace(/\s+/g, " ");
+    expect(oneLine).toContain(
+      "Send this file to your partner unchanged. It holds your linkage " +
+        "terms and the names of the columns you disclose, and no secret.",
+    );
+    expect(oneLine).toContain(
+      "in the web app by opening the file on their exchange's page",
+    );
+    expect(stderr).toContain(`\n  alcove terms apply "@${name}"\n`);
+    expect(oneLine).not.toContain("printed on stdout");
+  });
+
+  test("prints the update where it was not saved", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await runUpdate();
+      const { printed, stderr } = await runUpdateWithStderr();
+      await decodeTermsUpdate(printed, partnership.secret);
+      expect(stderr).toContain("The terms update was not saved to a file");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("with --json, prints the line a program reads", async () => {
+    const { printedLines } = await runUpdateWithStderr({ json: true });
+
+    expect(printedLines).toHaveLength(1);
+    expect(JSON.parse(printedLines[0]!)).toMatchObject({
+      version: TERMS_UPDATE_OUTPUT_VERSION,
+      updateFile: savedUpdateFiles()[0],
+    });
+  });
+});
 
 describe("the file alcove terms update saves the update to", () => {
   const MADE_AT = new Date("2026-12-10T09:05:03.250Z");

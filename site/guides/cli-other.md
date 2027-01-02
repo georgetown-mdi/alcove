@@ -48,7 +48,7 @@ To choose the columns sent, set up an exchange with [Invite a partner](./cli-inv
 
 ## A partner in the browser
 
-This invites a partner who uses the web app at `https://psi.alcoveproject.org/`. Alcove takes the terms from your file's columns and sends your partner no column, your ID column included. To set the terms first, use [Invite a partner](./cli-invite.md) with its WebRTC tab instead: your partner pastes that invitation under **Have an invitation? Paste it here** in the web app.
+This invites a partner who uses the web app at `https://psi.alcoveproject.org/`. Alcove takes the terms from your file's columns and sends your partner no column, your ID column included. To set the terms first, use [Invite a partner](./cli-invite.md) with its WebRTC tab instead: your partner opens that invitation with **Open an invitation file** in the web app.
 
 ### 1. Create the invitation and wait
 

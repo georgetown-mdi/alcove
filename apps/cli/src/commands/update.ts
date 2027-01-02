@@ -12,7 +12,7 @@ import {
 import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 
 import {
   DEFAULT_CONFIG_PATH,
@@ -49,8 +49,9 @@ export function builder(cmd: Argv): Argv {
         "Usage: $0 terms update [options]\n\n" +
           "Make a terms update from this party's configuration: its linkage\n" +
           "terms and the columns it discloses, authenticated under the shared\n" +
-          "secret in the key file. The update is printed to stdout and saved\n" +
-          "to a new file, terms-update-<time>.txt, beside the configuration.\n" +
+          "secret in the key file. The update is saved to a new file,\n" +
+          "terms-update-<time>.txt, beside the configuration. It is also printed\n" +
+          "where the output goes to a file or a program.\n" +
           "The key file and the connection block are not changed.\n" +
           "Your partner applies the update.\n" +
           partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
@@ -68,7 +69,7 @@ export function builder(cmd: Argv): Argv {
         default: false,
         describe:
           "print the update and the name of the file it was saved to as one " +
-          "JSON line on stdout, instead of the update alone",
+          "JSON line on stdout",
       }),
   );
 }
@@ -95,11 +96,15 @@ function saveUpdateFileOrWarn(
 }
 
 /** Where the update went and how the partner applies it on each of the
- * command line, the console and the web app. */
-function partnerRouteLines(savedPath: string | undefined): string {
+ * command line, the console and the web app. `printed` is whether stdout holds
+ * the update. */
+function partnerRouteLines(
+  savedPath: string | undefined,
+  printed: boolean,
+): string {
   const elsewhere =
-    "in the web app by pasting the update on their exchange's page, or on " +
-    "the command line. ";
+    `in the web app by ${printed ? "pasting the update" : "opening the file"} ` +
+    "on their exchange's page, or on the command line. ";
   if (savedPath === undefined)
     return (
       "Your partner saves the update printed on stdout to a file and " +
@@ -109,8 +114,11 @@ function partnerRouteLines(savedPath: string | undefined): string {
     );
   const shownFile = shownPath(savedPath);
   return (
-    `The update was saved to ${shownFile}. Send that file, or the update ` +
-    "printed on stdout, unchanged. Your partner applies it in the console " +
+    (printed
+      ? `The update was saved to ${shownFile}. Send that file, or the update ` +
+        "printed on stdout, unchanged. "
+      : "") +
+    "Your partner applies it in the console " +
     "by choosing the file in the folder that holds their alcove.yaml, " +
     elsewhere +
     partnerCommandBlock(
@@ -169,24 +177,33 @@ export async function handler(argv: Arguments): Promise<void> {
         savedPath === undefined ? undefined : path.basename(savedPath);
 
       const shownConfig = shownPath(configPath);
-      log.info(
-        "Send this terms update to your partner. It holds your linkage " +
-          "terms and the names of the columns you disclose, and no secret:",
-      );
-      if (argv["json"] === true) {
+      const json = argv["json"] === true;
+      const printed =
+        json || savedPath === undefined || process.stdout.isTTY !== true;
+      if (printed) {
+        log.info(
+          "Send this terms update to your partner. It holds your linkage " +
+            "terms and the names of the columns you disclose, and no secret:",
+        );
         const output: TermsUpdateOutput = {
           version: TERMS_UPDATE_OUTPUT_VERSION,
           update,
           ...(savedName !== undefined ? { updateFile: savedName } : {}),
         };
-        console.log(JSON.stringify(output));
-      } else console.log(update);
+        console.log(json ? JSON.stringify(output) : update);
+      } else {
+        console.log(`Terms update saved to ${shownWholePath(savedPath)}`);
+        log.info(
+          "Send this file to your partner unchanged. It holds your linkage " +
+            "terms and the names of the columns you disclose, and no secret.",
+        );
+      }
       const refused = ownTermsRefusedWarning(
         terms,
         `the terms update was made from the configuration at ${shownConfig}`,
       );
       log.info(
-        partnerRouteLines(savedPath) +
+        partnerRouteLines(savedPath, printed) +
           (refused === undefined
             ? "Until they have applied it, an exchange between you shows " +
               "them where your terms and theirs differ and asks them to " +

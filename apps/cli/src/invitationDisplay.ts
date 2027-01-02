@@ -462,7 +462,7 @@ export const LESS_CERTAIN_REMEDY = {
   /** `alcove exchange`, whose partner runs the same keys. */
   configuredExchange:
     "To leave them out, delete them from linkage_keys in your configuration, " +
-    "run alcove terms update, and have your partner apply what it prints. " +
+    "run alcove terms update, and have your partner apply the update it makes. " +
     partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
 } as const;
 

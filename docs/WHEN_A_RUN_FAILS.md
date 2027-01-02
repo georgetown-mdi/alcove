@@ -109,7 +109,7 @@ Some states the next run cannot heal, and those need a new invitation:
 The error for a failed key-exchange authentication, an expired token, or a partner that ended the exchange says how to re-invite. The connection information is already shared, so recovery re-establishes only the shared secret, through the [offline invitation](CLI.md#offline-invitation) pair:
 
 1. **The inviting party removes its key file** (`.alcove.key`, or the `--key-file` path). The offline `invite` used below refuses to overwrite an existing one with a usage error (exit 64), so the out-of-sync token has to go before it will run.
-2. **The inviting party runs `alcove invite`** -- the offline form, with no URL. Its pre-existing `alcove.yaml` supplies the linkage terms; the command writes a fresh key file and prints a new invitation to forward out-of-band. It leaves `signing.partner_fingerprint` in that configuration as it is.
+2. **The inviting party runs `alcove invite`** -- the offline form, with no URL. Its pre-existing `alcove.yaml` supplies the linkage terms; the command writes a fresh key file and makes a new invitation to forward out-of-band, [saved to a file or printed](CLI.md#offline-invitation). It leaves `signing.partner_fingerprint` in that configuration as it is.
 3. **The partner runs `alcove accept INVITATION [INPUT_FILE]`**, which reuses their own `alcove.yaml` the same way and [takes the invitation's secret into their key file](CLI.md#taking-a-new-invitation-into-a-kept-configuration), or writes one where they have none.
 4. **Both parties run `alcove exchange`** before the invitation's `expires`, as for any [recurring exchange](CLI.md#recurring-exchange).
 
