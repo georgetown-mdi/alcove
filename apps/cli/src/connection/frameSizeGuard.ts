@@ -215,7 +215,9 @@ export function createCappedSink(
       if (settled) return;
       settled = true;
       clearTimeout(idleTimer);
-      resolveResult(held.length === total ? held : ownCopy(held, total));
+      resolveResult(
+        total > 0 && held.length === total ? held : ownCopy(held, total),
+      );
       held = NO_BYTES;
     },
     fail: (err: unknown) => {

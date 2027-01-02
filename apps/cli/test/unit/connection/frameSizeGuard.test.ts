@@ -137,6 +137,18 @@ describe("frameSizeExceededError", () => {
 });
 
 describe("createCappedSink", () => {
+  test("gives each empty file a buffer of its own", async () => {
+    const readEmpty = async () => {
+      const capped = createCappedSink("/p/x.bin", 1_000);
+      capped.complete();
+      return capped.result;
+    };
+    const first = await readEmpty();
+    const second = await readEmpty();
+    expect(first.byteLength).toBe(0);
+    expect(second.buffer).not.toBe(first.buffer);
+  });
+
   test("resolves with the concatenated bytes for an under-cap transfer", async () => {
     const { sink, result, complete } = createCappedSink("/p/ok.bin", 32);
     sink.write(Buffer.from("hel"));
