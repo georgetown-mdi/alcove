@@ -250,7 +250,7 @@ describe("home route: conditional on a stored exchange existing", () => {
     await expect
       .element(
         page.getByRole("heading", {
-          name: "Have an invitation? Paste it here",
+          name: "Have an invitation?",
         }),
       )
       .toBeInTheDocument();

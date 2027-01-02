@@ -129,7 +129,7 @@ function measureLayout(): Layout {
  * is named for an invitation too. */
 const pasteField = () =>
   page.getByRole("textbox", {
-    name: "Have an invitation? Paste it here",
+    name: "Have an invitation?",
     exact: true,
   });
 
@@ -152,7 +152,7 @@ describe.each([
     build.console = isConsole;
     app.render(startPage());
     const field = page.getByRole("textbox", {
-      name: "Have an invitation? Paste it here",
+      name: "Have an invitation?",
       exact: true,
     });
     await expect.element(field).toBeInTheDocument();
@@ -236,9 +236,9 @@ describe("lobby link to the step-by-step instructions", () => {
 
 describe("lobby pointer to the other ways to use Alcove", () => {
   const line =
-    "For SFTP, a shared folder, or scheduled runs on your own servers, see " +
-    "the instructions for the other ways to use Alcove (opens in a new tab).";
-  const pointer = () => page.getByText(/^For SFTP, a shared folder/);
+    "To use a shared folder, or to run Alcove on your own servers, see the " +
+    "instructions for the other ways to use Alcove (opens in a new tab).";
+  const pointer = () => page.getByText(/^To use a shared folder/);
 
   test("the hosted build in a browser tab shows it and links the instructions home", async () => {
     build.console = false;
@@ -290,6 +290,28 @@ describe("lobby pointer to the other ways to use Alcove", () => {
     app.render(startPage());
     await expect.element(pasteField()).toBeInTheDocument();
     await expect.element(pointer()).not.toBeInTheDocument();
+  });
+});
+
+describe("the example-data link and the relay pointer", () => {
+  const exampleLink = () =>
+    page.getByRole("button", { name: "See how it works with example data" });
+  const relay = () => page.getByText(/relay server address/);
+
+  test("the hosted build shows the link and no relay pointer", async () => {
+    build.console = false;
+    app.render(startPage());
+    await expect.element(exampleLink()).toBeInTheDocument();
+    expect(relay().elements()).toHaveLength(0);
+  });
+
+  test("the console build says what the link writes and where a relay is set", async () => {
+    build.console = true;
+    app.render(startPage());
+    await expect
+      .element(page.getByText(/This writes two sample files into your working/))
+      .toBeInTheDocument();
+    await expect.element(relay()).toBeInTheDocument();
   });
 });
 

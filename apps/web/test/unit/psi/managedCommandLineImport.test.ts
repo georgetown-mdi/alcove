@@ -690,6 +690,36 @@ describe("refusing what this app cannot hold", () => {
     expect(message).toContain("import it again");
   });
 
+  test.each([
+    ['{"hello":1}'],
+    ["[1, 2]"],
+    ["first_name,last_name"],
+    ["version: 1.0.0\nidentity: Agency B"],
+  ])("a file with no section of a configuration, %j, is not one", (text) => {
+    expect(refusal(text)).toBe(
+      "This file is not an Alcove exchange configuration. Check that you " +
+        "chose the alcove.yaml this exchange runs under, and import it again.",
+    );
+  });
+
+  test.each(["connection", "linkage_terms"])(
+    "a file with %s alone is named the settings to fix",
+    (section) => {
+      const document = snakeizeKeys(commandLineDocument()) as Record<
+        string,
+        unknown
+      >;
+      const message = refusal(stringifyYaml({ [section]: document[section] }));
+
+      expect(message).toContain(
+        "This file is not a valid Alcove configuration.",
+      );
+      expect(message).toContain(
+        section === "connection" ? "linkage_terms" : "connection",
+      );
+    },
+  );
+
   test.each(["strat", 5])(
     "a provision mode of %j is refused naming start as the only value to set",
     (mode) => {

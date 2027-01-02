@@ -24,7 +24,7 @@ To practice first with sample data, follow [Practice with sample data](./web-inv
 ### 1. Open the link
 
 Open the link your partner sent.
-If your partner sent the invitation as text rather than a link, or the link arrived in pieces, paste it under **Have an invitation? Paste it here** on the start page and choose **Review invitation**.
+If your partner sent the invitation as text rather than a link, or the link arrived in pieces, paste it under **Have an invitation?** on the start page and choose **Review invitation**.
 If your partner sent a file, such as `invitation.txt`, choose **Open an invitation file** under the paste field instead and pick the file.
 
 ### 2. Review the terms
@@ -128,7 +128,7 @@ More detail: [How to check a record against your files later](../../docs/WEB_APP
 
 | The screen says | What to do |
 | --- | --- |
-| "This link looks incomplete or changed in transit." | Copy the whole link from your partner's message again and paste it under **Have an invitation? Paste it here**, or ask your partner to send it again. |
+| "This link looks incomplete or changed in transit." | Copy the whole link from your partner's message again and paste it under **Have an invitation?**, or ask your partner to send it again. |
 | "This invitation has expired. Ask your partner to send a new one." | Ask your partner for a new invitation. |
 | "This invitation is for a shared-folder exchange, which the web app does not run. Accept it in the Alcove console or on the command line, or ask your partner for a live (WebRTC) or SFTP invitation." | Start [the console](./console-start.md) and [accept there](./console-accept.md), or [install the command line app](./cli-install.md) and [accept there](./cli-accept.md). Or ask for a **Live, in this browser** or **Over SFTP, in this browser** invitation, or a WebRTC or SFTP one from the console or the command line. |
 | "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it on the command line without naming the server. Ask for one that names it ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)), or invite them yourself ([Invite with the web app](./web-invite.md)). |

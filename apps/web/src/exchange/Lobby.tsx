@@ -40,21 +40,22 @@ export interface LobbyProps {
   onExampleData: () => void;
   exampleDataPending?: boolean;
   /** What the example-data link does, in the sentences after it. */
-  exampleDataNote: ReactNode;
+  exampleDataNote?: ReactNode;
   /** What the page says where example data could not be set up. */
   exampleDataFailure?: ReactNode;
   /** How this app runs an exchange, after how the matching works. */
   howItRuns: string;
   /** The pointers that come first under "More options". */
   otherWaysToRun?: ReactNode;
-  relayPointer: string;
+  /** Where this app sets a relay, last under "More options". */
+  relayPointer?: string;
 }
 
 /**
  * The start page both apps show: two primary actions side by side -- invite a
  * partner to a one-off exchange, or paste an invitation you were sent -- then the
- * first-visit help, the how-it-works explanation, and the verify and relay
- * pointers. Each app's own page passes what only it shows.
+ * first-visit help, the how-it-works explanation, and the pointers to other
+ * pages. Each app's own page passes what only it shows.
  */
 export function Lobby({
   wide = false,
@@ -109,9 +110,7 @@ export function Lobby({
             </p>
           </div>
           <div className={styles.actionCard}>
-            <h3 id={PASTE_INVITATION_HEADING_ID}>
-              Have an invitation? Paste it here
-            </h3>
+            <h3 id={PASTE_INVITATION_HEADING_ID}>Have an invitation?</h3>
             <Textarea
               id={PASTE_INVITATION_FIELD_ID}
               ref={invitationFieldRef}
@@ -177,7 +176,7 @@ export function Lobby({
           >
             See how it works with example data
           </Anchor>
-          . {exampleDataNote}
+          {exampleDataNote !== undefined && <>. {exampleDataNote}</>}
         </p>
         {exampleDataFailure}
         <div className={styles.howItWorks}>
@@ -195,7 +194,9 @@ export function Lobby({
           </Anchor>{" "}
           page.
         </p>
-        <p className={`${styles.sub} ${styles.small}`}>{relayPointer}</p>
+        {relayPointer !== undefined && (
+          <p className={`${styles.sub} ${styles.small}`}>{relayPointer}</p>
+        )}
       </main>
     </AppPage>
   );

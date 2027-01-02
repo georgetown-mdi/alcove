@@ -93,14 +93,13 @@ export function WebLobby() {
       onExampleData={() =>
         void navigate({ to: "/exchange", search: { demo: 1 } })
       }
-      exampleDataNote="This opens the invite screen with sample data loaded. To run both sides, open the invitation in another tab of this browser, where accepting it offers the sample partner file. To accept it in a different browser, download the partner CSV from the invite screen and choose it there."
       howItRuns={`${HOSTED_FILE_ASSURANCE} A coordination server helps the two sides find each other. It never sees your data.`}
       otherWaysToRun={
         <>
           {!isInstalledRuntime() && (
             <p className={`${styles.sub} ${styles.small}`}>
-              For SFTP, a shared folder, or scheduled runs on your own servers,
-              see the{" "}
+              To use a shared folder, or to run Alcove on your own servers, see
+              the{" "}
               <NewTabLink inherit href={INSTRUCTIONS_URL}>
                 instructions for the other ways to use Alcove
               </NewTabLink>
@@ -128,7 +127,6 @@ export function WebLobby() {
           )}
         </>
       }
-      relayPointer={HOSTED_RELAY_POINTER}
     />
   );
 }

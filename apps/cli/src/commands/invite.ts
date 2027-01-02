@@ -2470,7 +2470,7 @@ const BROWSER_PARTNER_FILE_INSTRUCTION =
 /** How a partner who uses the web app accepts a bare invitation. */
 const BROWSER_PARTNER_PASTE_INSTRUCTION =
   "A partner who uses the web app instead pastes the invitation under " +
-  '"Have an invitation? Paste it here" on the app\'s start page, also ' +
+  '"Have an invitation?" on the app\'s start page, also ' +
   "while this command is still waiting.";
 
 /**

@@ -79,7 +79,7 @@ If a firewall limits what this computer can reach, send your network team [Netwo
 
 In a browser on the same computer, open `http://127.0.0.1:3000`.
 
-You should see: **Start a private data exchange**, with **Create an invitation** and **Have an invitation? Paste it here**.
+You should see: **Start a private data exchange**, with **Create an invitation** and **Have an invitation?**.
 
 > [!WARNING]
 > The console has no login. Keep the port published on `127.0.0.1` only, as the command does: publishing it wider exposes the console, and your files, to everyone who can reach that address.
