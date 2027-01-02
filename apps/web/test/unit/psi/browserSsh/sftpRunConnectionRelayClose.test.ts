@@ -9,6 +9,7 @@ import {
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
+  GENERIC_FAILURE_TITLE,
   HOST_KEY_MISMATCH_TITLE,
   SFTP_SIGN_IN_REFUSED_TITLE,
   failureFor,
@@ -22,6 +23,7 @@ import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTrans
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 import { sftpRelayFailureOf } from "@psi/transport/browserSsh/browserSftpRelayFailure";
 
+import { FakeRelaySocket } from "./fakeRelaySocket";
 import { startLibraryServer } from "./libraryServer";
 
 import type { LibraryServer } from "./libraryServer";
@@ -31,11 +33,15 @@ vi.hoisted(() => {
   (globalThis as { self?: unknown }).self = globalThis;
 });
 
-// A first connection the SFTP relay closed as this browser refused the
-// server's key, or during the sign-in. The relay chooses its close code, so the
-// alert states what the browser refused or had begun, whatever the code.
+// A first connection the SFTP relay closed. The relay chooses its close code,
+// so 4001 says that it could not reach the server only before the server has
+// sent anything; after that it is read as any other close, and what the browser
+// refused or had begun is stated as itself.
 
 const SEATS = ["inviter", "acceptor"] as const;
+
+const SERVER_NOT_REACHED_TITLE =
+  "The SFTP relay could not reach the SFTP server";
 
 /** Not the key of any server here. */
 const PINNED = await computeHostKeyFingerprint(
@@ -77,11 +83,32 @@ async function runStopped(dial: Dial): Promise<unknown> {
   );
 }
 
-function expectMismatchAlert(error: unknown, code: number): void {
+/** {@link runStopped} over the SSH client and the library's server, which
+ * `arrange` sets up to have the relay close. */
+async function clientStopped(
+  arrange: (
+    server: LibraryServer,
+    options: Parameters<Dial>[0],
+  ) => Partial<Parameters<Dial>[0]>,
+): Promise<unknown> {
+  provideBufferGlobal();
+  let library: LibraryServer | undefined;
+  const error = await runStopped(async (options) => {
+    const server = await startLibraryServer(() => undefined);
+    library = server;
+    return connectBrowserSsh({
+      ...options,
+      ...arrange(server, options),
+      createSocket: server.createSocket,
+    });
+  });
+  library?.dispose();
+  return error;
+}
+
+function expectMismatchAlert(error: unknown): void {
   expect(error).toBeInstanceOf(AuthenticationError);
-  expect(sftpRelayFailureOf(error)?.kind).toBe(
-    code === 4001 ? "server-not-reached" : "relay-ended",
-  );
+  expect(sftpRelayFailureOf(error)?.kind).toBe("relay-ended");
   for (const seat of SEATS) {
     const failure = failureFor("security", error, { seat, channel: "sftp" });
     expect(failure).toMatchObject({
@@ -94,6 +121,23 @@ function expectMismatchAlert(error: unknown, code: number): void {
     expect(failure.connectionMayResolve).toBeUndefined();
     expect(failure.signInRefused).toBeUndefined();
     expect(failure.reportedCause).toBeUndefined();
+  }
+}
+
+/** The general alert, over a 4001 the relay sent after the server answered. */
+function expectGeneralAlert(error: unknown): void {
+  expect(sftpRelayFailureOf(error)?.kind).toBe("relay-ended");
+  for (const seat of SEATS) {
+    const failure = failureFor("exchange", error, { seat, channel: "sftp" });
+    expect(failure).toMatchObject({
+      title: GENERIC_FAILURE_TITLE,
+      retry: "offered",
+      connectionMayResolve: true,
+    });
+    expect(failure.reportedCause).toContain(
+      "The SFTP relay closed the connection (code 4001).",
+    );
+    expect(JSON.stringify(failure)).not.toContain("could not reach");
   }
 }
 
@@ -110,28 +154,19 @@ describe("a server key that does not match, and a relay that closes", () => {
         // The relay's close goes ahead of the refusal in `connectBrowserSsh`.
         throw new BrowserSshRelayClosedError(code, "", true);
       });
-      expectMismatchAlert(error, code);
+      expectMismatchAlert(error);
     },
   );
 
   test("states the fingerprint where the SSH client's relay closes with 4001", async () => {
-    provideBufferGlobal();
-    let library: LibraryServer | undefined;
-    const error = await runStopped(async (options) => {
-      const server = await startLibraryServer(() => undefined);
-      library = server;
-      return connectBrowserSsh({
-        ...options,
-        createSocket: server.createSocket,
-        onHostKey: async (hostKey) => {
-          const permitted = await options.onHostKey(hostKey);
-          if (!permitted) server.socket.remoteClose(4001);
-          return permitted;
-        },
-      });
-    });
-    library?.dispose();
-    expectMismatchAlert(error, 4001);
+    const error = await clientStopped((server, options) => ({
+      onHostKey: async (hostKey) => {
+        const permitted = await options.onHostKey(hostKey);
+        if (!permitted) server.socket.remoteClose(4001);
+        return permitted;
+      },
+    }));
+    expectMismatchAlert(error);
   });
 });
 
@@ -146,7 +181,7 @@ describe("a sign-in the relay's close ended", () => {
           }),
         ),
       );
-      expect(sftpRelayFailureOf(error)?.kind).toBe("server-not-reached");
+      expect(sftpRelayFailureOf(error)?.kind).toBe("relay-ended");
       for (const seat of SEATS)
         expect(
           failureFor("exchange", error, { seat, channel: "sftp" }),
@@ -157,4 +192,54 @@ describe("a sign-in the relay's close ended", () => {
         });
     },
   );
+});
+
+/** {@link runStopped} over the SSH client and a relay that, at the client's
+ * first message, delivers `fromServer` if any and closes with 4001. */
+async function closedAtFirstMessage(fromServer?: string): Promise<unknown> {
+  provideBufferGlobal();
+  const socket = new FakeRelaySocket();
+  socket.onSend = () =>
+    queueMicrotask(() => {
+      if (fromServer !== undefined)
+        socket.receive(new TextEncoder().encode(fromServer));
+      socket.remoteClose(4001);
+    });
+  return runStopped((options) =>
+    connectBrowserSsh({
+      ...options,
+      createSocket: () => {
+        setTimeout(() => socket.open());
+        return socket;
+      },
+    }),
+  );
+}
+
+describe("a relay close of 4001 with nothing refused or begun", () => {
+  test("takes the general alert after the server's first bytes, before the sign-in", async () => {
+    expectGeneralAlert(await closedAtFirstMessage("S"));
+  });
+
+  test("takes the general alert after a sign-in that succeeded", async () => {
+    const signingIn: Array<boolean> = [];
+    const error = await clientStopped((server) => ({
+      onHostKey: () => true,
+      onSigningIn: (value) => {
+        signingIn.push(value);
+        if (!value) server.socket.remoteClose(4001);
+      },
+    }));
+    expect(signingIn).toEqual([true, false]);
+    expectGeneralAlert(error);
+  });
+
+  test("says the server was not reached before any byte of it", async () => {
+    const error = await closedAtFirstMessage();
+    expect(sftpRelayFailureOf(error)?.kind).toBe("server-not-reached");
+    for (const seat of SEATS)
+      expect(
+        failureFor("exchange", error, { seat, channel: "sftp" }),
+      ).toMatchObject({ title: SERVER_NOT_REACHED_TITLE, retry: "offered" });
+  });
 });

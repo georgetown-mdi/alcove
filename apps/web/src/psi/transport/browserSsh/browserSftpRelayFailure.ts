@@ -23,8 +23,8 @@ import {
 export interface SftpRelayFailure {
   /** `relay-not-reached` where the connection to the relay never opened,
    * `server-not-reached` where the relay closed it to say that it could not
-   * reach the server (close code 4001), and `relay-ended` where the relay ended
-   * it in any other way. */
+   * reach the server (close code 4001 before the server had sent anything), and
+   * `relay-ended` where the relay ended it in any other way. */
   kind: "relay-not-reached" | "server-not-reached" | "relay-ended";
   /** The relay's address as dialed, which can be the partner's text. */
   relayUrl: string;
@@ -45,7 +45,7 @@ export function markRelayNotOpened(reason: unknown): void {
 function relayFailureKind(link: object): SftpRelayFailure["kind"] | undefined {
   if (link instanceof BrowserSshRelayClosedError) {
     if (!link.opened) return "relay-not-reached";
-    return link.code === RELAY_CLOSE_SERVER_UNREACHABLE
+    return link.code === RELAY_CLOSE_SERVER_UNREACHABLE && !link.serverAnswered
       ? "server-not-reached"
       : "relay-ended";
   }

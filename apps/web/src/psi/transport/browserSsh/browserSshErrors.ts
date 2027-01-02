@@ -328,7 +328,7 @@ export class BrowserSshRelayClosedError extends Error {
     readonly opened = true,
   ) {
     super(
-      code === RELAY_CLOSE_SERVER_UNREACHABLE
+      code === RELAY_CLOSE_SERVER_UNREACHABLE && !serverAnswered
         ? `${RELAY_SERVER_UNREACHABLE_TEXT} Ask whoever runs ` +
             "the relay to check that the server is running and that the relay " +
             "has the server's address and port, then run the exchange again."
