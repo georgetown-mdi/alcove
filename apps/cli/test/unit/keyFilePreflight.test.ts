@@ -243,8 +243,7 @@ test.skipIf(process.platform === "win32")(
     expect((thrown as Error).message).toBe(
       `key file ${link} is a symbolic link that names no file. Point the ` +
         "link at the key file, or name the key file itself, before running " +
-        "the exchange; otherwise saving the rotated key would fail after " +
-        "the key exchange and both parties would need to re-invite.",
+        "the exchange; otherwise the run could not save the key file.",
     );
     expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
   },
@@ -837,8 +836,8 @@ function expectUncheckedRefusal(error: Error, failure: unknown): void {
   expect(sanitizeErrorForDisplay(error)).toBe(
     `key file parent directory ${dir} could not be checked: ` +
       `${(failure as Error).message}. Run the command again. If it fails ` +
-      "again, choose a key file path in another folder; otherwise the run " +
-      "could not save the key file.",
+      "again, correct the cause given here, or choose a key file path in " +
+      "another folder; otherwise the run could not save the key file.",
   );
   expect(fs.readdirSync(dir)).toEqual([]);
 }
@@ -953,7 +952,7 @@ test("accepts an existing regular file at the key path", () => {
 // --- temp-name length and message content -----------------------------------
 
 const REMEDY_AND_CONSEQUENCE =
-  /before running the exchange; otherwise saving the rotated key would fail after the key exchange/;
+  /before running the exchange; otherwise the run could not save the key file/;
 
 test.skipIf(process.platform === "win32")(
   "rejects a key name whose temp sibling exceeds NAME_MAX though the name itself fits",

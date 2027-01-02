@@ -618,12 +618,15 @@ writes with. In order:
      file safely, with the remedy to choose a key file path on another volume:
      any other failed system call except a program start (`link`, `fsync`,
      `fchmod`, `write`, `close` and the like), and an access-list step whose
-     `/bin/chmod` or `icacls` ran and exited with a non-zero status.
+     `/bin/chmod` or `icacls` ran and exited with a non-zero status. Limit:
+     `icacls` may exit so for a cause that is not the volume, such as an account
+     name Windows cannot resolve, and the refusal then names the volume all the
+     same.
    - Any other failure (a program that did not start or was ended by its time
      limit or a signal, `whoami` however it failed, or an error of a kind not
      foreseen) is refused as a parent that could not be checked, with what
      failed and the remedy to run the command again and, if it fails again, to
-     choose a key file path in another folder.
+     correct that cause or choose a key file path in another folder.
    - The probe is named `.alcove-write-probe-<pid>-<8 hex>`, and its temp file
      has `.tmp.<pid>` after that. Both are removed whether or not the probe
      passes. A probe left by an interrupted run is swept first, its temp file
@@ -644,12 +647,8 @@ writes with. In order:
 
 Each rejection is a usage error (exit 64) that says what is wrong with the key
 path, its parent, or its volume, states the remedy to apply before running the
-exchange, and ends with its consequence: otherwise saving the rotated key would
-fail after the key exchange and both parties would need to re-invite. That
-failure is what the pre-flight exists to prevent. The volume refusal and the
-could-not-be-checked refusal end "otherwise the run could not save the key
-file" instead, since an `exchange --invitation` run saves before the key
-exchange.
+exchange, and ends with the one consequence every rejection shares: otherwise
+the run could not save the key file.
 
 ## Windows write discipline and load check
 

@@ -27,14 +27,6 @@ import type { NotRegularEntry } from "./keyPathClassification";
 import { missingDrive, noDriveSentences } from "./missingDrive";
 
 /** The consequence every pre-flight rejection states. */
-const FAILS_AFTER_KEY_EXCHANGE =
-  "otherwise saving the rotated key would fail after the key exchange and " +
-  "both parties would need to re-invite";
-
-/**
- * The consequence of a probe failure that is not about the folder's
- * permissions: an `exchange --invitation` run saves before the key exchange.
- */
 const FAILS_AT_SAVE = "otherwise the run could not save the key file";
 
 /**
@@ -51,7 +43,7 @@ function nameTooLongError(keyFilePath: string, name: string): UsageError {
       : messageWithOperatorText`the temporary file written beside it (${operatorSuppliedText(name)})`;
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} is too long: ${which} exceeds the filesystem's name limit (ENAMETOOLONG). Choose a shorter key file name before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} is too long: ${which} exceeds the filesystem's name limit (ENAMETOOLONG). Choose a shorter key file name before running the exchange; ${FAILS_AT_SAVE}.`;
   return operatorUsageError(message);
 }
 
@@ -65,7 +57,7 @@ function keyPathUncheckableError(
 ): UsageError {
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`;
   return operatorUsageError(message);
 }
 
@@ -84,7 +76,7 @@ function notRegularFileError(
       : messageWithOperatorText`, through a link to ${operatorSuppliedText(linkedTo)}`;
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} exists but is not a regular file (${kind}${through}). Move it aside before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} exists but is not a regular file (${kind}${through}). Move it aside before running the exchange; ${FAILS_AT_SAVE}.`;
   return operatorUsageError(message);
 }
 
@@ -95,7 +87,7 @@ function notRegularFileError(
 function danglingKeyLinkError(keyFilePath: string): UsageError {
   const message = messageWithOperatorText`key file ${operatorSuppliedText(
     keyFilePath,
-  )} is a symbolic link that names no file. Point the link at the key file, or name the key file itself, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} is a symbolic link that names no file. Point the link at the key file, or name the key file itself, before running the exchange; ${FAILS_AT_SAVE}.`;
   return operatorUsageError(message);
 }
 
@@ -170,11 +162,11 @@ function probeFailureError(
   );
   if (syscall === "open" && failedPath === path.dirname(probePath))
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not readable: ${errorText}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not readable: ${errorText}. Restore read permission on the directory before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   if (syscall !== undefined && FOLDER_WRITE_CALLS.has(syscall))
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${errorText}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${errorText}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   const command =
     err instanceof Error ? accessListCommandFailure(err) : undefined;
@@ -188,7 +180,7 @@ function probeFailureError(
       failure instanceof Error ? failure.message : String(failure),
     );
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} could not be checked: ${failureText}. Run the command again. If it fails again, choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} could not be checked: ${failureText}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
     );
   }
   // The writer's own access-list error is no system error, and its text gives
@@ -296,7 +288,7 @@ export function preflightKeyFilePath(
   if (typeof keyFilePath !== "string" || keyFilePath.trim().length === 0)
     throw new UsageError(
       "the key file path is empty. Name the key file with --key-file " +
-        `before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+        `before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   const kfp = keyFilePath.trim();
   // saveKeyFile writes through a symlink to the file it names, renaming a temp
@@ -354,7 +346,7 @@ export function preflightKeyFilePath(
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
       throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`,
       );
     const drive = missingDrive(parent);
     if (drive !== undefined)
@@ -381,7 +373,7 @@ export function preflightKeyFilePath(
         /* lstat failure: parent truly absent; default message applies. */
       }
       throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AT_SAVE}.`,
       );
     }
     if (!afterCreatingParent)
@@ -389,7 +381,7 @@ export function preflightKeyFilePath(
   }
   if (!parentStat.isDirectory())
     throw operatorUsageError(
-      messageWithOperatorText`key file parent ${parentText} exists but is not a directory. Choose a key file path inside a directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      messageWithOperatorText`key file parent ${parentText} exists but is not a directory. Choose a key file path inside a directory before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   // Only once the parent exists: under a missing directory lstat fails ENOENT
   // before it measures the final component. The write's first act is on
@@ -432,7 +424,7 @@ export function preflightKeyFilePath(
       target,
     )} ${KEY_FILE_MOUNT_POINT_FACT}. Mount the folder ${operatorSuppliedText(
       path.dirname(target),
-    )}${INSTEAD_OF_THE_KEY_FILE_ALONE}, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+    )}${INSTEAD_OF_THE_KEY_FILE_ALONE}, before running the exchange; ${FAILS_AT_SAVE}.`;
     throw operatorUsageError(message);
   }
   if (keyFileExists) warnIfHardLinked(kfp, "key file", "shared secret", log);
