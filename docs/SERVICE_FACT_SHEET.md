@@ -84,7 +84,7 @@ Check: [`scripts/broker-front.test.mjs`](../scripts/broker-front.test.mjs).
 
 Check: [`scripts/check-broker-front-logs.mjs`](../scripts/check-broker-front-logs.mjs), run against the front's image on each pull request that changes its configuration or image, for each of those requests.
 
-**What its own output holds:** start-up and service lines, with no client IP address and no rendezvous identifier.
+**What its own output holds:** start-up lines, faults, and warnings. The server itself writes no client IP address and no rendezvous identifier in them. A warning about a message it could not use can quote up to 256 characters of that message, and whoever sent the message chose them.
 
 ### TURN relay
 
