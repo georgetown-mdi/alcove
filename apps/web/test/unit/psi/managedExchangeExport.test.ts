@@ -13,7 +13,10 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
-import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+import {
+  parseManagedExchangeRecord,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 
 import {
   MAX_ARTIFACT_IMPORT_BYTES,
@@ -28,6 +31,7 @@ import {
 import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { ManagedConfigurationRefusedError } from "@psi/managed/managedCommandLineImport";
 import { automaticBackupOnMarker } from "@psi/managed/managedBackupState";
+import { composeManagedCronExportConfig } from "@psi/managed/managedCronExport";
 
 import { disclosureRecord, storedEntry } from "../../utils/disclosureFixtures";
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
@@ -316,6 +320,88 @@ describe("an exchange whose restore would be refused", () => {
           ),
         ),
       ).toThrow(`connection.provider_options.${shown}`);
+    },
+  );
+
+  test.each([
+    ["an ordered map", new Map([["password", SECRET_VALUE]])],
+    ["a set", new Set([SECRET_VALUE])],
+  ])(
+    "a stored provider option that is %s opens, and is backed up and exported in no file",
+    async (_kind, value) => {
+      const rec = sftpRecord({ algorithms: { cipher: [value] } });
+      expect(parseManagedExchangeRecord(structuredClone(rec))).toEqual(rec);
+      const words = (refused: string, step: string) =>
+        `This exchange cannot be ${refused}: its settings hold an ordered ` +
+        "map or a set (!!omap or !!set), which this app does not keep " +
+        `(connection.provider_options.algorithms.cipher). ${step}`;
+      const setUpAgain =
+        "Set up this exchange again with your partner, leaving that setting " +
+        "out.";
+
+      const deps = backupDeps(rec);
+      await expect(exportManagedBackup(rec.id, deps)).rejects.toThrow(
+        words("backed up", setUpAgain),
+      );
+      expect(deps.downloaded).toEqual([]);
+      expect(deps.marked).toEqual([]);
+
+      const cron = {
+        readRecord: () => Promise.resolve(rec),
+        download: vi.fn(),
+      };
+      await expect(exportManagedCronFiles(rec.id, cron)).rejects.toThrow(
+        words("exported for the command line", setUpAgain),
+      );
+      expect(cron.download).not.toHaveBeenCalled();
+
+      const configurationOnly = buildManagedExchangeRecord({
+        label: rec.label,
+        exchangeFile: rec.exchangeFile,
+      });
+      expect(() => composeManagedCronExportConfig(configurationOnly)).toThrow(
+        words(
+          "exported for the command line",
+          "Write that setting as a plain map or list in the alcove.yaml, and " +
+            "import the file again.",
+        ),
+      );
+    },
+  );
+
+  test.each([
+    [`{algorithms: !!omap [cipher: ${SECRET_VALUE}]}`, ".algorithms"],
+    [`{algorithms: !!set {${SECRET_VALUE}}}`, ".algorithms"],
+    [`!!omap [cipher: ${SECRET_VALUE}]`, ""],
+  ])(
+    "a backup whose provider options are %s is refused by its restore",
+    (written, shown) => {
+      const artifact = encodeManagedExchangeArtifact(
+        runnableManagedExchangeOrRefuse(sftpRecord({})),
+      );
+      const exchangeDocument = artifact.exchangeDocument.replace(
+        "provider_options: {}",
+        `provider_options: ${written}`,
+      );
+      expect(exchangeDocument).not.toBe(artifact.exchangeDocument);
+
+      let refused: unknown;
+      try {
+        importManagedExchangeArtifact(
+          serializeManagedExchangeArtifact({ ...artifact, exchangeDocument }),
+        );
+      } catch (error) {
+        refused = error;
+      }
+
+      expect(refused).toBeInstanceOf(ManagedConfigurationRefusedError);
+      expect((refused as Error).message).toBe(
+        "This backup's configuration holds an ordered map or a set (!!omap " +
+          "or !!set), which this app does not keep: " +
+          `connection.provider_options${shown}. Write each as a plain map ` +
+          "or list in the configuration inside the backup file and import " +
+          "it again.",
+      );
     },
   );
 

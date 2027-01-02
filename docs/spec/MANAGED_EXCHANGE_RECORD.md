@@ -147,7 +147,7 @@ These values do not hold the runs:
 
 ### What no backup is made of
 
-A record whose document holds what a restore refuses is not backed up, by download or into its working folder: a credential position holding a literal value, or a `provider_options` credential key with a colon in it ([credential positions](#the-connection-block-credential-free-by-composition)), a `turn` entry stating a credential or a relay provider, a url of a TURN or STUN list, in the exchange file, `ownRelay`, or `connection.invitationRelay`, that names a user, sets a query parameter other than `transport`, or holds an `=` other than the one in a single `?transport=` query (`relayUrlMayHoldCredential` in `packages/connection-settings/src/connection.ts`), any other field outside what this app holds, or a document over the 1,000,000 bytes a restore reads (`MAX_CONFIGURATION_IMPORT_BYTES`). The backup and the restore measure the document by the same lists (`backupRefusal` in `apps/web/src/psi/managed/managedCommandLineDocument.ts`, `refuseDocumentNotHeld` and `refuseOwnRelayNotHeld` in `managedCommandLineImport.ts`). The refusal names the setting, never its value, and says to set the exchange up again without it, or with a smaller document, to correct `ownRelay` under Connection settings, or to accept a new invitation in place of `connection.invitationRelay`; the export for the command line refuses a credential in the same words. The exchange still opens, and runs unless a setting holds its runs.
+A record whose document holds what a restore refuses is not backed up, by download or into its working folder: a credential position holding a literal value, or a `provider_options` credential key with a colon in it ([credential positions](#the-connection-block-credential-free-by-composition)), an ordered map or a set under `provider_options`, a `turn` entry stating a credential or a relay provider, a url of a TURN or STUN list, in the exchange file, `ownRelay`, or `connection.invitationRelay`, that names a user, sets a query parameter other than `transport`, or holds an `=` other than the one in a single `?transport=` query (`relayUrlMayHoldCredential` in `packages/connection-settings/src/connection.ts`), any other field outside what this app holds, or a document over the 1,000,000 bytes a restore reads (`MAX_CONFIGURATION_IMPORT_BYTES`). The backup and the restore measure the document by the same lists (`backupRefusal` in `apps/web/src/psi/managed/managedCommandLineDocument.ts`, `refuseProviderOptionsNotPlain`, `refuseDocumentNotHeld`, and `refuseOwnRelayNotHeld` in `managedCommandLineImport.ts`). The refusal names the setting, never its value, and says to set the exchange up again without it, or with a smaller document, to correct `ownRelay` under Connection settings, or to accept a new invitation in place of `connection.invitationRelay`; the export for the command line refuses a credential, and an ordered map or a set, in the same words. The exchange still opens, and runs unless a setting holds its runs.
 
 ### Persisted across runs
 
@@ -516,12 +516,15 @@ enforcement.
 A backup file's document was composed by this app, but the file is in the
 operator's hands before it is imported, so the backup import measures its
 document against the same allowlist a command-line import applies
-(`refuseDocumentNotHeld`, `apps/web/src/psi/managed/managedCommandLineImport.ts`):
+(`refuseProviderOptionsNotPlain` and `refuseDocumentNotHeld`,
+`apps/web/src/psi/managed/managedCommandLineImport.ts`):
 a connection field outside its channel's locator subset, a literal credential,
-or a top-level field this app does not keep is refused, naming the fields a
+an ordered map or a set under `provider_options`, or a top-level field this app
+does not keep is refused, naming the fields a
 command-line import of that document names, and nothing is installed. The
 refusal tells the operator to remove them from the configuration inside the
-backup file, since a backup holds that configuration as text. A `turn` entry
+backup file, or to write an ordered map or a set there as a plain map or list,
+since a backup holds that configuration as text. A `turn` entry
 stating a `username` or `credential` is refused here, where a command-line
 import [leaves it out](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write).
 
@@ -540,8 +543,8 @@ app runs a configuration-only record, and a run of a record that [runs over
 SFTP](#a-record-that-runs-over-sftp) reads only the locator subset, with its
 `options`, and the host-key pin, so each of the others is held unchanged for
 the file Alcove runs (EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
-honor"). A credential among them is held only as an `@path` reference, never
-as a value:
+honor"). A credential in one of the positions below is held only as an `@path`
+reference, never as a value:
 
 - **Credential positions.** `server.password`, `server.private_key`,
   `server.private_key_passphrase`, the `bearer` and `password` of
@@ -563,6 +566,24 @@ as a value:
   configuration page names each setting written as one (the host-key pin and
   any other `provider_options` key included) with a warning that Alcove reads
   that file on the machine that runs the exported document.
+- **Ordered maps and sets.** An sftp `provider_options` that is, or holds at any
+  depth, a value other than a plain map, list, or scalar, which in YAML is an
+  ordered map (`!!omap`) or a set (`!!set`), is refused by the command-line
+  import, the export, the backup, and the restore, naming the setting and never
+  its value (`providerOptionsNotPlain`). The command line refuses one as
+  the whole of `provider_options`, and reads one below that as an empty map. A
+  saved exchange holding one still opens. A date (`!!timestamp`)
+  and binary data (`!!binary`) are scalars and are held, except in a credential
+  position; the files this app writes hold the date as text and the binary data
+  as a list of its byte values.
+- **The limits of the check.** The check for a credential covers the
+  positions listed above only. Text in these other settings is held, backed up,
+  and exported as written, even where it holds a credential: `server.host`,
+  `server.path`, `server.inbound_path`, `server.outbound_path`,
+  `server.username`, the `host`, `path`, and `auth.username` of
+  `server.provision`, any other `provider_options` key
+  (`private_key_passphrase` among them), and the `about` block. An import with
+  the key file refuses an sftp `server.host` that is not a plain address.
 
 The command-line import and export apply one rule, measured off the locator arms,
 the webrtc one as the record composer writes it with `allowed_relays`, plus
@@ -1264,7 +1285,7 @@ the scheduled runtime, or by the operator on an attended run.
 | Input | Why it is not persisted |
 | ----- | ----------------------- |
 | The input file's contents | Never persisted -- the record holds a pointer to the folder the file stands in at most (`workingDirectoryHandle` above), never content. The file is read in the browser at each run, exactly as the one-shot flow reads it. Nothing from it leaves except in the exchange's encrypted messages to the partner, which neither the coordination server nor a relay can read (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#invitation-contents-and-confidentiality)). See [The input file each run](../MANAGED_EXCHANGE.md#the-input-file-each-run). |
-| Any connection credential | The persisted document's connection block is composed from a credential-free locator (see [The connection block](#the-connection-block-credential-free-by-composition)), so no credential is representable in the record. |
+| A connection credential | For an exchange set up, accepted, or saved in this app, the persisted document's connection block is composed without one (see [The connection block](#the-connection-block-credential-free-by-composition)). An imported SFTP configuration may name a credential's file by `@path`: the record holds the path, and this browser does not read the file. The import refuses a credential written as a value in the credential positions listed there; the record holds one written in a setting its limits name. |
 | The live rendezvous / peer id | Derived fresh each run from `sharedSecret` under the label the local `side` field selects (see [Derived, never stored](#derived-never-stored)); storing it would duplicate a value that changes with every rotation. |
 | The session key and AEAD keys | Ephemeral per run; derived by the handshake and discarded after. Never persisted. |
 

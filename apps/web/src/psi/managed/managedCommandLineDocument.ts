@@ -459,6 +459,46 @@ function providerOptionValues(
     : [];
 }
 
+const PROVIDER_OPTIONS_FIELD = "connection.provider_options";
+
+function isPlainMap(value: object): boolean {
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function optionsNotPlain(path: string, value: unknown): Array<string> {
+  if (Array.isArray(value))
+    return value.flatMap((item) => optionsNotPlain(path, item));
+  if (typeof value !== "object" || value === null) return [];
+  // The scalars YAML reads as an object: a tagged date and tagged binary data.
+  if (value instanceof Date || value instanceof Uint8Array) return [];
+  if (!isPlainMap(value)) return [path];
+  return Object.entries(value).flatMap(([key, nested]) =>
+    isProviderOptionCredentialKey(key)
+      ? []
+      : optionsNotPlain(`${path}.${keyNameForMessage(key)}`, nested),
+  );
+}
+
+/**
+ * The settings at or under an sftp connection's `provider_options` whose value
+ * is not a plain map, list or scalar (a YAML `!!omap` or `!!set`), named as
+ * {@link providerOptionValues} names them and sorted. A value under a
+ * credential key is left to {@link literalCredentialFields}, which names it
+ * whatever its type. Takes a connection before or after its schema parse.
+ */
+export function providerOptionsNotPlain(connection: {
+  channel: unknown;
+  providerOptions?: unknown;
+}): Array<string> {
+  if (connection.channel !== "sftp") return [];
+  return [
+    ...new Set(
+      optionsNotPlain(PROVIDER_OPTIONS_FIELD, connection.providerOptions),
+    ),
+  ].sort();
+}
+
 /**
  * The values an sftp connection states where the CLI resolves an `@path`
  * (`resolveExchangeSpecRefs`, `apps/cli/src/util/atSignRefs.ts`). Every one is
@@ -491,7 +531,7 @@ function sftpFileReadableValues(
       server.provision?.auth,
     ),
     ...providerOptionValues(
-      "connection.provider_options",
+      PROVIDER_OPTIONS_FIELD,
       connection.providerOptions ?? {},
     ),
   ];
@@ -571,6 +611,9 @@ export function fieldsOutsideComposableDocument(
     .sort();
 }
 
+const SET_UP_AGAIN_WITHOUT_SETTING =
+  "Set up this exchange again with your partner, leaving that setting out.";
+
 /** Why a stored document whose settings hold a credential as a value leaves
  * this browser in no file, and what to do. `runsHere` is whether the record
  * holds the secret its exchange runs on; one that does not is changed in the
@@ -585,8 +628,26 @@ export function storedCredentialRefusal(
     `written as a value (${fields.join(", ")}), which this app does not ` +
     "store. " +
     (runsHere
-      ? "Set up this exchange again with your partner, leaving that setting out."
+      ? SET_UP_AGAIN_WITHOUT_SETTING
       : "Take that setting out of the alcove.yaml, and import the file again.")
+  );
+}
+
+/** {@link storedCredentialRefusal} for the settings
+ * {@link providerOptionsNotPlain} names. */
+export function storedOptionsNotPlainRefusal(
+  fields: ReadonlyArray<string>,
+  refused: "backed up" | "exported for the command line",
+  runsHere: boolean,
+): string {
+  return (
+    `This exchange cannot be ${refused}: its settings hold an ordered map or ` +
+    `a set (!!omap or !!set), which this app does not keep ` +
+    `(${fields.join(", ")}). ` +
+    (runsHere
+      ? SET_UP_AGAIN_WITHOUT_SETTING
+      : "Write that setting as a plain map or list in the alcove.yaml, and " +
+        "import the file again.")
   );
 }
 
@@ -623,9 +684,9 @@ export function ownRelayRefusal(
 }
 
 /** Why a backup of this exchange is not made, or undefined where one is: its
- * restore refuses what is named here (`refuseDocumentNotHeld` and
- * `refuseOwnRelayNotHeld`, {@link ./managedCommandLineImport.ts}, and
- * {@link MAX_CONFIGURATION_IMPORT_BYTES}). */
+ * restore refuses what is named here (`refuseProviderOptionsNotPlain`,
+ * `refuseDocumentNotHeld` and `refuseOwnRelayNotHeld`,
+ * {@link ./managedCommandLineImport.ts}, and {@link MAX_CONFIGURATION_IMPORT_BYTES}). */
 export function backupRefusal({
   exchangeFile,
   ownRelay,
@@ -635,6 +696,9 @@ export function backupRefusal({
   const literal = literalCredentialFields(connection);
   if (literal.length > 0)
     return storedCredentialRefusal(literal, "backed up", true);
+  const notPlain = providerOptionsNotPlain(connection);
+  if (notPlain.length > 0)
+    return storedOptionsNotPlainRefusal(notPlain, "backed up", true);
   const own = ownRelayRefusal(ownRelay, "backed up");
   if (own !== undefined) return own;
   const invitationLists =

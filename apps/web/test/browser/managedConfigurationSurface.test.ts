@@ -5,6 +5,7 @@ import {
   assembleExchangeSpec,
   connectionFromLocator,
 } from "@alcove/exchange-file/exchangeFile";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
@@ -94,6 +95,56 @@ describe("the surface of an imported configuration", () => {
       page.getByRole("button", { name: "Back up this exchange" }).query(),
     ).toBe(null);
   });
+
+  test.each([
+    ["a configuration only", {}, 1],
+    [
+      "an exchange that runs here",
+      {
+        side: "inviter" as const,
+        sharedSecret: generateSharedSecret(),
+        sftpRelayUrl: "wss://relay.example.org/sftp",
+      },
+      2,
+    ],
+  ])(
+    "%s stored with an ordered map in its SFTP options opens, and says why no file is made",
+    async (_kind, fields, refusals) => {
+      const created = await createManagedExchange({
+        label: "Riverbend quarterly",
+        exchangeFile: assembleExchangeSpec({
+          connection: {
+            channel: "sftp",
+            server: { host: "sftp.example.org", path: "/x", username: "op" },
+            providerOptions: {
+              algorithms: new Map([["password", "x1y2z3"]]),
+            },
+          },
+          linkageTerms,
+        }),
+        ...fields,
+      });
+
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+      await expect
+        .element(
+          page.getByRole("heading", { name: "Riverbend quarterly", level: 1 }),
+        )
+        .toBeInTheDocument();
+      await vi.waitFor(() => {
+        const text = app.container.textContent;
+        expect(
+          text.split(
+            "its settings hold an ordered map or a set (!!omap or !!set), " +
+              "which this app does not keep " +
+              "(connection.provider_options.algorithms).",
+          ),
+        ).toHaveLength(refusals + 1);
+        expect(text).not.toContain("x1y2z3");
+      });
+    },
+  );
 
   test("shows the run command for macOS and Linux and for Windows", async () => {
     const created = await createManagedExchange(configurationOnly());

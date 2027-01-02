@@ -625,6 +625,97 @@ describe("accepting a configuration on a channel this app does not run", () => {
     );
   });
 
+  /** A hand-written SFTP file whose `provider_options` is `written`, as YAML
+   * text, since a tag is lost in a parsed value. */
+  function sftpFileWithOptions(written: string): string {
+    const source = configText(sftpDocumentWithServerLine({}));
+    const edited = source.replace(
+      /^connection:\n/m,
+      `connection:\n  provider_options: ${written}\n`,
+    );
+    expect(edited).not.toBe(source);
+    return edited;
+  }
+
+  const KEY_TEXT = JSON.stringify({ sharedSecret: generateSharedSecret() });
+  const BOTH_IMPORTS: Array<[string, (source: string) => unknown]> = [
+    ["the import of the file alone", readManagedCommandLineConfiguration],
+    [
+      "the import with its key file",
+      (source) => readManagedCommandLinePair(source, KEY_TEXT),
+    ],
+  ];
+
+  describe.each(BOTH_IMPORTS)("%s", (_leg, read) => {
+    test.each([
+      ["{algorithms: !!omap [password: x1y2z3]}", ".algorithms"],
+      ["{algorithms: !!set {x1y2z3}}", ".algorithms"],
+      ["{a: [1, {b: !!omap [c: x1y2z3]}]}", ".a.b"],
+      ['{"a:x1y2z3": !!set {x1y2z3}}', ".a:"],
+      ["!!omap [password: x1y2z3]", ""],
+      ["!!set {x1y2z3}", ""],
+    ])("refuses the provider options %s by name", (written, shown) => {
+      let refused: unknown;
+      try {
+        read(sftpFileWithOptions(written));
+      } catch (error) {
+        refused = error;
+      }
+
+      expect(refused).toBeInstanceOf(ManagedConfigurationRefusedError);
+      expect((refused as Error).message).toBe(
+        "This configuration holds an ordered map or a set (!!omap or " +
+          "!!set), which this app does not keep: " +
+          `connection.provider_options${shown}. Write each as a plain map ` +
+          "or list and import it again.",
+      );
+    });
+  });
+
+  test("an ordered map under a credential key is refused as a credential", () => {
+    expect(
+      refusal(sftpFileWithOptions("{password: !!omap [a: x1y2z3]}")),
+    ).toContain(
+      "writes a credential into the file itself: " +
+        "connection.provider_options.password.",
+    );
+  });
+
+  test.each([
+    [
+      "a date",
+      "{readyTimeout: !!timestamp 2020-01-01}",
+      { readyTimeout: "2020-01-01T00:00:00.000Z" },
+    ],
+    [
+      "binary data",
+      "{readyTimeout: !!binary AQID}",
+      { readyTimeout: [1, 2, 3] },
+    ],
+  ])("%s written with a tag is held and exported", (_kind, written, again) => {
+    const record = readManagedCommandLineConfiguration(
+      sftpFileWithOptions(written),
+    );
+
+    expect(
+      parseSensitiveYaml(
+        composeManagedCronExportConfig(record).config.text,
+        "re-export",
+      ),
+    ).toMatchObject({ connection: { provider_options: again } });
+  });
+
+  test.each(["password", "passphrase"])(
+    "a date or binary data under %s is refused as a credential",
+    (key) => {
+      for (const value of ["!!timestamp 2020-01-01", "!!binary AQID"])
+        expect(refusal(sftpFileWithOptions(`{${key}: ${value}}`))).toContain(
+          "writes a credential into the file itself: " +
+            `connection.provider_options.${key}.`,
+        );
+    },
+  );
+
   test("a key outside the schema under an SFTP server block is refused, not trimmed", () => {
     const message = refusal(
       stringifyYaml(

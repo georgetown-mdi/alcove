@@ -11,8 +11,9 @@
  * embedded document is: the shared sensitive-YAML chokepoint (bounded parse,
  * errors naming the path and a syntax error's position), then the shared
  * `@alcove/exchange-file` schema. What reaches storage is the schema's own
- * parse result with two fields taken out of it, so no key the schema does not
- * name can ride into the record.
+ * parse result with two fields taken out of it. The schema does not name the
+ * keys under `about` and `connection.provider_options`, so those reach the
+ * record as written, but for the `provider_options` values refused below.
  *
  * A document that schema refuses is refused in this app's own words, naming the
  * fields as the file spells them: the operator writes this file by hand, so what
@@ -66,7 +67,9 @@
  * `options`, `peer_id` among them. A `turn` entry with a fixed sign-in is left
  * out and named ({@link relaySettingsUsedHere}), and a relay url that may hold
  * a credential is refused. An sftp credential is held as an `@path`
- * reference and refused as a literal value. A shared secret in the file is
+ * reference and refused as a literal value, in the listed settings alone
+ * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "The connection block: credential-free
+ * by composition"). A shared secret in the file is
  * refused on the same terms: a secret comes in only from the key file, which
  * the configuration's schema parse never sees.
  */
@@ -124,6 +127,7 @@ import {
   connectionFieldsNotHeld,
   fieldsOutsideComposableDocument,
   literalCredentialFields,
+  providerOptionsNotPlain,
   relayListsNotHeld,
   serverFieldsNotHeld,
 } from "./managedCommandLineDocument";
@@ -310,6 +314,32 @@ function importedDocument(raw: unknown): ExchangeSpec {
  * backup file holds its configuration as text inside the JSON.
  */
 type RefusedDocumentSource = "command line" | "backup";
+
+/**
+ * Refuse a document with a value {@link providerOptionsNotPlain} names. Reads
+ * `raw`, the document before the schema parse, so a whole `provider_options`
+ * that is one is refused in these words rather than the schema's.
+ *
+ * @throws {ManagedConfigurationRefusedError} naming the refused settings.
+ */
+export function refuseProviderOptionsNotPlain(
+  raw: unknown,
+  source: RefusedDocumentSource,
+): void {
+  const fields = providerOptionsNotPlain({
+    channel: documentValueAt(raw, ["connection", "channel"]),
+    providerOptions: documentValueAt(raw, ["connection", "providerOptions"]),
+  });
+  if (fields.length === 0) return;
+  throw new ManagedConfigurationRefusedError(
+    `${source === "backup" ? "This backup's" : "This"} configuration holds ` +
+      "an ordered map or a set (!!omap or !!set), which this app does not " +
+      `keep: ${fields.join(", ")}. Write each as a plain map or list ` +
+      (source === "backup"
+        ? "in the configuration inside the backup file and import it again."
+        : "and import it again."),
+  );
+}
 
 /**
  * Narrow the document's connection to what a configuration on its channel
@@ -794,6 +824,7 @@ function commandLineExchange(
   settingsLeftOut: Array<ManagedSettingLeftOut>;
 } {
   const raw = parseSensitiveYaml(source, "command-line exchange configuration");
+  refuseProviderOptionsNotPlain(raw, "command line");
   const document = importedDocument(raw);
   const stated = importedConnection(document, raw, "command line");
   refuseRelaySettings(stated, raw, alone);

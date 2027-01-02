@@ -87,6 +87,7 @@ import {
 import {
   refuseDocumentNotHeld,
   refuseOwnRelayNotHeld,
+  refuseProviderOptionsNotPlain,
 } from "./managedCommandLineImport";
 import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
@@ -552,6 +553,7 @@ export function reconstructRecordFromArtifact(
       "managed exchange backup document",
     ),
   );
+  refuseProviderOptionsNotPlain(document, "backup");
   const exchangeFile: ExchangeSpec = parseStoredExchangeSpec(document);
   refuseDocumentNotHeld(exchangeFile, document);
   refuseOwnRelayNotHeld(artifact.local.ownRelay);
