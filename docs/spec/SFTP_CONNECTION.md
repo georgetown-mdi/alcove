@@ -478,10 +478,12 @@ A limit: a file name the server lists is used as the server gives it, joined to 
 
 - **The check.**
   The browser SSH client (`apps/web/src/psi/transport/browserSsh/browserSshClient.ts`) passes the server's host key to its `onHostKey` hook after the key exchange has verified that the server has the key, and before it signs anything; a `false` answer ends the session there, so no credential is presented.
+  It asks when it connects and at every reconnect; the server's key is not checked again at a later key exchange on an open connection, where the CLI checks it.
   `onHostKeyFromVerifier` answers that hook with `@alcove/file-sync`'s verifier, the one `FileSyncConnection` installs as `hostVerifier`, so the browser path runs the enforcing, fail-closed, and capture verifiers above unchanged.
   The fingerprint comparison, the multiple pins for rotation, the mismatch refusal naming the presented fingerprint with the pinned ones on a cause link of their own, and the recorded `observedHostKey` are therefore the CLI's.
   A verifier that throws, or returns a promise that rejects, refuses the key.
   A verifier that never answers is bounded by the connect deadline: `connectBrowserSsh` stops only on its `AbortSignal`, and the browser SFTP transport aborts that signal when the connection's `server_connect_timeout_ms` runs out.
+  A server that disconnects meanwhile does not end the wait earlier.
 - **Where the pin is kept.**
   The pin is the exchange document's `connection.server.host_key_fingerprint`, as on the CLI, so it is kept per exchange rather than per host.
   A recurring exchange's document is stored whole in its [managed record](MANAGED_EXCHANGE_RECORD.md), so every later run reads the pin with it.
@@ -528,13 +530,14 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   The message for a server that takes no password names the private key file choice, which the sign-in fields offer.
   A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the browser's own sentence and remedy for it, under the title "The SFTP server's fingerprint was not trusted" and with Try again, which asks it again.
 - **A sign-in that ends before it succeeds.**
-  `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection after the host key was accepted, since the credential may have been offered.
+  `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection once the sign-in request went out, since the server may have read the credential.
+  A connection that ends before then, as while the library keeps the request until a key exchange ends, is not reported this way: it rejects with the error of what ended it.
   Its message says that the SFTP server closed the connection only where the server sent an SSH disconnect or the relay closed with 1000 or 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes), Close codes).
   Every other end, another relay close, a lost network, or the connect deadline, is stated as the connection to the SFTP server ending during the sign-in, with the relay's close as the cause link or the deadline in the sentence.
   The error's `serverEnded` field states which of the two it is, and a schedule reads that field, never the message.
   A sign-in the server refused is reported as refused, whatever code the relay closes with after it.
   Where the relay socket is already closing as the sign-in fails, as where the credential's write met it, the client waits for the socket's close event, 2 seconds at most (`RELAY_CLOSE_SETTLE_MS`), before it reads who ended the connection; without the event the server is not known to have ended it.
-  A failure on this side with no sign-in offered and the connection still open is reported as itself: a key the browser cannot sign with is a `BrowserSshSignInKeyUnusableError`, whose cause link is what failed.
+  A failure on this side with no sign-in offered is reported as itself: a key the browser cannot sign with is a `BrowserSshSignInKeyUnusableError`, whose cause link is what failed.
   Where the sign-in is with a key, this error and `BrowserSshAuthenticationRefusedError` end with the step for that key.
   A saved exchange a person runs shows either under the title "Could not sign in to the SFTP server", with no Try again.
   Its page keeps what the error says happened and gives a step of its own in place of the error's (`BrowserSshSignInFailedError.withStep`), which names the SFTP sign-in section and its Replace, since a saved sign-in shows no field there. Where the server is not known to have ended the sign-in, that step is to run again first, and to check the key or password if it keeps happening.

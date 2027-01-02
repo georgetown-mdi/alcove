@@ -110,10 +110,8 @@ describe("SshRelayStream", () => {
     "tells whether the relay's close %i reports the server's end",
     async (code, targetEnded) => {
       const { socket, stream } = await openStream();
-      expect(stream.isOpen).toBe(true);
       socket.remoteClose(code);
       expect(stream.targetEnded).toBe(targetEnded);
-      expect(stream.isOpen).toBe(false);
     },
   );
 

@@ -160,7 +160,7 @@ A `get()` or `put()` that fails abandons every request it has in flight, not onl
 Its connect is bounded as the CLI's is, by `serverConnectTimeoutMs` (the dial's `readyTimeout`), in two windows.
 The first covers the relay socket, the key exchange, the host-key check, authentication and the `sftp` subsystem request; on expiry the transport closes the relay socket.
 The second covers SFTP's INIT and VERSION exchange.
-Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one during the sign-in, which rejects with a `BrowserSshSignInUnfinishedError`.
+Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one after the sign-in request went out and before the server answered it, which rejects with a `BrowserSshSignInUnfinishedError`.
 The run's first connect is one dial attempt. After a dropped session, or one let go between polls, the transport dials again, each dial bounded in the same two windows ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
 `end()` closes the session and the relay socket at once without waiting on the server.
 

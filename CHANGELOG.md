@@ -57,6 +57,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - Answering yes to your partner's changed linkage terms no longer saves a name given with `--identity` for one run into `alcove.yaml`. The name the file had stays. See `docs/CLI.md`.
 - When one partner changes from one shared folder to two, or back, and the other does not, the failed run's message says that one of you may use one folder and the other two, and how to change it, instead of blaming the connection or suggesting that you delete your partner's current file or files an earlier exchange kept. See `docs/WHEN_A_RUN_FAILS.md`.
 - A CSV file whose lines end in both ways, CRLF and LF, such as one made by joining two exports, is read whole. Before, where the CRLF lines came first, a file with one column could lose most of its records without a message and one with more could be refused; where the LF lines came first, a carriage return stayed on later values. A large file with quoted values and CRLF line ends is no longer refused as malformed. The record of an earlier exchange that read such a file wrongly may not match the file when it is verified. See `docs/spec/PARSED_INPUT_BOUNDS.md`.
+- In the web app, an SFTP exchange works with a server that renews its encryption keys during a connection, after a set amount of data or a set time.
 
 ## [0.9.0-beta.3] - 2026-12-28
 
