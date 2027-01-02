@@ -133,8 +133,8 @@ export function reassembledFrameValue(decoded: unknown): unknown {
 /** One frame mid-reassembly: its slices by ordinal, plus what it has cost. */
 interface Reassembly {
   readonly total: number;
-  /** Starts empty and holds a slot once its chunk arrives, so its length is
-   * not the declared count until the frame completes. */
+  /** Sparse, and starts empty: its length is one past the highest ordinal
+   * received, so completion is read from `count`, never from the length. */
   readonly parts: Array<Uint8Array | undefined>;
   /** Chunks received so far, each at its own ordinal; the frame completes at `total`. */
   count: number;

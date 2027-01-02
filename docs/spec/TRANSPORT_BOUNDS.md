@@ -486,7 +486,6 @@ The other rows lifted the count and byte caps to show how the cost moves with th
 
   The V8 heap, which holds the slot lists, held 117 to 130 bytes of each chunk, the most for scattered indexes.
   The cause of the one reading of 398 is not known.
-  An earlier round, one run a layout, read each figure after about 1 s of collections and packed each datagram through several buffers: 673 to 732 bytes a chunk, the most for scattered indexes.
 
 The cost per chunk falls as the count grows, so the figure that bounds the floor is the one at the most chunks a receiver can retain: Chromium's 668 bytes at 349,525; the floor is 15% above it.
 A flood of one-byte chunks that fills the cap holds about 234 MB resident in Chromium and 205 MB in Node, against the 256 MiB cap.
