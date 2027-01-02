@@ -555,7 +555,7 @@ async function sendLeaveAs(
   sender.socket.send({ type: "LEAVE", dst: to });
 }
 
-test.each(["inviter", "acceptor"] as const)(
+test.for(["inviter", "acceptor"] as const)(
   "a managed run completes when the %s is sent a LEAVE from its partner's id after its first frame",
   { timeout: 120_000 },
   async (side, ctx) => {
