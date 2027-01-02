@@ -21,7 +21,14 @@ import type { CommandResult, CommandRunner } from "./runner";
 import { nodeCommandRunner } from "./runner";
 import type { SmbProbeInput } from "./smbEnvironment";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
-import { fail, ok, padSkipped, skipped, warn } from "./verdict";
+import {
+  fail,
+  ok,
+  padSkipped,
+  skipped,
+  warn,
+  withMarkerAsAskedFor,
+} from "./verdict";
 
 // The userspace half of the file-drop checks: what the exchange needs, asked of
 // the server over TCP with smbclient, with nothing mounted. `doctor mount` is
@@ -646,7 +653,10 @@ export async function runProbe(
   const { inImage } = defaultSigningFolder();
   const finish = (): DoctorReport => ({
     mode: "probe",
-    checks: padSkipped(checks, PROBE_CHECK_IDS, PROBE_CHECK_NAMES),
+    checks: withMarkerAsAskedFor(
+      padSkipped(checks, PROBE_CHECK_IDS, PROBE_CHECK_NAMES),
+      input.marker,
+    ),
   });
 
   if (IPV4_LITERAL.test(input.server)) {
@@ -1048,14 +1058,12 @@ export async function runProbe(
     // the one way a wrong server or share is caught before an exchange does it.
     if (input.marker === "" || input.token === "") {
       checks.push(
-        skipped(
-          "marker",
-          "no marker was requested, so no cross-check file was left behind.",
-          {
-            meaning:
-              "does not apply to the inputs given: no marker was requested.",
-          },
-        ),
+        skipped("marker", "no cross-check file was left behind.", {
+          meaning:
+            input.marker === ""
+              ? "does not apply to the inputs given: no marker was requested."
+              : "SMB_MARKER is set and SMB_TOKEN is not, and the file needs both.",
+        }),
       );
       return finish();
     }

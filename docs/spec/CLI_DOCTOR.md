@@ -84,6 +84,8 @@ The two failure classes are distinguished by `overall` alone; which check was th
 
 The id sets of `probe`, `mount` and `key-store` are fixed and ordered. Every id below appears in every verdict that mode produces, in the order given, whatever stopped the run: a check that did not run is reported as `skipped`, never omitted, so a consumer can index the verdict by id without first discovering how far the run got.
 
+The human-readable lines leave out `marker` where the run was given no `SMB_MARKER`, whether the run finished or stopped early. The JSON verdict reports it as `skipped`, as above.
+
 `probe` -- the userspace checks, run over `smbclient` with nothing mounted:
 
 | Id | What a passing check establishes |
@@ -185,7 +187,7 @@ The check contacts no host a run of the configuration does not contact, and of a
 
 ## What the verdict withholds
 
-The record set behind both renderings has three fields the JSON document does not: the check's `summary` headline, a `detail` excerpt of the tool's own output behind a failure, and the marker for a failure that stopped the run.
+The record set behind both renderings has fields the JSON document does not, among them the check's `summary` headline, a `detail` excerpt of the tool's own output behind a failure, the flag on a failure that stopped the run, and the flag on a check the run was not asked for.
 
 In `relay` mode the `summary` is composed from the check's own `id`, `status`, `url`, `transport`, `registrar`, `lapses_at`, `outcome` and `close_code` and the check's 30-second bound, by `@alcove/relay`'s `relayCheckHeadline` (`packages/relay/src/relayCheck.ts`). The one exception is a `fail` enrollment, whose summary also holds the registrar's answer. A consumer that composes a headline from the verdict with that function states the line the CLI prints, less that answer. The host statement is `@alcove/relay`'s too (`relayCheckPlan` and `relayHostStatement`), so a consumer can state the hosts a check of a configuration contacts before it runs one. Neither rendering, nor the host statement, holds the credential or the proof a run presents, or anything else derived from the shared secret, such as the relay key or an exchange id the run derives.
 

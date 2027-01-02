@@ -112,6 +112,11 @@ export interface DoctorCheckRecord extends DoctorCheck {
    */
   partnerStep?: PartnerCommandStep;
   /**
+   * Set on a check this run was not asked for, which the human rendering
+   * leaves out: the JSON verdict has it as `skipped`, since its ids are fixed.
+   */
+  notAskedFor?: boolean;
+  /**
    * Set on a failure that stopped the run rather than one it ran and returned a
    * verdict on; it is what makes the overall `fatal`.
    */
@@ -206,6 +211,20 @@ export function padSkipped<Id extends string>(
         }),
       ),
   ];
+}
+
+/**
+ * `checks` with the marker cross-check marked as not asked for where the run
+ * was given no marker to leave or look for.
+ */
+export function withMarkerAsAskedFor(
+  checks: DoctorCheckRecord[],
+  marker: string,
+): DoctorCheckRecord[] {
+  if (marker !== "") return checks;
+  return checks.map((check) =>
+    check.id === "marker" ? { ...check, notAskedFor: true } : check,
+  );
 }
 
 /**
@@ -415,19 +434,23 @@ function sharesMeaningWithNext(
   return check.meaning === next.meaning;
 }
 
-/** Render the human-readable check lines, in check order. */
+/**
+ * Render the human-readable check lines, in check order, less each check the
+ * run was not asked for.
+ */
 export function verdictLines(report: DoctorReport): string[] {
   const lines: string[] = [];
-  for (const [index, check] of report.checks.entries()) {
+  const shown = report.checks.filter((check) => check.notAskedFor !== true);
+  for (const [index, check] of shown.entries()) {
     lines.push(`${labelOf(check)}: ${check.summary}`);
     if (check.detail !== undefined)
       for (const line of clampDetail(check.detail)) lines.push(`      ${line}`);
-    const sharesMeaning = sharesMeaningWithNext(report.checks, index);
+    const sharesMeaning = sharesMeaningWithNext(shown, index);
     if (check.meaning !== undefined && !sharesMeaning)
       lines.push(...wrapLabelled("MEANING: ", check.meaning));
     if (
       check.action !== undefined &&
-      !(sharesMeaning && check.action === report.checks[index + 1]?.action)
+      !(sharesMeaning && check.action === shown[index + 1]?.action)
     )
       lines.push(
         ...(check.partnerStep === undefined

@@ -15,7 +15,14 @@ import { missingDrive, noDriveFact, noDriveStep } from "../missingDrive";
 import { isUnnamedNetworkFolderError } from "../networkFolder";
 import type { SmbMountInput } from "./smbEnvironment";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
-import { fail, ok, padSkipped, skipped, warn } from "./verdict";
+import {
+  fail,
+  ok,
+  padSkipped,
+  skipped,
+  warn,
+  withMarkerAsAskedFor,
+} from "./verdict";
 
 // The kernel half of the file-drop checks: the operations Alcove's rendezvous
 // is built on, run over the real mount rather than over smbclient, which refuses
@@ -110,12 +117,8 @@ function wordingFor(inImage: boolean) {
         "check that the volume is mounted at this path and that the " +
         "container was started with it attached.",
       otherRunReached: "The mount reached the folder either way.",
-      notComparedSummary:
-        "no marker and token were supplied, so this folder was not " +
-        "cross-checked against the one `alcove doctor probe` tested.",
       notComparedMeaning:
-        "does not apply to the inputs given: no marker and token were " +
-        "supplied.",
+        "does not apply to the inputs given: no marker was supplied.",
       markerCheckName: MOUNT_CHECK_NAMES.marker,
       markerMissingMeaning:
         "the file the network checks left behind is not visible here. Either " +
@@ -156,9 +159,6 @@ function wordingFor(inImage: boolean) {
       "sign-in to a shared folder, even if the folder opens for you. If it " +
       "has none, ask whoever runs the file server to give it one.",
     otherRunReached: "The folder opens either way.",
-    notComparedSummary:
-      "this check is for the container image, where `alcove doctor probe` " +
-      "tests the folder first.",
     notComparedMeaning:
       "no marker file was named to compare with, which is normal outside the " +
       "container image.",
@@ -222,9 +222,16 @@ function markerCheck(
   mountFs: MountFs,
   wording: ReturnType<typeof wordingFor>,
 ): DoctorCheckRecord {
-  if (input.marker === "" || input.token === "")
-    return skipped("marker", wording.notComparedSummary, {
+  const notCompared =
+    "this folder was not compared with the one `alcove doctor probe` tested.";
+  if (input.marker === "")
+    return skipped("marker", notCompared, {
       meaning: wording.notComparedMeaning,
+    });
+  if (input.token === "")
+    return skipped("marker", notCompared, {
+      meaning:
+        "SMB_MARKER is set and SMB_TOKEN is not, and the comparison needs both.",
     });
   const markerPath = pathInFolder(directory, input.marker);
   let contents: string;
@@ -275,6 +282,16 @@ export function runMountChecks(
   const checks: DoctorCheckRecord[] = [];
   const wording = wordingFor(defaultSigningFolder().inImage);
   const at = (name: string): string => pathInFolder(directory, name);
+  const finish = (): DoctorReport => ({
+    mode: "mount",
+    checks: withMarkerAsAskedFor(
+      padSkipped(checks, MOUNT_CHECK_IDS, {
+        ...MOUNT_CHECK_NAMES,
+        marker: wording.markerCheckName,
+      }),
+      input.marker,
+    ),
+  });
 
   // A working name the checks cannot clear -- usually a directory someone left
   // in the shared drop folder, which best-effort remove() cannot take -- blocks
@@ -310,13 +327,7 @@ export function runMountChecks(
         { blocksRun: true },
       ),
     );
-    return {
-      mode: "mount",
-      checks: padSkipped(checks, MOUNT_CHECK_IDS, {
-        ...MOUNT_CHECK_NAMES,
-        marker: wording.markerCheckName,
-      }),
-    };
+    return finish();
   }
   checks.push(ok("mount_readable", `${directory} is readable.`));
 
@@ -329,10 +340,7 @@ export function runMountChecks(
       : undefined;
   if (writeBlocked !== undefined) {
     checks.push(occupied("write_rename", writeBlocked));
-    return {
-      mode: "mount",
-      checks: padSkipped(checks, MOUNT_CHECK_IDS, MOUNT_CHECK_NAMES),
-    };
+    return finish();
   }
   try {
     // Write under a temporary name and rename into place, which is what Alcove
@@ -353,10 +361,7 @@ export function runMountChecks(
     );
     clearName(WRITE_NAME);
     clearName(WRITE_RENAMED_NAME);
-    return {
-      mode: "mount",
-      checks: padSkipped(checks, MOUNT_CHECK_IDS, MOUNT_CHECK_NAMES),
-    };
+    return finish();
   }
 
   if (!clearName(EXCLUSIVE_NAME)) {
@@ -376,7 +381,7 @@ export function runMountChecks(
     runRenameOntoExisting();
   }
 
-  return { mode: "mount", checks };
+  return finish();
 
   function runExclusiveCreate(): void {
     const untestable = (summary: string): DoctorCheckRecord =>

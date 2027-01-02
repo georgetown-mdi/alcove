@@ -95,6 +95,53 @@ describe("the marker cross-check", () => {
     expect(overallOf(report)).toBe("ok");
   });
 
+  test.each([
+    ["nothing", ""],
+    ["a token alone", TOKEN],
+  ])(
+    "given %s, prints no row on the cross-check and keeps it in the verdict",
+    (_given, token) => {
+      const input = { marker: "", token };
+      const report = runMountChecks(tempDirectory(), input);
+      expect(verdictLines(report)).toEqual([
+        expect.stringMatching(/^OK: .* is readable\.$/),
+        "OK: wrote a file and renamed it into place.",
+        "OK: the share refuses to create a file twice.",
+        "OK: the share renames onto an existing file.",
+        "",
+        "ALL CHECKS PASSED",
+      ]);
+      expect(
+        (
+          JSON.parse(verdictJson(report)) as { checks: Array<{ id: string }> }
+        ).checks.map(({ id }) => id),
+      ).toEqual([...MOUNT_CHECK_IDS]);
+
+      const stopped = verdictLines(
+        runMountChecks(path.join(tempDirectory(), "absent"), input),
+      );
+      expect(
+        stopped.filter((line) => /^(SKIP|MEANING: an)/.test(line)),
+      ).toEqual([
+        "SKIP: writing a file and renaming it into place - not run.",
+        "SKIP: refusing to create a file twice - not run.",
+        "SKIP: renaming onto an existing file - not run.",
+        "MEANING: an earlier check failed and stopped the run.",
+      ]);
+    },
+  );
+
+  test("given a marker and no token, prints the row and says both are needed", () => {
+    const lines = verdictLines(
+      runMountChecks(tempDirectory(), { marker: MARKER, token: "" }),
+    );
+    expect(lines.slice(1, 4)).toEqual([
+      "SKIP: this folder was not compared with the one `alcove doctor probe` tested.",
+      "MEANING: SMB_MARKER is set and SMB_TOKEN is not, and the comparison needs",
+      "         both.",
+    ]);
+  });
+
   test("the write checks still run when the marker is absent", () => {
     const report = runMountChecks(tempDirectory(), INPUT);
     expect(checkById(report, "write_rename").status).toBe("ok");
@@ -531,10 +578,6 @@ describe("the wording in the container image and outside it", () => {
       "check that your account may create and change files in this folder, " +
         "and that the share has free space.",
     );
-    expect(checkById(runs.notCompared, "marker").summary).toBe(
-      "this check is for the container image, where `alcove doctor probe` " +
-        "tests the folder first.",
-    );
     expect(checkById(runs.notCompared, "marker").meaning).toBe(
       "no marker file was named to compare with, which is normal outside the " +
         "container image.",
@@ -585,13 +628,8 @@ describe("the wording in the container image and outside it", () => {
       "see 'The folder cannot be written to' on the troubleshooting page, " +
         TROUBLESHOOTING_URL,
     );
-    expect(checkById(runs.notCompared, "marker").summary).toBe(
-      "no marker and token were supplied, so this folder was not " +
-        "cross-checked against the one `alcove doctor probe` tested.",
-    );
     expect(checkById(runs.notCompared, "marker").meaning).toBe(
-      "does not apply to the inputs given: no marker and token were " +
-        "supplied.",
+      "does not apply to the inputs given: no marker was supplied.",
     );
   });
 });

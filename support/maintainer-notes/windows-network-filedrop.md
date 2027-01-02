@@ -667,7 +667,9 @@ branch:
 - **Seven identical `SKIP: not run: an earlier check did not pass.` blocks**
   after a failure, each repeating the same MEANING and none naming its check.
   Each skipped check names what it would have asked, and the shared MEANING
-  prints once, under the last of them.
+  prints once, under the last of them. The check that leaves the cross-check
+  file has a row only where a marker was named, so a run with
+  `-SkipVolumeTest`, which names none, prints no row for it.
 - **The elevated-window refusal contradicted itself**: it printed its own remedy
   (close the window, open PowerShell normally) and then the generic "Enter it as
   a drive letter path ...", which is what the operator had just done. That tail

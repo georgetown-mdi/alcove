@@ -130,6 +130,7 @@ A configuration that is missing, cannot be read or parsed, or is otherwise not a
 `settings` lists each setting the file states, in the order the configuration schema reads them, the shared secret and its expiry in the `authentication` block among them.
 It lists after them, as not stated, each credential of an `sftp` connection's `server` block and each of this party's own settings the file's channel takes (`ownSettingNames`, `packages/party-files/src/ownSettings.ts`), where the file does not state it.
 A mapping is entered key by key, and so is each entry of a list holding a mapping or a list.
+The linkage keys and the cleaning are listed in full, which the command's printed listing counts instead.
 A list of plain values is one setting, and so is a transform's `params` and the connection's `provider_options`.
 
 | Member | Type | Meaning |
