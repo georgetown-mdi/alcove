@@ -404,16 +404,84 @@ test("snakeizeKeys shares the node-count guard", () => {
   );
 });
 
-test("a width-bounded over-count value does not consume the node budget", () => {
-  // The per-key width skip and the global budget compose without double-counting:
-  // a skipped (over-count) value is not recursed into, so its members never count
-  // toward the budget. Here `params` alone is far over MAX_NODE_COUNT, but the
-  // skip leaves it verbatim, so the walk does not throw -- it is handed to the
-  // schema's own count refine, exactly as the dedicated skip intends.
+// A subtree left unfolded keeps its keys and counts like any other, so a value
+// cannot pass the budget by sitting under a key the fold leaves alone.
+const PARAMS_BOUND = new Map([["params", 2]]);
+
+// Each document holds `nodes` nodes in total: the members around the array, and
+// the array's own elements.
+const unfoldedDocuments: Array<[string, (nodes: number) => unknown]> = [
+  [
+    "provider_options",
+    (nodes) => ({ step: { provider_options: [flatArray(nodes - 3)] } }),
+  ],
+  ["about at the root", (nodes) => ({ about: { a_b: flatArray(nodes - 2) } })],
+  [
+    "an over-wide params object",
+    (nodes) => ({ params: { a_b: flatArray(nodes - 4), c_d: 2, e_f: 3 } }),
+  ],
+];
+
+test.each(unfoldedDocuments)(
+  "the node-count guard counts the values under %s, to the exact boundary",
+  (_name, documentOf) => {
+    expect(() =>
+      camelizeKeys(documentOf(MAX_NODE_COUNT), PARAMS_BOUND),
+    ).not.toThrow();
+    expect(() =>
+      camelizeKeys(documentOf(MAX_NODE_COUNT + 1), PARAMS_BOUND),
+    ).toThrow(NodeCountExceededError);
+  },
+);
+
+test("the values left unfolded and the rewritten ones share one budget", () => {
+  const half = MAX_NODE_COUNT / 2;
+  const documentOf = (trailing: number) => ({
+    provider_options: flatArray(half),
+    other_key: flatArray(trailing),
+  });
+  expect(() => camelizeKeys(documentOf(half - 2))).not.toThrow();
+  expect(() => camelizeKeys(documentOf(half - 1))).toThrow(
+    NodeCountExceededError,
+  );
+});
+
+test("an over-wide params object alone past the budget is refused", () => {
   const params = wideObject(MAX_NODE_COUNT + 1000);
+  expect(() => camelizeKeys({ params }, PARAMS_BOUND)).toThrow(
+    NodeCountExceededError,
+  );
+});
+
+test("the count of an unfolded subtree stops at the limit", () => {
+  let reads = 0;
+  const counted = new Proxy(wideObject(MAX_NODE_COUNT * 2), {
+    get(target, key, receiver) {
+      reads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  expect(() => camelizeKeys({ provider_options: counted })).toThrow(
+    NodeCountExceededError,
+  );
+  expect(reads).toBeLessThanOrEqual(MAX_NODE_COUNT);
+});
+
+test("an unfolded subtree of any depth is counted without overflowing the stack", () => {
+  const provider_options = nestedToDepth(200_000);
+  const folded = camelizeKeys({ provider_options }) as {
+    providerOptions: unknown;
+  };
+  expect(folded.providerOptions).toBe(provider_options);
   expect(() =>
-    camelizeKeys({ params }, new Map([["params", 2]])),
-  ).not.toThrow();
+    camelizeKeys({ provider_options: nestedToDepth(MAX_NODE_COUNT) }),
+  ).toThrow(NodeCountExceededError);
+});
+
+test("snakeizeKeys counts the values it leaves unfolded", () => {
+  expect(() =>
+    snakeizeKeys({ providerOptions: flatArray(MAX_NODE_COUNT) }),
+  ).toThrow(NodeCountExceededError);
 });
 
 // --- Key-fold collisions -----------------------------------------------------

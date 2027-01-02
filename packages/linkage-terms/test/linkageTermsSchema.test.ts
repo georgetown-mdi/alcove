@@ -51,8 +51,10 @@ import { transformParamTypeRows } from "../src/transformParamTypes.ts";
 import { TRANSFORM_PARAM_COUNT_MESSAGE } from "../src/transformParamDisplay.ts";
 
 import {
+  MAX_NESTING_DEPTH,
   MAX_NODE_COUNT,
   NestingDepthExceededError,
+  NodeCountExceededError,
 } from "@alcove/document-schema/camelizeKeys";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
@@ -3070,14 +3072,12 @@ test("an over-count transform params record is rejected without the per-key came
   // Pins the guard's defining property: the over-count
   // rejection skips the two EXPENSIVE per-key passes -- the snake->camel camelize
   // rewrite and the permissive record stage's per-key validation -- that an
-  // over-count record would otherwise incur. The key count itself is still O(n)
-  // (V8 enumerates eagerly; see exceedsOwnKeyCount); what this test catches is a
+  // over-count record would otherwise incur. What this test catches is a
   // regression that subjects every key to the rewrite or to per-key parsing. A
-  // Proxy tallies per-key property-descriptor reads: the count via for...in reads
-  // descriptors lazily and stops at the bound, whereas a camelize rewrite
-  // (Object.entries over every key) or a record-stage parse (a ZodType per key)
-  // would read all TOTAL of them. So a bounded tally proves both expensive passes
-  // were skipped; a tally near TOTAL would mean one of them ran.
+  // Proxy tallies per-key property-descriptor reads: the count toward the node
+  // bound reads each key's descriptor twice (the for...in and its own-key
+  // check), and a camelize rewrite (Object.entries over every key) or a
+  // record-stage parse (a ZodType per key) would read all TOTAL of them again.
   const TOTAL = 100_000;
   let inspected = 0;
   const params = new Proxy(
@@ -3098,9 +3098,7 @@ test("an over-count transform params record is rejected without the per-key came
       result.error.issues.some((i) => /must not exceed/.test(i.message)),
     ).toBe(true);
   }
-  // Far below TOTAL: a camelize rewrite or per-key record parse would push this to
-  // at least TOTAL.
-  expect(inspected).toBeLessThan(MAX_PARAMS_ENTRIES * 10);
+  expect(inspected).toBeLessThan(TOTAL * 3);
 });
 
 // --- Well-formed UTF-16 rule -------------------------------------------------
@@ -3544,6 +3542,61 @@ test("the bare schema reports a deeply-nested params value as an issue, not a Ra
       ? result.error.issues.map((issue) => issue.message)
       : [],
   ).toContain(NESTING_DEPTH_MESSAGE);
+});
+
+/** `base` with one transform step holding `params`. */
+const stepParamsTerms = (params: Record<string, unknown>) => ({
+  ...base,
+  linkageKeys: [
+    {
+      name: "SSN",
+      elements: [{ field: "ssn", transform: [{ function: "trim", params }] }],
+    },
+  ],
+});
+
+test("a provider_options param nested past the depth bound is refused by the schema", () => {
+  // The camelize pre-pass leaves this subtree unfolded and counts it without
+  // bounding its depth, so the schema's own walk is what refuses it.
+  for (const levels of [MAX_NESTING_DEPTH + 1, 20_000]) {
+    let deep: unknown = { leaf: 1 };
+    for (let i = 0; i < levels; i++) deep = { nested: deep };
+    const result = safeParseLinkageTerms(
+      stepParamsTerms({ provider_options: deep }),
+    );
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      NESTING_DEPTH_MESSAGE,
+    );
+  }
+});
+
+describe("a param the camelize pre-pass leaves unfolded counts toward the node bound", () => {
+  const numbers = (count: number) => Array.from({ length: count }, () => 0);
+  const keys = (count: number) =>
+    Object.fromEntries(Array.from({ length: count }, (_, i) => [`k${i}`, 0]));
+
+  test.each<[string, Record<string, unknown>]>([
+    ["provider_options", { provider_options: [numbers(MAX_NODE_COUNT)] }],
+    [
+      `params with ${MAX_PARAMS_ENTRIES + 1} keys`,
+      {
+        params: {
+          ...keys(MAX_PARAMS_ENTRIES),
+          values: numbers(MAX_NODE_COUNT - MAX_PARAMS_ENTRIES),
+        },
+      },
+    ],
+    ["params with 300,000 keys", { params: keys(300_000) }],
+  ])("a param named %s is refused", (_name, params) => {
+    const terms = stepParamsTerms(params);
+    expect(() => parseLinkageTerms(terms)).toThrow(NodeCountExceededError);
+    const result = safeParseLinkageTerms(terms);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      `input node count exceeds the maximum of ${MAX_NODE_COUNT}`,
+    ]);
+  });
 });
 
 test("a params value nesting well under the bound still parses", () => {
