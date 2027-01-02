@@ -481,8 +481,7 @@ describe("a first run whose partner does not send a column asked for", () => {
   const withoutNotes = (): TermsChange =>
     changeFor({ ...setup.partnerTerms, payload: { send: [] } });
   const NOT_RECEIVED =
-    "    With these terms, you will not receive these columns from your " +
-    'partner: "notes".\n';
+    '    You expect the column "notes", and your partner does not send it.\n';
   const applyLine = (): string =>
     `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${termsProposalPath(setup.config)}`)}`;
 

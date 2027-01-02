@@ -28,6 +28,13 @@ export interface TermsChangeCase {
   >;
 }
 
+/** `sentence` as the command line writes it: each strategy's name with the value
+ * a configuration file states. */
+export const inCommandLineWords = (sentence: string): string =>
+  sentence
+    .replace("chose one key at a time", "$& (cascade)")
+    .replace("chose all keys at once", "$& (single-pass)");
+
 const PARTNER_BEFORE: LinkageTerms = {
   version: "1.0.0",
   identity: "Agency A",
@@ -343,7 +350,7 @@ export const TERMS_CHANGE_CASES: ReadonlyArray<TermsChangeCase> = [
     },
     {
       other: [
-        "How keys are tried changes. Before: Keys run in order; a record matched by an earlier key is settled and never re-exposed to later, broader keys. After: All keys run over all records at once.",
+        "You chose one key at a time, and your partner chose all keys at once. Before: Keys run in order; a record matched by an earlier key is settled and never re-exposed to later, broader keys. After: All keys run over all records at once.",
         'The date of the terms changes. Before: "2026-01-01". After: "2026-06-01".',
         'The legal agreement changes. Before: none. After: reference "MOU-7", purpose "Program evaluation", end date "2030-01-01".',
         "Your partner's duplicate setting changes. Before: no more than one of your partner's records matches one of yours. After: several of your partner's records can match one of yours.",

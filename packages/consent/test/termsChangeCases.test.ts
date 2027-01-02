@@ -35,6 +35,7 @@ test.each(TERMS_CHANGE_CASES)(
         after: partnerTerms.deduplicate,
       },
       sending: columnSending(sent(before), sent(after)),
+      partnerChoice: "names",
     });
     expect(
       Object.fromEntries(

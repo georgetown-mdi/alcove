@@ -43,16 +43,23 @@ export function matchingChangeRows({
 
 const NO_CHANGE = "No change";
 
-/** The rows showing `summary`. What is matched on, sent and received, and who
- * gets the results, each say so where they stay the same. */
-export function termsChangeRows(summary: SummaryParts): Array<TermsChangeRow> {
+/**
+ * The rows showing `summary`. What is matched on, sent and received, and who
+ * gets the results, each say so where they stay the same: `in-place`, or
+ * `last`, after the rows that changed. `left-out` is only for a party that is
+ * asked nothing: one asked to accept the terms is told what stays the same too.
+ */
+export function termsChangeRows(
+  summary: SummaryParts,
+  unchanged: "in-place" | "last" | "left-out" = "in-place",
+): Array<TermsChangeRow> {
   const always = (
     label: string,
     values: ReadonlyArray<Displayable>,
   ): TermsChangeRow =>
     values.length > 0 ? { label, values } : { label, muted: NO_CHANGE };
   const matching = matchingChangeRows(summary);
-  return [
+  const rows: Array<TermsChangeRow> = [
     ...(matching.length > 0
       ? matching
       : [{ label: "What is matched on", muted: NO_CHANGE }]),
@@ -63,4 +70,9 @@ export function termsChangeRows(summary: SummaryParts): Array<TermsChangeRow> {
       ? [{ label: "Other terms", values: summary.other }]
       : []),
   ];
+  if (unchanged === "in-place") return rows;
+  const changed = rows.filter(({ values }) => values !== undefined);
+  return unchanged === "left-out"
+    ? changed
+    : [...changed, ...rows.filter(({ values }) => values === undefined)];
 }

@@ -13,9 +13,14 @@ import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import {
   columnSending,
   PART_NOT_SHOWN,
+  termsChangeSummary,
   termsChangeSummaryWithin,
 } from "@alcove/consent/termsChangeSummary";
-import type { TermsChangeSummary } from "@alcove/consent/termsChangeSummary";
+import type {
+  TermsChangeSummary,
+  TermsToCompare,
+  ToldDifferences,
+} from "@alcove/consent/termsChangeSummary";
 import { termsChangeRows } from "@alcove/consent/termsChangeRows";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
@@ -50,7 +55,8 @@ const sentUnder = (
 
 /** What a terms change changes in a configuration. */
 export interface ConfiguredTermsSummary {
-  /** Every sentence whole, as the terminal shows them. */
+  /** Every sentence whole, as the terminal shows them: `told` in place of what
+   * taking the terms on would change, where it was given. */
   shown: TermsChangeSummary;
   /** The sentences as the JSON holds them, each part within its bound. */
   output: TermsSummaryOutput;
@@ -62,32 +68,34 @@ const partLength = (sentences: ReadonlyArray<string>): number =>
 const partFits = (sentences: ReadonlyArray<string>): boolean =>
   partLength(sentences) <= TERMS_SUMMARY_PART_MAX_LENGTH;
 
-/** What writing `accepted` into `configured` changes, the entries of its own
- * cleaning first among what changes in what is matched on. */
+/** What writing `accepted`, the partner's terms, into `configured` changes, the
+ * entries of its own cleaning first among what changes in what is matched on.
+ * `told` is given where nothing is asked of the operator, and shortens what the
+ * terminal shows alone: a front end asks over the JSON. */
 export function configuredTermsSummary(
   configured: ConfiguredTerms,
   accepted: Pick<
     AcceptedInvitationTerms,
     "linkageTerms" | "expectedPartnerDeduplicate"
   >,
+  told?: ToldDifferences,
 ): ConfiguredTermsSummary {
   const before = configured.linkageTerms;
   const after = accepted.linkageTerms;
-  const { whole, short } = termsChangeSummaryWithin(
-    {
-      before,
-      after,
-      partnerDeduplicate: {
-        before: configured.expectedPartnerDeduplicate,
-        after: accepted.expectedPartnerDeduplicate,
-      },
-      sending: columnSending(
-        sentUnder(before, configured),
-        sentUnder(after, configured),
-      ),
+  const terms: TermsToCompare = {
+    before,
+    after,
+    partnerDeduplicate: {
+      before: configured.expectedPartnerDeduplicate,
+      after: accepted.expectedPartnerDeduplicate,
     },
-    partFits,
-  );
+    sending: columnSending(
+      sentUnder(before, configured),
+      sentUnder(after, configured),
+    ),
+    partnerChoice: "names-and-values",
+  };
+  const { whole, short } = termsChangeSummaryWithin(terms, partFits);
   const cleaning = cleaningChangeSentences(
     configuredCleaningChange(configured, before, after),
   );
@@ -96,19 +104,27 @@ export function configuredTermsSummary(
     changed: [...cleaning, ...summary.changed],
   });
   return {
-    shown: withCleaning(whole),
+    shown: withCleaning(
+      told === undefined ? whole : termsChangeSummary({ ...terms, told }),
+    ),
     output: termsSummaryOutput(withCleaning(short)),
   };
 }
 
-/** Show `heading`, then `summary` in the rows every front end shows. */
+/** Show `heading`, then `summary` in the rows every front end shows.
+ * `onlyChanged` leaves out the parts that stay the same, where the operator is
+ * asked nothing. */
 export function displayTermsSummary(
   emit: ConsentSurfaceSink,
   heading: string,
   summary: TermsChangeSummary,
+  onlyChanged = false,
 ): void {
   emit(heading);
-  for (const { label, values, muted } of termsChangeRows(summary)) {
+  for (const { label, values, muted } of termsChangeRows(
+    summary,
+    onlyChanged ? "left-out" : "in-place",
+  )) {
     if (values === undefined) {
       emit(`  ${label}: ${muted}`);
       continue;

@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  LINKAGE_STRATEGY_WORDS,
+  algorithmDifference,
+} from "@alcove/linkage-terms/termsDifferenceWords";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
+
+import {
   LINKAGE_STRATEGY_LABEL,
   LINKAGE_STRATEGY_OPTION_COPY,
   MATCHING_METHOD_LABELS,
@@ -24,6 +30,25 @@ describe("the names of the terms' settings", () => {
       psi: "Reveal the matched identifiers (standard)",
       "psi-c": "Count only",
     });
+  });
+
+  test("a difference between two parties' terms calls each setting by its label", () => {
+    const strategies = Object.keys(
+      LINKAGE_STRATEGY_OPTION_COPY,
+    ) as LinkageStrategy[];
+    expect(Object.keys(LINKAGE_STRATEGY_WORDS).sort()).toEqual(
+      [...strategies].sort(),
+    );
+    for (const strategy of strategies)
+      expect(LINKAGE_STRATEGY_WORDS[strategy]).toBe(
+        LINKAGE_STRATEGY_OPTION_COPY[strategy].label.toLowerCase(),
+      );
+    const words = (label: string) =>
+      label.replace(" (standard)", "").toLowerCase();
+    expect(algorithmDifference("psi", "psi-c", "names")).toBe(
+      `you chose to ${words(MATCHING_METHOD_LABELS.psi)}, and your partner ` +
+        `chose ${words(MATCHING_METHOD_LABELS["psi-c"])}`,
+    );
   });
 
   test("the command line's names hold the value a file states", () => {

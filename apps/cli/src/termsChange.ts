@@ -13,6 +13,10 @@ import path from "node:path";
 import { besideFile } from "@alcove/cli-contract/config-paths";
 import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
+import {
+  columnsDifference,
+  termsDifferenceSentence,
+} from "@alcove/linkage-terms/termsDifferenceWords";
 import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import {
   OperatorConfigError,
@@ -23,6 +27,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { compareTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import { termsTakenOnByRun } from "@alcove/exchange/protocolSetup";
 import { termsDeltaSections } from "@alcove/exchange/termsDeltaDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -33,7 +38,11 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { PayloadReceiveFillAnswer } from "@alcove/exchange/exchange";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
+import type {
+  TermsDelta,
+  TermsDifferenceKind,
+} from "@alcove/exchange/linkageTermsNegotiation";
+import type { ToldDifferences } from "@alcove/consent/termsChangeSummary";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";
@@ -144,11 +153,40 @@ function displayTermsDelta(emit: ConsentSurfaceSink, delta: TermsDelta): void {
   }
 }
 
+/** How `change` differs from `configured`, in the words the partner's own run
+ * says it in, where this run asks nothing. */
+function toldDifferences(
+  configured: ConfiguredTerms,
+  change: TermsChange,
+): ToldDifferences {
+  const { otherTermDifferences } = compareTerms(
+    configured.linkageTerms,
+    change.partnerTerms,
+    { wording: "names-and-values" },
+  );
+  const over = (...kinds: TermsDifferenceKind[]): string[] =>
+    otherTermDifferences
+      .filter(({ kind }) => kinds.includes(kind))
+      .map(({ message }) => termsDifferenceSentence(message));
+  const columns = (direction: "sent" | "received"): string[] => {
+    const unshared = change.delta[direction];
+    return unshared === undefined
+      ? []
+      : [termsDifferenceSentence(columnsDifference(direction, unshared))];
+  };
+  return {
+    sent: columns("sent"),
+    received: columns("received"),
+    results: over("output"),
+    other: over("algorithm", "linkage-strategy", "legal-agreement"),
+  };
+}
+
 /**
  * What `change` changes in `configured`: where the run asks, what a yes writes,
  * and else what `alcove terms apply` derives from the same terms, so the run
- * and the apply say the same. The terms the run would take on are used where
- * that derivation refuses the partner's.
+ * and the apply say the same, shown as {@link toldDifferences}. The terms the
+ * run would take on are used where that derivation refuses the partner's.
  */
 function termsChangeSummaryOf(
   configured: ConfiguredTerms,
@@ -158,10 +196,14 @@ function termsChangeSummaryOf(
   const { partnerTerms } = change;
   const { identity, deduplicate } = configured.linkageTerms;
   const summaryOf = (linkageTerms: LinkageTerms) =>
-    configuredTermsSummary(configured, {
-      linkageTerms,
-      expectedPartnerDeduplicate: partnerTerms.deduplicate,
-    });
+    configuredTermsSummary(
+      configured,
+      {
+        linkageTerms,
+        expectedPartnerDeduplicate: partnerTerms.deduplicate,
+      },
+      asks ? undefined : toldDifferences(configured, change),
+    );
   if (asks) return summaryOf(termsTakenOnByRun(change));
   let linkageTerms: LinkageTerms;
   try {
@@ -330,6 +372,7 @@ export function termsChangeHandler(params: {
       emit,
       `Your partner's linkage terms differ from those in ${shownConfig}:`,
       shown,
+      !asks,
     );
 
     if (asks) {
