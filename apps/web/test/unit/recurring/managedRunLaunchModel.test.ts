@@ -1177,12 +1177,29 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     ).not.toContain("folder");
   });
 
-  test("recorded where the exchange has no folder, claims no run", () => {
-    const stored = record({ ...SFTP_RECORD_FIELDS, lastRun: missedRun(NOW) });
+  test("recorded where a scheduled exchange has no folder, claims no run", () => {
+    const stored = record({
+      ...SFTP_RECORD_FIELDS,
+      schedule: {
+        anchor: "2026-01-06T14:00:00.000Z",
+        intervalDays: 7,
+        windowSeconds: 3600,
+        nextWindow: "2026-07-21T14:00:00.000Z",
+        consecutiveMisses: 1,
+      },
+      lastRun: missedRun(NOW),
+    });
     expect(recordedRunFailure(stored, undefined, NOW, false)).toBeUndefined();
     const { message } = managedRunTierFailure("missed", stored, undefined, NOW);
     expect(message).not.toContain("folder");
     expect(message).not.toContain("did not connect");
+  });
+
+  test("recorded with no folder and no schedule, is an attended run's", () => {
+    const stored = record({ ...SFTP_RECORD_FIELDS, lastRun: missedRun(NOW) });
+    expect(recordedRunFailure(stored, undefined, NOW, false)).toEqual(
+      RECORDED_NO_SHOW,
+    );
   });
 });
 

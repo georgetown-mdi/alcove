@@ -530,7 +530,7 @@ export function recordedPartnerCertificateRefusal(
  * SFTP run's shared name, unconfirmed message write, refused connection,
  * failed sign-in, unusable sign-in key, lack of anything to sign in with,
  * changed server key, folder holding another run's files, or partner that
- * handles the files differently, its no-show where it holds a working folder,
+ * handles the files differently, its no-show where {@link noShowFromARun},
  * which one folder against two can look like, or a blank matching column.
  * Unusable partner data has a warning of its own ({@link
  * unusablePartnerDataWarning}). `undefined` for any other last run, and for all

@@ -1008,13 +1008,14 @@ export function fileHandlingMismatchText(
 }
 
 /** Whether a recorded no-show is told as a run that met no partner. The
- * catch-up marks a window this app was not running for, and leaves the mark off
- * where the record held no folder, though nothing was attempted there
- * either. */
+ * catch-up, which only a scheduled exchange has, marks a window this app was not
+ * running for, and leaves the mark off where the record held no folder, though
+ * nothing was attempted there either. */
 export function noShowFromARun(record: ManagedExchangeRecord): boolean {
   return (
     record.lastRun?.appNotRunning !== true &&
-    record.workingDirectoryHandle !== undefined
+    (record.workingDirectoryHandle !== undefined ||
+      record.schedule === undefined)
   );
 }
 
