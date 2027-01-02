@@ -97,6 +97,7 @@ import {
   isPreIdentificationDialFailure,
   peerProbeTargetFromConnectOptions,
 } from "./sftpPeerIdentification";
+import { explainUnusableReply, refuseUnusableReplies } from "./sftpReplyCheck";
 import { SSH_WIRE_TRACE_LOGGER_NAME, sshWireTrace } from "./sftpWireTrace";
 import type { SshWireTrace } from "./sftpWireTrace";
 import { signInErrorWithoutServerText } from "./sftpSignInText";
@@ -1209,7 +1210,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     response: string,
   ): Promise<T> {
     return withSftpOperationDeadline(
-      promise,
+      promise.catch((error: unknown) => {
+        throw explainUnusableReply(error, operation, path);
+      }),
       this.stallDeadlineMs,
       () =>
         transportOperationStalledError(
@@ -1242,16 +1245,17 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     );
   }
 
-  // Attach a single guarded 'error' listener to the raw ssh2 SFTPWrapper, once
-  // per wrapper instance. What it closes, and what bounds an in-flight operation
-  // after it fires, are in docs/spec/SFTP_CONNECTION.md, "SFTP fatal-packet
-  // crash safety".
+  // Attach the check on the type of a reply and a single guarded 'error' listener
+  // to the raw ssh2 SFTPWrapper, once per wrapper instance. What the listener
+  // closes, and what bounds an in-flight operation after it fires, are in
+  // docs/spec/SFTP_CONNECTION.md, "SFTP fatal-packet crash safety".
   private attachFatalErrorListener(
     sftp: NonNullable<Ssh2SftpClientInternals["sftp"]>,
   ): void {
     if (this.guardedSftp === sftp) return;
     this.guardedSftp = sftp;
     this.fatalSftpError = undefined;
+    refuseUnusableReplies(sftp);
     sftp.on("error", (err: Error) => {
       this.fatalSftpError = err;
       // The wrapper ssh2 destroys under a fatal packet cannot recover, so the
@@ -3331,7 +3335,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // `result` is the returned promise.
     void this.client
       .get(path, sink, range && { readStreamOptions: range })
-      .then(complete, fail);
+      .then(complete, (error: unknown) =>
+        fail(explainUnusableReply(error, "file read", path)),
+      );
     // Warn with bytes-so-far and an average rate from the sink's running count.
     return this.tracked(
       this.warnIfSlow(result, "file read", path, (elapsedMs) => {
@@ -3424,7 +3430,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             .put(source, dest, {
               writeStreamOptions: writeStreamOptionsOf(options),
             })
-            .then(complete, fail);
+            .then(complete, (error: unknown) =>
+              fail(explainUnusableReply(error, "file write", dest)),
+            );
           return result;
         }, isRetryableWriteStatus),
         "file write",
@@ -3450,9 +3458,13 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (dead) return Promise.reject(dead);
     return this.tracked(
       this.warnIfSlow(
-        this.client.put(src as Readable, dest, {
-          writeStreamOptions: writeStreamOptionsOf(options),
-        }),
+        this.client
+          .put(src as Readable, dest, {
+            writeStreamOptions: writeStreamOptionsOf(options),
+          })
+          .catch((error: unknown) => {
+            throw explainUnusableReply(error, "file write", dest);
+          }),
         "file write",
         dest,
       ),
@@ -3704,12 +3716,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               return;
             }
             reject(openErr);
-            return;
-          }
-          // ssh2 hands over whatever a reply of another type held, and throws
-          // from a close given anything but a Buffer.
-          if (!Buffer.isBuffer(handle)) {
-            reject(unusableReplyError("exclusive create", path));
             return;
           }
           sftp.close(handle, (closeErr) => {

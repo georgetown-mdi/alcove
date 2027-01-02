@@ -32,6 +32,7 @@ const {
 // SSH_FXP_HANDLE, SSH_FXP_NAME and SSH_FXP_DATA response packet types
 // (RESPONSE.HANDLE / .NAME / .DATA in ssh2/lib/protocol/SFTP.js). Used to frame
 // the malformed replies the adversarial tests inject straight onto the channel.
+const RESPONSE_STATUS = 101;
 const RESPONSE_HANDLE = 102;
 const RESPONSE_NAME = 104;
 const RESPONSE_DATA = 103;
@@ -175,6 +176,16 @@ function malformedHandlePacket(reqid: number): Buffer {
   const body = Buffer.alloc(4);
   body.writeUInt32BE(0xffffffff, 0); // bogus handle length
   return frame(RESPONSE_HANDLE, reqid, body);
+}
+
+// ssh2's server sends no status past SFTP version 3's.
+function statusPacket(reqid: number, status: number, message: string): Buffer {
+  const text = Buffer.from(message);
+  const body = Buffer.alloc(4 + 4 + text.length + 4); // an empty language tag
+  body.writeUInt32BE(status, 0);
+  body.writeUInt32BE(text.length, 4);
+  text.copy(body, 8);
+  return frame(RESPONSE_STATUS, reqid, body);
 }
 
 // Two distinct parties, each with a password and a keypair, so the suite can
@@ -699,6 +710,8 @@ function attachSftpHandlers(
 
   const sendInjected = (reqid: number, answer: InjectedAnswer): void => {
     if (typeof answer === "function") return injectRaw(answer(reqid));
+    if (typeof answer === "object")
+      return injectRaw(statusPacket(reqid, answer.status, answer.message));
     switch (answer) {
       case "name":
         return sftp.name(reqid, [
@@ -785,7 +798,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on(
+  onInjectable(
     "READ",
     (reqid: number, handleBuf: Buffer, offset: number, length: number) => {
       if (inject.withholdOn === "READ") return;
@@ -805,7 +818,7 @@ function attachSftpHandlers(
     },
   );
 
-  sftp.on(
+  onInjectable(
     "WRITE",
     (reqid: number, handleBuf: Buffer, offset: number, data: Buffer) => {
       if (inject.withholdOn === "WRITE") return;
@@ -832,7 +845,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on("CLOSE", (reqid: number, handleBuf: Buffer) => {
+  onInjectable("CLOSE", (reqid: number, handleBuf: Buffer) => {
     if (inject.withholdOn === "CLOSE") return;
     const id = handleBuf.length === 4 ? handleBuf.readUInt32BE(0) : -1;
     const h = handles.get(id);
@@ -1009,10 +1022,10 @@ function attachSftpHandlers(
       answer(reqid, p);
     };
   };
-  sftp.on("STAT", onStat("STAT", fs.stat));
-  sftp.on("LSTAT", onStat("LSTAT", fs.lstat));
+  onInjectable("STAT", onStat("STAT", fs.stat));
+  onInjectable("LSTAT", onStat("LSTAT", fs.lstat));
 
-  sftp.on("REMOVE", (reqid: number, p: string) => {
+  onInjectable("REMOVE", (reqid: number, p: string) => {
     if (inject.withholdOn === "REMOVE") return;
     // Acknowledged, not performed: the torn write's message file stays on the
     // server, which is the residue a plain retry then meets.
@@ -1029,7 +1042,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on("RENAME", (reqid: number, oldPath: string, newPath: string) => {
+  onInjectable("RENAME", (reqid: number, oldPath: string, newPath: string) => {
     const held = inject.beforeRename?.({ username, destination: newPath });
     if (held === undefined) return serveRename(reqid, oldPath, newPath, true);
     void held.then((reply) =>

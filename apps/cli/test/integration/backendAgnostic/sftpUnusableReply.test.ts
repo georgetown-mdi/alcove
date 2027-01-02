@@ -38,7 +38,11 @@ afterEach(async () => {
 
 const folder = (): string => path.join(server.handle.backingDir, FOLDER);
 
-function start(party: Party, inactivityTimeout = "20s"): RunningCli {
+function start(
+  party: Party,
+  inactivityTimeout = "20s",
+  flags: string[] = [],
+): RunningCli {
   const cwd = path.join(work, party);
   fs.mkdirSync(cwd);
   fs.writeFileSync(path.join(cwd, "in.csv"), INPUT);
@@ -59,6 +63,7 @@ function start(party: Party, inactivityTimeout = "20s"): RunningCli {
       "50ms",
       "--inactivity-timeout",
       inactivityTimeout,
+      ...flags,
       `sftp://${party}@${host}:${port}${remoteRoot}/${FOLDER}`,
       "in.csv",
       "out",
@@ -281,3 +286,104 @@ test("a folder look answered with name after messages have started ends the run 
     said,
   ).toEqual([]);
 });
+
+test.each(["name", "attrs"] as const)(
+  "the last message's rename answered with %s and not done ends its sender's run as a failure",
+  async (answer) => {
+    const runs = { usera: start("usera"), userb: start("userb") };
+    const { aboutToSend, readOutput } = followRuns(runs);
+    let firstToSend: Party | undefined;
+    let faulted: Party | undefined;
+    server.inject.answerInstead = async ({ op, username }) => {
+      if (op !== "OPENDIR" && op !== "RENAME") return undefined;
+      await readOutput();
+      if (aboutToSend("usera") !== aboutToSend("userb"))
+        firstToSend ??= aboutToSend("usera") ? "usera" : "userb";
+      const party = username as Party;
+      if (op !== "RENAME" || faulted !== undefined) return undefined;
+      if (!aboutToSend("usera") || !aboutToSend("userb")) return undefined;
+      // The party that sends second sends the last message.
+      if (firstToSend === undefined || party === firstToSend) return undefined;
+      faulted = party;
+      return answer;
+    };
+    const run = await runOf(runs, () => faulted);
+    await Promise.all(Object.values(runs).map(({ stop }) => stop()));
+    const said = describeCliRun(String(faulted), run);
+    expect(faulted, said).toBeDefined();
+    expect(run.exitCode, said).toBe(64);
+    expect(run.stderr, said).toContain("a reply this run cannot use");
+    expect(run.stderr, said).not.toContain("exchange complete");
+  },
+);
+
+const REFUSED_WRITES = [
+  { refusal: "a failure", status: 4, message: "Failure" },
+  { refusal: "a full disk", status: 14, message: "No space left on device" },
+  { refusal: "a full quota", status: 15, message: "Disk quota exceeded" },
+];
+
+test.each(
+  (
+    [
+      { refused: "the last message", flags: [] },
+      { refused: "an earlier message", flags: [] },
+      { refused: "the last message", flags: ["--write-without-renaming"] },
+    ] as const
+  ).flatMap((run) => REFUSED_WRITES.map((answer) => ({ ...run, ...answer }))),
+)(
+  "every write refused with $refusal from $refused on, flags $flags, ends its sender's run as a failure it can retry, and leaves no file of it",
+  async ({ refused, flags, status, message }) => {
+    const runs = {
+      usera: start("usera", "20s", [...flags]),
+      userb: start("userb", "20s", [...flags]),
+    };
+    const { said: hasSaid, aboutToSend, readOutput } = followRuns(runs);
+    let firstToSend: Party | undefined;
+    let faulted: Party | undefined;
+    const opened: string[] = [];
+    const renamed: string[] = [];
+    const isRefusedFrom = (party: Party): boolean =>
+      refused === "an earlier message"
+        ? hasSaid(party, "linking key 2 / 3")
+        : aboutToSend("usera") &&
+          aboutToSend("userb") &&
+          firstToSend !== undefined &&
+          party !== firstToSend;
+    server.inject.answerInstead = async ({ op, username, path: target }) => {
+      const party = username as Party;
+      if (op === "RENAME" && party === faulted) renamed.push(target!);
+      if (op !== "OPENDIR" && op !== "OPEN" && op !== "WRITE") return undefined;
+      await readOutput();
+      if (aboutToSend("usera") !== aboutToSend("userb"))
+        firstToSend ??= aboutToSend("usera") ? "usera" : "userb";
+      if (op === "OPENDIR") return undefined;
+      if (op === "OPEN") {
+        if (
+          /(\.tmp|-\d+\.json)$/.test(target!) &&
+          (faulted ?? party) === party &&
+          isRefusedFrom(party)
+        ) {
+          faulted = party;
+          opened.push(path.basename(target!));
+        }
+        return undefined;
+      }
+      return party === faulted ? { status, message } : undefined;
+    };
+    const run = await runOf(runs, () => faulted);
+    await Promise.all(Object.values(runs).map(({ stop }) => stop()));
+    const said = describeCliRun(String(faulted), run);
+    expect(faulted, said).toBeDefined();
+    expect(run.exitCode, said).toBe(69);
+    expect(run.stderr, said).toContain(message);
+    expect(run.stderr, said).toContain(opened[0]);
+    expect(run.stderr, said).not.toContain("exchange complete");
+    expect(renamed, said).toEqual([]);
+    const left = fs.readdirSync(folder());
+    expect(
+      left.filter((name) => opened.includes(name)),
+      said,
+    ).toEqual([]);
+  },
+);

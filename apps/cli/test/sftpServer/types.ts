@@ -75,9 +75,22 @@ export interface SftpTestServer {
 
 /** A request {@link SftpFaultInjection.answerInstead} is asked about. */
 export interface InjectableRequest {
-  op: "OPEN" | "OPENDIR" | "READDIR";
+  op:
+    | "OPEN"
+    | "OPENDIR"
+    | "READDIR"
+    | "READ"
+    | "WRITE"
+    | "CLOSE"
+    | "RENAME"
+    | "REMOVE"
+    | "STAT"
+    | "LSTAT";
   username: string;
-  /** The path the client named; undefined for READDIR, which names a handle. */
+  /**
+   * The path the client named, a rename's source among them; undefined for a
+   * request that names a handle.
+   */
   path: string | undefined;
 }
 
@@ -85,8 +98,9 @@ export interface InjectableRequest {
  * What {@link SftpFaultInjection.answerInstead} sends. `name` and `attrs` are
  * well-formed replies of those types, `ok` and `failure` a status,
  * `truncated-name` a NAME packet cut short, and `truncated-name-then-drop` that
- * packet and then the end of the connection. A function returns the bytes to
- * send as they stand for the request's id.
+ * packet and then the end of the connection. An object is a status of any code,
+ * those ssh2's own server refuses to send included. A function returns the bytes
+ * to send as they stand for the request's id.
  */
 export type InjectedAnswer =
   | "name"
@@ -95,6 +109,7 @@ export type InjectedAnswer =
   | "failure"
   | "truncated-name"
   | "truncated-name-then-drop"
+  | { status: number; message: string }
   | ((reqid: number) => Buffer);
 
 /**
@@ -107,7 +122,7 @@ export type InjectedAnswer =
  */
 export interface SftpFaultInjection {
   /**
-   * Called for each OPEN, OPENDIR, and READDIR before it is served. An answer
+   * Called for each {@link InjectableRequest} before it is served. An answer
    * it gives is sent in place of the server's own; undefined serves the request
    * as usual. A promise holds the request until it settles. Null is off.
    */
