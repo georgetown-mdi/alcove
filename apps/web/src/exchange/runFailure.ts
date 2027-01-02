@@ -1612,24 +1612,6 @@ function browserSftpSignInContent(
       message: sftpFolderMessage(error, seat),
       ...(seat === "inviter" && { connectionMayResolve: true as const }),
     };
-  const relayFailure = sftpRelayFailureOf(error);
-  if (relayFailure !== undefined && relayFailure.kind !== "relay-ended")
-    return {
-      category: "exchange",
-      ...sftpRelayNotUsableCopy(
-        relayFailure.kind,
-        relayFailure.relayUrl,
-        seat === "inviter"
-          ? "own"
-          : enteredRelayHost === undefined
-            ? "invitation"
-            : "entered",
-      ),
-      connectionMayResolve: true,
-      ...reportedCauseFields(
-        sanitizeErrorForDisplay(new Error(relayFailure.report)),
-      ),
-    };
   const serverExcess = serverExcessErrorIn(error);
   if (serverExcess !== undefined)
     return {
@@ -1658,6 +1640,29 @@ function browserSftpSignInContent(
       category: "exchange",
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
       message: sanitizedFailureMessage(signInRefusal),
+    };
+  // Last, and not for a mismatch: the relay chooses its close code.
+  const relayFailure = sftpRelayFailureOf(error);
+  if (
+    relayFailure !== undefined &&
+    relayFailure.kind !== "relay-ended" &&
+    !isBrowserHostKeyMismatch(error)
+  )
+    return {
+      category: "exchange",
+      ...sftpRelayNotUsableCopy(
+        relayFailure.kind,
+        relayFailure.relayUrl,
+        seat === "inviter"
+          ? "own"
+          : enteredRelayHost === undefined
+            ? "invitation"
+            : "entered",
+      ),
+      connectionMayResolve: true,
+      ...reportedCauseFields(
+        sanitizeErrorForDisplay(new Error(relayFailure.report)),
+      ),
     };
   return undefined;
 }
