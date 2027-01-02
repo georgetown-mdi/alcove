@@ -62,6 +62,8 @@ export async function writeExchangeOutputs(params: {
   /** Called once the result is in its file, or all of it is written to stdout. */
   onResultDelivered: () => void;
   onOutputComplete: FileSyncRuntimeOptions["onOutputComplete"];
+  /** Called once everything this stage saves is saved or reported lost. */
+  onSaved: () => void;
   onRemoteFollowUp: FileSyncRuntimeOptions["onRemoteFollowUp"];
 }): Promise<ExchangeOutputs> {
   const {
@@ -77,6 +79,7 @@ export async function writeExchangeOutputs(params: {
     onRecordSettled,
     onResultDelivered,
     onOutputComplete,
+    onSaved,
     onRemoteFollowUp,
   } = params;
   const {
@@ -337,6 +340,8 @@ export async function writeExchangeOutputs(params: {
       everyArtifactOnDisk = false;
     }
   }
+
+  onSaved();
 
   if (onRemoteFollowUp !== undefined) {
     try {

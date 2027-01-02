@@ -297,7 +297,7 @@ test.each(["recordWriteFails", "recordUnbuilt"] as const)(
 );
 
 test(
-  "a run stopped as it writes its result has its record, and does not wait for the result",
+  "a run stopped as it writes its result has its record, and ends at the limit without the result",
   async () => {
     let recordsAtResult = 0;
     seams.atResult = () => {

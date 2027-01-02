@@ -1,4 +1,5 @@
 import { getFips } from "node:crypto";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import {
   authenticateConnection,
@@ -235,6 +236,7 @@ import {
   withCommandsToCopyBeneath,
   withExitCode,
 } from "./util/exit";
+import { settleWithinCeiling } from "./util/ceiling";
 import { endProcess, noteSignalOwnsExit } from "./util/exitGate";
 import { logToDisk, runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
@@ -433,7 +435,8 @@ export interface FileSyncRuntimeOptions {
    * (the relay key registration), run after {@link onOutputComplete} on the
    * same fully-completed path and before the terminal events. It reports its
    * own failures; the frame never reports it as a local persistence loss, and
-   * a run whose result failed leaves it to the caller.
+   * a run whose result failed leaves it to the caller. A run stopped by a
+   * signal before this step leaves it out.
    */
   onRemoteFollowUp?: () => void | Promise<void>;
   /**
@@ -1821,6 +1824,14 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
+/**
+ * How long a run stopped by a signal gives what it still has to save once its
+ * exchange completed: the result, then what the caller saves after it. Counted
+ * from the signal, or from the exchange completing where that came later. Below
+ * the console's second signal, as {@link STOPPED_RUN_MARKER_BUDGET_MS} is.
+ */
+const STOPPED_RUN_SAVE_LIMIT_MS = 3_000;
+
 /** What a stopped or failed run warns of where its partner's run was not
  * told. */
 const PARTNER_NOT_TOLD =
@@ -2000,6 +2011,8 @@ interface RunLifecycle {
   configWriteStarted: boolean;
   /** The completed exchange's result, until all of it is where it goes. */
   undeliveredResult: UndeliveredResult | undefined;
+  /** When the exchange completed, on the `performance.now()` clock. */
+  completedAt: number | undefined;
 }
 
 /**
@@ -2575,7 +2588,13 @@ export async function runProtocol(
     configWriteError: undefined,
     configWriteStarted: false,
     undeliveredResult: undefined,
+    completedAt: undefined,
   };
+  // Resolved once the run has saved all it will, or has failed.
+  let savesSettled: () => void = () => {};
+  const saves = new Promise<void>((resolve) => {
+    savesSettled = resolve;
+  });
   // Cancels work still in flight when a signal arrives, which doCleanup
   // cannot reach: it closes what the run already holds, and a webrtc
   // rendezvous holds its broker socket and half-negotiated peer connection
@@ -2721,6 +2740,7 @@ export async function runProtocol(
     // Must be set synchronously, before the first await, so the runProtocol
     // catch block sees it as soon as the cleanup-induced failure propagates.
     run.signalReceived = signal;
+    const signalledAt = performance.now();
     // This handler ends the process, at exitCode below. The catch returns
     // normally on a signal, so the command promise settles while the teardown
     // here is still running, and nothing else may exit on that settlement.
@@ -2762,6 +2782,14 @@ export async function runProtocol(
           announce: psiWorkerExitWait.announce,
           noticeDelayMs: TEARDOWN_WAIT_NOTICE_DELAY_MS,
         });
+      if (run.completedAt !== undefined) {
+        const endsAt =
+          Math.max(signalledAt, run.completedAt) + STOPPED_RUN_SAVE_LIMIT_MS;
+        // One turn past the last save, in which the run states its outcome.
+        await settleWithinCeiling(Math.max(0, endsAt - performance.now()), () =>
+          saves.then(() => nextTurn()),
+        );
+      }
       try {
         endStoppedProcess(exitCode);
       } finally {
@@ -2917,6 +2945,7 @@ export async function runProtocol(
     // close(), but writeAbortMarker writes regardless, and the gate keys
     // on abortArmed, still true.)
     run.exchangeComplete = true;
+    run.completedAt = performance.now();
     // The last PSI stage completed when runExchange returned; emit its duration
     // before the terminal event. The output stage below is local I/O, not a named
     // protocol stage, so it is not timed here.
@@ -2953,7 +2982,12 @@ export async function runProtocol(
         run.undeliveredResult = undefined;
       },
       onOutputComplete: fileSyncRuntime.onOutputComplete,
-      onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
+      onSaved: savesSettled,
+      // A stopped run does not wait for it, so it does not start it.
+      onRemoteFollowUp: () =>
+        run.signalReceived === undefined
+          ? fileSyncRuntime.onRemoteFollowUp?.()
+          : undefined,
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;
     if (run.signalReceived === undefined)
@@ -3493,6 +3527,7 @@ export async function runProtocol(
     throw terminal;
   } finally {
     sends.recordSettled();
+    savesSettled();
     await doCleanup();
   }
 }

@@ -26,6 +26,8 @@ const RUN_BUDGET_MS = 60_000;
 const CASE_TIMEOUT_MS = 120_000;
 /** A stopped run exits by then, whatever its result is waiting for. */
 const STOPPED_WITHIN_MS = 15_000;
+/** How long a stopped run gives its result. */
+const SAVE_LIMIT_MS = 3_000;
 const SECRET = "A".repeat(43);
 const FIELDS = ["ssn", "last_name", "first_name", "date_of_birth", "note"];
 // The result is about 2 MB, past what a pipe and a stream hold between them.
@@ -117,7 +119,7 @@ async function stopPoint(
       eventStream: true,
       ...(party === "stopped" &&
         (toFolder
-          ? { env: heldResultWrite(50_000) }
+          ? { env: heldResultWrite(50_000, path.join(work, "release")) }
           : { stopReadingStdout: true })),
     });
     running.push(run);
@@ -140,6 +142,12 @@ async function stopPoint(
     );
   return stopped;
 }
+
+/** Let the stopped run write the rest of its result. */
+const letGo = (run: RunningCli, destination: Destination): void => {
+  if (destination === "pipe") run.readStdoutOn();
+  else fs.writeFileSync(path.join(work, "release"), "");
+};
 
 /** The stopped run's files in `folder` of its own. */
 const filesIn = (folder: string): string[] => {
@@ -196,15 +204,19 @@ test.each([
   ["SIGINT", "pipe", /^130$/],
   ["SIGTERM", "pipe", /^143$/],
 ] as const)(
-  "a run stopped by %s as it writes its result to a %s leaves its record, keys and receipt, and no rows",
+  "a run stopped by %s whose result to a %s is not taken ends at the limit with its record, keys and receipt, and no rows",
   async (signal, destination, code) => {
     const run = await recurringStopPoint(destination);
     const folder = destination === "folder" ? "out" : ".";
     expect(artifacts(folder).filter((name) => !name.includes(".tmp."))).toEqual(
       WITH_RECEIPT,
     );
+    const signalledAt = performance.now();
     run.signal(signal);
     const ended = await endOf(run, code);
+    expect(performance.now() - signalledAt).toBeGreaterThan(
+      SAVE_LIMIT_MS - 100,
+    );
     expect(artifacts(folder)).toEqual(WITH_RECEIPT);
     expect(filesIn(folder).filter((name) => name.includes(".tmp."))).toEqual(
       [],
@@ -226,6 +238,38 @@ test.each([
   CASE_TIMEOUT_MS,
 );
 
+test.each([
+  ["SIGINT", "folder", /^130$/],
+  ["SIGTERM", "folder", /^143$/],
+  ["SIGINT", "pipe", /^130$/],
+  ["SIGTERM", "pipe", /^143$/],
+] as const)(
+  "a run stopped by %s whose %s takes the rest of its result a second later saves it",
+  async (signal, destination, code) => {
+    const run = await recurringStopPoint(destination);
+    const folder = destination === "folder" ? "out" : ".";
+    run.signal(signal);
+    await delay(1_000);
+    letGo(run, destination);
+    const ended = await endOf(run, code);
+    expect(artifacts(folder)).toEqual(
+      destination === "folder"
+        ? [...WITH_RECEIPT, "alcove-results.csv"]
+        : WITH_RECEIPT,
+    );
+    const result = filesIn(folder).find((name) => name.endsWith(".csv"));
+    const rows =
+      destination === "folder"
+        ? fs.readFileSync(path.join(home("stopped"), folder, result!), "utf8")
+        : ended.stdout;
+    expect(rows.trimEnd().split("\n")).toHaveLength(ROWS.length + 1);
+    expect(ended.stderr).not.toContain(COMPLETED);
+    const events = ended.fd3!.trim().split("\n");
+    expect(JSON.parse(events.at(-1)!)).toMatchObject({ type: "result" });
+  },
+  CASE_TIMEOUT_MS,
+);
+
 test(
   "a second signal at once leaves the same",
   async () => {
@@ -235,6 +279,24 @@ test(
     await endOf(run, /^(130|143)$/);
     expect(artifacts("out")).toEqual(WITH_RECEIPT);
     expect(filesIn("out")).toHaveLength(WITH_RECEIPT.length);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test.each(["folder", "pipe"] as const)(
+  "a second signal as a stopped run waits for its result ends it at once (result to a %s)",
+  async (destination) => {
+    const run = await recurringStopPoint(destination);
+    run.signal("SIGINT");
+    await delay(1_000);
+    const secondAt = performance.now();
+    run.signal("SIGTERM");
+    const ended = await endOf(run, /^143$/);
+    expect(performance.now() - secondAt).toBeLessThan(SAVE_LIMIT_MS - 1_500);
+    expect(filesIn(destination === "folder" ? "out" : ".")).not.toContainEqual(
+      expect.stringContaining(".tmp."),
+    );
+    expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
   },
   CASE_TIMEOUT_MS,
 );
@@ -265,6 +327,31 @@ test.each(["folder", "pipe"] as const)(
       expect(fs.existsSync(path.join(home("stopped"), name))).toBe(false);
       expect(fs.existsSync(path.join(home("partner"), name))).toBe(true);
     }
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test.each([true, false])(
+  "a stopped quick exchange with --save whose result is saved saves its configuration and key too (they can be written: %s)",
+  async (writable) => {
+    inputs();
+    const run = await stopPoint(quick, "folder");
+    const config = path.join(home("stopped"), "alcove.yaml");
+    if (!writable) fs.writeFileSync(config, "mine");
+    run.signal("SIGINT");
+    await delay(1_000);
+    letGo(run, "folder");
+    const ended = await endOf(run, /^130$/);
+    expect(artifacts("out")).toContain("alcove-results.csv");
+    expect(ended.stderr).not.toContain(COMPLETED);
+    expect(fs.existsSync(path.join(home("stopped"), ".alcove.key"))).toBe(
+      writable,
+    );
+    expect(fs.readFileSync(config, "utf8") === "mine").toBe(!writable);
+    expect(
+      ended.stderr.split("the exchange completed and its results are written")
+        .length - 1,
+    ).toBe(writable ? 0 : 1);
   },
   CASE_TIMEOUT_MS,
 );

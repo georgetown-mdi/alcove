@@ -827,11 +827,10 @@ POSIX that is an exclusive, non-following create
 without following a link. On Windows it is an exclusive create whose ACL is
 narrowed while its handle stays open, the rows then written through that
 handle. The temp file's name carries the process id, and the result's name the
-time of the run. Closing the stream after its last
-row flushes the temp file's data, renames it onto the output path, and
-flushes the parent directory, as the
-[POSIX write discipline](#posix-write-discipline) does for the key file, and
-the write is reported complete only once that rename has returned.
+time of the run. Closing the stream after its last row flushes the temp file's
+data, renames it onto the output path, and flushes the parent directory, as the
+[POSIX write discipline](#posix-write-discipline) does for the key file, and the
+write is reported complete only once that rename has returned.
 
 **What each way of ending leaves.** The exchange record, its keys, and the
 signed receipt, where the run makes them, are written before the first row, so a
@@ -840,9 +839,10 @@ run that ends during this write has them.
 - **The write completes.** The result is at the output path, and no temp file.
 - **The write fails.** No temp file, and the output path as it was, except where
   only the parent directory's flush failed (below).
-- **`SIGINT` or `SIGTERM`.** No temp file, and the output path as it was: the run
-  removes the temp file just before it exits, on a second signal too, and with a PSI worker still busy. It does not wait for the result; one
-  whose last row is written while the connection closes is saved.
+- **`SIGINT` or `SIGTERM`.** The result, where its write completes within 3
+  seconds of the signal or before the connection has closed. Otherwise no temp
+  file, and the output path as it was: the run removes the temp file just before
+  it exits, on a second signal too, and with a PSI worker still busy.
 - **The process is killed, or the power fails.** `<result>.csv.tmp.<process id>`
   stays in the output folder, owner-only, with the rows written so far. No later
   run removes it, because the result's name differs each run.

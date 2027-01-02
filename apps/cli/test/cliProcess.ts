@@ -32,12 +32,19 @@ export function slowRecordBuild(delayMs: number): Record<string, string> {
   };
 }
 
-/** The environment of a run whose result file stops taking rows after `bytes`. */
-export function heldResultWrite(bytes: number): Record<string, string> {
+/**
+ * The environment of a run whose result file stops taking rows after `bytes`,
+ * until a file is at `releasedBy`.
+ */
+export function heldResultWrite(
+  bytes: number,
+  releasedBy: string,
+): Record<string, string> {
   const preload = pathToFileURL(path.join(here, "heldResultWrite.mjs")).href;
   return {
     NODE_OPTIONS: `--import ${preload}`,
     ALCOVE_TEST_HOLD_RESULT_WRITE_AFTER: String(bytes),
+    ALCOVE_TEST_RELEASE_RESULT_WRITE: releasedBy,
   };
 }
 
@@ -66,6 +73,8 @@ export interface RunningCli {
    * what the run had written by then rather than as a bare timeout.
    */
   firstStdoutLine: (timeoutMs: number) => Promise<string>;
+  /** Read stdout on, and to its end, after `stopReadingStdout` stopped it. */
+  readStdoutOn: () => void;
   /** What the run has written to stderr up to this moment. */
   stderrSoFar: () => string;
   /** Kill the process and wait for it. Idempotent, and safe after it exited. */
@@ -113,7 +122,7 @@ export function startCli(params: {
   stopReadingStdout?: boolean;
 }): RunningCli {
   const { args, cwd, env, stdin, timeoutMs, eventStream = false } = params;
-  const { stopReadingStdout = false } = params;
+  let { stopReadingStdout = false } = params;
   const child = spawn(
     process.execPath,
     eventStream
@@ -205,6 +214,10 @@ export function startCli(params: {
 
   return {
     finished,
+    readStdoutOn: () => {
+      stopReadingStdout = false;
+      child.stdout?.resume();
+    },
     stderrSoFar: () => stderr,
     firstStdoutLine: (waitMs: number) =>
       new Promise<string>((resolve, reject) => {
