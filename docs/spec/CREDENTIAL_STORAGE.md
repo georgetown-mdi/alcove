@@ -845,7 +845,9 @@ run that ends during this write has them.
   file, and the output path as it was: the run says that the result was not
   saved, removes the temp file, and ends, on a second signal too. It waits at
   most 1 second for the removal; in a folder that does not respond by then, the
-  temp file stays, as after a kill. `process.exit` would wait for a write inside
+  temp file stays, as after a kill. Where the removal failed, or was not
+  confirmed in that second, the run then logs one line at error level for each
+  such file, with its full path, that says to delete it. `process.exit` would wait for a write inside
   a system call, so the run replaces its process image, as with [a busy PSI
   worker](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon); on Windows it
   kills its own process, which ends with code 1. Measured 2027-01-02 on Linux,

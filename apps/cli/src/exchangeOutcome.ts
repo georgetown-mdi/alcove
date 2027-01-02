@@ -2,7 +2,7 @@ import logLibrary from "loglevel";
 
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 
 /** Where this party's result went, as the output stage left it. */
 export type ResultDelivery =
@@ -119,6 +119,15 @@ export function undeliveredResultNotice(
   return (
     `${happened}${setup} Do not run it again before you agree that with your ` +
     "partner: a new run sends your data again."
+  );
+}
+
+/** What a stopped run says of a temp file of its result that it could not
+ * confirm removed. `path` is absolute. */
+export function leftoverTempFileNotice(path: string): string {
+  return (
+    "A temporary file may still be in the output folder and can hold " +
+    `matched rows: ${shownWholePath(path)}. Delete it.`
   );
 }
 

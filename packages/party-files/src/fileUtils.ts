@@ -877,41 +877,63 @@ const openTempPaths = new Set<string>();
 const OPEN_TEMP_REMOVAL_LIMIT_MS = 1_000;
 
 const REMOVE_AND_NOTIFY = `
-const { paths, done } = require("node:worker_threads").workerData;
-for (const path of paths)
-  try { require("node:fs").unlinkSync(path); } catch {}
-Atomics.store(done, 0, 1);
-Atomics.notify(done, 0);
+const { paths, state } = require("node:worker_threads").workerData;
+paths.forEach((path, index) => {
+  let outcome = 1;
+  try {
+    require("node:fs").unlinkSync(path);
+  } catch (error) {
+    if (error.code !== "ENOENT") outcome = 2;
+  }
+  Atomics.store(state, index + 1, outcome);
+});
+Atomics.store(state, 0, 1);
+Atomics.notify(state, 0);
 `;
+
+// What REMOVE_AND_NOTIFY stores for each file, by value; 0 until it does.
+const REMOVAL_OUTCOMES = ["unconfirmed", "removed", "failed"] as const;
+
+/** What became of one temp file {@link removeOpenTempFiles} was to remove. */
+export interface OpenTempRemoval {
+  path: string;
+  /** `unconfirmed`: not known within the limit, so the file may be there. */
+  outcome: (typeof REMOVAL_OUTCOMES)[number];
+}
 
 /**
  * Remove every temp file a streamed write of this process has open, for a
  * process about to end: {@link createOwnerOnlyWriteStream} removes its own only
- * once its stream closes. Returns whether a write was open, which may be inside
- * a system call that `process.exit` would wait for.
+ * once its stream closes. Returns each such file with its outcome; where there
+ * is one, its write may be inside a system call that `process.exit` would wait
+ * for.
  *
  * Best-effort, for at most {@link OPEN_TEMP_REMOVAL_LIMIT_MS}: the removal has
  * a thread of its own, since in a folder that does not respond it may never
  * return. This thread blocks for it, so that no write that finishes meanwhile
  * can place its file; the caller must end the process without yielding.
  */
-export function removeOpenTempFiles(): boolean {
-  if (openTempPaths.size === 0) return false;
-  const done = new Int32Array(new SharedArrayBuffer(4));
+export function removeOpenTempFiles(): OpenTempRemoval[] {
+  if (openTempPaths.size === 0) return [];
+  const paths = [...openTempPaths];
+  const state = new Int32Array(new SharedArrayBuffer(4 * (paths.length + 1)));
   try {
     new Worker(REMOVE_AND_NOTIFY, {
       eval: true,
-      workerData: { paths: [...openTempPaths], done },
+      workerData: { paths, state },
       // Without this process's preloads, which could hold the thread up.
       env: {},
       execArgv: [],
     }).on("error", () => {});
-    Atomics.wait(done, 0, 0, OPEN_TEMP_REMOVAL_LIMIT_MS);
+    Atomics.wait(state, 0, 0, OPEN_TEMP_REMOVAL_LIMIT_MS);
   } catch {
     /* best-effort: where no thread can start, the files stay */
   }
   openTempPaths.clear();
-  return true;
+  return paths.map((path, index) => ({
+    path,
+    outcome: REMOVAL_OUTCOMES[Atomics.load(state, index + 1)]!,
+  }));
 }
 
 // Remove a stale temp file a crashed run left, so the exclusive create makes

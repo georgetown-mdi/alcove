@@ -61,7 +61,7 @@ const ROWS = [
   },
 ];
 const INPUT_CSV = `${FIELDS.join(",")}\n${Object.values(ROWS[0]).join(",")}\n`;
-const NOT_REGISTERED = "did not register the relay key";
+const NOT_CONFIRMED = "did not confirm the relay key";
 
 type Party = "inviter" | "acceptor";
 
@@ -217,7 +217,7 @@ async function expectCompleted(ended: FinishedCli): Promise<void> {
   const events = eventsOf(ended);
   expect(events.at(-1)?.type, said).toBe("result");
   expect(events.map(({ source }) => source)).not.toContain("persistenceLoss");
-  expect(ended.stderr).not.toContain(NOT_REGISTERED);
+  expect(ended.stderr).not.toContain(NOT_CONFIRMED);
   expect(results(), said).toHaveLength(1);
   expect(requests).toHaveLength(1);
   const stored = keyFile();
@@ -266,7 +266,7 @@ test.skipIf(loopbackTlsCert === null)(
     expect(
       events.filter(({ source }) => source === "persistenceLoss"),
     ).toHaveLength(1);
-    expect(ended.stderr).toContain(NOT_REGISTERED);
+    expect(ended.stderr).toContain(NOT_CONFIRMED);
     expect(ended.stderr).toContain(
       "The next run retries the registration before it dials",
     );
@@ -301,7 +301,7 @@ test.skipIf(loopbackTlsCert === null)(
     expect(took).toBeGreaterThan(LIMIT_MS - 100);
     expect(took).toBeLessThan(LIMIT_MS + SLACK_MS);
     expect(eventsOf(ended).at(-1)?.type, said).toBe("result");
-    expect(ended.stderr).toContain(NOT_REGISTERED);
+    expect(ended.stderr).toContain(NOT_CONFIRMED);
     expect(requests).toHaveLength(0);
   },
   CASE_TIMEOUT_MS,
@@ -336,7 +336,7 @@ test.skipIf(loopbackTlsCert === null)(
     expect(performance.now() - signalledAt).toBeLessThan(LIMIT_MS + SLACK_MS);
     expect(ended.exitCode, describeCliRun("inviter", ended)).toBe(130);
     expect(ended.stderr).toContain("its result was not saved");
-    expect(ended.stderr).not.toContain(NOT_REGISTERED);
+    expect(ended.stderr).not.toContain(NOT_CONFIRMED);
     expect(results()).toHaveLength(0);
     expect(requests).toHaveLength(0);
     expect(keyFile()?.relayRegistrationPendingSince).toBeDefined();

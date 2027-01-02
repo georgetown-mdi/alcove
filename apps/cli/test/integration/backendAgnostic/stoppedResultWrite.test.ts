@@ -46,6 +46,7 @@ const INPUT_CSV =
     .join("\n") + "\n";
 const COMPLETED = "The exchange completed, but ";
 const AGREE_FIRST = "Do not run it again before you agree that with your";
+const LEFTOVER = "A temporary file may still be in the output folder";
 
 type Party = "stopped" | "partner";
 type Destination = "folder" | "pipe";
@@ -247,6 +248,7 @@ test.each([
     ).toBe("completed");
     expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
     expect(ended.stderr).toContain(AGREE_FIRST);
+    expect(ended.stderr).not.toContain(LEFTOVER);
     expect(ended.stderr).not.toContain("--save");
   },
   CASE_TIMEOUT_MS,
@@ -338,6 +340,7 @@ describe.skipIf(process.platform === "win32")(
         expect(tookMs).toBeLessThan(SAVE_LIMIT_MS + 1_500);
         expect(filesIn("out")).toHaveLength(WITH_RECEIPT.length);
         expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
+        expect(ended.stderr).not.toContain(LEFTOVER);
       },
     );
 
@@ -361,7 +364,7 @@ describe.skipIf(process.platform === "win32")(
       },
     );
 
-    test("a removal of the temp file that never returns holds the end for a second, and the rows let go in it are not saved", async () => {
+    test("a removal of the temp file that never returns holds the end for a second, the rows let go in it are not saved, and the run names the file", async () => {
       const run = await recurringStopPoint("folder", {
         blockedCall: "removal",
       });
@@ -372,13 +375,20 @@ describe.skipIf(process.platform === "win32")(
       });
       const saidAt = performance.now();
       letGo(run, "folder");
-      await endOf(run, /^130$/);
+      const ended = await endOf(run, /^130$/);
       const tookMs = performance.now() - saidAt;
       expect(tookMs).toBeGreaterThan(500);
       expect(tookMs).toBeLessThan(2_500);
       expect(filesIn("out").filter((name) => name.endsWith(".csv"))).toEqual(
         [],
       );
+      const left = filesIn("out").filter((name) => name.includes(".tmp."));
+      expect(left).toHaveLength(1);
+      const file = path.join(fs.realpathSync(home("stopped")), "out", left[0]);
+      expect(ended.stderr).toContain(
+        `${LEFTOVER} and can hold matched rows: ${file}. Delete it.`,
+      );
+      expect(ended.stderr.split(LEFTOVER)).toHaveLength(2);
     });
   },
 );

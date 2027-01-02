@@ -61,7 +61,7 @@ export function relayRegistrationError(
   const label = relayRegistrarLabel(registrar);
   const what =
     stage === "rotation"
-      ? `the exchange's shared secret rotated, and ${label} did not register ` +
+      ? `the exchange's shared secret rotated, and ${label} did not confirm ` +
         "the relay key derived from the new secret"
       : `the ${keyStoreWords(keyStoreKind).noun} records a relay key ` +
         `registration that was not confirmed, and ${label} did not confirm ` +

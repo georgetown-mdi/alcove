@@ -1,4 +1,5 @@
 import { getFips } from "node:crypto";
+import path from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
 import {
@@ -167,6 +168,7 @@ import {
 } from "./invitationRelayEnrollment";
 import {
   describeExchangeOutcome,
+  leftoverTempFileNotice,
   undeliveredResultNotice,
   zeroMatchWarning,
   type ResultDelivery,
@@ -2695,10 +2697,14 @@ export async function runProtocol(
     if (run.undeliveredResult !== undefined)
       log.error(undeliveredResultNotice(run.undeliveredResult));
     warnOfUntoldPartner?.();
+    const tempFiles = removeOpenTempFiles();
+    for (const { path: tempFile, outcome } of tempFiles)
+      if (outcome !== "removed")
+        log.error(leftoverTempFileNotice(path.resolve(tempFile)));
     // The remote step can be inside a name lookup the system does not answer.
     // On Windows the exit waits for it, since ending at once loses exitCode.
     const lookupOpen = followUpUnfinished && process.platform !== "win32";
-    endProcess(exitCode, removeOpenTempFiles() || lookupOpen);
+    endProcess(exitCode, tempFiles.length > 0 || lookupOpen);
   }
   const sends = sendLog(
     writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,

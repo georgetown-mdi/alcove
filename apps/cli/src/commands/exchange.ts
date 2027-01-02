@@ -1191,7 +1191,7 @@ async function runConfiguredExchange(
           onRemoteFollowUp: async (givenUp) => {
             if (await registerRotatedKey(givenUp))
               reportPersistenceLoss(
-                "the relay registrar did not register the relay key " +
+                "the relay registrar did not confirm the relay key " +
                   "derived from the rotated shared secret; the exchange " +
                   "and its results succeeded and must not be re-run, and " +
                   "the error logged beside this notice names the registrar " +
