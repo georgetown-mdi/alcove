@@ -232,9 +232,8 @@ test("a removal pressed as it says it stops a scheduled run stops that run", asy
       .getByRole("button", { name: "Remove: Riverbend quarterly" })
       .click();
     await expect.poll(() => pressed).toBe(true);
-    await expect.poll(() => getManagedExchange(id)).toBeUndefined();
-    await flushPendingUpdates();
-    expect(stop.signal.aborted).toBe(true);
+    await expect.poll(() => stop.signal.aborted).toBe(true);
+    expect(await getManagedExchange(id)).toBeUndefined();
   } finally {
     observer.disconnect();
   }
