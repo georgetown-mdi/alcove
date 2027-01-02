@@ -486,7 +486,7 @@ test("a kept configuration's stale acceptance record stops the next exchange at 
     () => true,
   );
   expect(keptRendered).toContain(
-    "your partner's deduplicate, which a run does not take on",
+    "Your partner's linkage terms differ from yours",
   );
   expect(keptRendered).toContain("alcove terms apply ");
   expect(fs.existsSync(termsProposalPath(keptConfig))).toBe(true);
