@@ -92,6 +92,36 @@ describe("the hand-back the review step sends", () => {
     expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(true);
   });
 
+  test("a signed file's plain Save, which its start sends too, states no name and is admitted", () => {
+    const editor = editorFromCsv("County Health", acquired());
+    const fileTerms = reviewed(editor);
+    const full = configurationHandBack({
+      editor,
+      csvDelimiter: undefined,
+      receipts: { ...RECEIPTS_DEFAULT, mode: "certificate" },
+    });
+    const plain = handBackWithoutTerms(
+      full,
+      ownChoiceFields({
+        draft: editor.draft,
+        sendsTerms: false,
+        stepsTerms: full.linkageTerms,
+        fileTerms,
+      }),
+    );
+    expect(plain).not.toHaveProperty("linkageTerms");
+    expect(plain.signing).toEqual({ mode: "certificate" });
+    expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(true);
+
+    const { identity: _identity, ...unnamed } = full.linkageTerms;
+    expect(
+      jobConfigurationHandBackSchema.safeParse({
+        ...full,
+        linkageTerms: unnamed,
+      }).success,
+    ).toBe(false);
+  });
+
   test("states every column marked as one that may be blank, one no key matches on included", () => {
     const editor = editorWithAllowedBlankColumns(
       editorFromCsv("County Health", acquired()),

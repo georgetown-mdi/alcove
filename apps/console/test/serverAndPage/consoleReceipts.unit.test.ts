@@ -66,6 +66,7 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
   jobCreateIntentSchema,
   jobExchangeIntentSchema,
+  jobInvitationRequestSchema,
 } from "@alcove/console-job-api/intentSchemas";
 import {
   buildAdvancedTerms,
@@ -94,6 +95,8 @@ import {
   validIntent,
   validLinkageTerms,
   validSftpIntent,
+  validWebrtcAcceptanceIntent,
+  validWebrtcInvitationRequest,
   validZeroSetupIntent,
 } from "../utils/jobFixtures";
 
@@ -400,6 +403,29 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
       "linkageTerms",
       "identity",
     ]);
+  });
+
+  test("certificate mode with an unnamed party is refused on an invitation and an acceptance", () => {
+    const signing = { mode: "certificate" as const };
+    const { identity: _named, ...unnamedTerms } = validLinkageTerms();
+    expect(
+      jobInvitationRequestSchema.safeParse(
+        validWebrtcInvitationRequest({ linkageTerms: unnamedTerms, signing }),
+      ).success,
+    ).toBe(false);
+    expect(
+      jobInvitationRequestSchema.safeParse(
+        validWebrtcInvitationRequest({ signing }),
+      ).success,
+    ).toBe(true);
+    const { identity: _acceptor, ...unnamed } = validWebrtcAcceptanceIntent({
+      signing,
+    });
+    expect(jobCreateIntentSchema.safeParse(unnamed).success).toBe(false);
+    expect(
+      jobCreateIntentSchema.safeParse(validWebrtcAcceptanceIntent({ signing }))
+        .success,
+    ).toBe(true);
   });
 
   test("an unnamed party that asks for no receipt is admitted", () => {
