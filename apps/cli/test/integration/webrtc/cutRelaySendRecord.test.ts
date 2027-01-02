@@ -139,13 +139,13 @@ test.skipIf(loopbackTlsCert === null).each([
     const runs = { inviter: start("inviter"), acceptor: start("acceptor") };
     const saidBy = (party: Party, line: string): boolean =>
       runs[party].stderrSoFar().includes(line);
-    const aboutToSend = (party: Party): boolean =>
-      saidBy(party, "about to send data to the partner");
-    await waitFor(() => aboutToSend("inviter") || aboutToSend("acceptor"), {
-      what: "a payload send",
+    const held = (party: Party): boolean => fronts[party].holdsUploads();
+    await waitFor(() => held("inviter") || held("acceptor"), {
+      timeoutMs: RUN_BUDGET_MS,
+      what: "a payload partly handed over",
     });
-    const sender: Party = aboutToSend("inviter") ? "inviter" : "acceptor";
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    const sender: Party = held("inviter") ? "inviter" : "acceptor";
+    expect(saidBy(sender, "about to send data to the partner")).toBe(true);
     expect(saidBy(sender, "exchange record")).toBe(false);
     runs[sender].signal(signal);
     await waitFor(() => saidBy(sender, "exchange record"), {

@@ -29,6 +29,8 @@ export interface TlsBrokerFront {
   /** Once `bytes` more have come from the parties, read nothing more from
    * them, so what they send backs up. */
   holdUploadsAfter: (bytes: number) => void;
+  /** Whether that many have come. */
+  holdsUploads: () => boolean;
   /** Close the listener and every stream through it. Idempotent. */
   stop: () => Promise<void>;
 }
@@ -97,6 +99,7 @@ export function startTlsBrokerFront(
         holdUploadsAfter: (bytes) => {
           uploadAllowance = bytes;
         },
+        holdsUploads: () => uploadAllowance <= 0,
         stop: () =>
           new Promise<void>((done) => {
             for (const stream of streams) stream.destroy();
