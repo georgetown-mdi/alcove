@@ -57,11 +57,7 @@ import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { mintedInvitation } from "@psi/invitation";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
-import {
-  INVITER_SPINE_ORDER,
-  draftCanBeMatched,
-  isInviterSpineStep,
-} from "./inviterScreenModel";
+import { INVITER_SPINE_ORDER, isInviterSpineStep } from "./inviterScreenModel";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { AgreementTab } from "./AgreementTab";
 import { CleaningTab } from "./CleaningTab";
@@ -126,6 +122,7 @@ export function InviterSteps({
   coverage,
   coverageProblems,
   openProblems,
+  fileStepListsProblems,
   shareStatements,
   openedTermsShown,
   openedTermsUnedited = false,
@@ -160,6 +157,8 @@ export function InviterSteps({
   coverageProblems: ReadonlyArray<SpineProblem>;
   /** What the steps hold the create over, listed above the step heading. */
   openProblems: ReadonlyArray<SpineProblem>;
+  /** Whether the file step shows them (`fileStepView`). */
+  fileStepListsProblems: boolean;
   /** What the ledger and the top bar state of the exchange. */
   shareStatements: Pick<ShareStepStatements, "transport"> &
     Partial<Pick<ShareStepStatements, "ledgerTerms" | "partnerResult">>;
@@ -370,14 +369,9 @@ export function InviterSteps({
     current: section === fact.target,
   }));
 
-  // The file step's own refusal of a file that cannot be matched says all that
-  // the problems its empty key list raises would.
-  const fileStepSaysWhy =
-    section === "file" &&
-    state.intakeAlert !== undefined &&
-    editor !== undefined &&
-    !draftCanBeMatched(editor.draft);
-  const problems = (fileStepSaysWhy ? [] : openProblems).map((problem) => ({
+  const problems = (
+    section === "file" && !fileStepListsProblems ? [] : openProblems
+  ).map((problem) => ({
     label: problem.message,
     key: problem.key,
     notFilledIn: problem.notFilledIn,

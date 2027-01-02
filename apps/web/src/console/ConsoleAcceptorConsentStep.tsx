@@ -50,8 +50,10 @@ export function ConsoleAcceptorConsentStep({
   committedFile: ProfiledJobInput | undefined;
   onUseFile: (profile: ProfiledJobInput) => void;
   /** The delimiter moved under the committed file, or the file selected after
-   * it cannot be read. */
-  onFileVoided: () => void;
+   * it cannot be read (`failed`). */
+  onFileVoided: (failed: boolean) => void;
+  /** Whether the file chosen last could not be used. */
+  fileUnread: boolean;
   delimiter: CsvDelimiterResolution;
   onDelimiterChoice: (choice: CsvDelimiterChoice) => void;
   /** The kept file's settings, as `alcove config show` lists them. */

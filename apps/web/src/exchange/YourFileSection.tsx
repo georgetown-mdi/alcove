@@ -10,19 +10,17 @@ import {
 import { FocusedAlert } from "@components/FocusedAlert";
 import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { focusIsOnCsvDelimiter } from "@components/CsvDelimiterField";
-import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
 
 import { HeldReasonLine } from "./HeldReasonLine";
-import { fileStepHeld } from "./inviterScreenModel";
 import { useNarrowViewport } from "./narrowViewport";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
-import type { AlertContent } from "@components/csvIntake";
-import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { FileChoice } from "@components/FileDropzone";
 import type { ReactNode } from "react";
+
+import type { FileStepView } from "./inviterScreenModel";
 
 /** Where the Customize controls are, as each layout shows them. */
 const CUSTOMIZE_WIDE = "use the Customize list in the This exchange panel";
@@ -47,8 +45,8 @@ function noticeWaitMs(
 
 /**
  * Step 1 of the inviter spine: the inviter's name and file. Presentational --
- * the host owns the parse and the draft; this section renders the intake
- * surface and gates Continue on a name and a linkable file.
+ * the host owns the parse, the draft and what the step says of them
+ * (`fileStepView`).
  *
  * Each app passes in its own intake -- the browser's dropzone or the console's
  * working-folder picker -- with its delimiter control, and the line on where the
@@ -59,15 +57,11 @@ export function YourFileSection({
   onNameChange,
   intake,
   assuranceLine,
-  delimiter,
-  reading,
   acquired,
-  linkable,
   usesDefaults,
-  alert: readAlert,
+  view: { alert, held, notice, subject },
   fileChoice,
   fileReadAt,
-  notice,
   onContinue,
 }: {
   name: string;
@@ -76,31 +70,19 @@ export function YourFileSection({
   intake: ReactNode;
   /** Where the file is read. */
   assuranceLine: string;
-  /** How this party's file separates its fields. */
-  delimiter: CsvDelimiterChoice;
-  reading: boolean;
   acquired: AcquiredCsv | undefined;
-  /** Whether the step can be left: the read file can back at least one matching
-   * key or holds a common ID, or a kept alcove.yaml states the keys. */
-  linkable: boolean;
   /** Whether the terms start from built-in keys: not where a kept alcove.yaml
    * states them, nor where the file builds none. */
   usesDefaults: boolean;
-  alert: AlertContent | undefined;
-  /** The choice, with a drop zone, of the file {@link alert} is about. Left out
+  view: FileStepView;
+  /** The choice, with a drop zone, of the file the alert is about. Left out
    * where the file was not just chosen with one. */
   fileChoice?: FileChoice | undefined;
   /** When the read of that file ended, on the `performance.now()` clock. Left
    * out, it ended as the section was shown. */
   fileReadAt?: number | undefined;
-  /** An advisory about the read file the operator should see but need not act on
-   * before continuing -- the boundary's column-name sanitation. Rendered beside
-   * {@link alert}, which is the refusal slot. */
-  notice: AlertContent | undefined;
   onContinue: () => void;
 }) {
-  // A file whose keys were written since it was read can be matched after all.
-  const alert = acquired !== undefined && linkable ? undefined : readAlert;
   const narrow = useNarrowViewport();
   const nameRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
@@ -109,10 +91,14 @@ export function YourFileSection({
     acquired !== undefined,
     fileReadAt,
   );
-  // VoiceOver speaks of the closing file dialog over a notice focused as it
-  // closes.
+  // The alert takes the focus once for each read, not again where one returns
+  // after a later read is cancelled. VoiceOver speaks of the closing file dialog
+  // over a notice focused as it closes.
+  const alerted = alert !== undefined;
+  const focusedFor = useRef<object>(undefined);
   useEffect(() => {
-    if (alert === undefined) return;
+    if (!alerted || focusedFor.current === subject) return;
+    focusedFor.current = subject;
     const takeFocus = () => {
       if (
         !focusIsOnCsvDelimiter() &&
@@ -126,28 +112,8 @@ export function YourFileSection({
     }
     const timer = setTimeout(takeFocus, focusWaitMs);
     return () => clearTimeout(timer);
-  }, [alert]);
+  }, [alerted, subject]);
 
-  // A delimiter the rule refuses reads nothing: the intake closes and Continue
-  // is withheld, rather than a file being read by a delimiter nobody chose.
-  const held = fileStepHeld({
-    name,
-    separator: resolveCsvDelimiter(delimiter).ok
-      ? "usable"
-      : delimiter.other === ""
-        ? "blank"
-        : "refused",
-    reading,
-    file:
-      acquired === undefined
-        ? "none"
-        : linkable
-          ? "usable"
-          : alert !== undefined
-            ? "unmatchable"
-            : "keyless",
-    refused: alert !== undefined,
-  });
   const ready = held === undefined;
   return (
     <>

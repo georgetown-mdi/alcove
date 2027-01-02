@@ -4,13 +4,17 @@ import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
+  CSV_DELIMITER_OTHER,
+  CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
+} from "@components/csvDelimiterChoice";
+import {
   editorFromCsv,
   editorWithColumnDisclosure,
   editorWithIncludeOwnColumns,
   editorWithTransport,
+  sealEditor,
 } from "@psi/inviterEditor";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
-import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { reviewValidation } from "@psi/inviterModel";
 
 import {
@@ -25,7 +29,10 @@ import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
 import {
   CONSOLE_INVITER_SCREEN_INITIAL,
+  consoleFileHeld,
+  consoleFileSeeded,
   consoleInviterScreenReducer,
+  consoleTermsEdited,
   unconfirmedWriteAlert,
 } from "@console/consoleInviterScreenModel";
 import {
@@ -34,10 +41,8 @@ import {
 } from "@web/webInviterScreenModel";
 import {
   draftCanBeMatched,
-  fileStepHeld,
-  readFileAlerts,
+  fileStepView,
   readFileAnnouncement,
-  unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import { inviterServerJobConfig } from "@console/inviterServerJob";
 
@@ -46,13 +51,16 @@ import type {
   ConsoleInviterScreenState,
 } from "@console/consoleInviterScreenModel";
 import type {
+  FileUnread,
+  InviterScreenState,
+} from "@exchange/inviterScreenModel";
+import type {
   WebInviterScreenAction,
   WebInviterScreenState,
 } from "@web/webInviterScreenModel";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
@@ -97,7 +105,7 @@ const PROFILE: ProfiledJobInput = {
 };
 
 const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };
-const NOTICE: AlertContent = { title: "Changed", message: "A header moved." };
+const UNNAMED: FileUnread = { kind: "unnamed", emptyPositions: [3] };
 
 /** The state a file read has settled into: the file, its draft terms, and the
  * step a visitor continues from -- the state every mint transition starts on. */
@@ -110,6 +118,7 @@ function withFile(
     acquired: csv,
     file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
     editor: editorFromCsv(name, csv),
+    sanitizedPositions: [],
   });
   return actions.reduce(webInviterScreenReducer, start);
 }
@@ -125,6 +134,7 @@ function withConsoleFile(
     delimiter: ",",
     acquired: csv,
     editor: editorFromCsv(name, csv),
+    sanitizedPositions: [],
   });
   return actions.reduce(consoleInviterScreenReducer, start);
 }
@@ -326,15 +336,15 @@ describe("whether the mint may proceed", () => {
   test("a refused read drops the file, the draft, and the sample marker", () => {
     const state = withFile("Dana Okafor", {
       type: "read-discarded",
-      alert: ALERT,
-      notice: NOTICE,
+      unread: UNNAMED,
+      sanitizedPositions: [2],
     });
     expect(state.acquired).toBeUndefined();
     expect(state.sourceFile).toBeUndefined();
     expect(state.editor).toBeUndefined();
     expect(state.demoActive).toBe(false);
-    expect(state.intakeAlert).toBe(ALERT);
-    expect(state.sanitizedNotice).toBe(NOTICE);
+    expect(state.unread).toBe(UNNAMED);
+    expect(state.sanitizedPositions).toEqual([2]);
   });
 
   test("a sample seed names the party and marks the sample", () => {
@@ -347,16 +357,16 @@ describe("whether the mint may proceed", () => {
     expect(state.reading).toBe(true);
   });
 
-  test("a real read clears the sample marker and the file step's alerts", () => {
-    const seeded = withFile("Sample County Health Dept", {
-      type: "read-started",
-      seedName: "Sample County Health Dept",
-    });
+  test("a real read clears the sample marker and the last refusal", () => {
+    const seeded = withFile(
+      "Sample County Health Dept",
+      { type: "read-started", seedName: "Sample County Health Dept" },
+      { type: "read-discarded", unread: UNNAMED },
+    );
     const state = webInviterScreenReducer(seeded, { type: "read-started" });
     expect(state.demoActive).toBe(false);
     expect(state.name).toBe("Sample County Health Dept");
-    expect(state.intakeAlert).toBeUndefined();
-    expect(state.sanitizedNotice).toBeUndefined();
+    expect(state.unread).toBeUndefined();
   });
 
   test("clearing the sample leaves nothing of the exchange behind", () => {
@@ -567,9 +577,11 @@ describe("the console's mounted-file commit", () => {
       delimiter: ",",
       acquired: csv,
       editor: editorFromCsv("Dana Okafor", csv),
+      sanitizedPositions: [],
     });
     const voided = consoleInviterScreenReducer(committed, {
       type: "console-file-voided",
+      failed: false,
     });
     expect(voided.consoleSource).toBeUndefined();
     // Step 1's Continue reads `acquired` and the invitation's terms come out of
@@ -583,39 +595,107 @@ describe("the console's mounted-file commit", () => {
   test("a refused read drops the file, its profile, and the delimiter it was read by", () => {
     const state = withConsoleFile("Dana Okafor", {
       type: "read-discarded",
-      alert: ALERT,
-      notice: NOTICE,
+      unread: UNNAMED,
+      sanitizedPositions: [2],
     });
     expect(state.acquired).toBeUndefined();
     expect(state.editor).toBeUndefined();
     expect(state.consoleSource).toBeUndefined();
     expect(state.consoleSourceDelimiter).toBeUndefined();
-    expect(state.intakeAlert).toBe(ALERT);
-    expect(state.sanitizedNotice).toBe(NOTICE);
+    expect(state.unread).toBe(UNNAMED);
+    expect(state.sanitizedPositions).toEqual([2]);
   });
 
-  test("two consecutive refusals do not share an alert reference", () => {
-    expect(unmatchableFileAlert(csv.columns)).not.toBe(
-      unmatchableFileAlert(csv.columns),
-    );
-    const first = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
-      type: "console-file-seeded",
-      source: PROFILE,
+  /** A file read by commas, with another set of columns. */
+  const fileNamed = (name: string, columns: Array<string>) => {
+    const profile = { ...PROFILE, name, columns };
+    return consoleFileSeeded({
+      name: "Dana Okafor",
+      profile,
       delimiter: ",",
-      acquired: csv,
-      editor: editorFromCsv("Dana Okafor", csv),
-      alert: unmatchableFileAlert(csv.columns),
     });
-    const second = consoleInviterScreenReducer(first, {
-      type: "console-file-seeded",
-      source: PROFILE,
-      delimiter: ",",
-      acquired: csv,
-      editor: editorFromCsv("Dana Okafor", csv),
-      alert: unmatchableFileAlert(csv.columns),
+  };
+  const edited = (): ConsoleInviterScreenState => {
+    const state = withConsoleFile();
+    return consoleInviterScreenReducer(state, {
+      type: "editor-applied",
+      editor: editorWithIncludeOwnColumns(state.editor!, "all"),
     });
-    expect(first.intakeAlert).toEqual(second.intakeAlert);
-    expect(first.intakeAlert).not.toBe(second.intakeAlert);
+  };
+
+  test.each([
+    [
+      "a file that could not be read",
+      { type: "console-file-voided", failed: true },
+    ],
+    ["a separator change", { type: "console-file-voided", failed: false }],
+    [
+      "a file refused for its names",
+      { type: "read-discarded", unread: UNNAMED },
+    ],
+  ] as Array<[string, ConsoleInviterScreenAction]>)(
+    "%s sets the file and its edited draft aside",
+    (_, action) => {
+      const state = edited();
+      const after = consoleInviterScreenReducer(state, action);
+      expect(after.editor).toBeUndefined();
+      expect(consoleFileHeld(after)).toEqual({
+        source: PROFILE,
+        acquired: csv,
+        editor: state.editor,
+      });
+      // A second failure in a row keeps the same draft.
+      expect(
+        consoleFileHeld(consoleInviterScreenReducer(after, action))?.editor,
+      ).toBe(state.editor);
+    },
+  );
+
+  test("another file read leaves nothing of the one set aside", () => {
+    const voided = consoleInviterScreenReducer(edited(), {
+      type: "console-file-voided",
+      failed: true,
+    });
+    const other = fileNamed("roster.csv", ["ssn", "first_name", "last_name"]);
+    const state = consoleInviterScreenReducer(voided, other);
+    expect(state.setAside).toBeUndefined();
+    expect(state.editor).toBe(other.editor);
+    expect(consoleFileHeld(state)?.source.name).toBe("roster.csv");
+    // Nor does a later failure bring the first one back.
+    const again = consoleInviterScreenReducer(state, {
+      type: "console-file-voided",
+      failed: true,
+    });
+    expect(consoleFileHeld(again)?.source.name).toBe("roster.csv");
+  });
+
+  test("closing the opened configuration drops a draft set aside", () => {
+    const voided = consoleInviterScreenReducer(edited(), {
+      type: "console-file-voided",
+      failed: true,
+    });
+    const closed = consoleInviterScreenReducer(voided, {
+      type: "loaded-configuration-discarded",
+    });
+    expect(consoleFileHeld(closed)).toBeUndefined();
+  });
+
+  test("a sealed draft is not gone on from", () => {
+    const state = edited();
+    const sealed = { ...state, editor: sealEditor(state.editor!) };
+    expect(consoleFileHeld(sealed)).toBeUndefined();
+  });
+
+  test("only a draft other than the one the columns give counts as edited", () => {
+    expect(consoleTermsEdited(consoleFileHeld(withConsoleFile())!)).toBe(false);
+    expect(
+      consoleTermsEdited(
+        consoleFileHeld(
+          withConsoleFile("Dana Okafor", { type: "name-changed", name: "Bo" }),
+        )!,
+      ),
+    ).toBe(false);
+    expect(consoleTermsEdited(consoleFileHeld(edited())!)).toBe(true);
   });
 });
 
@@ -645,104 +725,204 @@ describe("whether a read file can go past step 1", () => {
     expect(draftCanBeMatched(draft)).toBe(false);
   });
 
+  /** The step with a file of `columns` read, and `change` over it. */
+  function viewOf(
+    columns: Array<string> | undefined,
+    change: Partial<InviterScreenState> = {},
+    { reading = false, keysFromFile = false } = {},
+  ) {
+    return fileStepView(
+      {
+        ...WEB_INVITER_SCREEN_INITIAL,
+        name: "Dana Okafor",
+        ...(columns !== undefined && {
+          acquired: { ...csv, columns },
+          editor: {
+            ...editorFromCsv("Dana Okafor", csv),
+            draft: seededFrom(columns),
+          },
+        }),
+        ...change,
+      },
+      { reading, keysFromFile },
+    );
+  }
+  const GOOD = ["first_name", "last_name", "dob"];
+  const NO_KEY = ["last_name", "notes"];
+  /** A tab-separated file read by commas: its tabs are the characters the
+   * notice would say were taken out of a name. */
+  const ONE_COLUMN = ["first_namelast_namedob"];
+  const keyless = (columns: Array<string>) => {
+    const editor = editorFromCsv("Dana Okafor", csv);
+    return {
+      editor: { ...editor, draft: { ...seededFrom(columns), keys: [] } },
+    };
+  };
+  const separator = (other: string) => ({
+    delimiterChoice: { option: CSV_DELIMITER_OTHER, other },
+  });
+
   test("a file with neither names the columns matching needs", () => {
-    const columns = ["last_name", "notes"];
-    const { alert, notice } = readFileAlerts(seededFrom(columns), columns, [2]);
-    expect(alert?.title).toBe("This file cannot be matched");
-    expect(alert?.message).toContain("Matching needs columns like name");
-    expect(notice?.message).toContain("Column 2 in your CSV");
+    const view = viewOf(NO_KEY, { sanitizedPositions: [2] });
+    expect(view.alert?.title).toBe("This file cannot be matched");
+    expect(view.alert?.message).toContain("Matching needs columns like name");
+    expect(view.notice?.message).toContain("Column 2 in your CSV");
+    expect(view.listsProblems).toBe(false);
   });
 
   test("a file read as one column names the separator and nothing else", () => {
-    // A tab-separated file read by commas: its tabs are the characters the
-    // notice would say were taken out of a name.
-    const columns = ["first_namelast_namedob"];
-    expect(readFileAlerts(seededFrom(columns), columns, [1])).toEqual({
+    expect(viewOf(ONE_COLUMN, { sanitizedPositions: [1] })).toMatchObject({
       alert: {
         title: "This file cannot be matched",
         message: CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
       },
       notice: undefined,
+      listsProblems: false,
     });
   });
 
   test("a file that can be matched gives only the notice of its names", () => {
-    const columns = ["first_name", "last_name", "dob"];
-    const draft = seededFrom(columns);
-    expect(readFileAlerts(draft, columns, [])).toEqual({
+    expect(viewOf(GOOD)).toMatchObject({
       alert: undefined,
       notice: undefined,
+      listsProblems: true,
+      held: undefined,
     });
-    const changed = readFileAlerts(draft, columns, [1]);
+    const changed = viewOf(GOOD, { sanitizedPositions: [1] });
     expect(changed.alert).toBeUndefined();
     expect(changed.notice?.message).toContain("Column 1 in your CSV");
     // One column can be enough, and its changed name is then worth saying.
-    const only = ["Medicaid ID"];
-    const commonId = readFileAlerts(seededFrom(only), only, [1]);
+    const commonId = viewOf(["Medicaid ID"], { sanitizedPositions: [1] });
     expect(commonId.alert).toBeUndefined();
     expect(commonId.notice).toBeDefined();
   });
 
-  const READY = {
-    name: "Dana Okafor",
-    separator: "usable",
-    reading: false,
-    file: "usable",
-    refused: false,
-  } as const;
+  test("over an opened configuration the list says that no key is left", () => {
+    // The file builds no key itself; the operator removed the ones opened.
+    const view = viewOf(NO_KEY, keyless(NO_KEY), { keysFromFile: true });
+    expect(view.alert).toBeUndefined();
+    expect(view.listsProblems).toBe(true);
+    expect(view.held).toBeUndefined();
+  });
 
+  test("keys written for a file that builds none take the box away", () => {
+    const { keys } = seededFrom(GOOD);
+    const written = editorFromCsv("Dana Okafor", csv);
+    const view = viewOf(NO_KEY, {
+      editor: { ...written, draft: { ...seededFrom(NO_KEY), keys } },
+    });
+    expect(view.alert).toBeUndefined();
+    expect(view.held).toBeUndefined();
+  });
+
+  test("nothing is said of the file held while another is read", () => {
+    const view = viewOf(
+      ONE_COLUMN,
+      { sanitizedPositions: [1] },
+      { reading: true },
+    );
+    expect(view.alert).toBeUndefined();
+    expect(view.notice).toBeUndefined();
+    expect(view.listsProblems).toBe(false);
+  });
+
+  test.each([
+    [UNNAMED, "This file has an unnamed column", "Column 3 in your CSV"],
+    [
+      { kind: "failed", message: "It is empty." },
+      "The file could not be read",
+      "It is empty.",
+    ],
+    [
+      { kind: "separator", usable: true },
+      "Choose your file again",
+      "The field delimiter changed",
+    ],
+    [
+      { kind: "separator", usable: false },
+      "Set a valid field delimiter",
+      "is not valid",
+    ],
+  ] as Array<[FileUnread, string, string]>)(
+    "a file not taken, %o, has its own box",
+    (unread, title, message) => {
+      const view = viewOf(undefined, { unread });
+      expect(view.alert?.title).toBe(title);
+      expect(view.alert?.message).toContain(message);
+      expect(view.subject).toBe(unread);
+    },
+  );
+
+  test("a file the console's list explains has no second box", () => {
+    expect(viewOf(undefined, { unread: { kind: "explained" } })).toMatchObject({
+      alert: undefined,
+      notice: undefined,
+    });
+  });
+
+  type Step = Parameters<typeof viewOf>;
   test.each([
     [
       "a blank separator",
-      { separator: "blank" },
+      [GOOD, separator("")],
       "Enter a field separator your file uses to proceed.",
       "waiting",
     ],
     [
       "a separator it cannot take",
-      { separator: "refused", file: "none", name: "" },
+      [undefined, { ...separator("ab"), name: "" }],
       "Enter a field separator your file uses to proceed.",
       "refused",
     ],
     [
       "a file being read over the one held",
-      { reading: true, file: "unmatchable" },
+      [NO_KEY, {}, { reading: true }],
       "Wait until the file has been read.",
       "waiting",
     ],
     [
       "a file that cannot be matched, named or not",
-      { file: "unmatchable", name: "" },
+      [NO_KEY, { name: "" }],
       "Choose a file that can be matched to proceed.",
       "refused",
     ],
     [
+      "a file read as one column",
+      [ONE_COLUMN],
+      "Set how your file separates fields to proceed.",
+      "refused",
+    ],
+    [
       "every matching key removed",
-      { file: "keyless" },
+      [GOOD, keyless(GOOD)],
       "Resolve the problem at the top of this page to proceed.",
       "refused",
     ],
     [
-      "a refused file, named or not",
-      { file: "none", refused: true, name: "" },
+      "a file not taken, named or not",
+      [undefined, { name: "", unread: { kind: "explained" } }],
       "Choose a file that can be used to proceed.",
       "refused",
     ],
     [
       "neither a name nor a file",
-      { file: "none", name: " " },
+      [undefined, { name: " " }],
       "A name and a file are needed to proceed.",
       "waiting",
     ],
-    ["no file", { file: "none" }, "A file is needed to proceed.", "waiting"],
-    ["no name", { name: "" }, "A name is needed to proceed.", "waiting"],
-  ] as const)("the step names %s", (_, state, line, kind) => {
-    expect(fileStepHeld({ ...READY, ...state })).toEqual({ line, kind });
-  });
-
-  test("the step holds nothing with a name and a file that can be matched", () => {
-    expect(fileStepHeld(READY)).toBeUndefined();
-  });
+    ["no file", [undefined], "A file is needed to proceed.", "waiting"],
+    [
+      "no name",
+      [GOOD, { name: "" }],
+      "A name is needed to proceed.",
+      "waiting",
+    ],
+  ] as Array<[string, Step, string, string]>)(
+    "the step names %s",
+    (_, step, line, kind) => {
+      expect(viewOf(...step).held).toEqual({ line, kind });
+    },
+  );
 
   test("only a file that needs a key for its Common ID is announced as one", () => {
     const needsKey = seededFrom(["Medicaid ID", "last_name", "dob"]);
@@ -764,6 +944,7 @@ describe("whether a read file can go past step 1", () => {
       acquired: csv,
       file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
       editor: editorFromCsv("Dana Okafor", csv),
+      sanitizedPositions: [],
       announcement: COMMON_ID_NEEDS_KEY_MESSAGE,
     });
     expect(announced.editorAnnouncement).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
@@ -842,6 +1023,7 @@ describe("what a voided commit can still compose", () => {
       delimiter: ",",
       acquired: csv,
       editor: editorFromCsv("Dana Okafor", csv),
+      sanitizedPositions: [],
     });
   }
 
@@ -873,6 +1055,7 @@ describe("what a voided commit can still compose", () => {
 
     const voided = consoleInviterScreenReducer(committed, {
       type: "console-file-voided",
+      failed: false,
     });
     // Cancelling the read the delimiter change started leaves the void
     // standing, so the commit the previous delimiter read reaches no config.

@@ -266,13 +266,18 @@ test("a separator the rule refuses holds the accept and states the rule", async 
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
 
-  // The refusal is the one the library states, and the accept is held rather
+  // The field states the library's own refusal, and the accept is held rather
   // than failing later as a file that cannot back the terms.
-  const refusal = expect.stringContaining(csvDelimiterRefusal('"'));
   await expect
     .element(page.getByLabelText("Field separator character"))
-    .toHaveAccessibleDescription(refusal);
+    .toHaveAccessibleDescription(
+      expect.stringContaining(csvDelimiterRefusal('"')),
+    );
   const accept = page.getByRole("button", { name: "Accept and continue" });
   await expect.element(accept).toBeDisabled();
-  await expect.element(accept).toHaveAccessibleDescription(refusal);
+  await expect
+    .element(accept)
+    .toHaveAccessibleDescription(
+      "Enter a field separator your file uses to proceed.",
+    );
 });

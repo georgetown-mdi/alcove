@@ -6,9 +6,9 @@ import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { BusyButton } from "@components/BusyButton";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
-import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import styles from "@styles/app.module.css";
 
+import { UNUSABLE_FILE_HELD, separatorHeld } from "./inviterScreenModel";
 import { HeldReasonLine } from "./HeldReasonLine";
 import { LegalAgreementFieldset } from "./LegalAgreementFieldset";
 import { acceptorLegalAgreementDisplay } from "./acceptorModel";
@@ -16,6 +16,7 @@ import { acceptorLegalAgreementDisplay } from "./acceptorModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AlertContent } from "@components/csvIntake";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { HeldReason } from "@psi/heldReason";
 import type { ReactNode } from "react";
 
 /** What each app's consent step takes from the screen and passes on. */
@@ -64,6 +65,7 @@ export function AcceptorConsentStep({
   statedName,
   intake,
   parsing = false,
+  fileUnread = false,
   sharedFolder,
   fileAssurance,
   fileMissingText,
@@ -77,6 +79,9 @@ export function AcceptorConsentStep({
   intake: ReactNode;
   /** Whether the chosen file is being read. */
   parsing?: boolean;
+  /** Whether the file chosen last could not be used, as {@link intake} or the
+   * alert says. */
+  fileUnread?: boolean;
   /** The shared folder to confirm with the partner. */
   sharedFolder?: ReactNode;
   /** Where the file goes. */
@@ -85,24 +90,31 @@ export function AcceptorConsentStep({
   fileMissingText: string;
 }) {
   const legalAgreement = acceptorLegalAgreementDisplay(invitation.terms);
-  const delimiter = resolveCsvDelimiter(delimiterChoice);
-  // Each thing the gate reads, in the order the step asks for it.
-  const heldReason = pairRefused
-    ? "Go back to the terms and resolve the duplicate-matching settings to continue."
-    : ready || parsing
-      ? undefined
-      : !consented
-        ? "Check the box above to consent before you continue."
-        : statedName === undefined && name.trim() === ""
-          ? "Enter your name or agency above to continue."
-          : (nameError ?? (delimiter.ok ? undefined : delimiter.refusal));
-  // A box not ticked and a name not typed are still to be done; what is left
-  // was refused.
-  const heldKind =
-    !pairRefused &&
-    (!consented || (statedName === undefined && name.trim() === ""))
-      ? "waiting"
-      : "refused";
+  // Each thing the gate reads, in the order the step asks for it. What is still
+  // to be done waits; the rest was refused.
+  function heldBy(): HeldReason | undefined {
+    if (pairRefused)
+      return {
+        line: "Go back to the terms and resolve the duplicate-matching settings to continue.",
+        kind: "refused",
+      };
+    if (parsing) return undefined;
+    if (ready) return fileUnread ? UNUSABLE_FILE_HELD : undefined;
+    if (!consented)
+      return {
+        line: "Check the box above to consent before you continue.",
+        kind: "waiting",
+      };
+    if (statedName === undefined && name.trim() === "")
+      return {
+        line: "Enter your name or agency above to continue.",
+        kind: "waiting",
+      };
+    return nameError !== undefined
+      ? { line: nameError, kind: "refused" }
+      : separatorHeld(delimiterChoice);
+  }
+  const held = heldBy();
   const heldReasonId = useId();
   // The refusal of a press takes the focus, a second one the same as the first.
   const [presses, setPresses] = useState(0);
@@ -186,8 +198,8 @@ export function AcceptorConsentStep({
         <BusyButton
           ref={acceptRef}
           busy={parsing}
-          disabled={!ready || pairRefused}
-          aria-describedby={heldReason === undefined ? undefined : heldReasonId}
+          disabled={!ready || held !== undefined}
+          aria-describedby={held === undefined ? undefined : heldReasonId}
           onClick={() => {
             setPresses((count) => count + 1);
             onAccept();
@@ -198,11 +210,8 @@ export function AcceptorConsentStep({
         {/* The pair refusal is among them, since browser history can
             restore this step past the review step's own disabled
             Continue: the control that clears it is back on the terms. */}
-        {heldReason !== undefined && (
-          <HeldReasonLine
-            id={heldReasonId}
-            reason={{ line: heldReason, kind: heldKind }}
-          />
+        {held !== undefined && (
+          <HeldReasonLine id={heldReasonId} reason={held} />
         )}
       </div>
     </>

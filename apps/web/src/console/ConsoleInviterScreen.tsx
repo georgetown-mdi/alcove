@@ -10,11 +10,6 @@ import {
   generateInvitationOverKeptConfiguration,
   mintedInvitation,
 } from "@psi/invitation";
-import {
-  emptyColumnPositions,
-  sanitizedColumnsAlert,
-  unnameableColumnsAlert,
-} from "@psi/columnNames";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
@@ -27,7 +22,8 @@ import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
 
-import { editorReprofiled } from "@psi/inviterEditor";
+import { editorReprofiled, editorWithIdentity } from "@psi/inviterEditor";
+import { emptyColumnPositions } from "@psi/columnNames";
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 
@@ -44,7 +40,7 @@ import {
 } from "@psi/transportChooser";
 
 import {
-  draftCanBeMatched,
+  fileStepView,
   readFileAnnouncement,
 } from "@exchange/inviterScreenModel";
 import {
@@ -91,9 +87,11 @@ import {
   withConnectionTuning,
 } from "./connectionTuningModel";
 import {
+  consoleFileHeld,
   consoleFileSeeded,
   consoleInviterScreenReducer,
   consoleInviterScreenStart,
+  consoleTermsEdited,
   keysFromOpenedConfiguration,
 } from "./consoleInviterScreenModel";
 import {
@@ -198,7 +196,6 @@ export function ConsoleInviterScreen() {
     delimiterChoice,
     editor,
     exchangeFiles,
-    intakeAlert,
     invitation,
     loadedConfiguration,
     loadedSftpForm,
@@ -210,7 +207,6 @@ export function ConsoleInviterScreen() {
     receipts,
     rendezvous,
     runDiagnostics,
-    sanitizedNotice,
     sftpInfo,
   } = screenState;
 
@@ -541,73 +537,60 @@ export function ConsoleInviterScreen() {
     goTo("review");
   }
 
-  // Commit a mounted file the console picker read as the acquired file. A blank header cell is refused early with the shared
-  // unnameable alert, or @alcove/linkage-terms's inferMetadata would throw at
-  // seed time and unmount the console. Re-profiling the same committed file
-  // keeps the authored draft when its columns are unchanged and only refreshes
-  // the profile-derived facts; otherwise it reseeds from the profile.
+  // Commit a mounted file the console picker read as the acquired file. A blank
+  // header cell is refused early, or @alcove/linkage-terms's inferMetadata would
+  // throw at seed time and unmount the console. A read of the same file, held or
+  // set aside, keeps the authored draft when its columns are unchanged and only
+  // refreshes the profile-derived facts; any other reseeds from the profile.
   function commitConsoleFile(profile: ProfiledJobInput) {
-    const stripped = profile.sanitizedColumnPositions;
+    const sanitizedPositions = profile.sanitizedColumnPositions;
     const emptyPositions = emptyColumnPositions(profile.columns);
-    const notice =
-      stripped.length > 0
-        ? sanitizedColumnsAlert(stripped, profile.columns)
-        : undefined;
     if (emptyPositions.length > 0) {
       dispatch({
         type: "read-discarded",
-        alert: unnameableColumnsAlert(emptyPositions, stripped),
-        notice,
+        unread: { kind: "unnamed", emptyPositions },
+        sanitizedPositions,
       });
       return;
     }
-    const reseed = (reseedAnnouncement?: string) => {
-      const seeded = consoleFileSeeded({
-        name,
-        profile,
-        delimiter: csvDelimiter,
-      });
-      dispatch({
-        ...seeded,
-        // A kept or opened alcove.yaml states the terms, and no Problem is
-        // shown.
-        announcement:
-          keptTerms === undefined && loadedConfiguration === undefined
-            ? readFileAnnouncement(seeded.editor.draft, reseedAnnouncement)
-            : reseedAnnouncement,
-      });
-    };
+    const held = consoleFileHeld(screenState);
     if (
-      editor !== undefined &&
-      editor.sealed !== true &&
-      consoleSource !== undefined &&
-      consoleSource.name === profile.name
+      held?.source.name === profile.name &&
+      held.source.columns.length === profile.columns.length &&
+      held.source.columns.every(
+        (column, index) => column === profile.columns[index],
+      )
     ) {
-      const columnsUnchanged =
-        consoleSource.columns.length === profile.columns.length &&
-        consoleSource.columns.every(
-          (column, index) => column === profile.columns[index],
-        );
-      if (columnsUnchanged) {
-        const csv = profiledCsv(profile);
-        dispatch({
-          type: "console-file-reprofiled",
-          source: profile,
-          delimiter: csvDelimiter,
-          acquired: csv,
-          editor: editorReprofiled(editor, csv),
-          notice,
-          announcement:
-            "The file was read again. Your changes to the terms are kept.",
-        });
-        return;
-      }
-      reseed(
-        "The file's columns changed, so your customizations were reset to the defaults.",
-      );
+      const csv = profiledCsv(profile);
+      dispatch({
+        type: "console-file-reprofiled",
+        source: profile,
+        delimiter: csvDelimiter,
+        acquired: csv,
+        editor: editorWithIdentity(editorReprofiled(held.editor, csv), name),
+        sanitizedPositions,
+        announcement:
+          "The file was read again. Your changes to the terms are kept.",
+      });
       return;
     }
-    reseed();
+    const reset =
+      held !== undefined && consoleTermsEdited(held)
+        ? "The file's columns changed, so your customizations were reset to the defaults."
+        : undefined;
+    const seeded = consoleFileSeeded({
+      name,
+      profile,
+      delimiter: csvDelimiter,
+    });
+    dispatch({
+      ...seeded,
+      // A kept or opened alcove.yaml states the terms, and no Problem is shown.
+      announcement:
+        keptTerms === undefined && loadedConfiguration === undefined
+          ? readFileAnnouncement(seeded.editor.draft, reset)
+          : reset,
+    });
   }
 
   function updateName(next: string) {
@@ -864,9 +847,10 @@ export function ConsoleInviterScreen() {
   // here, before the mint or after it.
   const overKeptFile =
     keptTerms !== undefined || loadedConfiguration !== undefined;
-  const linkable =
-    editor !== undefined && (overKeptFile || draftCanBeMatched(editor.draft));
-  const fileReady = name.trim().length > 0 && linkable;
+  const fileView = fileStepView(screenState, {
+    reading: readingFile,
+    keysFromFile: overKeptFile,
+  });
   const sealed = editor?.sealed === true;
 
   // What an open configuration's notices read from the draft. Absent until a
@@ -905,6 +889,7 @@ export function ConsoleInviterScreen() {
       coverage={coverage}
       coverageProblems={coverageProblems}
       openProblems={openProblems}
+      fileStepListsProblems={fileView.listsProblems}
       shareStatements={shareStatements}
       openedTermsShown={openedTermsShown}
       openedTermsUnedited={openedTermsUnedited !== undefined}
@@ -966,24 +951,22 @@ export function ConsoleInviterScreen() {
                 onDelimiterChange={changeDelimiter}
                 committed={consoleSource}
                 onCommit={commitConsoleFile}
-                onInvalidate={() => dispatch({ type: "console-file-voided" })}
+                onInvalidate={(failed) =>
+                  dispatch({ type: "console-file-voided", failed })
+                }
                 onReading={setReadingFile}
               />
             }
             assuranceLine={APPLIANCE_FILE_ASSURANCE}
-            delimiter={delimiterChoice}
-            reading={readingFile}
             acquired={acquired}
-            linkable={linkable}
             usesDefaults={
               !overKeptFile &&
               editor !== undefined &&
               editor.draft.keys.length > 0
             }
-            alert={intakeAlert}
-            notice={sanitizedNotice}
+            view={fileView}
             onContinue={() => {
-              if (fileReady) goTo("columns");
+              if (fileView.held === undefined) goTo("columns");
             }}
           />
         </>

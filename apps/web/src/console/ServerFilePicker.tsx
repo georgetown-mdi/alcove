@@ -179,9 +179,9 @@ export function ServerFilePicker({
    * before. */
   onUse: (profile: ProfiledJobInput) => void;
   /** The committed file's columns were read by a delimiter that no longer applies,
-   * or the file selected after it cannot be read: the parent drops the commit and
-   * everything derived from it. */
-  onInvalidate?: () => void;
+   * or the file selected after it cannot be read (`failed`): the parent drops the
+   * commit, and keeps what was authored over it for the next read of that file. */
+  onInvalidate?: (failed: boolean) => void;
   /** Whether a selected file is being read, while which the parent holds its own
    * Continue: the committed file is not the one selected last. */
   onReading?: (reading: boolean) => void;
@@ -235,7 +235,7 @@ export function ServerFilePicker({
       if (!mounted.current || id !== profileId.current) return;
       if (result.kind !== "profile") {
         setProfile(result);
-        answers.current.onInvalidate?.();
+        answers.current.onInvalidate?.(true);
         return;
       }
       if (answers.current.delimiterRefused) {
@@ -266,7 +266,7 @@ export function ServerFilePicker({
     // A refused choice profiles nothing, so the commit stands while the parent's
     // own gate is closed on the refusal and is voided when the choice resolves.
     if (csvDelimiter === undefined) return;
-    if (committedName !== undefined) onInvalidate?.();
+    if (committedName !== undefined) onInvalidate?.(false);
     if (displayedName === undefined) return;
     void selectFile(displayedName);
   }, [csvDelimiter, committedName, displayedName, onInvalidate, selectFile]);

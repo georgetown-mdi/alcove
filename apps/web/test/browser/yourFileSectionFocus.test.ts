@@ -6,7 +6,6 @@ import {
   AFTER_EVERY_LINE_MS,
   AFTER_FILE_DIALOG_MS,
 } from "@components/useDeferredAnnouncement";
-import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { YourFileSection } from "@exchange/YourFileSection";
 
 import { createElement } from "react";
@@ -27,6 +26,7 @@ const refusal = { title: "Could not read your file", message: "It is empty." };
 function render(
   alert: typeof refusal | undefined,
   fileChosenAt?: number,
+  subject: object | undefined = alert,
 ): void {
   app.render(
     createElement(YourFileSection, {
@@ -34,17 +34,19 @@ function render(
       onNameChange: () => {},
       intake: createElement("button", { type: "button" }, "Browse"),
       assuranceLine: "Your file stays on this computer.",
-      delimiter: INITIAL_CSV_DELIMITER_CHOICE,
-      reading: false,
       acquired: undefined,
-      linkable: false,
       usesDefaults: false,
-      alert,
+      view: {
+        alert,
+        subject,
+        notice: undefined,
+        listsProblems: true,
+        held: { line: "A file is needed to proceed.", kind: "waiting" },
+      },
       fileChoice:
         fileChosenAt === undefined
           ? undefined
           : { name: "empty.csv", chosenAt: fileChosenAt, dropped: false },
-      notice: undefined,
       onContinue: () => {},
     }),
   );
@@ -75,6 +77,21 @@ describe("the inviter's file step, when the file is refused", () => {
     expect(alert().element().closest("[role=alert], [role=status]")).toBeNull();
     expect(page.getByRole("alert").query()).toBeNull();
     expect(spoken()).not.toContain(refusal.title);
+  });
+
+  test("the alert takes it again for another read, and not where it returns", async () => {
+    const read = {};
+    const focusBrowse = () => (browse().element() as HTMLElement).focus();
+    render(refusal, undefined, read);
+    await expect.element(alert()).toHaveFocus();
+    focusBrowse();
+    render(undefined, undefined, read);
+    render(refusal, undefined, read);
+    await expect.element(alert()).toBeVisible();
+    await flushPendingUpdates();
+    await expect.element(browse()).toHaveFocus();
+    render(refusal, undefined, {});
+    await expect.element(alert()).toHaveFocus();
   });
 
   test("a person who has moved on to the name keeps their place", async () => {

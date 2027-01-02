@@ -223,7 +223,7 @@ function mountPicker(delimiter: CsvDelimiterResolution) {
     onUse: vi.fn((profile: ProfiledJobInput) => {
       screen.committed = profile;
     }),
-    onInvalidate: vi.fn(() => {
+    onInvalidate: vi.fn((_failed: boolean) => {
       screen.committed = undefined;
     }),
     onReading: vi.fn(),
@@ -312,7 +312,7 @@ describe("selecting a file commits it", () => {
     pressChooseAnother(render());
     press("onSelect", UNREADABLE);
     await settled();
-    expect(screen.onInvalidate).toHaveBeenCalledTimes(1);
+    expect(screen.onInvalidate.mock.calls).toEqual([[true]]);
     expect(screen.committed).toBeUndefined();
   });
 
@@ -355,7 +355,7 @@ describe("a separator change reads the file again", () => {
     // that made it.
     screen.delimiter = TAB;
     render();
-    expect(screen.onInvalidate).toHaveBeenCalledTimes(1);
+    expect(screen.onInvalidate.mock.calls).toEqual([[false]]);
     expect(screen.committed).toBeUndefined();
     await settled();
     expect(profileRequests.at(-1)).toEqual({ name: "a.csv", delimiter: "\t" });

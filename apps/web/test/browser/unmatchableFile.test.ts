@@ -10,8 +10,9 @@ import "@mantine/core/styles.css";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { WebInviterScreen } from "@web/WebInviterScreen";
+import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
-import { expectOneRefusal, heldLineColor } from "./heldStep";
+import { ONE_COLUMN_LINE, expectOneRefusal, heldLineColor } from "./heldStep";
 import { createAppMount } from "./renderApp";
 import { reachReviewCreate } from "./acceptFixtures";
 
@@ -28,6 +29,7 @@ const app = createAppMount();
 afterEach(() => {
   app.unmount();
   window.localStorage.clear();
+  writeSftpRelaySetting(undefined);
 });
 
 const button = (name: string) => page.getByRole("button", { name });
@@ -51,6 +53,7 @@ describe("a file the web app's file step cannot match", () => {
       "separated by tabs",
       "first_name\tlast_name\tdob\nAnn\tLee\t01/02/1990\n",
       CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
+      ONE_COLUMN_LINE,
     ],
     [
       "with no usable column",
@@ -62,13 +65,16 @@ describe("a file the web app's file step cannot match", () => {
       "site,notes\n",
       "Matching needs columns like name",
     ],
-  ])("one %s shows one box and the line", async (_, text, reason) => {
-    app.render(createElement(WebInviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
-    await upload(text);
-    await expectOneRefusal(app.container, reason);
-    await expect.element(next()).toBeDisabled();
-  });
+  ] as Array<[string, string, string, string?]>)(
+    "one %s shows one box and the line",
+    async (_, text, reason, line) => {
+      app.render(createElement(WebInviterScreen));
+      await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+      await upload(text);
+      await expectOneRefusal(app.container, reason, line);
+      await expect.element(next()).toBeDisabled();
+    },
+  );
 
   test("a good file after it takes the box and the line away", async () => {
     app.render(createElement(WebInviterScreen));
@@ -93,13 +99,35 @@ describe("a value not filled in yet has a gray line, and Create stays disabled",
     await expect.element(next()).toBeDisabled();
   });
 
-  test("the SFTP relay, and red for an address it refused", async () => {
+  test("the SFTP relay, and red for a server address the field refuses", async () => {
     app.render(createElement(WebInviterScreen));
     await reachReviewCreate({ console: false });
     await page.getByLabelText("Over SFTP, in this browser").click();
     expect(
       await heldLineColor("Set the SFTP relay above to create the invitation."),
     ).toBe("gray");
+    await expect.element(button("Create invitation")).toBeDisabled();
+
+    await button("Set SFTP relay").click();
+    await userEvent.fill(
+      page.getByLabelText("SFTP relay url"),
+      "wss://sftp-relay.example.gov/sftp",
+    );
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    expect(
+      await heldLineColor(
+        "Enter the SFTP server address above to create the invitation.",
+      ),
+    ).toBe("gray");
+    const address = page.getByLabelText("SFTP server address");
+    await userEvent.fill(address, "sftp://sftp.example.gov/drop");
+    expect(
+      await heldLineColor(
+        "Correct the SFTP connection above to create the invitation.",
+      ),
+    ).toBe("red");
+    await userEvent.click(page.getByLabelText("Username"));
+    await expect.element(address).toHaveAttribute("aria-invalid", "true");
     await expect.element(button("Create invitation")).toBeDisabled();
   });
 

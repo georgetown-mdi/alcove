@@ -3191,6 +3191,15 @@ describe("console inviter picker re-profile", () => {
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
+    const showFirstKey = async () => {
+      await page.getByRole("button", { name: "Matching keys" }).first().click();
+      const key = page.getByRole("checkbox", { name: /^Key 1 - / });
+      await expect.element(key).toBeVisible();
+      return key;
+    };
+    await (await showFirstKey()).click();
+    await page.getByRole("button", { name: "Your file" }).first().click();
+
     // Re-profile the same file with the same columns: the draft is preserved.
     await page.getByRole("button", { name: "Choose another file" }).click();
     await page.getByRole("button", { name: "Read again clients.csv" }).click();
@@ -3199,6 +3208,8 @@ describe("console inviter picker re-profile", () => {
         page.getByText("Your changes to the terms are kept.", { exact: false }),
       )
       .toBeInTheDocument();
+    await expect.element(await showFirstKey()).not.toBeChecked();
+    await page.getByRole("button", { name: "Your file" }).first().click();
 
     // The file's columns change under the same name: reseeded, with an explicit
     // notice that the customizations were reset.

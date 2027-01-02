@@ -114,6 +114,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
     committedName,
     connectionTuning,
     consoleSource,
+    fileUnread,
     decode,
     exchangeFiles,
     heldSignalingServer,
@@ -350,7 +351,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
   function commitConsoleAcceptFile(profile: ProfiledJobInput) {
     const emptyPositions = emptyColumnPositions(profile.columns);
     if (emptyPositions.length > 0) {
-      dispatch({ type: "console-file-voided" });
+      dispatch({ type: "console-file-voided", failed: true });
       dispatch({
         type: "unnameable-columns-refused",
         positions: profile.sanitizedColumnPositions,
@@ -525,7 +526,10 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
           {...shared}
           committedFile={consoleSource}
           onUseFile={commitConsoleAcceptFile}
-          onFileVoided={() => dispatch({ type: "console-file-voided" })}
+          onFileVoided={(failed) =>
+            dispatch({ type: "console-file-voided", failed })
+          }
+          fileUnread={fileUnread}
           delimiter={draft.delimiterResolution}
           onDelimiterChoice={draft.setDelimiterChoice}
           keptFileSettings={keptFileSettings}

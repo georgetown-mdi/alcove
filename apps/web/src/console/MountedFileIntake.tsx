@@ -31,10 +31,10 @@ export function MountedFileIntake({
   committed: ProfiledJobInput | undefined;
   /** Take the file selected, once read. */
   onCommit: (profile: ProfiledJobInput) => void;
-  /** Drop the committed file and the terms derived from it: the delimiter
-   * moved, so its columns are not the ones the run reads, or the file selected
-   * after it cannot be read. */
-  onInvalidate: () => void;
+  /** Drop the committed file: the delimiter moved, so its columns are not the
+   * ones the run reads, or the file selected after it cannot be read
+   * (`failed`). */
+  onInvalidate: (failed: boolean) => void;
   /** Whether a selected file is being read. */
   onReading: (reading: boolean) => void;
 }) {

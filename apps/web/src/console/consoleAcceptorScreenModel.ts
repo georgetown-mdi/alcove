@@ -42,6 +42,11 @@ export interface ConsoleAcceptorScreenState extends AcceptorScreenState {
    * columns seed, the run's mounted-file reference, the coverage sweep, and the preview
    * samples. */
   consoleSource: ProfiledJobInput | undefined;
+  /** The file dropped from the step, with the operator's column changes: a read
+   * of the same file goes on from them, until another file is read. */
+  setAside: HeldColumns | undefined;
+  /** Whether the file chosen last could not be used. */
+  fileUnread: boolean;
   /** The operator's file-handling choices for an accept the console conducts.
    * Authored on the confirm-columns step, beside the connection, and consumed by
    * the launch. */
@@ -77,6 +82,8 @@ export interface ConsoleAcceptorScreenState extends AcceptorScreenState {
 export const CONSOLE_ACCEPTOR_SCREEN_INITIAL: ConsoleAcceptorScreenState = {
   ...ACCEPTOR_SCREEN_INITIAL,
   consoleSource: undefined,
+  setAside: undefined,
+  fileUnread: false,
   exchangeFiles: EXCHANGE_FILES_DEFAULT,
   connectionTuning: CONNECTION_TUNING_DEFAULT,
   runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
@@ -110,9 +117,9 @@ export type ConsoleAcceptorScreenAction =
    * columns, which keeps the operator's remaps and cleaning edits. */
   | { type: "console-file-committed"; source: ProfiledJobInput }
   /** The file the console holds no longer applies, its columns read by a
-   * delimiter since changed or a later choice refused: the commit, the columns
-   * seeded from it, and an acquired shape built from it all go. */
-  | { type: "console-file-voided" }
+   * delimiter since changed or a later choice refused (`failed`): the commit and
+   * an acquired shape built from it go, and the columns are set aside. */
+  | { type: "console-file-voided"; failed: boolean }
   /** The consent gate passed, over a file already profiled: the
    * acquired shape is built from that profile (no rows, no parse), and the name
    * and this party's duplicate-matching value are committed beside it. */
@@ -139,6 +146,24 @@ export type ConsoleAcceptorScreenAction =
   | { type: "run-diagnostics-chosen"; draft: RunDiagnosticsDraft }
   | { type: "receipts-chosen"; draft: ReceiptsDraft };
 
+/** A mounted file as the console read it, and what was set over its columns. */
+type HeldColumns = Pick<
+  ConsoleAcceptorScreenState,
+  "columnsState" | "allowedBlankColumns"
+> & { source: ProfiledJobInput };
+
+/** The file the step holds, or the one set aside. */
+function columnsHeld({
+  allowedBlankColumns,
+  columnsState,
+  consoleSource: source,
+  setAside,
+}: ConsoleAcceptorScreenState): HeldColumns | undefined {
+  return source === undefined
+    ? setAside
+    : { source, columnsState, allowedBlankColumns };
+}
+
 /** Apply one action to the console's accept screen. */
 export function consoleAcceptorScreenReducer(
   state: ConsoleAcceptorScreenState,
@@ -158,12 +183,12 @@ export function consoleAcceptorScreenReducer(
         decode: { status: "ready", invitation: action.invitation },
       };
     case "console-file-committed": {
+      const held = columnsHeld(state);
       const columnsUnchanged =
-        state.consoleSource !== undefined &&
-        state.consoleSource.name === action.source.name &&
-        state.columnsState !== undefined &&
-        state.consoleSource.columns.length === action.source.columns.length &&
-        state.consoleSource.columns.every(
+        held?.source.name === action.source.name &&
+        held.columnsState !== undefined &&
+        held.source.columns.length === action.source.columns.length &&
+        held.source.columns.every(
           (column, index) => column === action.source.columns[index],
         );
       return {
@@ -172,8 +197,13 @@ export function consoleAcceptorScreenReducer(
         parseAlert: undefined,
         fieldErrors: { ...state.fieldErrors, file: false },
         consoleSource: action.source,
+        setAside: undefined,
+        fileUnread: false,
         ...(columnsUnchanged
-          ? {}
+          ? {
+              columnsState: held.columnsState,
+              allowedBlankColumns: held.allowedBlankColumns,
+            }
           : {
               columnsState: acceptorInitialColumnsState(action.source.columns),
               allowedBlankColumns: undefined,
@@ -183,6 +213,8 @@ export function consoleAcceptorScreenReducer(
     case "console-file-voided":
       return {
         ...state,
+        setAside: columnsHeld(state),
+        fileUnread: action.failed,
         consoleSource: undefined,
         acquired: undefined,
         columnsState: undefined,

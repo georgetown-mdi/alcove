@@ -31,6 +31,10 @@ import type {
   ConsoleInviterScreenState,
 } from "@console/consoleInviterScreenModel";
 import type {
+  FileUnread,
+  InviterScreenState,
+} from "@exchange/inviterScreenModel";
+import type {
   WebInviterScreenAction,
   WebInviterScreenState,
 } from "@web/webInviterScreenModel";
@@ -38,7 +42,6 @@ import type { AcceptKitExchange } from "@exchange/acceptKit";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
@@ -71,8 +74,8 @@ const HELD_EDITOR = editorFromCsv("Dana Okafor", HELD_CSV);
 const NEXT_EDITOR = editorWithIncludeOwnColumns(HELD_EDITOR, "all");
 
 const HELD: AlertContent = { title: "Held", message: "Said before." };
-const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };
-const NOTICE: AlertContent = { title: "Changed", message: "A header moved." };
+const UNREAD: FileUnread = { kind: "failed", message: "It is empty." };
+const REFUSED: FileUnread = { kind: "unnamed", emptyPositions: [3] };
 
 const invitationNamed = (encoded: string): GeneratedInvitation => ({
   encoded,
@@ -101,8 +104,8 @@ const SHARED_HELD = {
   lastSpineStep: "review",
   acquired: HELD_CSV,
   editor: HELD_EDITOR,
-  intakeAlert: HELD,
-  sanitizedNotice: HELD,
+  unread: UNREAD,
+  sanitizedPositions: [1],
   announcement: "Said before.",
   problemsBeforeEdit: ["Listed before."],
   invitation: HELD_INVITATION,
@@ -183,8 +186,7 @@ describe("the web app's screen after one action", () => {
       {
         fileChoice: undefined,
         demoActive: false,
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
+        unread: undefined,
         editorAnnouncement: "",
       },
     ],
@@ -194,8 +196,7 @@ describe("the web app's screen after one action", () => {
       {
         fileChoice: NEXT_CHOICE,
         demoActive: false,
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
+        unread: undefined,
         editorAnnouncement: "",
       },
     ],
@@ -206,31 +207,34 @@ describe("the web app's screen after one action", () => {
         acquired: NEXT_CSV,
         file: NEXT_FILE,
         editor: NEXT_EDITOR,
-        notice: NOTICE,
-        alert: ALERT,
+        sanitizedPositions: [2],
         announcement: "Needs a key.",
       },
       {
         acquired: NEXT_CSV,
         sourceFile: NEXT_FILE,
         editor: NEXT_EDITOR,
-        sanitizedNotice: NOTICE,
+        sanitizedPositions: [2],
         ...DROPPED,
-        intakeAlert: ALERT,
+        unread: undefined,
         editorAnnouncement: "Needs a key.",
       },
     ],
     [
       "a read refused",
-      { type: "read-discarded", alert: ALERT, notice: NOTICE },
+      {
+        type: "read-discarded",
+        unread: REFUSED,
+        sanitizedPositions: [2],
+      },
       {
         ...DROPPED,
         acquired: undefined,
         editor: undefined,
         sourceFile: undefined,
         demoActive: false,
-        intakeAlert: ALERT,
-        sanitizedNotice: NOTICE,
+        unread: REFUSED,
+        sanitizedPositions: [2],
       },
     ],
     [
@@ -244,8 +248,8 @@ describe("the web app's screen after one action", () => {
         editor: undefined,
         sourceFile: undefined,
         demoActive: false,
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
+        unread: undefined,
+        sanitizedPositions: [],
         reading: false,
         invitation: undefined,
         acceptKitExchange: undefined,
@@ -418,6 +422,11 @@ describe("the console's screen after one action", () => {
     },
     consoleSource: profileOf(HELD_CSV),
     consoleSourceDelimiter: "|",
+    setAside: {
+      source: profileOf(NEXT_CSV),
+      acquired: NEXT_CSV,
+      editor: NEXT_EDITOR,
+    },
     keptFilesNotice: "Created over the alcove.yaml in your folder.",
     mintedOverKeptConfiguration: true,
     sftpInfo: { connection: { host: "sftp.example.org", path: "/exchange" } },
@@ -439,7 +448,14 @@ describe("the console's screen after one action", () => {
     editor: undefined,
     consoleSource: undefined,
     consoleSourceDelimiter: undefined,
+    setAside: {
+      source: profileOf(HELD_CSV),
+      acquired: HELD_CSV,
+      editor: HELD_EDITOR,
+    },
   };
+  /** What a file taken leaves of the one before it. */
+  const TAKEN = { unread: undefined, setAside: undefined };
 
   const moves: Array<
     [string, ConsoleInviterScreenAction, Partial<ConsoleInviterScreenState>]
@@ -452,16 +468,15 @@ describe("the console's screen after one action", () => {
         delimiter: "|",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
-        notice: NOTICE,
-        alert: ALERT,
+        sanitizedPositions: [2],
         announcement: "Needs a key.",
       },
       {
         consoleSource: profileOf(NEXT_CSV),
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
-        sanitizedNotice: NOTICE,
-        intakeAlert: ALERT,
+        sanitizedPositions: [2],
+        ...TAKEN,
         editorAnnouncement: "Needs a key.",
       },
     ],
@@ -473,13 +488,14 @@ describe("the console's screen after one action", () => {
         delimiter: "|",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
+        sanitizedPositions: [],
       },
       {
         consoleSource: profileOf(NEXT_CSV),
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
-        sanitizedNotice: undefined,
-        intakeAlert: undefined,
+        sanitizedPositions: [],
+        ...TAKEN,
         editorAnnouncement: "",
       },
     ],
@@ -491,7 +507,7 @@ describe("the console's screen after one action", () => {
         delimiter: "|",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
-        notice: NOTICE,
+        sanitizedPositions: [2],
         announcement: "Re-profiled.",
       },
       {
@@ -499,19 +515,29 @@ describe("the console's screen after one action", () => {
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
         loadedTermsFile: NEXT_CSV,
-        sanitizedNotice: NOTICE,
+        sanitizedPositions: [2],
+        ...TAKEN,
         editorAnnouncement: "Re-profiled.",
       },
     ],
     [
-      "a commit voided",
-      { type: "console-file-voided" },
-      { ...NO_FILE, intakeAlert: undefined, sanitizedNotice: undefined },
+      "a commit voided by a separator change",
+      { type: "console-file-voided", failed: false },
+      { ...NO_FILE, unread: undefined, sanitizedPositions: [] },
+    ],
+    [
+      "a commit voided by a file that could not be read",
+      { type: "console-file-voided", failed: true },
+      { ...NO_FILE, unread: { kind: "explained" }, sanitizedPositions: [] },
     ],
     [
       "a read refused",
-      { type: "read-discarded", alert: ALERT, notice: NOTICE },
-      { ...NO_FILE, intakeAlert: ALERT, sanitizedNotice: NOTICE },
+      {
+        type: "read-discarded",
+        unread: REFUSED,
+        sanitizedPositions: [2],
+      },
+      { ...NO_FILE, unread: REFUSED, sanitizedPositions: [2] },
     ],
     [
       "a delimiter the file was not read by",
@@ -521,12 +547,8 @@ describe("the console's screen after one action", () => {
         delimiterChoice: { option: ",", other: "" },
         section: "file",
         lastSpineStep: "file",
-        sanitizedNotice: undefined,
-        intakeAlert: {
-          title: "Choose your file again",
-          message:
-            "The field delimiter changed after your file's columns were read, so those columns no longer apply. Choose the file again to read it by the new delimiter.",
-        },
+        sanitizedPositions: [],
+        unread: { kind: "separator", usable: true },
       },
     ],
     [
@@ -609,6 +631,7 @@ describe("the console's screen after one action", () => {
         delimiter: ",",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
+        sanitizedPositions: [],
         announcement: "",
       },
     );
@@ -639,6 +662,7 @@ describe("the console's screen over an opened configuration", () => {
         delimiter: ",",
         acquired: HELD_CSV,
         editor: HELD_EDITOR,
+        sanitizedPositions: [],
       },
       answerWith(45),
       {
@@ -688,6 +712,7 @@ describe("the console's screen over an opened configuration", () => {
           delimiter: "|",
           acquired: start.acquired!,
           editor: editorFromCsv("", start.acquired!),
+          sanitizedPositions: [],
         },
         answerWith(45),
       ),
