@@ -73,14 +73,12 @@ function folderRemedy(delivery: FailedDelivery): string {
     : "check that the folder still exists and has room";
 }
 
-function fileSentence(
+function notWrittenSentence(
   file: string,
-  delivery: ResultsDelivery,
+  delivery: FailedDelivery,
   folder: string,
 ): string {
-  return delivery.kind === "written"
-    ? `${file} also written to ${delivery.fileName} in ${folder}.`
-    : `${file} not written to ${folder}: ${failureCause(delivery)}.`;
+  return `${file} not written to ${folder}: ${failureCause(delivery)}.`;
 }
 
 function recordSentence(record: RunRecordDelivery, folder: string): string {
@@ -90,9 +88,9 @@ function recordSentence(record: RunRecordDelivery, folder: string): string {
     : `${files} not both written to ${folder}: ${failureCause(record)}.`;
 }
 
-/** The note for a completed attended run's folder writes, in the words the
- * parked-results history uses for a scheduled run's (see
- * `parkedResultsModel.ts`). */
+/** The note for a completed attended run's folder writes: the name the results
+ * have in the folder, each file the folder did not take, and, in one sentence
+ * with no name, that it took the others. */
 export function attendedFolderWriteNote(
   write: AttendedFolderWrite,
 ): AttendedFolderWriteNote {
@@ -101,29 +99,39 @@ export function attendedFolderWriteNote(
   if (deliveries === undefined)
     return { message: `Writing this run's files to ${folder}.`, failed: false };
   const { results, receipt, record } = deliveries;
-  const afterResults = results === undefined ? folder : "that folder";
-  const afterReceipt = receipt === undefined ? afterResults : "that folder";
-  const failed = [results, receipt, record].find(
-    (delivery): delivery is FailedDelivery =>
-      delivery !== undefined && delivery.kind !== "written",
-  );
-  return {
-    message: [
-      ...(results === undefined
-        ? []
-        : [fileSentence("The results were", results, folder)]),
-      ...(receipt === undefined
-        ? []
-        : [fileSentence("The signed receipt was", receipt, afterResults)]),
-      ...(record === undefined ? [] : [recordSentence(record, afterReceipt)]),
-      ...(failed === undefined
-        ? []
-        : [
-            `Download what is missing on this page, and ${folderRemedy(failed)}.`,
-          ]),
-    ].join(" "),
-    failed: failed !== undefined,
-  };
+  const sentences: Array<string> = [];
+  const folderNamedOnce = () =>
+    sentences.length === 0 ? folder : "that folder";
+  let failed: FailedDelivery | undefined;
+  if (results?.kind === "written")
+    sentences.push(
+      `The results were also written to ${results.fileName} in ${folder}.`,
+    );
+  else if (results !== undefined) {
+    failed = results;
+    sentences.push(notWrittenSentence("The results were", results, folder));
+  }
+  if (receipt !== undefined && receipt.kind !== "written") {
+    failed ??= receipt;
+    sentences.push(
+      notWrittenSentence("The signed receipt was", receipt, folderNamedOnce()),
+    );
+  }
+  if (record !== undefined && record.kind !== "written") {
+    failed ??= record;
+    sentences.push(recordSentence(record, folderNamedOnce()));
+  }
+  if (receipt?.kind === "written" || record?.kind === "written")
+    sentences.push(
+      sentences.length === 0
+        ? `This run's files were written to ${folder}.`
+        : "This run's other files were written to that folder.",
+    );
+  if (failed !== undefined)
+    sentences.push(
+      `Download what is missing on this page, and ${folderRemedy(failed)}.`,
+    );
+  return { message: sentences.join(" "), failed: failed !== undefined };
 }
 
 /** The note a run leaves for a later visit while `missing`, the files that are

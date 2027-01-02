@@ -31,62 +31,98 @@ export function installOffer(options: {
   return options.promptAvailable ? "button" : "instructions";
 }
 
-/** The sentence beside each install offer. */
-export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
-  installedRuntime: "This page is the installed Alcove app.",
-  installedFromThisPage:
-    "Alcove is installed. Open it from your device's apps and open this exchange there.",
-  button:
-    "Install Alcove as an app on this device. The installed app runs this exchange at each window while it is open.",
-  instructions:
-    "To install Alcove, click the install icon at the end of the address bar in Chrome or Edge, or in Edge's menu choose More tools > Apps > Install Alcove. In Safari on a Mac, choose File > Add to Dock. Scheduled runs need desktop Chrome or Edge.",
+/** The browser a page is open in, as far as installing differs: desktop Chrome,
+ * desktop Edge, Safari on a Mac, and every other browser, phones and tablets
+ * included, where no scheduled run happens. */
+export type InstallBrowser = "chrome" | "edge" | "safari" | "other";
+
+/** Tell the browser from what it reports of itself. An iPad reports itself as a
+ * Mac, and only its touch screen tells the two apart. */
+export function installBrowser({
+  userAgent,
+  maxTouchPoints,
+}: Pick<Navigator, "userAgent" | "maxTouchPoints">): InstallBrowser {
+  if (/Android|iPhone|iPad|iPod|Mobile|OPR\/|Firefox\//.test(userAgent))
+    return "other";
+  if (userAgent.includes("Edg/")) return "edge";
+  if (userAgent.includes("Chrome/")) return "chrome";
+  return /Macintosh.*Safari\//.test(userAgent) && maxTouchPoints <= 1
+    ? "safari"
+    : "other";
+}
+
+const INSTALL_INSTRUCTIONS: Record<InstallBrowser, string> = {
+  chrome:
+    "To install Alcove, click the install icon at the end of the address bar. Then open this exchange in the app.",
+  edge: "To install Alcove, click the install icon at the end of the address bar, or in Edge's menu choose More tools > Apps > Install Alcove. Then open this exchange in the app.",
+  safari:
+    "To install Alcove, choose File > Add to Dock. Scheduled runs need desktop Chrome or Edge.",
+  other:
+    "Scheduled runs need Alcove installed from Chrome or Edge on a desktop computer.",
 };
 
+/** The sentence an install offer shows, in this browser's own steps, or
+ * `undefined` in the installed app, which has no step left. */
+export function installOfferText(
+  offer: InstallOffer,
+  browser: InstallBrowser,
+): string | undefined {
+  switch (offer) {
+    case "installedRuntime":
+      return undefined;
+    case "installedFromThisPage":
+      return "Alcove is installed. Open it from your device's apps and open this exchange there.";
+    case "button":
+      return "Install Alcove as an app on this device and open this exchange in it. The installed app runs this exchange at each window while it is open.";
+    case "instructions":
+      return INSTALL_INSTRUCTIONS[browser];
+  }
+}
+
+const SIGN_IN_ASKED_AGAIN =
+  "An SFTP exchange there asks for your private key file or password again.";
+
 /**
- * The sentence under an install offer that sends the operator to the browser's
- * own command: the app Safari adds keeps its own storage, so it starts without
- * this exchange. `undefined` wherever the offer is not the instructions: in the
- * installed app, beside the install button, and after an install from this page
- * (a Chromium install, which shares the browser profile's storage).
+ * The sentence under the instructions where the app to install starts without
+ * this exchange: the one Safari adds keeps its own storage, and the one
+ * another browser installs has that browser's. `undefined` in Chrome and Edge,
+ * whose app shares the browser profile's storage, and beside any other offer.
  */
-export function separateStorageNote(offer: InstallOffer): string | undefined {
+export function separateStorageNote(
+  offer: InstallOffer,
+  browser: InstallBrowser,
+): string | undefined {
   if (offer !== "instructions") return undefined;
-  return "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange there asks for your private key file or password again.";
+  if (browser === "safari")
+    return `An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. ${SIGN_IN_ASKED_AGAIN}`;
+  if (browser === "other")
+    return `To move this exchange there, choose Download a backup here, then Import a file on the Recurring exchanges page there. ${SIGN_IN_ASKED_AGAIN}`;
+  return undefined;
 }
 
 /** One line of the keep-running checklist. `done` is present only for an item
  * this page can see; the others are the operator's to keep. */
 export interface KeepRunningItem {
   id:
-    | "install"
-    | "startAtSignIn"
-    | "stayAwake"
-    | "browserProfile"
-    | "sftpSignIn"
-    | "folder";
+    "startAtSignIn" | "stayAwake" | "browserProfile" | "sftpSignIn" | "folder";
   instruction: string;
   done?: boolean;
 }
 
 /**
- * The keep-running checklist for this browser. `folderGrantSupported` is
+ * The keep-running checklist for this browser; installing is the offer above
+ * it. `folderGrantSupported` is
  * whether this browser can hold a folder at all; `hasWorkingFolder` is whether
  * it holds one for this exchange. `sftpSignInSaved` is whether it holds what
  * the exchange signs in to its SFTP server with, absent for one that does not
  * run over SFTP.
  */
 export function keepRunningChecklist(options: {
-  installedRuntime: boolean;
   folderGrantSupported: boolean;
   hasWorkingFolder: boolean;
   sftpSignInSaved?: boolean;
 }): Array<KeepRunningItem> {
   return [
-    {
-      id: "install",
-      instruction: "Install Alcove as an app and open this exchange in it.",
-      done: options.installedRuntime,
-    },
     {
       id: "startAtSignIn",
       instruction: START_BEFORE_WINDOW_STEP,

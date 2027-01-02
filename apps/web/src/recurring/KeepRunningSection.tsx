@@ -19,10 +19,11 @@ import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
 
 import {
-  INSTALL_OFFER_COPY,
   NOTIFICATIONS_IN_INSTALLED_APP,
   READINESS_LIMIT_NOTE,
+  installBrowser,
   installOffer,
+  installOfferText,
   keepRunningChecklist,
   readinessLines,
   readinessReady,
@@ -32,22 +33,23 @@ import {
 import { browserReadinessCheck, runReadinessCheck } from "./readinessCheck";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
 
+import type { InstallBrowser, ReadinessReport } from "./keepRunningModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ReadinessCheckDependencies } from "./readinessCheck";
-import type { ReadinessReport } from "./keepRunningModel";
 
 /**
  * What a scheduled exchange needs to run with nobody present, on its page: the
- * install offer (a button where the browser offered to install, the browser's
- * own route otherwise), the keep-running checklist with the notifications
- * switch at its end, and a readiness check of the next window that starts no
- * run (see {@link ./readinessCheck.ts}).
+ * install offer until it is the installed app (a button where the browser
+ * offered to install, that browser's own steps otherwise), the keep-running
+ * checklist with the notifications switch at its end, and a readiness check of
+ * the next window that starts no run (see {@link ./readinessCheck.ts}).
  */
 export function KeepRunningSection({
   record,
   sftpSignInSaved,
   onNotReady = () => undefined,
   isInstalledRuntime = installedRuntime,
+  browser = installBrowser(navigator),
   readinessCheck = browserReadinessCheck,
 }: {
   record: ManagedExchangeRecord;
@@ -60,6 +62,8 @@ export function KeepRunningSection({
   /** Whether this page is the installed app. Defaults to
    * {@link installedRuntime}. */
   isInstalledRuntime?: () => boolean;
+  /** The browser whose install steps show. Defaults to this one. */
+  browser?: InstallBrowser;
   /** The platform readings the readiness check makes. */
   readinessCheck?: ReadinessCheckDependencies;
 }) {
@@ -74,9 +78,9 @@ export function KeepRunningSection({
     installedFromThisPage: install.installedFromThisPage,
     promptAvailable: install.available,
   });
-  const storageNote = separateStorageNote(offer);
+  const offerText = installOfferText(offer, browser);
+  const storageNote = separateStorageNote(offer, browser);
   const checklist = keepRunningChecklist({
-    installedRuntime: installed,
     folderGrantSupported: workingDirectoryGrantSupported(),
     hasWorkingFolder: storedWorkingDirectoryUsable(
       record.workingDirectoryHandle,
@@ -115,7 +119,7 @@ export function KeepRunningSection({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Keep it running</h2>
-      <p className={styles.small}>{INSTALL_OFFER_COPY[offer]}</p>
+      {offerText !== undefined && <p className={styles.small}>{offerText}</p>}
       {storageNote !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{storageNote}</p>
       )}

@@ -96,12 +96,10 @@ import {
   MAX_SCHEDULE_INTERVAL_DAYS,
   MAX_SCHEDULE_WINDOW_HOURS,
   MIN_SCHEDULE_WINDOW_HOURS,
-  SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE,
   SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
   WORKING_FOLDER_UNSUPPORTED_NOTE,
   cadenceAgainstTokenBound,
   defaultScheduleEntryFields,
-  nextWindowPastExpiry,
   resolvedFirstWindowLabel,
   scheduleEntryErrors,
   scheduleEntryFieldsFrom,
@@ -163,6 +161,7 @@ import { ManagedSftpConnectionSettings } from "./ManagedSftpConnectionSettings";
 import { ManagedTermsUpdate } from "./ManagedTermsUpdate";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { PartnerReinvite } from "./PartnerReinvite";
+import { REINVITE_STOPS_RUNS_TEXT } from "./managedRunLaunchModel";
 import { showsReceiptSetting } from "./managedReceiptSettingModel";
 import { useInputFileModifiedAt } from "./useInputFileModifiedAt";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
@@ -518,7 +517,8 @@ function ConfigurationView({
             <p className={styles.small}>
               {record.exchangeFile.connection.channel === "sftp"
                 ? "The new invitation names this exchange's SFTP server and relay."
-                : "The new invitation names this exchange's coordination server."}
+                : "The new invitation names this exchange's coordination server."}{" "}
+              {REINVITE_STOPS_RUNS_TEXT}
             </p>
             <BusyButton
               variant="default"
@@ -579,8 +579,8 @@ function ConfigurationView({
  *
  * A bound shorter than the stored schedule's cadence lapses the secret between
  * runs, which is said beside the bound as it is typed
- * ({@link cadenceAgainstTokenBound}). Once it is saved,
- * {@link SavedScheduleExpiryWarning} says it.
+ * ({@link cadenceAgainstTokenBound}). Once it is saved, {@link RunSchedule}
+ * says it.
  *
  * The working folder is offered here ({@link WorkingFolderGrantField}), schedule
  * or no schedule, since every run reads its input from it. It takes effect on
@@ -697,8 +697,7 @@ function LocalFieldsEditor({
  * a schedule, and its cadence. Turning one on says where a scheduled run's
  * files go when the folder cannot take them, which the section goes on saying
  * once it is saved. A typed cadence that outlasts the saved max-age policy is
- * said inside the form; {@link SavedScheduleExpiryWarning} says it of the saved
- * one.
+ * said inside the form; {@link RunSchedule} says it of the saved one.
  */
 function ScheduleEditor({
   record,
@@ -840,45 +839,6 @@ function ScheduleEditor({
         onSave={saveSchedule}
       />
     </SettingsSection>
-  );
-}
-
-/**
- * That the saved schedule leaves the shared secret to expire before a run
- * renews it: its cadence against the saved max-age policy, or else its next
- * window against the expiry. It is outside the schedule's form, so it shows
- * while the form is closed, and reads nothing typed there.
- */
-function SavedScheduleExpiryWarning({
-  record,
-  upcoming,
-}: {
-  record: ManagedExchangeRecord;
-  /** The next window the section shows; absent while one is open. */
-  upcoming: { opensAt: string; opensAtMs: number } | undefined;
-}) {
-  if (record.schedule === undefined) return null;
-  const cadenceProblem = cadenceAgainstTokenBound(
-    record.schedule.intervalDays,
-    record.tokenMaxAgeDays,
-  );
-  const problem =
-    cadenceProblem ??
-    nextWindowPastExpiry(record.expires, upcoming, Date.now());
-  if (problem === undefined) return null;
-  return (
-    <Alert
-      color="warn"
-      title={
-        cadenceProblem !== undefined
-          ? SECRET_EXPIRES_BETWEEN_RUNS_TITLE
-          : SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE
-      }
-      mt="sm"
-      mb="sm"
-    >
-      {problem}
-    </Alert>
   );
 }
 
@@ -1272,7 +1232,16 @@ function RunSchedule({
         opens={view?.coordination !== undefined}
         onSave={onSave}
       />
-      <SavedScheduleExpiryWarning record={record} upcoming={view?.upcoming} />
+      {view?.secretExpiryWarning !== undefined && (
+        <Alert
+          color="warn"
+          title={view.secretExpiryWarning.title}
+          mt="sm"
+          mb="sm"
+        >
+          {view.secretExpiryWarning.message}
+        </Alert>
+      )}
       {view !== undefined && (
         <>
           <h3 className={styles.eyebrow}>

@@ -1261,6 +1261,11 @@ export function managedRunReinvites(failure: ManagedRunFailure): boolean {
   return failure.recovery === "reinvite";
 }
 
+/** What a re-invite does to the exchange's runs, beside the control that makes
+ * one. */
+export const REINVITE_STOPS_RUNS_TEXT =
+  "Runs with your partner stop until they accept the new invitation.";
+
 /** The re-invite recovery callout's copy: a lead line and the paragraphs below it,
  * in order. */
 interface ManagedReinviteRecoveryCopy {
@@ -1277,7 +1282,8 @@ const INVITER_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: "Re-invite your partner.",
   body: [
     "This keeps your agreed terms and replaces the secret. The fresh " +
-      "invitation names this exchange's coordination server.",
+      "invitation names this exchange's coordination server. " +
+      REINVITE_STOPS_RUNS_TEXT,
   ],
 };
 
@@ -1300,7 +1306,8 @@ const SFTP_INVITER_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: INVITER_REINVITE_RECOVERY.lead,
   body: [
     "This keeps your agreed terms and replaces the secret. The fresh " +
-      "invitation names this exchange's SFTP server and relay.",
+      "invitation names this exchange's SFTP server and relay. " +
+      REINVITE_STOPS_RUNS_TEXT,
   ],
 };
 

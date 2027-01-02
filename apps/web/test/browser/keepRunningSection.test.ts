@@ -21,7 +21,7 @@ import {
 import { KeepRunningSection } from "@recurring/KeepRunningSection";
 import { checkWorkingFolder } from "@recurring/readinessCheck";
 
-import { createAppMount } from "./renderApp";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 
@@ -122,7 +122,7 @@ describe("the install offer", () => {
     );
     expect(installButton().query()).toBeNull();
     await expect
-      .element(page.getByText("File > Add to Dock", { exact: false }))
+      .element(page.getByText("click the install icon", { exact: false }))
       .toBeInTheDocument();
 
     const prompt = vi.fn(() => Promise.resolve());
@@ -164,7 +164,7 @@ describe("the install offer", () => {
       }),
     );
     await expect
-      .element(page.getByText("File > Add to Dock", { exact: false }))
+      .element(page.getByText("click the install icon", { exact: false }))
       .toBeInTheDocument();
     expect(installButton().query()).toBeNull();
     expect(prompt).not.toHaveBeenCalled();
@@ -179,7 +179,7 @@ describe("the install offer", () => {
       }),
     );
     await expect
-      .element(page.getByText("File > Add to Dock", { exact: false }))
+      .element(page.getByText("click the install icon", { exact: false }))
       .toBeInTheDocument();
     window.dispatchEvent(
       Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
@@ -192,9 +192,28 @@ describe("the install offer", () => {
     );
     await installButton().click();
     await expect
-      .element(page.getByText("File > Add to Dock", { exact: false }))
+      .element(page.getByText("click the install icon", { exact: false }))
       .toBeInTheDocument();
     expect(installButton().query()).toBeNull();
+  });
+
+  test("in Safari is its own steps and how the exchange gets to the app", async () => {
+    app.render(
+      createElement(KeepRunningSection, {
+        record: scheduledRecord(),
+        isInstalledRuntime: () => false,
+        browser: "safari",
+      }),
+    );
+    await expect
+      .element(page.getByText("File > Add to Dock", { exact: false }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Import a file", { exact: false }))
+      .toBeInTheDocument();
+    expect(
+      page.getByText("click the install icon", { exact: false }).query(),
+    ).toBeNull();
   });
 
   test("is withheld in the installed app", async () => {
@@ -205,27 +224,18 @@ describe("the install offer", () => {
         isInstalledRuntime: () => true,
       }),
     );
-    await expect
-      .element(
-        page.getByText("This page is the installed Alcove app", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+    await expect.element(page.getByText("Keep it running")).toBeInTheDocument();
     window.dispatchEvent(
       Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
         prompt: () => Promise.resolve(),
         userChoice: Promise.resolve({ outcome: "accepted" }),
       }),
     );
-    await expect
-      .element(
-        page.getByText("This page is the installed Alcove app", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+    await flushPendingUpdates();
     expect(installButton().query()).toBeNull();
+    expect(
+      page.getByText(/install Alcove|is the installed/i).query(),
+    ).toBeNull();
   });
 
   test("points at the installed app once installed from this page", async () => {
@@ -257,15 +267,13 @@ describe("the keep-running checklist", () => {
     const items = page.getByRole("listitem");
     await expect.element(items.first()).toBeInTheDocument();
     const texts = items.elements().map((item) => item.textContent);
-    expect(texts).toHaveLength(6);
-    expect(texts[0]).toContain("Install Alcove as an app");
-    expect(texts[0]).toContain("Not yet.");
-    expect(texts[1]).toContain("start at sign-in");
-    expect(texts[2]).toContain("awake and online");
-    expect(texts[3]).toContain("not an Incognito or Guest window");
-    expect(texts[4]).toContain("input.csv");
-    expect(texts[4]).toContain("Not yet.");
-    expect(texts[5]).toContain(
+    expect(texts).toHaveLength(5);
+    expect(texts[0]).toContain("start at sign-in");
+    expect(texts[1]).toContain("awake and online");
+    expect(texts[2]).toContain("not an Incognito or Guest window");
+    expect(texts[3]).toContain("input.csv");
+    expect(texts[3]).toContain("Not yet.");
+    expect(texts[4]).toContain(
       "open this exchange in the installed app and choose Notify me between " +
         "visits there",
     );
@@ -285,7 +293,7 @@ describe("the keep-running checklist", () => {
         isInstalledRuntime: () => true,
       }),
     );
-    const last = page.getByRole("listitem").nth(5);
+    const last = page.getByRole("listitem").nth(4);
     await expect
       .element(
         last.getByText("hear when a scheduled run finishes", { exact: false }),

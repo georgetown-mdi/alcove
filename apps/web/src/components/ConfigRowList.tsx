@@ -1,4 +1,8 @@
+import { useState } from "react";
+
 import styles from "@styles/app.module.css";
+
+import { DisclosureSection } from "./DisclosureSection";
 
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ReactNode } from "react";
@@ -11,16 +15,36 @@ import type { ReactNode } from "react";
  * The value fields are {@link Displayable}, not `string`: a row built from a
  * partner-authored value (a linkage-key name, a legal-agreement reference, a
  * rendezvous locator) must pass the display boundary first, since JSX escaping
- * alone does not stop a bidi override, zero-width joiner, or homoglyph. `label`,
- * `muted`, and `note` stay plain `string` -- this app's own fixed copy.
+ * alone does not stop a bidi override, zero-width joiner, or homoglyph. Every
+ * other field stays plain `string` -- this app's own copy.
  */
 export interface ConfigRow {
   label: string;
   value?: Displayable;
   values?: ReadonlyArray<Displayable>;
+  /** What holds of every entry of `values`, above them. */
+  valuesLead?: string;
+  /** Close `values` until the reader opens them by this label. */
+  valuesToggle?: string;
   muted?: string;
   /** A caveat qualifying what the row's value asserts, rendered below it. */
   note?: string;
+}
+
+/** A row's `values` closed under its `valuesToggle`. */
+function ClosedValues({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <DisclosureSection label={label} open={open} onToggle={setOpen}>
+      {children}
+    </DisclosureSection>
+  );
 }
 
 /**
@@ -39,16 +63,24 @@ export interface ConfigRow {
  * It renders in a {@link ConfigRowList}.
  */
 function ConfigRowItem({ row, action }: { row: ConfigRow; action: ReactNode }) {
+  const values = row.values !== undefined && (
+    <ul className={styles.dlValueList}>
+      {row.values.map((entry, index) => (
+        <li key={index}>{entry}</li>
+      ))}
+    </ul>
+  );
   return (
     <div className={styles.dlRow}>
       <dt className={styles.dlLabel}>{row.label}</dt>
       {row.values !== undefined ? (
         <dd className={styles.dlValues}>
-          <ul className={styles.dlValueList}>
-            {row.values.map((entry, index) => (
-              <li key={index}>{entry}</li>
-            ))}
-          </ul>
+          {row.valuesLead}
+          {row.valuesToggle === undefined ? (
+            values
+          ) : (
+            <ClosedValues label={row.valuesToggle}>{values}</ClosedValues>
+          )}
         </dd>
       ) : row.muted !== undefined ? (
         <dd className={styles.sub}>{row.muted}</dd>

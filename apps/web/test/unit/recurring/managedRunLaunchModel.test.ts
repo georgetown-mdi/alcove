@@ -24,6 +24,7 @@ import { sessionLostAgainError } from "@alcove/file-sync/sftpOperationRecovery";
 import { z } from "zod";
 
 import {
+  REINVITE_STOPS_RUNS_TEXT,
   classifyManagedRunFailure,
   managedReinviteRecoveryCopy,
   managedRunCausePlacement,
@@ -3377,6 +3378,11 @@ describe("managedReinviteRecoveryCopy", () => {
         "invitation names this exchange's coordination server.",
     );
     expect(body).not.toMatch(/only replaces/i);
+  });
+
+  test("only the party that re-invites is told its runs stop until the partner accepts", () => {
+    expect(prose("inviter")).toContain(REINVITE_STOPS_RUNS_TEXT);
+    expect(prose("acceptor")).not.toContain(REINVITE_STOPS_RUNS_TEXT);
   });
 
   test("the inviter's recovery gains no remove instruction", () => {

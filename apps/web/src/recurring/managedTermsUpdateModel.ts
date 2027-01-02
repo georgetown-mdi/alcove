@@ -43,12 +43,17 @@ export const SENT_COLUMNS_SAVED_TEXT =
 /** Why a column matched on that the exchange does not declare offers no send
  * choice. */
 export const UNDECLARED_MATCHING_COLUMN_NOTE =
-  "Used to match. This page cannot change whether it is sent.";
+  "You match on this column. This page cannot change whether it is sent.";
 
-/** What the send choice of a column used to match controls. */
+/** Marks a declared column used to match, whose send choice
+ * {@link MATCHING_COLUMN_NOTE} describes. */
+export const MATCHING_COLUMN_MARK = "Used to match";
+
+/** What the send choice of every column marked {@link MATCHING_COLUMN_MARK}
+ * controls, above the list. */
 export const MATCHING_COLUMN_NOTE =
-  "Used to match. This box sets only whether it is sent; you match on it " +
-  "either way.";
+  `Where a column is marked "${MATCHING_COLUMN_MARK}", its box sets only ` +
+  "whether it is sent; you match on it either way.";
 
 /** What the send choice of the record identifier controls. */
 export const IDENTIFIER_COLUMN_NOTE =
@@ -65,11 +70,12 @@ export function sentColumnsSummary(exchangeFile: ExchangeSpec): string {
   return sent === 1 ? "You send 1 column" : `You send ${sent} columns`;
 }
 
-/** The note beside a declared column's send choice, where it has one: what the
- * box controls, for a column that has another use too. */
+/** The note beside a declared column's send choice, where it has one: its mark
+ * if it is used to match, or what the box controls if it is the record
+ * identifier. */
 export function sentColumnNote({ role }: ColumnMetadata): string | undefined {
   if (role === "identifier") return IDENTIFIER_COLUMN_NOTE;
-  return role === "linkage" ? MATCHING_COLUMN_NOTE : undefined;
+  return role === "linkage" ? MATCHING_COLUMN_MARK : undefined;
 }
 
 /** Marks a column of the input file the exchange does not declare. */
@@ -157,8 +163,8 @@ export const SEND_TERMS_UPDATE_LABEL = "Send a terms update";
 export const SEND_TERMS_UPDATE_TEXT =
   "A terms update lists the linkage terms and the columns you send, as last " +
   "saved, with no secret. Your partner applies it on this exchange's page or " +
-  "on the " +
-  `command line. ${partnerCommandsSentence(partnerTermsApplyCommands("@<file>"))}`;
+  "on the command line. Once you make it, the command for each version " +
+  "of Alcove shows here.";
 
 /** What the make control says once an update is made. */
 export const TERMS_UPDATE_MADE_TEXT =

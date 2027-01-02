@@ -38,57 +38,53 @@ const FAILURES = [
 ] as const;
 
 describe("the note beside a completed attended run's downloads", () => {
-  test("names the results file, its folder, and the record files with it", () => {
+  test("names the results file and its folder, and no other file", () => {
     const note = attendedFolderWriteNote({
       directoryName,
-      deliveries: { results: RESULTS, record: RECORD },
+      deliveries: { results: RESULTS, receipt: RECEIPT, record: RECORD },
     });
     expect(note).toEqual({
       failed: false,
       message:
         "The results were also written to " +
         "alcove-results-riverbend-2026-03-01.csv in the folder you chose " +
-        "(Riverbend exchange). The run's record and its keys " +
-        "were written to that folder.",
+        "(Riverbend exchange). This run's other files were written to that " +
+        "folder.",
     });
   });
 
-  test("names the folder for a run that left a record and no results file", () => {
-    const note = attendedFolderWriteNote({
-      directoryName,
-      deliveries: { record: RECORD },
-    });
-    expect(note).toEqual({
-      failed: false,
+  test.each([
+    ["a record", { record: RECORD }],
+    ["a signed receipt and a record", { receipt: RECEIPT, record: RECORD }],
+  ])(
+    "names the folder alone for a run that left %s and no results file",
+    (_case, deliveries) => {
+      expect(attendedFolderWriteNote({ directoryName, deliveries })).toEqual({
+        failed: false,
+        message:
+          "This run's files were written to the folder you chose " +
+          "(Riverbend exchange).",
+      });
+    },
+  );
+
+  test("names each file the folder did not take, then that it took the rest", () => {
+    const [{ delivery }] = FAILURES;
+    expect(
+      attendedFolderWriteNote({
+        directoryName,
+        deliveries: { results: delivery, receipt: delivery, record: RECORD },
+      }),
+    ).toEqual({
+      failed: true,
       message:
-        "The run's record and its keys were written to the folder you chose " +
-        "(Riverbend exchange).",
+        "The results were not written to the folder you chose (Riverbend " +
+        "exchange): this browser did not allow it. The signed receipt was " +
+        "not written to that folder: this browser did not allow it. This " +
+        "run's other files were written to that folder. Download what is " +
+        "missing on this page, and choose the folder again so later runs " +
+        "can write there.",
     });
-  });
-
-  test("names the signed receipt between the results and the record", () => {
-    const { message } = attendedFolderWriteNote({
-      directoryName,
-      deliveries: { results: RESULTS, receipt: RECEIPT, record: RECORD },
-    });
-    expect(message).toContain(
-      "(Riverbend exchange). The signed receipt was also written to " +
-        "alcove-receipt-riverbend-2026-03-01.json in that folder. The run's " +
-        "record and its keys were written to that folder.",
-    );
-  });
-
-  test("names the folder with the receipt of a run that left no results file", () => {
-    const { message } = attendedFolderWriteNote({
-      directoryName,
-      deliveries: { receipt: RECEIPT, record: RECORD },
-    });
-    expect(message).toBe(
-      "The signed receipt was also written to " +
-        "alcove-receipt-riverbend-2026-03-01.json in the folder you chose " +
-        "(Riverbend exchange). The run's record and its keys " +
-        "were written to that folder.",
-    );
   });
 
   test.each(FAILURES)(
@@ -112,7 +108,7 @@ describe("the note beside a completed attended run's downloads", () => {
       deliveries: { results: RESULTS },
     });
     expect(note.failed).toBe(false);
-    expect(note.message).not.toContain("record");
+    expect(note.message).not.toMatch(/record|other files/);
   });
 
   test("says the writes are under way before they settle", () => {
@@ -133,7 +129,7 @@ describe("the note beside a completed attended run's downloads", () => {
       expect(note.message).toContain(
         `The results were not written to the folder you chose (${directoryName}): ${cause}.`,
       );
-      expect(note.message).toContain("record and its keys were written");
+      expect(note.message).toContain("other files were written");
       expect(note.message).toContain("Download what is missing on this page");
       expect(note.message).toContain(remedy);
     },

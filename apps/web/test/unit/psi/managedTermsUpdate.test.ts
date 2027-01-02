@@ -54,7 +54,7 @@ import { clearManagedExchangeTermsProposal } from "@psi/managed/managedLocalStat
 
 import {
   IDENTIFIER_COLUMN_NOTE,
-  MATCHING_COLUMN_NOTE,
+  MATCHING_COLUMN_MARK,
   NEWER_TERMS_UPDATE_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
@@ -339,7 +339,7 @@ describe("choosing the columns a saved exchange sends", () => {
       columns,
     );
     expect(memberIdOnPage(record)).toEqual(memberId);
-    expect(sentColumnNote(memberId)).toBe(MATCHING_COLUMN_NOTE);
+    expect(sentColumnNote(memberId)).toBe(MATCHING_COLUMN_MARK);
 
     const unsent = changeSentColumns(record, { [memberId.name]: false });
     const { metadata, linkageTerms } = unsent.exchangeFile;

@@ -529,13 +529,14 @@ A scheduled exchange's page has a **Keep it running** section:
 - **Install.** Where the browser has offered to install the app, the section
   shows an **Install Alcove** button that opens the browser's own install
   prompt. Only Chromium-based browsers make that offer to a page; elsewhere the
-  section names each browser's own install command. On every other page the
-  browser's own install offer (on a phone, a banner) shows as the browser
-  decides. The button appears only when the offer arrives while the scheduled
-  exchange's page is open; otherwise, or if the browser refuses the prompt,
-  the section names the browser's command instead. Edge may show no button at
-  all, even after a reload, while its address bar shows an install icon.
-- **Each browser's install command**, where no button shows:
+  section gives the install steps of the browser it is open in. In the installed
+  app it shows neither. On every other page the browser's own install offer (on a
+  phone, a banner) shows as the browser decides. The button appears only when
+  the offer arrives while the scheduled exchange's page is open; otherwise, or if
+  the browser refuses the prompt, the section gives the browser's steps instead.
+  Edge may show no button at all, even after a reload, while its address bar
+  shows an install icon.
+- **The browser's install steps**, where no button shows:
   - **Chrome and Edge**: the install icon at the end of the address bar. In
     Edge, also the menu > **More tools** > **Apps** > **Install Alcove**.
   - **Safari on a Mac**: **File** > **Add to Dock**. The app it adds does not
@@ -544,12 +545,15 @@ A scheduled exchange's page has a **Keep it running** section:
     private key file or password again ([An exchange run over
     SFTP](#an-exchange-run-over-sftp)). The section says so beside its install
     sentence.
-- **The checklist** of what a run with nobody present needs: the installed app
-  with this exchange in it, start at sign-in or the app opened before each
-  window, the computer awake and online during the window, the same browser
-  profile in an ordinary window, for an exchange over SFTP a saved key or
-  password, and the exchange's folder holding `input.csv`. The section marks
-  the items the page can see (installed, sign-in saved, folder chosen).
+  - **Any other browser**, a phone's or a tablet's included: no install step,
+    since scheduled runs need desktop Chrome or Edge. The section says how to
+    move the exchange there, by the same backup.
+- **The checklist** of what else a run with nobody present needs: start at
+  sign-in or the app opened before each window, the computer awake and online
+  during the window, the same browser profile in an ordinary window, for an
+  exchange over SFTP a saved key or password, and the exchange's folder holding
+  `input.csv`. The section marks the items the page can see (sign-in saved,
+  folder chosen).
 - **Check readiness for next window** reports whether this page is the
   installed app, whether the folder can be read without a prompt and holds
   `input.csv`, and whether this browser can connect to the coordination server
@@ -827,7 +831,8 @@ under the same name, and never keeps it in this browser.
 
 An attended re-run also writes its results, its signed receipt, and its record
 into the working folder, beside the downloads its completion screen offers.
-Where the browser asks again for
+The screen gives the name the results file has in the folder, and names another
+file only where the folder did not take it. Where the browser asks again for
 folder access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
 completion screen says so and still offers the download.
@@ -2048,8 +2053,9 @@ The recovery is a **fast re-invite**, as on the command line for a lost or
 out-of-sync token ([Recurring exchange
 authentication](SECURITY_DESIGN.md#recurring-exchange-authentication)): both
 parties discard the desynced secret and set up a new one from a fresh
-invitation. The saved exchange keeps its terms, so a re-invite reuses them and
-creates only a new setup secret. Over WebRTC, its invitation names the
+invitation. Runs with your partner stop until they accept it. The saved exchange
+keeps its terms, so a re-invite reuses them and creates only a new setup secret.
+Over WebRTC, its invitation names the
 coordination server in the exchange's Connection settings, so to move an
 exchange to another server, change it there and then re-invite. Over SFTP, it
 names the SFTP server, folder, and relay in the exchange's Connection settings.
@@ -2296,7 +2302,8 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   the names of the columns you send, authenticated under the shared secret, with
   no secret, credential, or connection detail. Send it to your partner over any
   channel that delivers it unchanged; they apply it on their exchange's page, or
-  with `alcove terms apply`. **Download terms update file** beside the text saves the
+  with `alcove terms apply`. Once the update is made, the page shows that command
+  for each version of Alcove. **Download terms update file** beside the text saves the
   same update as `terms-update-<UTC time>.txt`, the name and contents `alcove
   update` gives its file, which `alcove terms apply "@<file>"` reads. A run that gets
   past the terms check replaces the secret an update was made under, so an

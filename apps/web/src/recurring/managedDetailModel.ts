@@ -65,18 +65,21 @@ import {
   scheduleDueness,
   unchangedInputNote,
 } from "./scheduleSurfacingModel";
+import {
+  SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE,
+  SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
+  cadenceAgainstTokenBound,
+  nextWindowPastExpiry,
+} from "./scheduleEntryModel";
 import { matchedRecordPhrase } from "./parkedResultsModel";
 
 import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
+  ManagedExchangeSchedule,
   ManagedExchangeSide,
 } from "@psi/managed/managedExchangeRecord";
-import type {
-  RepeatedMissCoordination,
-  ScheduleDueness,
-} from "./scheduleSurfacingModel";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { ConfigRow } from "@components/ConfigRowList";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
@@ -85,6 +88,7 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
+import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -117,7 +121,11 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
       ? { label: "Your identity", muted: UNNAMED_PARTY_LABEL }
       : { label: "Your identity", value: sanitizeForDisplay(terms.identity) },
     keys.length > 0
-      ? { label: "Matched on", values: keys }
+      ? {
+          label: "Matched on",
+          values: keys,
+          valuesToggle: countedNoun(keys.length, "matching key"),
+        }
       : { label: "Matched on", muted: "No keys" },
     cleaningRow(exchangeFile),
     ...duplicateMatchesRows(exchangeFile),
@@ -165,6 +173,8 @@ function parsedDateLayout(
   return typeof layout === "string" ? layout : undefined;
 }
 
+const BUILT_IN_CLEANING = "Alcove's built-in cleaning";
+
 /** A field's cleaning in words: that it is the built-in one, or how many steps
  * it has and what its two other settings do where they are not the built-in
  * ones. A field the terms do not declare, `type` undefined, has no built-in
@@ -182,8 +192,7 @@ function cleaningText(
           columnType,
           dateInputFormat: parsedDateLayout(steps),
         });
-  if (match !== undefined && isBuiltInCleaning(match))
-    return "Alcove's built-in cleaning";
+  if (match !== undefined && isBuiltInCleaning(match)) return BUILT_IN_CLEANING;
   const hasSteps = steps.length > 0;
   // A rule with one of its lists empty drops nothing.
   const dropsBesideLastName =
@@ -211,7 +220,9 @@ function cleaningText(
   return parts.length === 0 ? "no cleaning" : parts.join("; ");
 }
 
-/** What cleaning a run applies to each field before matching. */
+/** What cleaning a run applies to each field before matching: one line for all
+ * of them where each has the built-in cleaning, and the column each is read
+ * from. */
 function cleaningRow({
   linkageTerms,
   metadata,
@@ -222,24 +233,36 @@ function cleaningRow({
     return { label, muted: "Filled in from your file at each run" };
   if (standardization.length === 0) return { label, muted: "None" };
   const names = fieldLabels(linkageTerms.linkageFields);
-  return {
-    label,
-    values: standardization.map((cleaning) => {
-      const { output, input } = cleaning;
-      const fieldLabel = names.get(output);
-      const field =
-        fieldLabel === undefined
-          ? sanitizeForDisplay(output)
-          : sanitizeForDisplay(fieldLabel);
-      const column = sanitizeForDisplay(input);
-      const applied = cleaningText(
+  const fields = standardization.map((cleaning) => {
+    const { output, input } = cleaning;
+    const fieldLabel = names.get(output);
+    const field =
+      fieldLabel === undefined
+        ? sanitizeForDisplay(output)
+        : sanitizeForDisplay(fieldLabel);
+    return {
+      source: displayText`${field}, from column ${sanitizeForDisplay(input)}`,
+      applied: cleaningText(
         cleaning,
         linkageTerms.linkageFields.find(({ name }) => name === output)?.type,
         metadata?.find(({ name }) => name === input)?.type,
-      );
-      return displayText`${field}, from column ${column}: ${sanitizeForDisplay(applied)}`;
-    }),
-  };
+      ),
+    };
+  });
+  return fields.length > 1 &&
+    fields.every(({ applied }) => applied === BUILT_IN_CLEANING)
+    ? {
+        label,
+        valuesLead: `${BUILT_IN_CLEANING} for each of these fields:`,
+        values: fields.map(({ source }) => source),
+      }
+    : {
+        label,
+        values: fields.map(
+          ({ source, applied }) =>
+            displayText`${source}: ${sanitizeForDisplay(applied)}`,
+        ),
+      };
 }
 
 /** Whether several of one party's records can match one of the other's: this
@@ -501,8 +524,10 @@ interface ScheduleView {
   /** Where the recurrence stands at the instant read: a window open now, or the
    * next one. */
   dueLine: string;
-  /** The next window {@link dueLine} names; absent while one is open. */
-  upcoming?: Extract<ScheduleDueness, { state: "upcoming" }>;
+  /** That the saved schedule leaves the shared secret to expire before a run
+   * renews it: its cadence against the saved max-age policy, or else its next
+   * window against the expiry. */
+  secretExpiryWarning?: { title: string; message: string };
   /** What THIS runtime does with a schedule, and what the operator does about it:
    * an installed app meets the windows itself, an ordinary tab never does.
    * Standing copy: it holds whether or not a window is open. */
@@ -522,6 +547,27 @@ interface ScheduleView {
   partnerText: string;
 }
 
+/** The {@link ScheduleView.secretExpiryWarning} of a saved schedule, `upcoming`
+ * its next window where none is open. The cadence's problem recurs at every
+ * window, so it goes before the next window's. */
+function secretExpiryWarning(
+  record: Pick<ManagedExchangeRecord, "expires" | "tokenMaxAgeDays">,
+  schedule: ManagedExchangeSchedule,
+  upcoming: { opensAt: string; opensAtMs: number } | undefined,
+  now: number,
+): ScheduleView["secretExpiryWarning"] {
+  const betweenRuns = cadenceAgainstTokenBound(
+    schedule.intervalDays,
+    record.tokenMaxAgeDays,
+  );
+  if (betweenRuns !== undefined)
+    return { title: SECRET_EXPIRES_BETWEEN_RUNS_TITLE, message: betweenRuns };
+  const beforeNextRun = nextWindowPastExpiry(record.expires, upcoming, now);
+  return beforeNextRun === undefined
+    ? undefined
+    : { title: SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE, message: beforeNextRun };
+}
+
 /**
  * The run-schedule section for a record, or `undefined` for one with no agreed
  * schedule (an attended-only exchange), whose section says
@@ -538,7 +584,10 @@ interface ScheduleView {
  *   {@link scheduleDueness}).
  */
 export function scheduleView(
-  record: Pick<ManagedExchangeRecord, "schedule" | "lastRun" | "exchangeFile">,
+  record: Pick<
+    ManagedExchangeRecord,
+    "schedule" | "lastRun" | "exchangeFile" | "expires" | "tokenMaxAgeDays"
+  >,
   hasWorkingFolder: boolean,
   installedRuntime: boolean,
   now: number,
@@ -549,13 +598,21 @@ export function scheduleView(
   const coordination = repeatedMissCoordination(schedule, record);
   const unchangedInput = unchangedInputNote(record.lastRun, inputModifiedAtMs);
   const dueness = scheduleDueness(schedule, now, record.lastRun);
+  const expiryWarning = secretExpiryWarning(
+    record,
+    schedule,
+    dueness.state === "upcoming" ? dueness : undefined,
+    now,
+  );
   return {
     cadence: scheduleCadenceLine(schedule),
     dueLine: scheduleDueLine(dueness),
-    ...(dueness.state === "upcoming" ? { upcoming: dueness } : {}),
     attendanceNote: scheduleAttendanceNote(installedRuntime),
     partnerText: partnerScheduleText(schedule, now),
     ...(coordination !== undefined ? { coordination } : {}),
+    ...(expiryWarning !== undefined
+      ? { secretExpiryWarning: expiryWarning }
+      : {}),
     ...(hasWorkingFolder
       ? {}
       : { inputReselectionNote: SCHEDULE_INPUT_RESELECTION_NOTE }),

@@ -28,6 +28,10 @@ import {
   scheduleView,
 } from "@recurring/managedDetailModel";
 import {
+  SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE,
+  SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
+} from "@recurring/scheduleEntryModel";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
@@ -351,6 +355,47 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
         ?.values ?? [];
     return value.slice(value.indexOf(": ") + 2);
   };
+  test("cleaning that is built in for every field is said once, each field with its column", () => {
+    const columns = (["ssn", "first_name"] as const).map((type) => ({
+      name: `${type}${RLO}`,
+      type,
+      role: "linkage" as const,
+      isPayload: false,
+    }));
+    const builtIn = getDefaultStandardization(columns, linkageTerms).filter(
+      ({ output }) => output === "ssn" || output === "first_name",
+    );
+    expect(builtIn).toHaveLength(2);
+    const row = rowsOf({ standardization: builtIn })("Cleaning");
+    expect(row?.valuesLead).toBe(
+      "Alcove's built-in cleaning for each of these fields:",
+    );
+    expect([...(row?.values ?? [])].sort()).toEqual([
+      "First name, from column first_name\\u202e",
+      "Social Security number, from column ssn\\u202e",
+    ]);
+
+    const [first, second] = builtIn;
+    const mixed = rowsOf({
+      standardization: [first, { ...second, steps: [] }],
+    })("Cleaning");
+    expect(mixed?.valuesLead).toBeUndefined();
+    expect(mixed?.values?.[0]).toMatch(/: Alcove's built-in cleaning$/);
+    expect(mixed?.values?.[1]).not.toContain("built-in");
+  });
+
+  test("the matching keys are closed under their count", () => {
+    const keys = linkageTerms.linkageKeys;
+    const row = rowsOf({})("Matched on");
+    expect(row?.values).toHaveLength(keys.length);
+    expect(row?.valuesToggle).toBe(`${keys.length} matching keys`);
+    expect(
+      rowsOf({ linkageTerms: { ...linkageTerms, linkageKeys: [builtInKey] } })(
+        "Matched on",
+      )?.valuesToggle,
+    ).toBe("1 matching key");
+  });
+
   const dobField = linkageTerms.linkageFields.find(
     ({ type }) => type === "date_of_birth",
   )?.name;
@@ -1128,6 +1173,49 @@ describe("scheduleView", () => {
     expect(view?.cadence).toMatch(/^A run window opens every day/);
     expect(view?.dueLine).toMatch(/^Run window open now, until /);
     expect(view?.attendanceNote).toMatch(/installed/i);
+  });
+
+  describe("a secret that expires before a run renews it", () => {
+    const upcoming: ManagedExchangeSchedule = {
+      ...daily,
+      anchor: "2026-07-16T11:00:00.000Z",
+      nextWindow: "2026-07-16T11:00:00.000Z",
+      intervalDays: 7,
+    };
+    const expires = "2026-07-15T12:00:00.000Z";
+    const warning = (
+      fields: Parameters<typeof scheduleView>[0],
+    ): { title: string; message: string } | undefined =>
+      scheduleView(fields, true, false, NOW)?.secretExpiryWarning;
+    const stored = record("inviter", { schedule: upcoming });
+
+    test("the cadence past the limit wins over the next window past the expiry", () => {
+      expect(warning({ ...stored, expires, tokenMaxAgeDays: 7 })).toMatchObject(
+        {
+          title: SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
+          message: expect.stringContaining("must run within 7 days"),
+        },
+      );
+    });
+
+    test("a cadence inside the limit leaves the next window's", () => {
+      expect(warning({ ...stored, expires, tokenMaxAgeDays: 8 })).toMatchObject(
+        {
+          title: SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE,
+          message: expect.stringContaining("the next run window opens"),
+        },
+      );
+    });
+
+    test("no window ahead, or an expiry after it, warns of nothing", () => {
+      expect(
+        warning({ ...stored, schedule: daily, expires, tokenMaxAgeDays: 8 }),
+      ).toBeUndefined();
+      expect(
+        warning({ ...stored, expires: "2026-07-17T12:00:00.000Z" }),
+      ).toBeUndefined();
+      expect(warning(stored)).toBeUndefined();
+    });
   });
 });
 

@@ -128,10 +128,10 @@ import {
 } from "../utils/disclosureFixtures";
 import { repeatedMisses } from "../utils/repeatedMisses";
 
+import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
-import { clickSettled } from "./collapsePanels";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 import { listenForStatus } from "./spokenStatus";
@@ -308,7 +308,8 @@ describe("managed exchange detail configuration", () => {
     await expect
       .element(
         page.getByText(
-          "The new invitation names this exchange's coordination server.",
+          "The new invitation names this exchange's coordination server. " +
+            "Runs with your partner stop until they accept the new invitation.",
           { exact: true },
         ),
       )
@@ -355,6 +356,9 @@ describe("managed exchange detail configuration", () => {
         .getByText("The new invitation names the coordination server")
         .query(),
     ).toBeNull();
+    expect(
+      page.getByText("Runs with your partner stop", { exact: false }).query(),
+    ).toBeNull();
   });
 
   test("a value list renders one entry per item, and a hostile name reaches the DOM escaped", async () => {
@@ -390,7 +394,10 @@ describe("managed exchange detail configuration", () => {
       }),
     );
 
-    await expect.element(page.getByText("Matched on")).toBeInTheDocument();
+    await openDisclosure(/^2 matching keys$/);
+    await expect
+      .element(page.getByText(`"${separatorName}" (SSN)`))
+      .toBeVisible();
     const entries = [...app.container.querySelectorAll("li")].map(
       (item) => item.textContent,
     );
