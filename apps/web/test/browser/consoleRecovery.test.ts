@@ -1545,7 +1545,7 @@ describe("console strand recovery panel", () => {
             "to your partner. Discarding now can end the run before the " +
             "record is saved, and removes any part of it from this console. " +
             "To keep the record, wait for the exchange to stop, then " +
-            "download it. This cannot be undone.",
+            "download it if it was saved. This cannot be undone.",
           { exact: true },
         ),
       )

@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 
 import logLibrary from "loglevel";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -113,6 +114,10 @@ vi.mock("../../src/util/dataIo", async (importActual) => {
   return { ...actual, writeOutput };
 });
 
+import {
+  STOPPED_RUN_RECORD_LIMIT_MS,
+  STOP_ON_STDIN_END_VARIABLE,
+} from "@alcove/cli-contract";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
@@ -123,6 +128,7 @@ import { runProtocol } from "../../src/protocol";
 import type { RunProtocolOptions } from "../../src/protocol";
 import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
 import { configureLogging } from "../../src/util/logging";
+import { armStdinStopRequest } from "../../src/util/stdinStopRequest";
 import { captureFd3 } from "../eventStreamTestSupport";
 import { recordProcessExit } from "../exitCapture";
 
@@ -300,6 +306,44 @@ test(
     expect(lines.filter(({ type }) => type === "finishingRecord")).toEqual([
       { v: 1, type: "finishingRecord" },
     ]);
+  },
+  TEST_MS,
+);
+
+test.each([
+  ["on", true, STOPPED_RUN_RECORD_LIMIT_MS],
+  ["off", false, 9_000],
+] as const)(
+  "with the event stream %s, a run stopped over standard input as it sends gets its second signal in time",
+  async (_state, eventStream, delayMs) => {
+    const stdin = new PassThrough();
+    armStdinStopRequest({ [STOP_ON_STDIN_END_VARIABLE]: "1" }, () => stdin);
+    const terminated = vi.fn();
+    // How many second signals were out 1 ms before the delay, and at it.
+    const sent: number[] = [];
+    seams.atSend = () => {
+      seams.atSend = undefined;
+      process.on("SIGTERM", terminated);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      stdin.emit("error", new Error("closed"));
+      vi.advanceTimersByTime(delayMs - 1);
+      sent.push(terminated.mock.calls.length);
+      vi.advanceTimersByTime(1);
+      sent.push(terminated.mock.calls.length);
+      vi.useRealTimers();
+      process.off("SIGTERM", terminated);
+    };
+    release();
+    await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        fileSyncRuntime: { eventStream },
+      });
+      await settled;
+      expect(sent).toEqual([0, 1]);
+      // Each party exits once for the second signal and once for the first.
+      await exitCount(4);
+    }).finally(() => vi.useRealTimers());
+    expect(listeners()).toEqual(listenersBefore);
   },
   TEST_MS,
 );

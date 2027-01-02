@@ -53,12 +53,13 @@ import type { RunFailure } from "./runFailure";
 const LEAVE_THE_PAGE =
   "You can leave this page: the exchange keeps running. To stop it, go to the ";
 const LEAVE_A_STOPPING_RUN =
-  "You can leave this page: the exchange is stopping. Once it has stopped, " +
-  "you can download its exchange record ";
+  "You can leave this page: the exchange is stopping. If it saves an " +
+  "exchange record, you can download it ";
 const RECORD_HERE_OR_THERE = "here or on the ";
 /** For a run this screen only follows, whose failure offers no download. */
 const RECORD_THERE = "on the ";
 const START_PAGE = "start page";
+const ONCE_STOPPED = " once it has stopped.";
 
 /** The text of {@link ServerJobKeepOpen}.
  *
@@ -76,13 +77,15 @@ export function ServerJobKeepOpen({
   finishingRecord?: boolean | undefined;
   reattached?: boolean;
 }) {
+  const stopping = finishingRecord === true;
   return (
     <>
-      {finishingRecord === true
+      {stopping
         ? LEAVE_A_STOPPING_RUN +
           (reattached ? RECORD_THERE : RECORD_HERE_OR_THERE)
         : LEAVE_THE_PAGE}
-      <Link to="/">{START_PAGE}</Link>.
+      <Link to="/">{START_PAGE}</Link>
+      {stopping ? ONCE_STOPPED : "."}
     </>
   );
 }

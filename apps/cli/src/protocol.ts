@@ -2804,11 +2804,14 @@ export async function runProtocol(
     // cursor mid-row, so dropping it here is what puts the lines below on rows
     // of their own. doCleanup closes it again, idempotently.
     psiProgress.close();
-    // Before the close, which a stalled connection can hold for minutes.
-    if (sends.recordPending() !== undefined) {
-      emit((e) => e.finishingRecord());
-      putOffSecondSignal();
-    }
+    // Ahead of the wait on the close, which a stalled connection can hold for
+    // minutes. A run with no event stream tells nobody it is saving its record,
+    // so its second signal is not put off.
+    if (sends.recordPending() !== undefined)
+      emit((e) => {
+        e.finishingRecord();
+        putOffSecondSignal();
+      });
     try {
       log.info(`caught ${signal}, stopping`);
       offerExitAtOnceWhilePsiWorkersStop(psiWorkerExitWait);

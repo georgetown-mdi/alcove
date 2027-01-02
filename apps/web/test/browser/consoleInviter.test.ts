@@ -2717,9 +2717,9 @@ describe("console inviter run teardown and abandonment", () => {
     await expect
       .element(
         page.getByText(
-          "You can leave this page: the exchange is stopping. Once it has " +
-            "stopped, you can download its exchange record here or on the " +
-            "start page.",
+          "You can leave this page: the exchange is stopping. If it saves " +
+            "an exchange record, you can download it here or on the start " +
+            "page once it has stopped.",
         ),
       )
       .toBeVisible();
@@ -3551,8 +3551,9 @@ describe("console inviter re-attaches on a busy create", () => {
     await expect
       .element(
         page.getByText(
-          "You can leave this page: the exchange is stopping. Once it has " +
-            "stopped, you can download its exchange record on the start page.",
+          "You can leave this page: the exchange is stopping. If it saves " +
+            "an exchange record, you can download it on the start page once " +
+            "it has stopped.",
         ),
       )
       .toBeVisible();

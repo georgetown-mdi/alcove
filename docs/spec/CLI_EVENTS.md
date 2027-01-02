@@ -149,7 +149,7 @@ The words are `shownStepProgressText` over these fields (`packages/exchange/src/
 ### `finishingRecord`
 
 A signal stopped the run, which had begun to send, and the run goes on to close its connection and write its exchange record ([A run that is stopped](EXCHANGE_RECORD.md#a-run-that-is-stopped)).
-It is written on the first `SIGINT` or `SIGTERM`, before the close begins, and at most once.
+It is written on the first `SIGINT` or `SIGTERM`, without waiting for the connection to close, and at most once.
 A run that had not begun to send, one that writes no record (`--no-record`), and one whose record is already settled write none.
 It has no fields beyond `v` and `type`, and it does not promise a record: a second signal, or a record that cannot be built or written, still leaves none.
 The console gives a run that writes it longer before the second signal ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#cancellation-escalation)).
