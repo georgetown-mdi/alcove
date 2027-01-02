@@ -5090,6 +5090,23 @@ describe("prepareDataset: a file without a column the configuration sends", () =
     );
   });
 
+  test("says the separator may be different where the file read as one column", async () => {
+    const input = writeInput("ssn\tprogram\n123456789\tNorth\n");
+    const error = await refusal(sending("program"), input);
+    expect(error).toBeInstanceOf(OperatorConfigError);
+    expect(exitCodeForError(error)).toBe(64);
+    expect((error as Error).message).toBe(
+      `the CSV input ${input} lacks a column you send to your partner: ` +
+        "program. This input read as a single column with the delimiter in " +
+        "effect, so its fields may be separated by a different character: " +
+        "name your file's separator as the CSV delimiter, or name `detect` " +
+        "to take it from the file, and run again. Otherwise, run again with " +
+        "the file that has it. To stop sending it, set is_payload: false on " +
+        "its entry in the metadata block of " +
+        `${path.join(dir, "alcove.yaml")}.`,
+    );
+  });
+
   test("is refused for its separator where that is what hid the columns", async () => {
     const error = await refusal(
       sending("program"),

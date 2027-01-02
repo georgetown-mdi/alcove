@@ -130,16 +130,19 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     anchor: "fileWithoutSentColumns",
     raises: "OperatorConfigError",
     interpolates: [
+      "clause",
       'configFile ?? "the configuration"',
       "describeInputSource(input)",
       "entries",
       "missingSentColumnsPhrase(missing)",
+      "runAgain",
       "them",
     ],
     provenance:
       "The input and configuration paths are this party's own command line, " +
-      "and `missing` is names off its own metadata, as " +
-      "assertDeclaredPayloadColumnsPresent below records.",
+      "`missing` is names off its own metadata, as " +
+      "assertDeclaredPayloadColumnsPresent below records, and `clause` and " +
+      "`runAgain` are fixed copy that names no column.",
   },
   {
     file: "packages/linkage-terms/src/metadata.ts",
