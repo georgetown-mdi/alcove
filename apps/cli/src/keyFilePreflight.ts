@@ -18,6 +18,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import {
   accessListCommandFailure,
   ownerOnlyTempPath,
+  removeOwnerOnlyTemp,
   warnIfHardLinked,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
@@ -117,12 +118,9 @@ function sweepStaleProbes(folder: string): void {
     if (match === null) continue;
     const probe = pathInFolder(folder, name);
     try {
-      if (
-        match[1] !== undefined &&
-        Date.now() - fs.lstatSync(probe).mtimeMs < STALE_PROBE_TEMP_MS
-      )
-        continue;
-      fs.unlinkSync(probe);
+      if (match[1] === undefined) fs.unlinkSync(probe);
+      else if (Date.now() - fs.lstatSync(probe).mtimeMs >= STALE_PROBE_TEMP_MS)
+        removeOwnerOnlyTemp(probe);
     } catch {
       /* a concurrent run may have removed it first */
     }
@@ -398,7 +396,8 @@ export function preflightKeyFilePath(
   // Only once the parent exists: under a missing directory lstat fails ENOENT
   // before it measures the final component. The write's first act is on
   // `<name>.tmp.<pid>`, longer than the key's own name, so a name within a
-  // few bytes of the limit fits and its temp sibling does not.
+  // few bytes of the limit fits and its temp sibling does not. On macOS and
+  // Windows that is a folder, and the path checked is the file's in it.
   for (const name of [target, ownerOnlyTempPath(target)]) {
     try {
       fs.lstatSync(name);

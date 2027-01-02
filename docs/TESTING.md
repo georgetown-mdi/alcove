@@ -1298,7 +1298,7 @@ icacls $f
 # Inherited = False. Any other principal, or any Inherited = True rule, fails.
 ```
 
-This is what `writeFileOwnerOnly` and `createOwnerOnlyWriteStream` both produce: they run `icacls <file> /inheritance:r /grant:r "$me:(M)"`, which strips inheritance and replaces the DACL with the single owner Modify grant.
+This is what `writeFileOwnerOnly` and `createOwnerOnlyWriteStream` both produce: they run `icacls <file> /inheritance:r /grant:r "$me:(M)"`, which strips inheritance and replaces the DACL with the single owner Modify grant. The file is created in a folder narrowed the same way first ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#the-folder-a-temp-file-is-created-in)); no `<name>.tmp.<number>` folder may be left beside `$f`.
 
 **`createOwnerOnlyWriteStream`'s overwrite path drops a pre-existing foreign explicit ACE.** The stream writer narrows a fresh temp file and renames it onto the destination, so a foreign principal's explicit (non-inherited) grant left on a prior file at that path does not survive the overwrite. Seed such a grant on a stand-in file, overwrite it by writing a result CSV to the same path, and confirm the foreign grant is gone:
 

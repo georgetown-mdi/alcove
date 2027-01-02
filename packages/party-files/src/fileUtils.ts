@@ -547,11 +547,17 @@ export function accessListCommandFailure(err: Error): unknown {
 }
 
 // (M) includes the DELETE right MoveFileEx needs to rename a temp file into
-// place.
-function restrictAclToOwner(filePath: string, owner: string): void {
+// place. For a folder, (OI) gives a file created in it that entry and no other:
+// one that inherits nothing takes the process's default entries instead.
+function restrictAclToOwner(
+  targetPath: string,
+  owner: string,
+  kind: "file" | "folder",
+): void {
+  const rights = kind === "folder" ? "(OI)(M)" : "(M)";
   execFileSync(
     windowsProgramPath("icacls"),
-    [filePath, "/inheritance:r", "/grant:r", `${owner}:(M)`],
+    [targetPath, "/inheritance:r", "/grant:r", `${owner}:${rights}`],
     { stdio: "ignore", timeout: 5000 },
   );
 }
@@ -559,7 +565,7 @@ function restrictAclToOwner(filePath: string, owner: string): void {
 /** On Windows, narrow a just-created file's access list to the current user. */
 export function restrictNewFileToOwnerOnWindows(filePath: string): void {
   if (process.platform !== "win32") return;
-  restrictAclToOwner(filePath, whoami());
+  restrictAclToOwner(filePath, whoami(), "file");
 }
 
 /** Options for {@link writeFileOwnerOnly}. */
@@ -599,22 +605,84 @@ export function fsyncParentDir(filePath: string): void {
   }
 }
 
+/** The access a temp file is given before any content is written to it:
+ * owner-only, or `mode` with, where given, the owner and group of the file it
+ * replaces ({@link writeFileInPlace}). */
+type TempFileAccess =
+  | "owner-only"
+  | {
+      readonly mode: number;
+      readonly keepOwner?: { readonly uid: number; readonly gid: number };
+    };
+
 /**
- * The sibling temp path the atomic writers ({@link writeFileOwnerOnly},
- * {@link writeFileAtomic}, {@link createOwnerOnlyWriteStream}) create for
- * `destPath` in this process before renaming or linking it into place. The
- * key-file pre-flight checks this name too, since it is longer than
- * `destPath`'s own.
+ * Where a writer puts a file's content before it is moved into place. `entry`
+ * is `<destination>.tmp.<pid>`, beside the destination. `file` is the temp
+ * file: `entry` itself, or a file in the folder at `entry`
+ * ({@link createsTempFolder}).
+ */
+interface TempPaths {
+  readonly entry: string;
+  readonly file: string;
+}
+
+/** The temp file's name in its folder: one that no other program is likely to
+ * use, since it is what {@link removeTemp} deletes from a folder left there. */
+const TEMP_NAME_IN_FOLDER = "alcove.tmp";
+
+/**
+ * Whether a temp file is created in a folder of its own, already narrowed to
+ * this user: on macOS and Windows, where a new file takes access entries from
+ * the folder it is created in. On Linux the mode a file is created with is its
+ * whole access. {@link writeFileAtomic}'s file is not limited to its owner.
+ */
+function createsTempFolder(access: TempFileAccess): boolean {
+  if (access === "owner-only")
+    return process.platform === "darwin" || process.platform === "win32";
+  return process.platform === "darwin" && access.keepOwner !== undefined;
+}
+
+// Concatenated: path.join would resolve a `..` in the destination's path.
+function pathInTempFolder(folder: string): string {
+  return `${folder}${path.sep}${TEMP_NAME_IN_FOLDER}`;
+}
+
+function tempPathsFor(destPath: string, access: TempFileAccess): TempPaths {
+  const entry = `${destPath}.tmp.${process.pid}`;
+  return {
+    entry,
+    file: createsTempFolder(access) ? pathInTempFolder(entry) : entry,
+  };
+}
+
+/**
+ * The temp file {@link writeFileOwnerOnly} and
+ * {@link createOwnerOnlyWriteStream} create for `destPath` in this process
+ * before they move it into place. The key-file pre-flight checks this path
+ * too, since it is longer than `destPath`'s own.
  */
 export function ownerOnlyTempPath(destPath: string): string {
-  return `${destPath}.tmp.${process.pid}`;
+  return tempPathsFor(destPath, "owner-only").file;
+}
+
+/**
+ * Remove what an interrupted owner-only write left at `entry`, a
+ * `<destination>.tmp.<pid>` name: a file, or the folder with the temp file in
+ * it. A link there is removed and not followed, and nothing there is not an
+ * error. Throws where the removal fails, as for a folder that holds anything
+ * else.
+ */
+export function removeOwnerOnlyTemp(entry: string): void {
+  removeTemp({ entry, file: pathInTempFolder(entry) });
 }
 
 /**
  * Atomically write `content` to `destPath` with owner-only permissions: `0600`
  * on Unix, a restricted ACL (current user, inheritance stripped) on Windows.
- * Writes to a sibling temp file and renames so the destination is never
- * visible with wrong permissions, removing the temp file on any failure. With
+ * Writes to a temp file on the same volume and renames so the destination is
+ * never visible with wrong permissions, removing the temp file on any failure.
+ * On macOS and Windows the temp file is created in a folder already narrowed to
+ * this user, beside the destination. With
  * `exclusive`, the final step is an atomic create-if-absent that throws
  * ({@link FileExistsError}) rather than overwriting an existing file.
  *
@@ -785,19 +853,10 @@ function existingWriteTarget(filePath: string): string | undefined {
   }
 }
 
-/** The access a temp file is given before any content is written to it:
- * owner-only, or `mode` with, where given, the owner and group of the file it
- * replaces ({@link writeFileInPlace}). */
-type TempFileAccess =
-  | "owner-only"
-  | {
-      readonly mode: number;
-      readonly keepOwner?: { readonly uid: number; readonly gid: number };
-    };
-
-// The one write path behind writeFileOwnerOnly and writeFileAtomic. The
-// temp file sits in destPath's directory so the rename is a same-filesystem
-// (atomic) one, and its PID-qualified name keeps concurrent writers apart.
+// The one write path behind writeFileOwnerOnly and writeFileAtomic. The temp
+// file is in destPath's directory, or in a folder created there, so the rename
+// is a same-filesystem (atomic) one. Its name tells apart only writers with
+// different process ids: two containers, where each is process 1, share it.
 function writeFileThroughTemp(
   destPath: string,
   content: string,
@@ -805,10 +864,12 @@ function writeFileThroughTemp(
   exclusive: boolean,
 ): void {
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
-  const tmp = ownerOnlyTempPath(destPath);
-  removeStaleTemp(tmp);
+  const temp = tempPathsFor(destPath, access);
+  // Left by a crashed run: the exclusive create below makes a fresh file rather
+  // than reusing one whose permissions may not match.
+  removeTemp(temp);
   try {
-    const fd = createTempFile(tmp, destPath, access);
+    const fd = createTemp(temp, destPath, access);
     try {
       fs.writeFileSync(fd, content, "utf8");
       // Flush the data before the rename, so a power loss cannot leave the
@@ -819,32 +880,37 @@ function writeFileThroughTemp(
       closeBestEffort(fd);
     }
     // Known limitation: a narrow window remains between the exclusive create
-    // and the rename/link below, where a directory-writer could swap tmp for a
+    // and the rename/link below, where a directory-writer could swap temp for a
     // symlink and leave destPath a redirecting link. It leaks nothing -- the
-    // content was written into the real tmp inode -- and the next write heals
+    // content was written into the real temp inode -- and the next write heals
     // it. Closing it needs renameat2(RENAME_NOREPLACE)/O_TMPFILE, which Node's
     // fs does not expose.
-    if (exclusive) linkIntoPlace(tmp, destPath);
-    else {
-      fs.renameSync(tmp, destPath);
-      fsyncParentDir(destPath);
-    }
+    if (exclusive) linkIntoPlace(temp, destPath);
+    else renameIntoPlace(temp, destPath);
   } catch (err) {
     // A caller cannot remove the temp file itself: it does not know the
     // pid-qualified name. When the failure was the exclusive open refusing a
     // symlink planted at the temp path, this removes that link itself (unlink
     // never follows it, so the link's target is untouched).
-    removeBestEffort(tmp);
+    removeTempBestEffort(temp);
     throw err;
   }
+}
+
+// The emptied folder goes before the flush, which then covers both changes to
+// destPath's directory.
+function renameIntoPlace(temp: TempPaths, destPath: string): void {
+  fs.renameSync(temp.file, destPath);
+  if (temp.entry !== temp.file) removeTempBestEffort(temp);
+  fsyncParentDir(destPath);
 }
 
 // Create-if-absent: linkSync fails if destPath exists, where renameSync would
 // replace it. The link shares the temp file's mode and ACL, so destPath has
 // its final access the instant it appears.
-function linkIntoPlace(tmp: string, destPath: string): void {
+function linkIntoPlace(temp: TempPaths, destPath: string): void {
   try {
-    fs.linkSync(tmp, destPath);
+    fs.linkSync(temp.file, destPath);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     // CreateHardLink can report EPERM rather than EEXIST when the target
@@ -857,7 +923,7 @@ function linkIntoPlace(tmp: string, destPath: string): void {
   }
   // destPath is the authoritative copy. A temp name this cannot remove is a
   // second name for it, which only a later run with the same process id clears.
-  removeBestEffort(tmp);
+  removeTempBestEffort(temp);
   // A create-if-absent write either creates the file or fails, so a failed
   // directory flush removes the entry just linked before it propagates.
   try {
@@ -871,21 +937,27 @@ function linkIntoPlace(tmp: string, destPath: string): void {
 // The temp files a streamed write has open. The writers above need no entry:
 // each creates its temp file and places or removes it in one synchronous call,
 // which no signal handler can run inside.
-const openTempPaths = new Set<string>();
+const openTemps = new Set<TempPaths>();
 
 /** How long {@link removeOpenTempFiles} waits: an arbitrary working value. */
 const OPEN_TEMP_REMOVAL_LIMIT_MS = 1_000;
 
 const REMOVE_AND_NOTIFY = `
-const { paths, state } = require("node:worker_threads").workerData;
-paths.forEach((path, index) => {
-  let outcome = 1;
+const { temps, state } = require("node:worker_threads").workerData;
+const { rmdirSync, unlinkSync } = require("node:fs");
+const isGoneAfter = (remove, path) => {
   try {
-    require("node:fs").unlinkSync(path);
+    remove(path);
   } catch (error) {
-    if (error.code !== "ENOENT") outcome = 2;
+    return error.code === "ENOENT";
   }
-  Atomics.store(state, index + 1, outcome);
+  return true;
+};
+temps.forEach(({ entry, file }, index) => {
+  const removed =
+    isGoneAfter(unlinkSync, file) &&
+    (entry === file || isGoneAfter(rmdirSync, entry));
+  Atomics.store(state, index + 1, removed ? 1 : 2);
 });
 Atomics.store(state, 0, 1);
 Atomics.notify(state, 0);
@@ -896,6 +968,7 @@ const REMOVAL_OUTCOMES = ["unconfirmed", "removed", "failed"] as const;
 
 /** What became of one temp file {@link removeOpenTempFiles} was to remove. */
 export interface OpenTempRemoval {
+  /** The temp file, or the folder made for it: what there is to delete. */
   path: string;
   /** `unconfirmed`: not known within the limit, so the file may be there. */
   outcome: (typeof REMOVAL_OUTCOMES)[number];
@@ -914,13 +987,13 @@ export interface OpenTempRemoval {
  * can place its file; the caller must end the process without yielding.
  */
 export function removeOpenTempFiles(): OpenTempRemoval[] {
-  if (openTempPaths.size === 0) return [];
-  const paths = [...openTempPaths];
-  const state = new Int32Array(new SharedArrayBuffer(4 * (paths.length + 1)));
+  if (openTemps.size === 0) return [];
+  const temps = [...openTemps];
+  const state = new Int32Array(new SharedArrayBuffer(4 * (temps.length + 1)));
   try {
     new Worker(REMOVE_AND_NOTIFY, {
       eval: true,
-      workerData: { paths, state },
+      workerData: { temps, state },
       // Without this process's preloads, which could hold the thread up.
       env: {},
       execArgv: [],
@@ -929,20 +1002,91 @@ export function removeOpenTempFiles(): OpenTempRemoval[] {
   } catch {
     /* best-effort: where no thread can start, the files stay */
   }
-  openTempPaths.clear();
-  return paths.map((path, index) => ({
-    path,
+  openTemps.clear();
+  return temps.map(({ entry }, index) => ({
+    path: entry,
     outcome: REMOVAL_OUTCOMES[Atomics.load(state, index + 1)]!,
   }));
 }
 
-// Remove a stale temp file a crashed run left, so the exclusive create makes
-// a fresh file rather than reusing one whose permissions may not match.
-function removeStaleTemp(tmp: string): void {
+// Remove whatever is at temp's path. A folder there loses the temp file, then
+// goes only if that emptied it. A link is removed itself and not followed.
+// Limit: a party that can write to the destination's directory can put a link
+// there between the look and the unlink, which then removes a file of
+// TEMP_NAME_IN_FOLDER's name elsewhere.
+function removeTemp({ entry, file }: TempPaths): void {
+  if (entry !== file && isFolderItself(entry)) {
+    unlinkIfPresent(file);
+    fs.rmdirSync(entry);
+  } else unlinkIfPresent(entry);
+}
+
+// False for a link to a folder, and where the look fails: the unlink that
+// follows then reports why.
+function isFolderItself(entry: string): boolean {
   try {
-    fs.unlinkSync(tmp);
+    return fs.lstatSync(entry).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function unlinkIfPresent(filePath: string): void {
+  try {
+    fs.unlinkSync(filePath);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+}
+
+// Create the temp file, in a folder narrowed first where its access takes one
+// (createsTempFolder), and return its descriptor. The file is then created with
+// no entry for another account. A failure removes the folder too.
+function createTemp(
+  temp: TempPaths,
+  destPath: string,
+  access: TempFileAccess,
+): number {
+  // whoami gives the domain-qualified name icacls needs; resolved before the
+  // creates so a whoami failure leaves nothing on disk.
+  const windowsOwner =
+    access === "owner-only" && process.platform === "win32"
+      ? whoami()
+      : undefined;
+  if (temp.entry === temp.file)
+    return createTempFile(temp.file, destPath, access, windowsOwner);
+  // Not recursive, so anything at the name refuses it, a link included.
+  fs.mkdirSync(temp.entry, { mode: 0o700 });
+  try {
+    if (windowsOwner !== undefined)
+      narrowOrRefuse(temp.entry, windowsOwner, "folder", destPath);
+    else
+      stripExtendedAcls(temp.entry, {
+        symlinks: "do-not-follow",
+        reportedPath: destPath,
+      });
+    return createTempFile(temp.file, destPath, access, windowsOwner);
+  } catch (err) {
+    removeTempBestEffort(temp);
+    throw err;
+  }
+}
+
+/** {@link restrictAclToOwner}, with a failure as the refusal to write
+ * `destPath`. */
+function narrowOrRefuse(
+  targetPath: string,
+  owner: string,
+  kind: "file" | "folder",
+  destPath: string,
+): void {
+  try {
+    restrictAclToOwner(targetPath, owner, kind);
+  } catch (err) {
+    const message = aclRestrictFailureMessage(destPath);
+    const refusal = new Error(message.text);
+    aclRestrictCommandFailures.set(refusal, err);
+    throw keepOperatorSuppliedText(refusal, message);
   }
 }
 
@@ -953,27 +1097,23 @@ function createTempFile(
   tmp: string,
   destPath: string,
   access: TempFileAccess,
+  windowsOwner: string | undefined,
 ): number {
-  if (access === "owner-only" && process.platform === "win32") {
-    // whoami gives the domain-qualified name icacls needs; resolved before the
-    // create so a whoami failure leaves nothing on disk. The empty file's
-    // inherited ACEs expose only its existence until narrowed, and the content
-    // goes through this same descriptor: Node maps a truncating reopen
-    // (O_TRUNC without O_CREAT) to TRUNCATE_EXISTING, which fails EINVAL here.
-    const owner = whoami();
+  if (windowsOwner !== undefined) {
+    // Narrowed itself too, so that its one entry is its own and not one the
+    // move could recompute. The content goes through this same descriptor: Node
+    // maps a truncating reopen (O_TRUNC without O_CREAT) to TRUNCATE_EXISTING,
+    // which fails EINVAL here.
     const fd = fs.openSync(
       tmp,
       fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
     );
     try {
-      restrictAclToOwner(tmp, owner);
+      narrowOrRefuse(tmp, windowsOwner, "file", destPath);
     } catch (err) {
       closeBestEffort(fd);
       removeBestEffort(tmp);
-      const message = aclRestrictFailureMessage(destPath);
-      const refusal = new Error(message.text);
-      aclRestrictCommandFailures.set(refusal, err);
-      throw keepOperatorSuppliedText(refusal, message);
+      throw err;
     }
     return fd;
   }
@@ -1059,6 +1199,14 @@ function removeBestEffort(filePath: string): void {
   }
 }
 
+function removeTempBestEffort(temp: TempPaths): void {
+  try {
+    removeTemp(temp);
+  } catch {
+    /* best-effort: a failed removal leaves the temp file in place */
+  }
+}
+
 function closeBestEffort(fd: number): void {
   try {
     fs.closeSync(fd);
@@ -1072,7 +1220,7 @@ function closeBestEffort(fd: number): void {
  * equivalent of {@link writeFileOwnerOnly} for a large, incrementally written
  * output. Returns an `fs.WriteStream` the caller writes rows to and closes.
  *
- * The rows go to the sibling temp file {@link ownerOnlyTempPath} names,
+ * The rows go to the temp file {@link ownerOnlyTempPath} names,
  * created as {@link writeFileOwnerOnly} creates its own and made owner-only
  * (`0600` on Unix; a restricted ACL on Windows) before any row is written.
  * Closing a stream that finished (`end()`) flushes the temp file's data,
@@ -1085,10 +1233,10 @@ function closeBestEffort(fd: number): void {
  * docs/spec/CREDENTIAL_STORAGE.md#result-csv-output.
  */
 export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
-  const tmp = ownerOnlyTempPath(destPath);
-  removeStaleTemp(tmp);
-  const fd = createTempFile(tmp, destPath, "owner-only");
-  openTempPaths.add(tmp);
+  const temp = tempPathsFor(destPath, "owner-only");
+  removeTemp(temp);
+  const fd = createTemp(temp, destPath, "owner-only");
+  openTemps.add(temp);
   // The stream's own close step is where the temp file is placed: `flush`
   // fsyncs the descriptor before it runs, so the data is durable before the
   // rename, as in writeFileOwnerOnly. Node requires `fsync` here under
@@ -1113,21 +1261,20 @@ export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
       fs.close(closingFd, (closeErr) => {
         try {
           if (closeErr) throw closeErr;
-          if (stream.writableFinished && !syncFailed) {
-            fs.renameSync(tmp, destPath);
-            fsyncParentDir(destPath);
-          } else removeBestEffort(tmp);
+          if (stream.writableFinished && !syncFailed)
+            renameIntoPlace(temp, destPath);
+          else removeTempBestEffort(temp);
           callback(null);
         } catch (err) {
-          removeBestEffort(tmp);
+          removeTempBestEffort(temp);
           callback(err as NodeJS.ErrnoException);
         } finally {
-          openTempPaths.delete(tmp);
+          openTemps.delete(temp);
         }
       });
     },
   };
-  const stream = fs.createWriteStream(tmp, {
+  const stream = fs.createWriteStream(temp.file, {
     fd,
     encoding: "utf8",
     autoClose: true,

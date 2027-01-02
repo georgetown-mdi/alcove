@@ -651,12 +651,12 @@ describe("the doctor credentials directory's and file's extended ACL", () => {
   test.skipIf(process.platform === "win32")(
     "the work directory is stripped before the credentials file exists, and the password through the owner-only writer's temp path",
     async () => {
-      // Two strips in the order the run makes them: the directory at `mkdtemp`,
-      // before anything is created in it, and then the writer's own on Alcove's
-      // temp path, before the password is written -- the writer strips between its
-      // fchmod and its write. Both have -h: each entry is one Alcove created
-      // itself, so a symlink at it is a plant, and following it would clear an
-      // unrelated ACL while the password landed under one that still stood.
+      // The strips in the order the run makes them: the directory at `mkdtemp`,
+      // before anything is created in it, and then the writer's own on its temp
+      // folder and on the temp file in it, before the password is written. All
+      // have -h: each entry is one Alcove created itself, so a symlink at it is a
+      // plant, and following it would clear an unrelated ACL while the password
+      // landed under one that still stood.
       const commands = recordAclStripCommands();
       let authFile: string | undefined;
 
@@ -673,6 +673,7 @@ describe("the doctor credentials directory's and file's extended ACL", () => {
       expect(commands).toEqual([
         ["/bin/chmod", "-h", "-N", path.dirname(authFile as string)],
         ["/bin/chmod", "-h", "-N", `${authFile}.tmp.${process.pid}`],
+        ["/bin/chmod", "-h", "-N", `${authFile}.tmp.${process.pid}/alcove.tmp`],
       ]);
     },
   );

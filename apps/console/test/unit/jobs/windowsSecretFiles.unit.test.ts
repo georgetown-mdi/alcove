@@ -77,15 +77,24 @@ function asConsole(pid: number, work: () => void): void {
   }
 }
 
-/** The file `run` was given was empty as its access list was narrowed to one
- * account. */
-function expectNarrowedWhileEmpty(run: IcaclsRun): void {
-  expect(run.bytes).toBe(0);
-  expect(run.options).toEqual([
-    "/inheritance:r",
-    "/grant:r",
-    expect.stringMatching(/^\S+:\(M\)$/),
+/** `runs` narrowed to one account the folder the file at a path that starts
+ * with `destination` was created in, and then that file, each while empty. */
+function expectNarrowedWhileEmpty(
+  runs: Array<IcaclsRun>,
+  destination: string,
+): void {
+  const narrowed = (kind: IcaclsRun["kind"], grant: RegExp) => ({
+    kind,
+    held: 0,
+    options: ["/inheritance:r", "/grant:r", expect.stringMatching(grant)],
+  });
+  expect(runs).toMatchObject([
+    narrowed("folder", /^\S+:\(OI\)\(M\)$/),
+    narrowed("file", /^\S+:\(M\)$/),
   ]);
+  const [folder, file] = runs;
+  expect(folder.target.startsWith(destination)).toBe(true);
+  expect(path.dirname(file.target)).toBe(folder.target);
 }
 
 describe("the credential folder on Windows", () => {
@@ -182,10 +191,7 @@ describe("the credential folder on Windows", () => {
     expect(fs.readFileSync(kept, "utf8")).toBe("secret");
     expect(fs.existsSync(unnamed)).toBe(false);
     // The record beside it is this account's alone too.
-    const runs = icaclsRuns();
-    expect(runs).toHaveLength(1);
-    expect(runs[0].file.startsWith(`${kept}.`)).toBe(true);
-    expectNarrowedWhileEmpty(runs[0]);
+    expectNarrowedWhileEmpty(icaclsRuns(), `${kept}.`);
   });
 
   test("a console of another account counts as running", () => {
@@ -299,10 +305,7 @@ describe("the credential folder on Windows", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("hunter2");
     expect(path.dirname(file)).toBe(own);
     expect(fs.readdirSync(own)).toEqual([path.basename(file)]);
-    const runs = icaclsRuns();
-    expect(runs).toHaveLength(1);
-    expect(runs[0].file.startsWith(file)).toBe(true);
-    expectNarrowedWhileEmpty(runs[0]);
+    expectNarrowedWhileEmpty(icaclsRuns(), file);
   });
 
   test("a credential whose access list cannot be narrowed is not kept", () => {
@@ -382,9 +385,7 @@ test("a run's files have their access lists narrowed before they are written", a
   const file = writeJobFile(workdir, ".alcove.key", "secret");
   expect(fs.readFileSync(file, "utf8")).toBe("secret");
   expect(fs.readdirSync(workdir)).toEqual([".alcove.key"]);
-  const runs = icaclsRuns();
-  expect(runs).toHaveLength(1);
-  expectNarrowedWhileEmpty(runs[0]);
+  expectNarrowedWhileEmpty(icaclsRuns(), file);
 });
 
 describe("the alcove.yaml of a console's invitation", () => {
@@ -396,10 +397,7 @@ describe("the alcove.yaml of a console's invitation", () => {
     const file = path.join(root, "alcove.yaml");
     expect(fs.readFileSync(file, "utf8")).toBe(CONFIG);
     expect(fs.readdirSync(root)).toEqual(["alcove.yaml"]);
-    const runs = icaclsRuns();
-    expect(runs).toHaveLength(1);
-    expect(runs[0].file.startsWith(file)).toBe(true);
-    expectNarrowedWhileEmpty(runs[0]);
+    expectNarrowedWhileEmpty(icaclsRuns(), file);
   });
 
   test("is not kept where its access list cannot be narrowed", () => {
@@ -469,10 +467,7 @@ console.log('{"version":1,"otherTerms":[],"stated":[]}');
     const { kind, given, left } = await runOnUpdate();
     expect(kind).toBe(succeeded);
     expect(given?.update).toBe("the update");
-    const runs = icaclsRuns();
-    expect(runs).toHaveLength(1);
-    expect(runs[0].file.startsWith(given!.file)).toBe(true);
-    expectNarrowedWhileEmpty(runs[0]);
+    expectNarrowedWhileEmpty(icaclsRuns(), given!.file);
     expect(left).toEqual([]);
   });
 

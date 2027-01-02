@@ -48,7 +48,9 @@ auditors and implementors.
 ## POSIX write discipline
 
 The CLI writes `.alcove.key` with mode `0600` (owner-read-only). The write goes
-to a sibling temp file created on an exclusive, non-following descriptor
+to a temp file, beside the destination on Linux and in
+[a folder of its own](#the-folder-a-temp-file-is-created-in) there on macOS and
+Windows, created on an exclusive, non-following descriptor
 (`O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW`) whose mode is set on the descriptor
 before any content is written, then atomically renamed into place, mirroring the
 Windows create-then-restrict discipline below: a symlink planted at the temp
@@ -56,7 +58,8 @@ path cannot redirect the write to another file.
 
 A process killed between the temp file's creation and the last step leaves it,
 owner-only, as `<name>.tmp.<process id>` beside the key file or signing identity
-it was for. A later run removes it only where its process id is the same, as in
+it was for; on macOS and Windows that name is the folder's, with the temp file
+inside. A later run removes it only where its process id is the same, as in
 a plain `docker run`. A create-if-absent write (below) into a folder that allows
 creating a file but not deleting one leaves it too, without a message.
 
@@ -155,6 +158,74 @@ Windows sections below scope what holds away from Linux: on macOS the ordering
 survives process death but not necessarily a true power loss, and on Windows the
 directory flush is unreachable.
 
+## The folder a temp file is created in
+
+On macOS and Windows a new file takes access entries from the folder it is
+created in, beside or in place of what the create asks for. There the owner-only
+temp file is created in a folder that passes on no other account's entry:
+
+1. What an earlier run with the same process id left at
+   `<destination>.tmp.<pid>` is removed.
+2. A folder is created at that name, in the destination's own directory, with
+   mode `0700`. The create is not recursive, so anything at the name refuses it,
+   a symlink included.
+3. The folder is narrowed to the current user while it is empty: on macOS its
+   extended ACL is deleted ([macOS extended-ACL
+   strip](#macos-extended-acl-strip)), and on Windows its inherited entries are
+   removed and the current user is granted Modify with an entry that files
+   created in it inherit, `(OI)(M)`.
+4. The temp file, `alcove.tmp`, is created in it, exclusively, and is then given
+   its own mode and access list as the sections on each platform state. It has no
+   entry for another account from the moment it is created.
+5. The content is written and flushed, and the file is renamed or linked from the
+   folder to the destination. The folder is in the destination's directory, so
+   the move stays on one volume and is atomic as a rename beside it is.
+6. The emptied folder is removed, and then, on macOS, the destination's
+   directory is flushed.
+
+On macOS this covers every owner-only file and the edit of an `alcove.yaml` in
+place, and on Windows every owner-only file, which an edited `alcove.yaml` is
+there. `writeFileAtomic`, whose file is not limited to its owner, creates its
+temp file beside the destination on every platform. On Linux every temp file is
+created beside its destination and no folder is made: the mode a file is created
+with is its whole access there.
+
+**A failure or an ended run.** A failure at any step removes the temp file and
+the folder before it is raised. A run that ends between two steps leaves the
+folder, empty or with the temp file in it, under the name a temp file has on
+Linux. A later write of that destination with the same process id removes it.
+The [key-file pre-flight](#writable-and-readable-parent-pre-flight) removes one
+its own probe left, and the console's sweep one a pasted credential's write left
+([SERVER_JOB_CONNECTIONS.md](SERVER_JOB_CONNECTIONS.md#keeping-a-pasted-credential)).
+
+**What the removal deletes.** From a folder at the name, only an entry called
+`alcove.tmp`, and then the folder if it is empty. A folder that holds anything
+else stays, and refuses the write. A symlink at either name is deleted and not
+followed. A file at the folder's name, which an earlier version of Alcove left,
+is deleted as before.
+
+Stated limits:
+
+- The removal looks at the name and then acts on it, and the temp file is created
+  by its path, since Node's `fs` has no call relative to an open folder. A party
+  with write permission on the destination's directory can replace the folder with
+  a symlink in between. An `alcove.tmp` in the folder the symlink names is then
+  the file removed, or the temp file is created there, still exclusively and
+  narrowed before any content is written. What bounds it is what bounds the window
+  [POSIX write discipline](#posix-write-discipline) records.
+- Two processes with one process id share a temp name. Each container's Alcove is
+  process 1, so two containers writing one file do. The rule that runs of one
+  exchange must not overlap ([CLI.md](../CLI.md#runs-that-overlap-and-runs-that-wait))
+  already excludes that.
+- A file another program puts in a folder left by an ended run, such as the
+  `.DS_Store` of a folder opened in the macOS Finder, keeps that folder from being
+  removed. A write of the same destination by a process with the same id is then
+  refused until the folder is deleted by hand.
+- The construction was not run on macOS or Windows when it was written
+  (2027-01-02). The nightly platform workflow
+  (`.github/workflows/nightly_platform.yaml`) runs the tests that read a temp
+  file's access list as it is created, on both.
+
 ## Rewriting the configuration in place
 
 Every command that edits an existing `alcove.yaml` writes it through one writer
@@ -166,9 +237,9 @@ writer keeps what the operator set on the file:
 
 - **A symlink is written through.** The path is resolved, every link followed,
   to the file it names, and that file is replaced by the construction above: a
-  temp file created in that file's own directory and renamed onto it. The link
-  is left in place. A link naming nothing is refused, and nothing is created
-  where it points.
+  temp file created in that file's own directory, or in the folder made there,
+  and renamed onto it. The link is left in place. A link naming nothing is
+  refused, and nothing is created where it points.
 - **The mode is kept and gains no bit.** The temp file is created `0600`, given
   the owner and group of the file it replaces where this user may set them --
   any owner and group as root, and otherwise a group this user is in -- and then
@@ -226,8 +297,8 @@ regenerates.
 
 - **A symlink is written through.** The path is resolved, every link followed,
   to the file it names, and that file is replaced by the construction above: a
-  temp file created in that file's own directory and renamed onto it. The link
-  is left in place.
+  temp file created in that file's own directory, or in the folder made there,
+  and renamed onto it. The link is left in place.
 - **The file stays owner-only.** The temp file is created as every owner-only
   temp file is: mode `0600` on POSIX, its extended ACL cleared on macOS, and an
   access list narrowed to the current user on Windows. The rename gives the
@@ -366,7 +437,10 @@ fresh inode that still inherits the directory's ACEs.
 Each writer therefore clears the file's extended ACL at the point where it
 enforces the mode, on macOS alone: `execFileSync("/bin/chmod", [...flags, "-N",
 file])`, run on the temp file after its `fchmod` and before any content is
-written.
+written. The owner-only writers run it first on
+[the folder](#the-folder-a-temp-file-is-created-in) the temp file is created in,
+so that the file inherits no entry. The file's own strip stays, so that neither
+depends on the other.
 `-N` deletes the ACL entirely -- on an artifact Alcove writes, no ACE is
 intended, so the mode is meant to be the file's whole access story. There is no
 `--` separator: macOS's `chmod` has none and fails trying to open it as a file
@@ -400,7 +474,7 @@ content lands in:
 
 | Call site | Flags | Why |
 | --------- | ----- | --- |
-| Temp-file writers (`writeFileOwnerOnly`, `rewriteFileOwnerOnly`, `writeFileInPlace`, `writeFileAtomic`, and the result CSV's `createOwnerOnlyWriteStream`) | `-h -N` | The path is Alcove's own temp path, opened with `O_EXCL` and `O_NOFOLLOW`; a symlink at it is one planted in the create window. `-h` acts on the named entry, so following one cannot redirect the strip onto another file's ACL while the content goes to the temp file. |
+| Temp-file writers (`writeFileOwnerOnly`, `rewriteFileOwnerOnly`, `writeFileInPlace`, `writeFileAtomic`, and the result CSV's `createOwnerOnlyWriteStream`) | `-h -N` | The path is Alcove's own temp path, a folder made by a create that refuses an existing entry or a file opened with `O_EXCL` and `O_NOFOLLOW`; a symlink at it is one planted in the create window. `-h` acts on the named entry, so following one cannot redirect the strip onto another file's ACL while the content goes to the temp file. |
 | `--log-file` descriptor (`configureLogFile`) | `-N` | The path is an operator-supplied flag value, opened for appending without `O_NOFOLLOW` -- an exclusive create is tried first only to learn whether the run created the file, and an existing entry is then opened `"a"` -- so a symlink there is followed and the lines land in its target. `chmod` resolves the path for the same reason: acting on the link node would clear an ACL that governs nothing while the lines landed in a target whose ACEs still stood. Because the strip re-resolves the path rather than acting on the open descriptor -- Node's `fs` exposes no fd-based ACL API -- a path swapped between the open and the strip aims the two at different files. |
 | `doctor probe` work directory (`runProbe`) | `-h -N` | The path is one `mkdtemp` created itself, so a symlink at it is one planted in the window after that create. `-h` acts on the named entry, so following one cannot clear an unrelated directory's ACL while the credentials file is created under an inheritable ACE that still stands. |
 
@@ -542,7 +616,8 @@ What that `cause` discloses is Node's own text for the failure, in one of two
 forms. A child that ran to completion untimed renders
 `Command failed: /bin/chmod <flags> <operand>`, so the whole command line
 reaches the operator -- and for the temp-file writers the operand is the temp
-path, `<destination>.tmp.<pid>`. A spawn failure and both timeout shapes render
+path, `<destination>.tmp.<pid>` or the file in the folder there. A spawn
+failure and both timeout shapes render
 `spawnSync /bin/chmod <errno>` instead, naming the binary and no operand. The
 temp path is Alcove's own construction and holds no content when the strip
 refuses, and the refusal message already names the destination it derives from,
@@ -603,14 +678,18 @@ writes with. In order:
    exists: under a missing directory the lookup fails `ENOENT` before it
    measures the final component, so step 3 alone passes an over-long name
    there. The temp name's final component is longer than the key's own, so a
-   name within a few bytes of the limit fits and would fail at the write.
+   name within a few bytes of the limit fits and would fail at the write. On
+   macOS and Windows the path examined is the temp file's in the folder of that
+   name, `<name>.tmp.<pid>/alcove.tmp`, so a path within a few bytes of the
+   system's limit on a whole path is rejected too.
 7. **An empty probe file is written through the save's own writer**
    (`writeFileOwnerOnly`) and then removed. An access check is not enough:
    `access()` reports only the read-only attribute on Windows and can misreport
    under Linux capabilities such as `CAP_DAC_OVERRIDE`.
-   - The probe takes each step the save takes: the exclusive create of the temp
-     file, its owner-only mode, the macOS access-list strip or the Windows
-     `icacls` narrowing, the file's flush, the rename or link into place, and on
+   - The probe takes each step the save takes: the temp file's folder on macOS
+     and Windows, the exclusive create of the temp file, its owner-only mode, the
+     macOS access-list strip or the Windows `icacls` narrowing of each, the file's
+     flush, the rename or link into place, and on
      POSIX the parent directory's flush.
    - The probe is put in place with a hard link only where the run's next save
      is exclusive: an online `invite` or `accept`, and the
@@ -633,9 +712,9 @@ writes with. In order:
      foreseen) is refused as a parent that could not be checked, with what
      failed and the remedy to run the command again and, if it fails again, to
      correct that cause or choose a key file path in another folder.
-   - The probe is named `.alcove-write-probe-<pid>-<8 hex>`, and its temp file
-     has `.tmp.<pid>` after that. Both are removed whether or not the probe
-     passes. A probe left by an interrupted run is swept first, its temp file
+   - The probe is named `.alcove-write-probe-<pid>-<8 hex>`, and its temp file,
+     or the folder that file is in, has `.tmp.<pid>` after that. Both are
+     removed whether or not the probe passes. A probe left by an interrupted run is swept first, its temp file
      only once it was last modified at least 60 seconds ago, since a concurrent
      run's probe fails if its temp file is removed. That age is an arbitrary
      working value. Every failure of the sweep is ignored as cosmetic.
@@ -662,8 +741,9 @@ The Windows statements in this section (the `icacls` narrowing, the load-time ch
 
 The CLI and the console start `icacls`, `whoami` and PowerShell by their full paths under the `System32` folder of `%SystemRoot%`, or of `C:\Windows` where that variable is unset, not a full path with its drive or network share, or a `\\?\` or `\\.\` path (`packages/party-files/src/windowsPrograms.ts`), and never by a bare name.
 
-The CLI enforces ACLs on write: it creates an empty placeholder file, narrows
-its ACL with `icacls /inheritance:r /grant:r` to grant Modify (`M`) to the
+The CLI enforces ACLs on write: in
+[a folder narrowed first](#the-folder-a-temp-file-is-created-in), it creates an
+empty placeholder file, narrows its ACL with `icacls /inheritance:r /grant:r` to grant Modify (`M`) to the
 current user only, then writes the token into the already-protected file. The
 entries `/inheritance:r` removes are the inherited ones -- the default
 `BUILTIN\Users` read is the entry it exists for -- and explicit entries stay;
@@ -675,7 +755,11 @@ an inheritable grant receives every entry as inherited (measured on the same
 runner; the `icacls` fixture in the load-check tests is that listing), which
 is the case the narrowing exists for. If the `icacls` call fails (for example
 in a restricted container environment), the placeholder is deleted and an
-error is raised; no key material is written.
+error is raised; no key material is written. The folder is narrowed with the
+same command line, its grant `(OI)(M)` in place of `(M)`, and a failure there is
+the same refusal. A placeholder created in it inherits that one entry. The
+placeholder is narrowed all the same, so that its entry is its own once it is
+moved: what Windows does to an inherited entry at a move was not measured.
 
 A `--log-file` the run creates is narrowed by the same `icacls` command line,
 on the path, while the append descriptor the run will write through is held
@@ -684,6 +768,12 @@ the narrowing. If it fails, the descriptor is released, the empty file removed,
 and the open refused as a usage error (exit 64) before any exchange work begins.
 An existing log file is appended to with the access list it already has.
 A log file created through a dangling symlink is opened by the fallback path and keeps its inherited Windows ACL, though the POSIX mode still applies.
+
+**Limit: a new `--log-file` is not created in a narrowed folder.** On macOS and
+Windows it is created at its own path and then narrowed, so an account that
+opened it in that moment, which an entry inherited from its folder can allow,
+can read the lines written later. Name a log file in a folder that grants no
+other account access.
 
 Owner-only on Windows means the owner plus two well-known principals, SYSTEM
 (`S-1-5-18`) and `BUILTIN\Administrators` (`S-1-5-32-544`), which the narrowing
@@ -814,14 +904,15 @@ The matched-records CSV that `alcove exchange` writes to an output path -- the
 most sensitive artifact the tool produces -- is created owner-only on the same
 principle as the key file: `0600` on Unix and an `icacls`-narrowed ACL on
 Windows, applied before any rows are written, so the output is not left world- or
-group-readable by an inherited umask. On Windows the ACL is narrowed on a
-fresh file, so no inherited or foreign ACE survives; on macOS the [extended-ACL
-strip](#macos-extended-acl-strip) above clears a directory-inherited ACE that
-the `0600` mode would not, before any row is written.
+group-readable by an inherited umask. On macOS and Windows the file is created in
+[a folder already narrowed to the current
+user](#the-folder-a-temp-file-is-created-in), so it has no inherited entry for
+another account, and its own access list is then narrowed before any row is
+written.
 
 **The rows go to a temp file that is renamed onto the output path.** The
 result set may be large, so its rows are streamed rather than buffered, into
-the sibling temp file the credential writers use, created the same way. On
+the temp file the credential writers use, created the same way. On
 POSIX that is an exclusive, non-following create
 (`O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW`), the mode forced to exactly
 `0600` on that descriptor, and the extended-ACL strip of the temp path,
@@ -843,9 +934,9 @@ run that ends during this write has them.
 - **`SIGINT` or `SIGTERM`.** The result, where its write completes within 3
   seconds of the signal or before the connection has closed. Otherwise no temp
   file, and the output path as it was: the run says that the result was not
-  saved, removes the temp file, and ends, on a second signal too. It waits at
-  most 1 second for the removal; in a folder that does not respond by then, the
-  temp file stays, as after a kill. Where the removal failed, or was not
+  saved, removes the temp file, with its folder on macOS and Windows, and ends,
+  on a second signal too. It waits at most 1 second for the removal; in a
+  folder that does not respond by then, the temp file stays, as after a kill. Where the removal failed, or was not
   confirmed in that second, the run then logs one line at error level for each
   such file, with its full path, that says to delete it. `process.exit` would wait for a write inside
   a system call, so the run replaces its process image, as with [a busy PSI
@@ -858,7 +949,8 @@ run that ends during this write has them.
   a call does not return. With the main thread blocked on that FIFO, the process
   was still there 13 s after the first of two signals, until `SIGKILL`.
 - **The process is killed, or the power fails.** `<result>.csv.tmp.<process id>`
-  stays in the output folder, owner-only, with the rows written so far. No later
+  stays in the output folder, owner-only, with the rows written so far; on macOS
+  and Windows it is a folder with the temp file in it. No later
   run removes it, because the result's name differs each run.
 
 **What already holds the output path is replaced, not written through.** The

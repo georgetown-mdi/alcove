@@ -80,6 +80,24 @@ export function isOwnerOnly(filePath: string, owner: string): boolean {
 }
 
 /**
+ * The principals the file's access list allows other than `owner` and those
+ * two, inherited entries included.
+ *
+ * @internal test-only helper
+ */
+export function otherPrincipals(filePath: string, owner: string): string[] {
+  return readAcl(filePath)
+    .filter((ace) => !ace.rights.includes("(DENY)"))
+    .map((ace) => ace.principal)
+    .filter(
+      (principal) =>
+        ![owner.toLowerCase(), ...OWNER_EQUIVALENT_PRINCIPALS].includes(
+          principal.toLowerCase(),
+        ),
+    );
+}
+
+/**
  * The rights icacls prints for each of `owner`'s own entries.
  *
  * @internal test-only helper

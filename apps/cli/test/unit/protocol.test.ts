@@ -5039,14 +5039,21 @@ test.each([
   20_000,
 );
 
+/** Put a folder with a file in it at the temp path saveKeyFile writes `keyFile`
+ * through, which it can remove on no platform, so that the save fails. */
+function obstructKeyFileTemp(keyFile: string): void {
+  const folder = `${keyFile}.tmp.${process.pid}`;
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "another program's"), "");
+}
+
 test.skipIf(process.platform === "win32")(
   "a failed save on the initiator rotates nobody: its error names no rotated token on the partner's side and exits 69",
   async () => {
-    // A directory at the temp path saveKeyFile writes through fails the
-    // initiator's save, as in the responder's save-failure case below.
+    // As in the responder's save-failure case below.
     const keyFileA = path.join(tmpDir, "a.key");
     const keyFileB = path.join(tmpDir, "b.key");
-    fs.mkdirSync(`${keyFileA}.tmp.${process.pid}`);
+    obstructKeyFileTemp(keyFileA);
     saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
     driveTermsExchange({
       initiator: (rotation, nextSecret) =>
@@ -10110,10 +10117,8 @@ test.skipIf(process.platform === "win32")(
     //
     // To force saveKeyFile to fail AFTER the key exchange rotates (not at the
     // pre-flight in runProtocol), this uses a keyFilePath pre-flight accepts (a
-    // non-existent regular file path) but pre-creates a directory at
-    // saveKeyFile's tmp-file path (`${keyFilePath}.tmp.${pid}`), so the initial
-    // unlinkSync inside saveKeyFile throws EISDIR/EPERM and aborts the save,
-    // isolating the failure to saveKeyFile while leaving pre-flight green.
+    // non-existent regular file path) but obstructs saveKeyFile's temp path
+    // first, isolating the failure to saveKeyFile while leaving pre-flight green.
     //
     // Gated on POSIX: Windows `unlinkSync` on a directory can return EACCES,
     // EPERM, or "operation not permitted" depending on filesystem driver and
@@ -10123,7 +10128,7 @@ test.skipIf(process.platform === "win32")(
     const keyFileA = path.join(tmpDir, "a.key");
     saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
     const bogusKeyFile = path.join(tmpDir, "b.key");
-    fs.mkdirSync(`${bogusKeyFile}.tmp.${process.pid}`);
+    obstructKeyFileTemp(bogusKeyFile);
 
     const dropConfig = {
       channel: "filedrop" as const,
