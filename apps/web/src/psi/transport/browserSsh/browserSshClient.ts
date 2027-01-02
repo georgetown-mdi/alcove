@@ -13,6 +13,7 @@ import {
 import {
   Buffer,
   CommandRequestMessage,
+  ObjectDisposedError,
   SshAuthenticationType,
   SshClientSession,
 } from "./sshLibrary";
@@ -67,8 +68,8 @@ export type BrowserSshConnectOptions = BrowserSshCredential & {
    * signs anything; resolving `false` ends the session.
    */
   onHostKey: (hostKey: BrowserSshHostKey) => boolean | Promise<boolean>;
-  /** Called with `true` just before the credential is offered, and with
-   * `false` once the server has answered it. */
+  /** Called with `true` as the sign-in request goes out, and with `false` once
+   * the server has answered it. */
   onSigningIn?: (signingIn: boolean) => void;
   /**
    * Stops the connection at any step, `onHostKey` included: it closes the relay
@@ -150,15 +151,28 @@ export function provideBufferGlobal(): void {
  * awaits it only once the key exchange starts, so a connect that fails or is
  * disposed before then leaves it rejecting with nothing handling it
  * (docs/spec/DEPENDENCY_PINS.md, Abort and the library's pending steps).
+ * `onSignInSent` is called as each sign-in request goes out, read at the
+ * library's protocol object: a request the library kept during a key exchange
+ * goes there without the session's `sendMessage`.
  */
 function connectSession(
   session: SshClientSession,
   stream: SshRelayStream,
+  onSignInSent: () => void,
 ): Promise<void> {
   const connecting = session.connect(stream);
-  (
-    session as unknown as { versionExchangePromise?: Promise<unknown> }
-  ).versionExchangePromise?.catch(() => {});
+  const { versionExchangePromise, protocol } = session as unknown as {
+    versionExchangePromise?: Promise<unknown>;
+    protocol: Pick<SshClientSession, "sendMessage">;
+  };
+  versionExchangePromise?.catch(() => {});
+  const send = protocol.sendMessage.bind(protocol);
+  protocol.sendMessage = (...args) => {
+    // Called before the send: one that fails part way may have reached the
+    // server.
+    if (args[0].messageType === USERAUTH_REQUEST_MESSAGE_TYPE) onSignInSent();
+    return send(...args);
+  };
   return connecting;
 }
 
@@ -178,23 +192,12 @@ const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
 /**
  * A client session that keeps what an error cannot say: the sign-in methods the
  * server's last authentication failure named, which tell a refused password
- * from a server that takes none; whether the server disconnected; and whether
- * a sign-in request was sent. It also joins a later key exchange that the
- * server starts (RFC 4253, section 9).
+ * from a server that takes none; and whether the server disconnected. It also
+ * joins a later key exchange that the server starts (RFC 4253, section 9).
  */
 class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
   serverDisconnected = false;
-  signInSent = false;
-
-  override sendMessage(
-    ...args: Parameters<SshClientSession["sendMessage"]>
-  ): ReturnType<SshClientSession["sendMessage"]> {
-    // Set before the send: one that fails part way may have reached the server.
-    if (args[0].messageType === USERAUTH_REQUEST_MESSAGE_TYPE)
-      this.signInSent = true;
-    return super.sendMessage(...args);
-  }
 
   protected override handleMessage(
     ...args: Parameters<SshClientSession["handleMessage"]>
@@ -314,6 +317,12 @@ export async function connectBrowserSsh(
     })();
   });
 
+  let closedBy = null as Error | null;
+  session.onClosed(({ error }) => {
+    // The error of a server's disconnect holds the server's own text.
+    if (!session.serverDisconnected) closedBy ??= error;
+  });
+
   let refusal: Error | undefined;
   const establish = async (): Promise<{
     channel: SshChannel;
@@ -321,14 +330,13 @@ export async function connectBrowserSsh(
   }> => {
     // After an abort the session is disposed, and a step called on it raises
     // an error nothing awaits, so each step first checks the signal.
-    await connectSession(session, stream);
+    await connectSession(session, stream, () => setSigningIn(true));
     signal?.throwIfAborted();
     const serverAccepted = await session.authenticateServer();
     signal?.throwIfAborted();
     if (!serverAccepted || hostKey === undefined)
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
-    setSigningIn(true);
     const authenticated = await authenticateClient(
       session,
       options.username,
@@ -356,10 +364,10 @@ export async function connectBrowserSsh(
   let acceptedHostKey: BrowserSshHostKey;
   try {
     ({ channel, acceptedHostKey } = await untilAborted(establish(), signal));
-  } catch (error) {
-    // Read ahead of the disposals, which end both.
-    const offeredNothing =
-      !session.signInSent && !session.isClosed && stream.isOpen;
+  } catch (raised) {
+    // A step on a session that has closed says only that it is disposed.
+    const error =
+      raised instanceof ObjectDisposedError ? (closedBy ?? raised) : raised;
     // A write to a socket the relay is closing fails before the close event.
     if (signingIn && !session.serverDisconnected && signal?.aborted !== true)
       await untilAborted(
@@ -374,9 +382,7 @@ export async function connectBrowserSsh(
     // the page as a failed target.
     if (stream.connectionsRefused)
       throw new BrowserSshConnectionsRefusedError({ cause: error });
-    // With nothing offered and the connection standing, the failure is this
-    // side's own, a key it cannot sign with, and is reported as itself.
-    if (signingIn && !offeredNothing)
+    if (signingIn)
       throw new BrowserSshSignInUnfinishedError(
         options.username,
         signInCredentialKind(options),

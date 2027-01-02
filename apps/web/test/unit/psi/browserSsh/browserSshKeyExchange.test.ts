@@ -14,10 +14,13 @@ import {
   SshAlgorithms,
 } from "@psi/transport/browserSsh/sshLibrary";
 import {
+  BrowserSshHostKeyRefusedError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
   connectBrowserSsh,
   provideBufferGlobal,
 } from "@psi/transport/browserSsh/browserSshClient";
-import { BrowserSshHostKeyRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { createBrowserSshConfiguration } from "@psi/transport/browserSsh/sshSessionConfiguration";
 
 import {
@@ -96,7 +99,7 @@ class ServerStream extends BaseStream {
 /** The library's server session, with the members a case drives. */
 type DrivenServer = Pick<
   SshServerSession,
-  "sendMessage" | "credentials" | "close" | "algorithms"
+  "sendMessage" | "credentials" | "close" | "algorithms" | "onAuthenticating"
 > & {
   kexService: NonNullable<SshServerSession["kexService"]>;
 };
@@ -110,6 +113,8 @@ interface Connection {
   received: Array<string>;
   session: Promise<BrowserSshSftpSession>;
   client: () => LoggedSshSession;
+  /** What the client said of its sign-in, in order. */
+  signingIn: Array<boolean>;
 }
 
 interface Deferred<T> {
@@ -165,11 +170,13 @@ async function connect(
   void server.connect(stream).catch(() => undefined);
   disposals.push(() => server.dispose());
 
+  const signingIn: Array<boolean> = [];
   const session = connectBrowserSsh({
     relayUrl: "wss://relay.example",
     username: "ana",
     password: "right",
     onHostKey: () => true,
+    onSigningIn: (value) => signingIn.push(value),
     createSocket: () => {
       setTimeout(() => socket.open());
       return socket;
@@ -188,6 +195,7 @@ async function connect(
     received,
     session,
     client: () => sessions[0],
+    signingIn,
   };
 }
 
@@ -526,16 +534,19 @@ test("asks about the first host key where the server's exchange ends before its 
   expect(session.hostKey).toEqual(firstKey);
 });
 
-/** A reply that shows another host key under a signature it did not make. */
+/** A reply that shows another host key with that key's signature over other
+ * data than the exchange. */
 async function unprovenReply(): Promise<KeyExchangeDhReplyMessage> {
+  const algorithm = SshAlgorithms.publicKey.ecdsaSha2Nistp521!;
+  const key = await otherHostKey();
   const reply = new KeyExchangeDhReplyMessage();
-  reply.hostKey = Buffer.from(
-    (await (await otherHostKey()).getPublicKeyBytes())!,
-  );
+  reply.hostKey = Buffer.from((await key.getPublicKeyBytes())!);
   reply.f = await SshAlgorithms.keyExchange
     .ecdhNistp256Sha256!.createKeyExchange()
     .startKeyExchange();
-  reply.signature = Buffer.alloc(32, 1);
+  reply.signature = algorithm.createSignatureData(
+    await algorithm.createSigner(key).sign(Buffer.from("other data")),
+  );
   return reply;
 }
 
@@ -581,43 +592,97 @@ test.each(["at once", "after the session ended"])(
   },
 );
 
-test("signs in nowhere on a yes during an exchange whose host key the server cannot prove", async () => {
-  const { connection, asked, firstKey, answer } = await exchangeBeforeAnswer(
+/** A connection whose caller said yes during an exchange the server started,
+ * so the library keeps the sign-in until the exchange ends. */
+async function signInKeptByExchange(): Promise<Connection> {
+  const { connection, answer } = await exchangeBeforeAnswer(
     "the client has joined it",
   );
-  const client = connection.client();
+  const { session } = connection.client();
   answer.resolve(true);
-  // The sign-in was asked for, and the library keeps it back.
   await vi.waitFor(() =>
     expect(
-      (client.session as unknown as { blockedMessages: Array<unknown> })
-        .blockedMessages,
-    ).not.toHaveLength(0),
+      (
+        session as unknown as { blockedMessages: Array<object> }
+      ).blockedMessages.map(({ constructor }) => constructor.name),
+    ).toEqual(["ServiceRequestMessage", "PasswordRequestMessage"]),
   );
+  return connection;
+}
+
+function failureOf({ session }: Connection): Promise<unknown> {
+  return session.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
+test("a sign-in kept by an exchange whose host key is not proved is not sent, and the failure is the library's", async () => {
+  const connection = await signInKeptByExchange();
   await connection.server.sendMessage(await unprovenReply());
-  await expect(connection.session).rejects.toThrow();
+  expect(await failureOf(connection)).toMatchObject({
+    message: "Server public key verification failed.",
+  });
   await settle();
-  expect(asked).toEqual([firstKey]);
-  expect(notPartOfTheExchanges(client)).toEqual(["DisconnectMessage"]);
+  expect(notPartOfTheExchanges(connection.client())).toEqual([
+    "DisconnectMessage",
+  ]);
+  expect(connection.signingIn).toEqual([]);
 });
 
 const serverEndings = {
   disconnects: ({ server }: Connection) =>
-    void server.close(SshDisconnectReason.byApplication, "closing"),
+    void server.close(SshDisconnectReason.byApplication, "the server's text"),
   "has its relay socket closed": ({ socket }: Connection) =>
     socket.remoteClose(1000),
+  "is lost": ({ socket }: Connection) => socket.remoteClose(1006),
 };
+const endings = Object.keys(serverEndings) as Array<keyof typeof serverEndings>;
+
+test.each(endings)(
+  "a sign-in kept by an exchange is not reported as one where the server %s before the exchange ends",
+  async (ending) => {
+    const connection = await signInKeptByExchange();
+    serverEndings[ending](connection);
+    const failure = await failureOf(connection);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(BrowserSshSignInUnfinishedError);
+    expect((failure as Error).message).not.toContain("the server's text");
+    await settle();
+    expect(notPartOfTheExchanges(connection.client())).toEqual(
+      ending === "disconnects" ? ["DisconnectMessage"] : [],
+    );
+    expect(connection.signingIn).toEqual([]);
+  },
+);
+
+test.each(endings)(
+  "a sign-in sent once the exchange that kept it has ended did not finish where the server %s",
+  async (ending) => {
+    const connection = await signInKeptByExchange();
+    connection.server.onAuthenticating((event) => {
+      event.authenticationPromise = new Promise(() => undefined);
+    });
+    connection.towardServer.release();
+    await vi.waitFor(() => expect(connection.signingIn).toEqual([true]));
+    await settle();
+    serverEndings[ending](connection);
+    const failure = await failureOf(connection);
+    expect(failure).toBeInstanceOf(BrowserSshSignInUnfinishedError);
+    expect(failure).toMatchObject({ serverEnded: ending !== "is lost" });
+    expect(notPartOfTheExchanges(connection.client()).slice(0, 2)).toEqual([
+      "ServiceRequestMessage",
+      "PasswordRequestMessage",
+    ]);
+  },
+);
 
 test.each(
   progresses
     .filter((progress) => progress !== "its KEXINIT is on the way")
-    .flatMap((progress) =>
-      (Object.keys(serverEndings) as Array<keyof typeof serverEndings>).map(
-        (ending) => ({ progress, ending }),
-      ),
-    ),
+    .flatMap((progress) => endings.map((ending) => ({ progress, ending }))),
 )(
-  "closes at once, its answer pending, where the server $ending behind an exchange it started and $progress",
+  "the session closes with the answer on the host key pending where the server $ending behind an exchange it started and $progress",
   async ({ progress, ending }) => {
     const { connection, answer } = await exchangeBeforeAnswer(progress);
     const client = connection.client();
@@ -625,7 +690,9 @@ test.each(
     serverEndings[ending](connection);
     await vi.waitFor(() => expect(client.session.isClosed).toBe(true));
     answer.resolve(true);
-    await expect(connection.session).rejects.toThrow();
+    expect(await failureOf(connection)).not.toBeInstanceOf(
+      BrowserSshSignInUnfinishedError,
+    );
     await settle();
     expect(sentBy(client).slice(sentBefore)).toEqual(
       ending === "disconnects" ? ["DisconnectMessage"] : [],

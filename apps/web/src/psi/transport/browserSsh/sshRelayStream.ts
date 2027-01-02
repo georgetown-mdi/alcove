@@ -165,11 +165,6 @@ export class SshRelayStream extends BaseStream {
     return this.#textMessageError ?? this.#closeError;
   }
 
-  /** Whether the relay socket is still open to this client. */
-  get isOpen(): boolean {
-    return !this.disposed && this.socket.readyState === SOCKET_OPEN;
-  }
-
   /**
    * Wait, `boundMs` at most, for the close event of a socket the relay is
    * closing, after which {@link targetEnded} says whether the server's

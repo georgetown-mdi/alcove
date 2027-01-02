@@ -196,6 +196,7 @@ export const browserSshDedupe = ["buffer"];
 const browserSshLibraryEntries = [
   "buffer",
   "@microsoft/dev-tunnels-ssh/algorithms/sshAlgorithms",
+  "@microsoft/dev-tunnels-ssh/errors",
   "@microsoft/dev-tunnels-ssh/events/sshAuthenticatingEventArgs",
   "@microsoft/dev-tunnels-ssh/io/bigInt",
   "@microsoft/dev-tunnels-ssh/io/sshData",

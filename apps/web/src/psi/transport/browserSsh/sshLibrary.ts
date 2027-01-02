@@ -25,6 +25,7 @@ export { BaseStream } from "@microsoft/dev-tunnels-ssh/streams";
 export { CommandRequestMessage } from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
 export { SshAuthenticationType } from "@microsoft/dev-tunnels-ssh/events/sshAuthenticatingEventArgs";
 export { SshClientSession } from "@microsoft/dev-tunnels-ssh/sshClientSession";
+export { ObjectDisposedError } from "@microsoft/dev-tunnels-ssh/errors";
 
 export type {
   ECParameters,
