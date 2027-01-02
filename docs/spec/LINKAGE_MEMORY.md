@@ -62,6 +62,8 @@ The refusal (`RoundSetLimitError`, a usage error, CLI exit 64) states the count,
 
 The check that an index list repeats no entry (`assertPartnerIndices`, `packages/psi/src/internal/partnerIndices.ts`) marks a bitmap over the indexes the list may name, where that takes at most 32 bytes for each entry of the list, and otherwise marks the list's own sorted distinct entries. Neither is sized by the partner's declared record count alone.
 
+Limit: one record of a party's own can be matched with at most 16,777,216 of the partner's. The check of the finished table (`assertMatchedPairsWellFormed`, `packages/exchange/src/exchange.ts`) holds the partner rows of one record at a time in a `Set`, so a cascade that pairs more with one record ends with a `RangeError`. Single-pass refuses such a table by name ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md)).
+
 The round's deduplication stores its values in shards and holds any number of distinct values ([FILE_SYNC_MEMORY.md, Round set size limits](FILE_SYNC_MEMORY.md#round-set-size-limits)), and the lists naming the matched records go in parts, below.
 
 **Measured run past 2^24.** On a 10-core aarch64 Linux container with 23 GB of memory, Node 26.10, heap raised to 16 GiB, each structure driven to 2^24 + 1024 entries and to a 50-million-record input completes. Elapsed time and the process's peak resident set, input construction included:
