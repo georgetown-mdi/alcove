@@ -305,15 +305,17 @@ test(
       process.emit("SIGINT");
     };
     const { settled } = await runBoth();
+    // Party B, which the signal stops too, exits before party A's limit.
     await vi.waitFor(
-      () => expect(exits).toContainEqual({ code: 130, records: 1 }),
+      () =>
+        expect(logged()).toContain(
+          "The exchange completed, but its result was not saved.",
+        ),
       { timeout: BUDGET_MS },
     );
     expect(recordsAtResult).toBe(1);
     expect(notices()).toBe(0);
-    expect(logged()).toContain(
-      "The exchange completed, but its result was not saved.",
-    );
+    expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
     release();
     await settled;
     expect(listeners()).toEqual(listenersBefore);
