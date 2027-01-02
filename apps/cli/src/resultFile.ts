@@ -34,7 +34,7 @@ import { errnoClause } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
-import { classifyProbeFailure, uncheckedReason } from "./keyFilePreflight";
+import { classifyProbeFailure, uncheckedReason } from "./writeProbeFailure";
 
 /** Basename stem of the result file a run names itself. */
 export const DEFAULT_RESULT_BASENAME = "alcove-results";
