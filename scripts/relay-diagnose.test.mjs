@@ -577,7 +577,7 @@ describe("diagnose.sh", () => {
     expect(status, stdout).toBe(0);
     expect(stdout).toContain("started=[2Jnow\nbusy_refusals=31m4\n");
     expect(stdout).toContain("od]0;d");
-     
+
     expect(stdout).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
   });
 
