@@ -342,6 +342,9 @@ install -m 755 "$HERE/render-config.sh" "$HERE/verify.sh" "$HERE/mint-credential
 install -m 644 "$HERE/turnserver.conf.tmpl" "$HERE/front.conf.tmpl" "$HERE/exchange-keys.sh" \
   "$HERE/relay_table.py" "$LIBEXEC/"
 install -m 755 "$HERE/aws/external-ip.sh" "$HERE/aws/publish-metrics.sh" "$LIBEXEC/aws/"
+# unit-state.sh before the hook that sources it, so a run stopped between the
+# two leaves no hook without it.
+install -m 644 "$HERE/../broker/unit-state.sh" "$LIBEXEC/certs/"
 install -m 755 "$HERE/certs/renew.sh" "$HERE/certs/deploy-hook.sh" "$LIBEXEC/certs/"
 
 # --- the certificate --------------------------------------------------------

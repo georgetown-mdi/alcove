@@ -3,6 +3,10 @@
 # has not reloaded, is restarted; nothing records a restart to make later, so
 # a run that dies first leaves the same state for the next run to find.
 # Expects UNIT_DIR, ETC, TLS and log().
+#
+# The relay's certs/deploy-hook.sh sources it too, for go_live and
+# started_before, which take every path and unit as arguments and expect none
+# of these.
 
 FRONT=alcove-broker-tls.service
 BROKER=alcove-broker.service
@@ -43,18 +47,23 @@ start_us() {
   fi
 }
 
-# stale UNIT FILE...: systemd holds an outdated copy of UNIT's unit file, or a
-# FILE was written at or after UNIT's last start.
-stale() {
-  local unit="$1" start file
+# started_before UNIT FILE...: a FILE was written at or after UNIT's last start.
+started_before() {
+  local start file
+  start="$(start_us "$1")"
   shift
-  [ "$(systemctl show -p NeedDaemonReload --value "$unit")" != yes ] || return 0
-  start="$(start_us "$unit")"
   for file in "$@"; do
     [ -e "$file" ] || continue
     [ "$(ns_to_us "$(date -r "$file" +%s%N)")" -lt "$start" ] || return 0
   done
   return 1
+}
+
+# stale UNIT FILE...: systemd holds an outdated copy of UNIT's unit file, or
+# UNIT started before a FILE was written.
+stale() {
+  [ "$(systemctl show -p NeedDaemonReload --value "$1")" != yes ] || return 0
+  started_before "$@"
 }
 
 front_stale() {
