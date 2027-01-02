@@ -531,10 +531,11 @@ A scheduled exchange's page has a **Keep it running** section:
   prompt. Only Chromium-based browsers make that offer to a page; elsewhere the
   section gives the install steps of the browser it is open in. In the installed
   app it shows neither. On every other page the browser's own install offer (on a
-  phone, a banner) shows as the browser decides. The button appears only when the offer arrives while the scheduled
-  exchange's page is open; otherwise, or if the browser refuses the prompt,
-  the section gives the browser's steps instead. Edge may show no button at
-  all, even after a reload, while its address bar shows an install icon.
+  phone, a banner) shows as the browser decides. The button appears only when
+  the offer arrives while the scheduled exchange's page is open; otherwise, or if
+  the browser refuses the prompt, the section gives the browser's steps instead.
+  Edge may show no button at all, even after a reload, while its address bar
+  shows an install icon.
 - **The browser's install steps**, where no button shows:
   - **Chrome and Edge**: the install icon at the end of the address bar. In
     Edge, also the menu > **More tools** > **Apps** > **Install Alcove**.
@@ -548,10 +549,11 @@ A scheduled exchange's page has a **Keep it running** section:
     since scheduled runs need desktop Chrome or Edge. The section says how to
     move the exchange there, by the same backup.
 - **The checklist** of what else a run with nobody present needs: start at
-  sign-in or the app opened before each window, the computer awake and online during the window, the same browser
-  profile in an ordinary window, for an exchange over SFTP a saved key or
-  password, and the exchange's folder holding `input.csv`. The section marks
-  the items the page can see (sign-in saved, folder chosen).
+  sign-in or the app opened before each window, the computer awake and online
+  during the window, the same browser profile in an ordinary window, for an
+  exchange over SFTP a saved key or password, and the exchange's folder holding
+  `input.csv`. The section marks the items the page can see (sign-in saved,
+  folder chosen).
 - **Check readiness for next window** reports whether this page is the
   installed app, whether the folder can be read without a prompt and holds
   `input.csv`, and whether this browser can connect to the coordination server

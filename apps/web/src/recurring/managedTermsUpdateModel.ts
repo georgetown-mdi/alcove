@@ -43,7 +43,7 @@ export const SENT_COLUMNS_SAVED_TEXT =
 /** Why a column matched on that the exchange does not declare offers no send
  * choice. */
 export const UNDECLARED_MATCHING_COLUMN_NOTE =
-  "Used to match. This page cannot change whether it is sent.";
+  "You match on this column. This page cannot change whether it is sent.";
 
 /** Marks a declared column used to match, whose send choice
  * {@link MATCHING_COLUMN_NOTE} describes. */
