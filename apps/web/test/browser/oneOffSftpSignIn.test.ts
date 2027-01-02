@@ -29,6 +29,7 @@ import {
   readSftpRelaySetting,
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
+import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebInviterScreen } from "@web/WebInviterScreen";
@@ -36,11 +37,11 @@ import { stagesFor } from "@exchange/exchangeRun";
 
 import { storedSignIn } from "../utils/sftpSignInFixtures";
 
+import { failureArea, failureBox } from "./failureArea";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
-import { failureBox } from "./failureArea";
 import { keptInBrowser } from "./keptInBrowser";
 
 import type * as BrowserRun from "@web/useBrowserRun";
@@ -174,10 +175,10 @@ async function startAccepting(ownRelay?: string) {
   await button("Start exchange").click();
 }
 
-/** Sign the captured run in to the server. */
-async function signIn() {
-  await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
-  await lifecycleCall(0).acquire({
+/** Sign the captured run, by default the page's first, in to the server. */
+async function signIn(index = 0) {
+  await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(index + 1));
+  await lifecycleCall(index).acquire({
     signal: new AbortController().signal,
     onCloseOutcome: () => undefined,
     onStage: () => undefined,
@@ -193,8 +194,8 @@ async function signIn() {
 }
 
 /** Finish the captured run with a matched result. */
-function finishRun() {
-  const run = lifecycleCall(0);
+function finishRun(index = 0) {
+  const run = lifecycleCall(index);
   run.onStages(
     stagesFor(
       minimalPreparedExchange({
@@ -341,6 +342,52 @@ describe.each([
       .element(page.getByText(/This browser cannot store recurring exchanges/))
       .toBeInTheDocument();
     await expectHeldNoLonger();
+  });
+
+  test("takes another username after a refused sign-in, on the same invitation, for the retry and the save", async () => {
+    expectConsole("error", /^BrowserSshPasswordRefusedError: /);
+    await start();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    lifecycleCall(0).onError({
+      category: "exchange",
+      error: new BrowserSshPasswordRefusedError("sam"),
+    });
+    const alert = await failureArea();
+    const username = alert.getByRole("textbox", { name: "Username" });
+    await expect.element(username).toHaveValue("sam");
+    await expect.element(button("Change SFTP connection")).toBeInTheDocument();
+    await userEvent.fill(
+      alert.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      PASSWORD,
+    );
+
+    await userEvent.fill(username, " ");
+    await button("Try again").click();
+    await expect
+      .element(alert.getByText("Enter the username for the SFTP account."))
+      .toBeInTheDocument();
+    expect(lifecycleCalls).toHaveLength(1);
+
+    const before = await keptInBrowser();
+    await userEvent.fill(username, " samira lee ");
+    await expect.element(username).toHaveValue(" samira lee ");
+    expect(await keptInBrowser()).toBe(before);
+    await button("Try again").click();
+    await signIn(1);
+    expect(lifecycleCall(1).sharedSecret).toBe(lifecycleCall(0).sharedSecret);
+    expect(held.run?.connection.server).toMatchObject({
+      host: HOST,
+      username: "samira lee",
+    });
+    const kept = await keptInBrowser();
+    expect(kept.includes("samira lee")).toBe(before.includes("username"));
+    expect(kept).not.toContain(PASSWORD);
+
+    finishRun(1);
+    await expect.element(saveButton()).toBeInTheDocument();
+    expect((await save()).exchangeFile.connection).toMatchObject({
+      server: { username: "samira lee" },
+    });
   });
 
   test("is dropped at once where the run fails after it signed in", async () => {

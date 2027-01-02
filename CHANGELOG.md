@@ -48,6 +48,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - A recurring exchange's page in the web app is shorter: its settings are closed until you choose their title, which shows their state, and a warning about one still shows. The schedule is set under **Run schedule**, not **Local settings**. See `docs/MANAGED_EXCHANGE.md`.
 - In a `single-pass` exchange where only one party gets the result, the other party is sent which of its records matched only when the agreed terms state a column it sends. See `docs/spec/PROTOCOL.md`.
 - A recurring exchange's page in the web app says at the top, when you open it, that the shared secret has expired, and offers there the results a scheduled run kept in the browser. The list of recurring exchanges says which ones have results or files kept on their page. See `docs/MANAGED_EXCHANGE.md`.
+- In the web app, when an exchange over SFTP stops because of the folder, the SFTP relay or the sign-in, the page offers what fixes it beside **Try again**. After a refused sign-in you can correct the username there, and the same invitation works. A relay that cannot be reached is named, with its address, and is no longer reported as a problem with the server's host key. See `docs/WEB_APP.md`.
 
 ### Fixed
 

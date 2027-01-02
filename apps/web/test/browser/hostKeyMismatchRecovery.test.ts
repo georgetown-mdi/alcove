@@ -104,6 +104,7 @@ function renderInviter(
   };
   function Section() {
     const [signIn, setSignIn] = useState(emptySftpSignIn("password"));
+    const [username, setUsername] = useState("ana");
     return createElement(WebInviterExchangeSection, {
       invitation: invitation as GeneratedInvitation,
       inviterName: "County Health Department",
@@ -118,6 +119,7 @@ function renderInviter(
           kind: "sftp-sign-in",
           value: signIn,
           onChange: setSignIn,
+          username: { value: username, onChange: setUsername },
         },
       }),
       onTryAgain: () => {
@@ -227,43 +229,38 @@ describe("while a start is under way", () => {
 });
 
 describe("a sign-in refusal's recovery", () => {
-  // The inviter's alert takes a password or a key file again beside a retry on
-  // the same invitation.
-  const SIGN_IN_INVITER_BUTTONS = ["Try again", CHANGE_SFTP_CONNECTION_LABEL];
+  // Each alert takes a password or a key file again beside a retry on the same
+  // invitation.
+  const SIGN_IN_BUTTONS = ["Try again", CHANGE_SFTP_CONNECTION_LABEL];
   const refusals: ReadonlyArray<{
     name: string;
     error: () => Error;
     title: string;
     buttons: ReadonlyArray<string>;
-    inviterButtons?: ReadonlyArray<string>;
   }> = [
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      buttons: [CHANGE_SFTP_CONNECTION_LABEL],
-      inviterButtons: SIGN_IN_INVITER_BUTTONS,
+      buttons: SIGN_IN_BUTTONS,
     },
     {
       name: "an empty password",
       error: () => new BrowserSftpPasswordMissingError(),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      buttons: [CHANGE_SFTP_CONNECTION_LABEL],
-      inviterButtons: SIGN_IN_INVITER_BUTTONS,
+      buttons: SIGN_IN_BUTTONS,
     },
     {
       name: "a server that takes no password",
       error: () => new BrowserSshPasswordNotOfferedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      buttons: [CHANGE_SFTP_CONNECTION_LABEL],
-      inviterButtons: SIGN_IN_INVITER_BUTTONS,
+      buttons: SIGN_IN_BUTTONS,
     },
     {
       name: "a refused key file",
       error: () => new BrowserSshAuthenticationRefusedError("ana", "key-file"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      buttons: [CHANGE_SFTP_CONNECTION_LABEL],
-      inviterButtons: SIGN_IN_INVITER_BUTTONS,
+      buttons: SIGN_IN_BUTTONS,
     },
     {
       name: "a declined first-use question",
@@ -274,8 +271,7 @@ describe("a sign-in refusal's recovery", () => {
   ];
 
   for (const refusal of refusals) {
-    const inviterButtons = refusal.inviterButtons ?? refusal.buttons;
-    test(`for ${refusal.name} in the inviter's alert offers ${inviterButtons.join(", ") || "no action"}`, async () => {
+    test(`for ${refusal.name} in the inviter's alert offers ${refusal.buttons.join(", ") || "no action"}`, async () => {
       const error = refusal.error();
       const { onStartOver, onTryAgain } = renderInviter(
         failureFor("exchange", error, { seat: "inviter" }),
@@ -284,14 +280,14 @@ describe("a sign-in refusal's recovery", () => {
         .element(page.getByText(refusal.title, { exact: true }))
         .toBeVisible();
       await expect.element(page.getByText(error.message)).toBeVisible();
-      expect(failureControlNames()).toEqual(inviterButtons);
-      for (const button of inviterButtons)
+      expect(failureControlNames()).toEqual(refusal.buttons);
+      for (const button of refusal.buttons)
         await page.getByRole("button", { name: button }).click();
       expect(onStartOver).toHaveBeenCalledTimes(
-        inviterButtons.includes(CHANGE_SFTP_CONNECTION_LABEL) ? 1 : 0,
+        refusal.buttons.includes(CHANGE_SFTP_CONNECTION_LABEL) ? 1 : 0,
       );
       expect(onTryAgain).toHaveBeenCalledTimes(
-        inviterButtons.includes("Try again") ? 1 : 0,
+        refusal.buttons.includes("Try again") ? 1 : 0,
       );
     });
 

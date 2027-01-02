@@ -242,6 +242,8 @@ describe("SshRelayStream", () => {
     await expect(opening).rejects.toMatchObject({
       name: "BrowserSshRelayClosedError",
       code: 1006,
+      opened: false,
+      message: "The connection to the SFTP relay did not open (code 1006).",
     });
   });
 

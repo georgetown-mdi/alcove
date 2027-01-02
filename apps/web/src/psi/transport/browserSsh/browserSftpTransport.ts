@@ -74,6 +74,7 @@ import {
 } from "./browserSshClient";
 import { Buffer } from "./sshLibrary";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
+import { markSftpRelayFailure } from "./browserSftpRelayFailure";
 
 import type {
   BrowserSshConnectOptions,
@@ -763,7 +764,8 @@ export class BrowserSftpTransport implements FileTransportClient {
    * password and start SFTP. The server is the relay's; `host`, `port` and
    * any password or private key in `options` are not read. The handshake and
    * the protocol start are each
-   * bounded by `options.readyTimeout`.
+   * bounded by `options.readyTimeout`. What it rejects with names the relay
+   * where the relay stopped it (`markSftpRelayFailure`).
    */
   async connect(options: Record<string, unknown>): Promise<void> {
     if (this.ended || this.dialing !== undefined || this.session !== undefined)
@@ -776,6 +778,9 @@ export class BrowserSftpTransport implements FileTransportClient {
     try {
       await this.establish(settings, dialing);
       this.settings = settings;
+    } catch (error) {
+      markSftpRelayFailure(error, this.options.relayUrl);
+      throw error;
     } finally {
       this.dialing = undefined;
     }

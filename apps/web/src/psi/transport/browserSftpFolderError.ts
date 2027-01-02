@@ -20,10 +20,14 @@ export const SFTP_FOLDER_UNUSABLE_TITLE =
  * A browser SFTP run stopped at entry over `folder`, a path on the server, or
  * `""` for the account's home directory. The path can be the partner's, from
  * the invitation, so it is composed raw for the display sink to escape. A
- * missing folder is tagged with the catalog's `sftp-folder-missing` cause.
+ * missing folder is tagged with the catalog's `sftp-folder-missing` cause. Its
+ * message adds a saved exchange's step to `happened`; an alert on a run that
+ * can change the folder, or whose folder is the partner's, states its own.
  */
 export class BrowserSftpFolderError extends Error {
   override readonly name = "BrowserSftpFolderError";
+  /** What happened at the folder, with no step. */
+  readonly happened: string;
   constructor(
     readonly problem: SftpFolderProblem,
     readonly folder: string,
@@ -33,14 +37,19 @@ export class BrowserSftpFolderError extends Error {
       path: folder === "" ? "." : folder,
     } as const;
     const place = folder === "" ? "its home directory" : `the folder ${folder}`;
-    super(
+    const happened =
       problem === "missing"
-        ? `${failureCauseSentence(cause)} Ask your partner or the server's ` +
-            "administrator which folder to use, then try again."
+        ? failureCauseSentence(cause)
         : "The SFTP account is not allowed to " +
-            `${problem === "not-readable" ? "read" : "write to"} ${place}. ` +
-            "Ask the server's administrator to allow it, then try again.",
+          `${problem === "not-readable" ? "read" : "write to"} ${place}.`;
+    super(
+      `${happened} ` +
+        (problem === "missing"
+          ? "Ask your partner or the server's administrator which folder to " +
+            "use, then try again."
+          : "Ask the server's administrator to allow it, then try again."),
     );
+    this.happened = happened;
     if (problem === "missing") markFailureCause(this, cause);
   }
 }

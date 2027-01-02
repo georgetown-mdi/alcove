@@ -39,8 +39,11 @@ import {
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { SFTP_MAX_READ_BYTES } from "@psi/transport/browserSsh/sftp/sftpClient";
 import { SIGN_IN_KEY_STEP } from "@psi/transport/browserSsh/browserSshErrors";
+import { SshRelayStream } from "@psi/transport/browserSsh/sshRelayStream";
+import { sftpRelayFailureOf } from "@psi/transport/browserSsh/browserSftpRelayFailure";
 
 import { FakeSftp, entry } from "./fakeSftp";
+import { FakeRelaySocket } from "./fakeRelaySocket";
 
 import type {
   BrowserSshConnectOptions,
@@ -614,6 +617,33 @@ describe("connect", () => {
       const error = await connecting;
       expect(failureCauseOf(error)).toEqual(cause);
       expect((error as Error).message).toBe(message);
+    },
+  );
+
+  test.each([
+    { relay: "never opened", opens: false, kind: "relay-not-reached" },
+    { relay: "opened", opens: true, kind: undefined },
+  ])(
+    "a deadline that runs out on a relay that $relay says so of the relay",
+    async ({ opens, kind }) => {
+      const socket = new FakeRelaySocket();
+      const { transport } = harness({
+        dial: async ({ relayUrl, signal }) => {
+          await SshRelayStream.open(relayUrl, () => socket, signal);
+          return new Promise((_, reject) =>
+            signal?.addEventListener("abort", () =>
+              reject(signal.reason as Error),
+            ),
+          );
+        },
+      });
+      const connecting = failure(transport.connect(CONNECT_OPTIONS));
+      await vi.advanceTimersByTimeAsync(1);
+      if (opens) socket.open();
+      await vi.advanceTimersByTimeAsync(CONNECT_OPTIONS.readyTimeout);
+      const error = await connecting;
+      expect(failureCauseOf(error)?.kind).toBe("sftp-connect-timed-out");
+      expect(sftpRelayFailureOf(error)?.kind).toBe(kind);
     },
   );
 

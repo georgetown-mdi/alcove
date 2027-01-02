@@ -5118,7 +5118,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     {
       name: "a declined host key",
       error: () => new BrowserHostKeyFirstUseRefusedError(),
-      console: /^UsageError: The SFTP server's fingerprint was not trusted, /,
+      console: /^UsageError: This run did not sign in to the SFTP server\.$/,
       action: "Try again",
     },
     {
@@ -5283,6 +5283,39 @@ describe("a hosted SFTP invite run in this tab", () => {
         .toBeInTheDocument();
       expect(heldSignIns()).not.toContain(RETYPED);
     });
+
+  test("a resumed invitation takes another username after a refused sign-in, asks about the server's key again for it, and a second reload offers that one", async () => {
+    expectConsole("error", /^BrowserSshPasswordRefusedError: /);
+    await reopenToTheOffer();
+    const typePassword = () =>
+      userEvent.fill(
+        page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+        RETYPED,
+      );
+    await typePassword();
+    await userEvent.upload(chooseAgainInput(), fileAgain());
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await acquireUpToTheOpen(0);
+    lifecycleCall(0).onError({
+      category: "exchange",
+      error: new BrowserSshPasswordRefusedError("ana"),
+    });
+    const username = (await failureArea()).getByLabelText("Username");
+    await expect.element(username).toHaveValue("ana");
+    await userEvent.fill(username, "ana.silva");
+    await typePassword();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    expect(await acquireUpToTheOpen(1, { confirm: true })).toMatchObject({
+      connection: { server: { username: "ana.silva" } },
+    });
+
+    app.unmount();
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByText("ana.silva", { exact: true }))
+      .toBeInTheDocument();
+  });
 
   test("a password typed at the review is dropped once an earlier invitation is resumed in its place", async () => {
     await reopenToTheOffer();

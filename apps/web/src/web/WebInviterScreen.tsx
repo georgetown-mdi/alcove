@@ -336,6 +336,7 @@ export function WebInviterScreen() {
     setSignIn: setSftpSignIn,
     dropSignIn: dropSftpSignIn,
     commit: commitHostedSftp,
+    setUsername: setHostedSftpRunUsername,
     run: hostedSftpRun,
     signedIn: signedInSftp,
     signedInWith: signedInWithSftp,
@@ -1077,6 +1078,16 @@ export function WebInviterScreen() {
                       kind: "sftp-sign-in",
                       value: sftpSignIn,
                       onChange: setSftpSignIn,
+                      username: {
+                        value: hostedSftpValues.username,
+                        onChange: (username: string) => {
+                          setHostedSftpValues((values) => ({
+                            ...values,
+                            username,
+                          }));
+                          setHostedSftpRunUsername(username);
+                        },
+                      },
                     },
                   }
                 : {})}

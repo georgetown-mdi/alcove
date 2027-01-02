@@ -4,8 +4,10 @@ import { BaseStream, Buffer } from "./sshLibrary";
 import {
   BrowserSshClientClosedError,
   BrowserSshRelayClosedError,
+  BrowserSshRelayTextMessageError,
   BrowserSshUnreadLimitError,
 } from "./browserSshErrors";
+import { markRelayNotOpened } from "./browserSftpRelayFailure";
 import { sshUnreadLimitBytes } from "./sshSessionConfiguration";
 
 /**
@@ -90,7 +92,7 @@ export class SshRelayStream extends BaseStream {
         this.#receive(data);
         return;
       }
-      this.#textMessageError = new Error("The SFTP relay sent a text message.");
+      this.#textMessageError = new BrowserSshRelayTextMessageError();
       this.#closeSocket();
       this.onError(this.#textMessageError);
     });
@@ -147,12 +149,14 @@ export class SshRelayStream extends BaseStream {
             event.code || CLOSE_ABNORMAL,
             event.reason,
             false,
+            false,
           ),
         );
       };
       const onAbort = () => {
         settle();
         stream.dispose();
+        markRelayNotOpened(signal!.reason);
         reject(signal!.reason as Error);
       };
       socket.addEventListener("open", onOpen, { once: true });

@@ -544,10 +544,11 @@ A limit: a file name the server lists is used as the server gives it, joined to 
 - **A refused sign-in.**
   Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the generic copy (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
   A password or private key file that is missing or refused, a server that takes no password, and a sign-in with either that ended before it succeeded, takes the title "Could not sign in to the SFTP server".
-  The inviter's alert takes the password or the key file again beside Try again, on the same invitation, since each is given at the run and dropped when it ends, and also offers "Change SFTP connection", where the username is set.
-  The acceptor's alert offers "Change SFTP connection" alone, back to the columns step, and no Try again.
+  Each seat's alert takes the username, filled in, and the password or the key file again beside Try again, on the same invitation, which holds none of them.
+  The next run signs in with the username as it then stands, and so does the exchange saved afterwards; a username other than the one the server's key was confirmed under meets the first-use question again.
+  Each also offers "Change SFTP connection", since a relay that leads to another server can end the same way: the inviter's goes to Review & create, or to the first step on a run resumed after a reload, and replaces the invitation, and the acceptor's goes to the columns step and keeps it.
   The message for a server that takes no password names the private key file choice, which the sign-in fields offer.
-  A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the browser's own sentence and remedy for it, under the title "The SFTP server's fingerprint was not trusted" and with Try again, which asks it again.
+  A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert says that the run did not sign in to the SFTP server and states the browser's remedy for the cause, under the title "The SFTP server's fingerprint was not trusted" and with Try again, which asks it again.
 - **A sign-in that ends before it succeeds.**
   `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection once the sign-in request went out, since the server may have read the credential.
   A connection that ends before then, as while the library keeps the request until a key exchange ends, is not reported this way: it rejects with the error of what ended it.
@@ -562,6 +563,15 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Its page keeps what the error says happened and gives a step of its own in place of the error's (`BrowserSshSignInFailedError.withStep`), which names the SFTP sign-in section and its Replace, since a saved sign-in shows no field there. Where the server is not known to have ended the sign-in, that step is to run again first, and to check the key or password if it keeps happening.
   The run is recorded as an `"sftp-sign-in"` failure, or `"sftp-sign-in-key-unusable"` for a key the browser cannot sign with, or `"sftp-sign-in-missing"` where the run had nothing to sign in with, as a scheduled run's is ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds), The failure kinds), so the run history, a later visit's alert, and the between-visit notification name it too.
   A scheduled window tries once more only where the server is not known to have ended the sign-in ([MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed), A sign-in that failed).
+- **A relay that was not reached.**
+  `BrowserSftpTransport.connect`, the first connection of the host-key probe and of the run, attaches to its rejection what the SFTP relay did (`markSftpRelayFailure`, `apps/web/src/psi/transport/browserSsh/browserSftpRelayFailure.ts`); a dial after a dropped session attaches nothing, so a relay lost during a run keeps the general alert.
+  Where the WebSocket never opened, or had not opened by the connect deadline, a one-off exchange's alert takes the title "Could not reach the SFTP relay", and where the relay closed with 4001, "The SFTP relay could not reach the SFTP server".
+  A page cannot tell a relay that is not running from an unknown host, a wrong path, or a relay that refuses the page's origin, so the alert says only that this browser could not connect to the address.
+  The body names the address, escaped and cut, and whose it is: this party's own relay, the one the person accepting entered, or the one the partner's invitation names (`sftpRelayNotUsableCopy`, `apps/web/src/exchange/sftpConnectionFailureCopy.ts`).
+  For the relay the invitation names it says to ask the partner, or to enter a relay of one's own at the columns step; otherwise it says to check the address, then to ask whoever runs the relay.
+  The alert shows what was raised, with the close code, apart from the message.
+  The inviter's alert offers Try again and "Change SFTP connection", the acceptor's Try again and "Back to your columns".
+  The same second action stands beside Try again where the remedy names the relay: a refused connection, a handshake that timed out, and the general alert of a first connection the relay ended.
 - **A refused connection.**
   A server whose whole answer is OpenSSH's refusal line makes `connectBrowserSsh` reject with `BrowserSshConnectionsRefusedError`, tagged with the catalog's `sftp-connections-refused` cause, in place of the relay's close (`browserSshClient.ts`).
   A one-off exchange's alert, on either seat, takes the title "The SFTP server is refusing connections", states the catalog's sentence for the cause and the browser's remedy, which says that the refused address is the SFTP relay's, and offers Try again.
@@ -588,14 +598,17 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Both seats' alerts take the title "Your partner handles the exchange files differently", state the catalog's sentence for the cause, which says that no data was sent, and offer Try again on the same invitation.
   Where the two differ in `retain_files`, which two folders need, the remedy says that one side may use one folder and the other two: a one-off run asks the partner to use the folders and file handling of the invitation, or an inviter to make a new one, and a saved exchange's page names its own **Use separate folders** or **Use one folder** (`fileHandlingMismatchText`, `apps/web/src/psi/managed/managedFailureNotice.ts`). A side that keeps the files in one folder is told to ask the partner to keep them too; a one-off run adds that an inviter can instead make a new invitation with **Keep every exchange file** off.
   A saved exchange's record holds the run as a `transport` failure, so a later visit shows the general text.
+  A one-off inviter's alert also offers "Change SFTP connection" for that difference, since its folders are set there.
   Where they differ in `lockless_rendezvous`, the remedy asks the partner to run with Alcove's default file handling or with the same as this side.
 - **A folder the run cannot use.**
   A server that answers the listing of an exchange directory, or the open of a temporary file this party writes in one, or of its own hello or joining sentinel, which `write_without_renaming` writes at their final names, with no such file or permission denied ends the run with `BrowserSftpFolderError` (`apps/web/src/psi/transport/browserSftpFolderError.ts`), which names the directory and says that it is missing, or that the account may not read it or write to it.
   A missing directory is tagged with the catalog's `sftp-folder-missing` cause.
   The alert takes the title "A folder on the SFTP server could not be used", escapes the directory, which can be the partner's from the invitation, and offers Try again.
+  The inviter's also offers "Change SFTP connection", where its folder is set; the acceptor's says that the folder comes from the partner's invitation and to ask the partner (`sftpFolderMessage`, `apps/web/src/exchange/sftpConnectionFailureCopy.ts`).
   A refused read of the partner's file is not reported as the directory's.
 - **An invitation waited on again after a reload.**
   The page keeps the invitation in the tab's session storage (`apps/web/src/exchange/pendingInvitation.ts`), with the username and any fingerprint typed (`apps/web/src/exchange/pendingInvitationSftp.ts`); never the password, a digest of it, anything of a private key file, or a server key confirmed at the run.
+  A retry that starts with another username replaces the username kept.
   The server, port, directories, relay and file handling are read from the invitation itself.
   The connection read back passes the checks the connection form applies to typed values, then the connection schema; an entry that fails either, holds a member this app does not write, or holds SFTP fields beside an invitation that is not over SFTP is removed and offers nothing.
   The resumed run asks for the password or the private key file, and for the data file, and with no typed fingerprint for the server's key.

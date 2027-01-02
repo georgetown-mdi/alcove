@@ -39,6 +39,7 @@ import {
   SftpSessionClosedError,
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
+import { sftpRelayFailureOf } from "@psi/transport/browserSsh/browserSftpRelayFailure";
 
 import { FakeSftp } from "./fakeSftp";
 
@@ -806,9 +807,9 @@ describe("the limits", () => {
     const server = await connected();
     server.redials = Array.from({ length: 10 }, () => failing(RELAY_GONE));
     await server.drop();
-    expect(
-      await failure(afterTheWaits(server.transport.list(ROOT))),
-    ).toBeInstanceOf(SftpSessionClosedError);
+    const lost = await failure(afterTheWaits(server.transport.list(ROOT)));
+    expect(lost).toBeInstanceOf(SftpSessionClosedError);
+    expect(sftpRelayFailureOf(lost)).toBeUndefined();
     expect(server.dials).toBe(2 + DEFAULT_MAX_RECONNECT_ATTEMPTS);
     await failure(afterTheWaits(server.transport.list(ROOT)));
     expect(server.dials).toBe(2 + DEFAULT_MAX_RECONNECT_ATTEMPTS);

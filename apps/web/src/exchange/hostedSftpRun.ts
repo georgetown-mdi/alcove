@@ -174,6 +174,25 @@ export type CommittedHostedSftp = Pick<
   "connection" | "relayUrl" | "relayEntered"
 >;
 
+/** `committed` signing in as the account `typed` names, and otherwise as it
+ * was. */
+function withUsername(
+  committed: CommittedHostedSftp,
+  typed: string,
+): CommittedHostedSftp {
+  const { connection } = committed;
+  const username = typed.trim();
+  return connection.server.username === username
+    ? committed
+    : {
+        ...committed,
+        connection: {
+          ...connection,
+          server: { ...connection.server, username },
+        },
+      };
+}
+
 /** What {@link useHostedSftpRun} holds of a page's hosted SFTP run. */
 export interface HostedSftpRunState {
   signIn: SftpSignIn;
@@ -184,6 +203,8 @@ export interface HostedSftpRunState {
   /** Fixes the connection and relay as they stand, so an edit made later
    * cannot redirect a run already going. */
   commit: (committed: CommittedHostedSftp | undefined) => void;
+  /** Takes the username typed after a refused sign-in, for the next run. */
+  setUsername: (typed: string) => void;
   /** What the exchange runs on; undefined until a commit. */
   run: HostedSftpRun | undefined;
   /** The connection the run signed in over, pinned to the key it checked, for
@@ -242,6 +263,8 @@ export function useHostedSftpRun(): HostedSftpRunState {
     setSignIn,
     dropSignIn,
     commit: setCommitted,
+    setUsername: (typed) =>
+      setCommitted((current) => current && withUsername(current, typed)),
     run,
     signedIn,
     signedInWith,

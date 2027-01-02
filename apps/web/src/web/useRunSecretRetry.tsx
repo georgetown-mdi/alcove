@@ -1,11 +1,13 @@
 import { useState } from "react";
 
-import { Box, PasswordInput } from "@mantine/core";
+import { PasswordInput, Stack } from "@mantine/core";
 
 import {
   TURN_PROVIDER_TOKEN_LABEL,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
+import { SftpUsernameField } from "@components/SftpServerFields";
+import { sftpUsernameError } from "@psi/sftpServerFields";
 
 import { sftpSignInError } from "@exchange/sftpSignIn";
 
@@ -25,6 +27,9 @@ export type RunSecret =
       kind: "sftp-sign-in";
       value: SftpSignIn;
       onChange: (value: SftpSignIn) => void;
+      /** The account the next run signs in to, as typed. It is no secret and
+       * is kept, and is offered again only after a refused sign-in. */
+      username: { value: string; onChange: (typed: string) => void };
     }
   | {
       kind: "turn-token";
@@ -42,18 +47,33 @@ function secretProblem(secret: RunSecret): string | undefined {
 /**
  * The field that takes `secret` again beside a retry, none where `secret` is
  * undefined, and `retry`, which runs `onTryAgain` only once the field holds a
- * secret that can be used, showing why otherwise.
+ * secret that can be used, showing why otherwise. With `signInRefused`, the
+ * username is above the sign-in, and the retry waits for one.
  */
 export function useRunSecretRetry(
   secret: RunSecret | undefined,
+  signInRefused: boolean,
   onTryAgain: () => void,
 ): { field: ReactNode; retry: () => void } {
   const [error, setError] = useState<string>();
   if (secret === undefined) return { field: null, retry: onTryAgain };
+  const username =
+    secret.kind === "sftp-sign-in" && signInRefused
+      ? secret.username
+      : undefined;
+  const usernameError = username && sftpUsernameError(username.value);
   return {
     field:
       secret.kind === "sftp-sign-in" ? (
-        <Box mb="sm">
+        <Stack gap="sm" mb="sm">
+          {username !== undefined && (
+            <SftpUsernameField
+              value={username.value}
+              error={usernameError}
+              liveError
+              onChange={username.onChange}
+            />
+          )}
           <SftpSignInFields
             signIn={secret.value}
             error={error}
@@ -63,7 +83,7 @@ export function useRunSecretRetry(
               setError(undefined);
             }}
           />
-        </Box>
+        </Stack>
       ) : (
         <PasswordInput
           label={TURN_PROVIDER_TOKEN_LABEL}
@@ -82,8 +102,8 @@ export function useRunSecretRetry(
       ),
     retry: () => {
       const found = secretProblem(secret);
-      if (found === undefined) onTryAgain();
-      else setError(found);
+      setError(found);
+      if (found === undefined && usernameError === undefined) onTryAgain();
     },
   };
 }

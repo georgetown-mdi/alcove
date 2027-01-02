@@ -32,8 +32,9 @@ export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
  * The acceptor's run section in the web app: {@link AcceptorExchangeSection}
  * with the run this browser conducts and the connection settings that can fix a
  * failed one. A failure fixed in this party's SFTP connection returns to the
- * confirm-columns step, where that connection is set; a refused TURN key
- * returns to the review step. A run that did not connect with this site's relay
+ * confirm-columns step, where that connection is set, and a refused sign-in
+ * also takes the username and the password or key file beside its retry; a
+ * refused TURN key returns to the review step. A run that did not connect with this site's relay
  * server switched off shows that switch beside its retry, and turned on there
  * the same launch runs again with it. No failure clears any operator input but a
  * secret typed for the run ({@link RunSecret}), which the retry asks for again.
@@ -71,15 +72,17 @@ export function WebAcceptorExchangeSection({
   const offersDefaultRelay = failure?.offersDefaultRelay === true;
   const secretRetry = useRunSecretRetry(
     runSecret,
+    failure?.signInRefused === true,
     offersDefaultRelay && relayTurnedOn
       ? onTryAgainWithDefaultRelay
       : onTryAgain,
   );
   const noShow = failure?.partnerNoShow === true;
-  const changeTurnKeyStep = acceptorRetryAllowed(
+  const invitationRuns = acceptorRetryAllowed(
     invitation.terms.expires,
     new Date(),
-  )
+  );
+  const changeTurnKeyStep = invitationRuns
     ? failure?.changeTurnKeyStep
     : undefined;
   const changeConnectionSettings = (
@@ -143,7 +146,8 @@ export function WebAcceptorExchangeSection({
               {changeConnectionSettings}
             </>
           )}
-          {failure?.changeSftpConnection === true && (
+          {(failure?.changeSftpConnection === true ||
+            (failure?.signInRefused === true && invitationRuns)) && (
             <>
               <p>{CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY}</p>
               <FailureRecoveryButton

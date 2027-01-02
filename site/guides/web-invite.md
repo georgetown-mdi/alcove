@@ -162,6 +162,8 @@ Once the invitation has expired, choose **Start over with a fresh invitation** a
 If you reload the page, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
 With **Over SFTP, in this browser**, enter your SFTP password or choose your private key file first; the page does not keep either. If your partner had already started, the page tells you to ask them to start again with the same invitation.
 
+With **Over SFTP, in this browser**, if the run could not sign in, correct the username, password or key file in the alert, then choose **Try again**: the same invitation works. If the relay's address or the folder is wrong, choose **Change SFTP connection** in the alert. Your invitation then stops working, so correct the connection, create a new invitation, and send it.
+
 The exchange starts when your partner chooses **Start exchange**.
 
 If the page shows **Your networks did not allow a direct connection**, ask your partner to turn on a relay, then choose **Try again** and keep the page open: the same invitation works. If they cannot, choose **Start over with a fresh invitation**, turn one on as in step 4, and send the new invitation.
