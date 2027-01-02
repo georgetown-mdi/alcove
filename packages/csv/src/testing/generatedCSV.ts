@@ -43,16 +43,18 @@ const QUOTED = [
 ];
 
 /**
- * A CSV file of `columnCount` columns and at most `rowCount` rows, the same for
- * the same arguments: quotes, doubled quotes, delimiters and line breaks inside
- * quotes, blank lines, and a last row with or without a row end.
+ * A CSV file of `columnCount` columns and at most eight rows, the same for the
+ * same arguments: quotes, doubled quotes, delimiters and line breaks inside
+ * quotes, blank lines, and a last row with or without a row end, or with
+ * `lastEnd` after it.
  */
 export function generatedCSV(
   seed: number,
   rowEnds: GeneratedRowEnds,
   columnCount: number,
-  rowCount = 8,
+  lastEnd?: string,
 ): GeneratedCSV {
+  const rowCount = 8;
   const random = seededRandom(seed);
   const oneOf = <T>(choices: ReadonlyArray<T>): T =>
     choices[Math.floor(random() * choices.length)];
@@ -78,7 +80,8 @@ export function generatedCSV(
       written.push(quoted ? `"${cell.replaceAll('"', '""')}"${space}` : cell);
     }
     text += written.join(",");
-    if (i < rowCount - 1 || random() < 0.5) text += nextEnd();
+    if (i === rowCount - 1 && lastEnd !== undefined) text += lastEnd;
+    else if (i < rowCount - 1 || random() < 0.5) text += nextEnd();
     if (columnCount > 1 || cells[0] !== "") rows.push(cells);
   }
   return { text, columns, rows };

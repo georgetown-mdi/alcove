@@ -434,11 +434,8 @@ test("loadCSVFile: destroys the source stream once a row fault aborts the read",
   expect(destroySpy).toHaveBeenCalled();
 });
 
-test("loadCSVFile: a single-column file reads despite PapaParse's delimiter warning", async () => {
-  // PapaParse cannot auto-detect a delimiter in a one-column file and reports
-  // UndetectableDelimiter having defaulted to a comma -- a warning about the
-  // detection, not about the rows, and a single identifier column is an ordinary
-  // operator input. The gate's benign-code allowlist is what keeps it readable.
+test("loadCSVFile: a single-column file reads without a delimiter fault", async () => {
+  // A single identifier column is an ordinary operator input.
   const result = await loadCSVFile(streamOf("id\n1\n2\n"), 4096);
   expect(result.meta.fields).toEqual(["id"]);
   expect(result.data).toEqual([{ id: "1" }, { id: "2" }]);

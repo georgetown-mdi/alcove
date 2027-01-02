@@ -121,14 +121,22 @@ describe("counting records", () => {
     expect(await maxCsvRecords(file)).toBeGreaterThanOrEqual(2);
   });
 
-  it.each(["mixed", "\n", "\r\n", "\r"] as const)(
-    "never counts fewer records than the parser over generated files with rows ended by %j",
-    async (rowEnds) => {
+  it.each([
+    ["mixed", undefined],
+    ["\n", undefined],
+    ["\r\n", undefined],
+    ["\r", undefined],
+    ["\r", "\n"],
+    ["\r", "\r\n"],
+  ] as const)(
+    "never counts fewer records than the parser over generated files with rows ended by %j and the last by %j",
+    async (rowEnds, lastEnd) => {
       for (let seed = 0; seed < 100; seed++) {
         const { text, rows: written } = generatedCSV(
           seed,
           rowEnds,
           (seed % 3) + 1,
+          lastEnd,
         );
         const file = writeCsv(text);
         const parsed = await countCsvRecords(file);
@@ -145,6 +153,8 @@ describe("counting records", () => {
     ["a trailing blank line", "id,note\n1,a\n2,b\n\n", 2, 1],
     ["rows ended by LF after rows ended by CRLF", "id\r\n1\r\n2\n3\n", 3, 0],
     ["a CR alone in a value", "id,note\n1,a\rb\n", 1, 0],
+    ["rows ended by CR and the last by LF", "id\r1\r2\r3\n", 3, 0],
+    ["rows ended by CR and the last by CRLF", "id\r1\r2\r3\r\n", 3, 1],
     ["a byte-order mark", "\ufeffid,note\n1,a\n2,b\n", 2, 0],
   ])(
     "counts %s at or over the records the parser reads, and then exactly",

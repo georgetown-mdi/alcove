@@ -81,10 +81,11 @@ export function mainThreadHeapNeedBytes(
 /**
  * The most records the CSV file at `path` can hold: its line count less the
  * header, counted without parsing. The parser ends a row at each LF, alone or
- * after a CR, or in a file of bare CRs at each CR, and reads the other as text,
- * so the line count is the larger of the lines ended by an LF and the lines
- * ended by a CR. A line break in a quoted field and a blank line each add a
- * line, so the count can be over the parser's and is never below it.
+ * after a CR, or in a file of bare CRs at each CR and at a final LF, and reads
+ * the other as text, so the line count is the larger of the lines ended by an
+ * LF and the lines ended by a CR. A line break in a quoted field and a blank
+ * line each add a line, so the count can be over the parser's and is never
+ * below it.
  */
 export async function maxCsvRecords(path: string): Promise<number> {
   let lfs = 0;

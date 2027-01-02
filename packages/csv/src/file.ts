@@ -61,15 +61,6 @@ export class CsvRowParseError extends UsageError {
 }
 
 /**
- * The PapaParse error codes that are not a row-level fault, as an allowlist, so
- * a code a later PapaParse adds fails closed. `UndetectableDelimiter` is emitted
- * for a single-column CSV and an empty input, and changes no row.
- */
-const BENIGN_CSV_PARSE_ERROR_CODES: ReadonlySet<string> = new Set([
-  "UndetectableDelimiter",
-]);
-
-/**
  * The refusal for one row-level parse fault. `error.row` is PapaParse's 0-based
  * data-row index counted from the start of the file, so it is reported 1-based;
  * a fault with no row is named without a position. Where the header `columns`
@@ -330,8 +321,9 @@ function papaParseDelimiter(
 ): string {
   if (delimiter !== CSV_DELIMITER_DETECT)
     return delimiter ?? DEFAULT_CSV_DELIMITER;
-  // A blank CRLF line is one PapaParse skips only once it holds no CR.
-  return Papa.parse(leading.replaceAll("\r\n", "\n"), {
+  // Read by LF, a blank CRLF line is one PapaParse skips only without its CR.
+  const text = rowEnd === "\n" ? leading.replaceAll("\r\n", "\n") : leading;
+  return Papa.parse(text, {
     delimiter: "",
     delimitersToGuess: DETECTED_CSV_DELIMITERS,
     newline: rowEnd,
@@ -360,15 +352,12 @@ function sanitizingHeaderTransform(
 
 /**
  * The names the first row that is not blank gives the columns. PapaParse applies
- * {@link sanitizingHeaderTransform} and numbers a repeated name, on a header in
- * the file's first row; a header below a blank line is taken as it is.
+ * {@link sanitizingHeaderTransform} and numbers a repeated name.
  */
 function columnNames(
   header: Array<string>,
-  isFirstRow: boolean,
   strippedPositions: Array<number>,
 ): Array<string> {
-  if (!isFirstRow) return header;
   const { meta } = Papa.parse(Papa.unparse([header], { quotes: true }), {
     header: true,
     delimiter: DEFAULT_CSV_DELIMITER,
@@ -403,7 +392,6 @@ class CSVRowReader {
   columns: Array<string> = [];
   readonly sanitizedColumnPositions: Array<number> = [];
   private readonly csv: OpenCSV;
-  private rowsRead = 0;
   private dataRows = 0;
 
   constructor(csv: OpenCSV) {
@@ -414,16 +402,11 @@ class CSVRowReader {
     const rows: Array<CSVRow> = [];
     let fault: Papa.ParseError | undefined;
     for (const cells of parsed) {
-      const isFirstRow = this.rowsRead++ === 0;
       if (this.columns.length === 0) assertHeaderIsText(cells);
       this.restoreCells(cells);
       if (cells.length === 1 && cells[0] === "") continue;
       if (this.columns.length === 0) {
-        this.columns = columnNames(
-          cells,
-          isFirstRow,
-          this.sanitizedColumnPositions,
-        );
+        this.columns = columnNames(cells, this.sanitizedColumnPositions);
         continue;
       }
       if (cells.length !== this.columns.length)
@@ -508,10 +491,7 @@ function parseOpenCSV(
           onChunk({
             rows,
             columns: reader.columns,
-            fault:
-              results.errors.find(
-                (error) => !BENIGN_CSV_PARSE_ERROR_CODES.has(error.code),
-              ) ?? fault,
+            fault: results.errors[0] ?? fault,
             stop: () => parser.abort(),
           });
         } catch (error) {

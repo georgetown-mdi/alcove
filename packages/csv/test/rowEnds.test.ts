@@ -15,6 +15,7 @@ import { ROW_END_SEARCH_CHARACTERS } from "../src/internal/csvTextSource.ts";
 import { generatedCSV } from "../src/testing/generatedCSV.ts";
 
 import type { CSVRow } from "../src/file.ts";
+import type { GeneratedRowEnds } from "../src/testing/generatedCSV.ts";
 
 type Source = Parameters<typeof loadCSVFile>[0];
 
@@ -56,23 +57,50 @@ const sources: Array<[string, (text: string, pieceSize: number) => Source]> = [
   ["a File", fileOfPieces],
 ];
 
-/** What each of the four reads gives for the same file. */
-async function everyRead(
+/** Checks that each of the four reads gives `columns` and `rows`, the column
+ * sample the values of the last column that are not blank. */
+async function expectEveryRead(
   sourceOf: () => Source,
-  rowCount: number,
-): Promise<Array<{ columns: Array<string>; rows: Array<Array<string>> }>> {
-  const whole = await loadCSVFile(sourceOf());
-  const columns = whole.meta.fields ?? [];
-  const streamed: Array<CSVRow> = [];
-  const { columns: streamedColumns } = await streamCSVRows(
+  columns: Array<string>,
+  rows: Array<Array<string>>,
+  sanitizedColumnPositions: Array<number> = [],
+): Promise<void> {
+  const expected = { columns, rows };
+  const { data, meta } = await loadCSVFile(sourceOf());
+  expect(firstRowsOf(meta.fields ?? [], data, Infinity)).toEqual(expected);
+  expect(meta.sanitizedColumnPositions).toEqual(sanitizedColumnPositions);
+
+  const held: Array<CSVRow> = [];
+  const streamed = await streamCSVRows(
     sourceOf(),
-    (rows) => void streamed.push(...rows),
+    (chunk) => void held.push(...chunk),
   );
-  return [
-    firstRowsOf(columns, whole.data, Infinity),
-    firstRowsOf(streamedColumns, streamed, Infinity),
-    await loadCSVFirstRows(sourceOf(), rowCount),
-  ];
+  expect(firstRowsOf(streamed.columns, held, Infinity)).toEqual(expected);
+  expect(streamed.sanitizedColumnPositions).toEqual(sanitizedColumnPositions);
+
+  expect(await loadCSVFirstRows(sourceOf(), rows.length + 1)).toEqual(expected);
+
+  const last = columns.length - 1;
+  const sampled = await loadCSVColumnSample(
+    sourceOf(),
+    (names) => names[last],
+    rows.length + 1,
+  );
+  expect(sampled).toEqual({
+    columns,
+    sanitizedColumnPositions,
+    sampledColumn: columns[last],
+    sample: rows.map((cells) => cells[last]).filter((cell) => cell.trim()),
+  });
+}
+
+/** {@link expectEveryRead} on `text` in one piece and cut in two at every byte. */
+async function expectEveryCut(
+  text: string,
+  ...expected: [Array<string>, Array<Array<string>>, Array<number>?]
+): Promise<void> {
+  for (let cut = 0; cut < Buffer.byteLength(text); cut++)
+    await expectEveryRead(() => streamCutAt(text, [cut]), ...expected);
 }
 
 const mixedFiles: Array<[string, string, Array<string>, Array<string[]>]> = [
@@ -111,20 +139,8 @@ describe.each(sources)(
   "CRLF and LF in one file, from %s",
   (_name, sourceOf) => {
     test.each(mixedFiles)("%s", async (_shape, text, columns, rows) => {
-      for (let pieceSize = 1; pieceSize <= text.length; pieceSize++) {
-        const source = (): Source => sourceOf(text, pieceSize);
-        for (const read of await everyRead(source, rows.length))
-          expect(read).toEqual({ columns, rows });
-        const column = columns.length - 1;
-        const sampled = await loadCSVColumnSample(
-          source(),
-          (names) => names[column],
-          rows.length,
-        );
-        expect(sampled.columns).toEqual(columns);
-        expect(sampled.sanitizedColumnPositions).toEqual([]);
-        expect(sampled.sample).toEqual(rows.map((cells) => cells[column]));
-      }
+      for (let pieceSize = 1; pieceSize <= text.length; pieceSize++)
+        await expectEveryRead(() => sourceOf(text, pieceSize), columns, rows);
     });
   },
 );
@@ -144,29 +160,55 @@ test("joined exports keep every record, whichever row end comes first", async ()
 });
 
 describe("generated files, cut in two at each position and into small pieces", () => {
-  test.each(["mixed", "\n", "\r\n", "\r"] as const)(
-    "give the cells they were written from, with rows ended by %j",
-    async (rowEnds) => {
+  const kinds: Array<[GeneratedRowEnds, string | undefined]> = [
+    ["mixed", undefined],
+    ["\n", undefined],
+    ["\r\n", undefined],
+    ["\r", undefined],
+    ["\r", "\n"],
+    ["\r", "\r\n"],
+  ];
+
+  test.each(kinds)(
+    "give the cells they were written from, with rows ended by %j and the last by %j",
+    async (rowEnds, lastEnd) => {
       for (let seed = 0; seed < 60; seed++) {
         const { text, columns, rows } = generatedCSV(
           seed,
           rowEnds,
           (seed % 3) + 1,
+          lastEnd,
         );
-        const expected = { columns, rows };
-        const size = Buffer.byteLength(text);
-        for (let cut = 0; cut <= size; cut++) {
-          const { meta, data } = await loadCSVFile(streamCutAt(text, [cut]));
-          expect(firstRowsOf(meta.fields ?? [], data, Infinity)).toEqual(
-            expected,
-          );
-        }
-        for (const pieceSize of [1, 2, 3, 7, size])
-          for (const read of await everyRead(
+        await expectEveryCut(text, columns, rows);
+        for (const pieceSize of [1, 2, 3, 7])
+          await expectEveryRead(
             () => streamOfPieces(text, pieceSize),
-            rows.length + 1,
-          ))
-            expect(read).toEqual(expected);
+            columns,
+            rows,
+          );
+      }
+    },
+    60_000,
+  );
+
+  test.each(kinds)(
+    "give the same cells below a blank first line, with rows ended by %j and the last by %j",
+    async (rowEnds, lastEnd) => {
+      const end = rowEnds === "mixed" ? "\r\n" : rowEnds;
+      for (let seed = 400; seed < 420; seed++) {
+        const count = (seed % 3) + 1;
+        const generated = generatedCSV(seed, rowEnds, count, lastEnd);
+        const written = ["i\u202ed", "id", "no\u0007te"].slice(0, count);
+        const text = generated.text.replace(
+          generated.columns.join(","),
+          `${end}${written.join(",")}`,
+        );
+        await expectEveryCut(
+          text,
+          ["id", "id_1", "note"].slice(0, count),
+          generated.rows,
+          [1, 3].slice(0, count === 3 ? 2 : 1),
+        );
       }
     },
     60_000,
@@ -207,17 +249,144 @@ test("a CR alone stays in its value beside LF or CRLF row ends", async () => {
   }
 });
 
+test.each([
+  [
+    "a final LF",
+    "a,b\r1,2\r3,4\n",
+    ["a", "b"],
+    [
+      ["1", "2"],
+      ["3", "4"],
+    ],
+  ],
+  [
+    "a final CRLF",
+    "a,b\r1,2\r3,4\r\n",
+    ["a", "b"],
+    [
+      ["1", "2"],
+      ["3", "4"],
+    ],
+  ],
+  ["one column and a final LF", "id\r1\r2\r3\n", ["id"], [["1"], ["2"], ["3"]]],
+  [
+    "one column and a final CRLF",
+    "id\r1\r2\r3\r\n",
+    ["id"],
+    [["1"], ["2"], ["3"]],
+  ],
+  [
+    "a space before a final LF",
+    'a,b\r1,2\r3,"4" \n',
+    ["a", "b"],
+    [
+      ["1", "2"],
+      ["3", "4"],
+    ],
+  ],
+  [
+    "an LF in a value",
+    "a,b\r1\n1,2\r3,4\n4\r5,6\r7,8\n",
+    ["a", "b"],
+    [
+      ["1\n1", "2"],
+      ["3", "4\n4"],
+      ["5", "6"],
+      ["7", "8"],
+    ],
+  ],
+  [
+    "a quoted value that ends in LF",
+    'a,b\r1,2\r3,"4\n"',
+    ["a", "b"],
+    [
+      ["1", "2"],
+      ["3", "4\n"],
+    ],
+  ],
+  [
+    "line breaks in quotes past its CRs",
+    'a,b\r1,"\n\n""\r\n\n"\r3,4\n',
+    ["a", "b"],
+    [
+      ["1", '\n\n"\r\n\n'],
+      ["3", "4"],
+    ],
+  ],
+])(
+  "a file of bare CRs with %s reads every row",
+  async (_shape, text, columns, rows) => {
+    await expectEveryCut(text, columns, rows);
+  },
+);
+
+test.each([
+  [
+    "a name",
+    "a\rb,c\n1,2\n3,4\n",
+    ["ab", "c"],
+    [
+      ["1", "2"],
+      ["3", "4"],
+    ],
+  ],
+  ["a name, as many as the LFs", "a\rb\r,c\n1,2\n", ["ab", "c"], [["1", "2"]]],
+  [
+    "a name, and in quotes",
+    'a\rb,c\n"\r\r\r",2\n',
+    ["ab", "c"],
+    [["\r\r\r", "2"]],
+  ],
+])(
+  "a file of LFs with a CR in %s reads by LF",
+  async (_where, text, columns, rows) => {
+    await expectEveryCut(text, columns, rows, [1]);
+  },
+);
+
+test("bare CRs that outnumber the LFs after a first LF are text", async () => {
+  const rows = [["1\r\r\r", "2"]];
+  await expectEveryCut("a,b\n1\r\r\r,2\r\n", ["a", "b"], rows);
+});
+
+test("a CRLF across the end of the row end search is one LF", async () => {
+  // One bare CR against one CRLF: a tie, so the rows end at each LF.
+  const pad = "x".repeat(ROW_END_SEARCH_CHARACTERS - 4);
+  const text = `a\rb${pad}\r\n1\n`;
+  for (const cut of [1, 2, 3].map((at) => ROW_END_SEARCH_CHARACTERS - 2 + at)) {
+    const { data, meta } = await loadCSVFile(streamCutAt(text, [cut]));
+    expect(meta.fields).toEqual([`ab${pad}`]);
+    expect(data).toHaveLength(1);
+  }
+});
+
+test("a delimiter is detected in a file of bare CRs that ends in CRLF", async () => {
+  const text = "a;b\r1;2\r\n3;4\r5;6\r7;8\r\n";
+  const { data } = await loadCSVFile(
+    streamCutAt(text, []),
+    CSV_LINE_BYTE_CEILING,
+    "detect",
+  );
+  expect(data).toEqual([
+    { a: "1", b: "2" },
+    { a: "\n3", b: "4" },
+    { a: "5", b: "6" },
+    { a: "7", b: "8" },
+  ]);
+});
+
 test("a file longer than the row end search reads by CR alone", async () => {
   const row = '123456789,"line one\nline two"\r';
   const count = Math.ceil((ROW_END_SEARCH_CHARACTERS * 1.5) / row.length);
-  const text = `id,note\r${row.repeat(count)}`;
+  const text = `id,note\r${row.repeat(count)}1,x\ny\r2,z\n`;
   for (const pieceSize of [64 * 1024, text.length]) {
     const { data } = await loadCSVFile(streamOfPieces(text, pieceSize));
-    expect(data).toHaveLength(count);
-    expect(data.at(-1)).toEqual({
-      id: "123456789",
-      note: "line one\nline two",
-    });
+    expect(data).toHaveLength(count + 2);
+    expect(data.slice(-3)).toEqual([
+      { id: "123456789", note: "line one\nline two" },
+      { id: "1", note: "x\ny" },
+      { id: "2", note: "z" },
+    ]);
   }
 });
 

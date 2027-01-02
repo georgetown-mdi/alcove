@@ -213,20 +213,25 @@ This is a message for the operator about their own file, not a control against a
 
 ## CSV row ends
 
-Every CSV read in `packages/csv/src/file.ts` ends a row at the same places, whatever the sizes of the chunks the file arrives in:
+Under a given delimiter, every CSV read in `packages/csv/src/file.ts` ends a row at the same places, whatever the sizes of the chunks the file arrives in:
 
-- **An LF and a CRLF each end a row, in any mix and in either order.** No value keeps the CR or the LF that ends its row.
+- **An LF and a CRLF each end a row, in any mix and in either order**, in every file but one of bare CRs. No value keeps the CR or the LF that ends its row.
 - **A line break inside quotes stays in its value**, a CRLF as a CRLF.
 - **A CR alone is text in such a file** and stays in its value.
-- **A CR alone ends a row in a file of bare CRs**: one with no LF outside quotes in its first 1,048,576 characters (`ROW_END_SEARCH_CHARACTERS`, `packages/csv/src/internal/csvTextSource.ts`), the length PapaParse looks at for its own guess. An LF is text in such a file, one past that length included.
+- **A CR alone ends a row in a file of bare CRs.** In the file's first 1,048,576 characters (`ROW_END_SEARCH_CHARACTERS`, `packages/csv/src/internal/csvTextSource.ts`), the length PapaParse looks at for its own guess, count the CRs and LFs outside quotes, a CRLF as an LF. The file is one of bare CRs where the first of them is a CR alone and the CRs alone outnumber the LFs.
+- **An LF is text in a file of bare CRs**, one past that length included, except an LF at the very end of the file, which ends the last row and is in no value.
+- **Where the two are equal in number, rows end at each LF.** So a header and one record with a CR between them and an LF at the end are read as a header alone.
+
+Where the delimiter is detected, it is judged from the text that had arrived when the row end was known, so a file read in pieces far shorter than its first rows can be judged differently from the same file read whole.
 
 PapaParse reads by one line ending for a whole file, so a file that is not of bare CRs is read by LF, and the CR of each CRLF is taken off the end of its row afterwards.
-PapaParse decides what is inside quotes in every row it reads; the search for a file's first LF outside quotes, which comes before the parse, finds the end of a quoted value itself (`quotedCellEnd`).
-The tests compare the rows with the cells generated files were written from, and with PapaParse's own rows where a file has one line ending, with each file cut in two at every byte (`packages/csv/test/rowEnds.test.ts`).
+PapaParse decides what is inside quotes in every row it reads; the search for what ends a file's rows, which comes before the parse, finds the end of a quoted value itself (`RowEndSearch`).
+The tests compare the rows with the cells generated files were written from, with each file cut in two at every byte, and with PapaParse's own rows where a file has one line ending (`packages/csv/test/rowEnds.test.ts`).
 
 ## CSV header sanitation at ingestion
 
 Every CSV read in `packages/csv/src/file.ts` applies one header transform: each column name loses every character `NAME_CONTROL_CHAR_PATTERN` (`packages/untrusted-text/src/nameControls.ts`) holds, and the 1-based positions of the names that lost one are reported on the parse metadata (`CSVParseMeta.sanitizedColumnPositions`).
+The header is the first row that is not blank.
 The class has two halves.
 The control characters: C0 including NUL, tab, LF and CR (`U+0000-001F`), and DEL with the C1 controls (`U+007F-009F`).
 And the nine Unicode bidirectional formatting characters -- `U+202A` LRE, `U+202B` RLE, `U+202C` PDF, `U+202D` LRO, `U+202E` RLO, `U+2066` LRI, `U+2067` RLI, `U+2068` FSI, `U+2069` PDI (Unicode UAX #9).

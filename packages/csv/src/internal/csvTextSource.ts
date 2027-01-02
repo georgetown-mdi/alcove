@@ -1,5 +1,3 @@
-import Papa from "papaparse";
-
 import type { LocalFile } from "papaparse";
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
@@ -46,39 +44,67 @@ export type CSVRowEnd = "\n" | "\r";
 export const ROW_END_SEARCH_CHARACTERS = 1024 * 1024;
 
 /**
- * What ends the rows of the CSV that starts with `text`: an LF where one
- * appears outside a quoted cell in the first {@link ROW_END_SEARCH_CHARACTERS},
- * and PapaParse's guess where none does. `undefined` while `text` is too short
- * to tell; `complete` says no more follows. `delimiters` are the characters
- * that may separate cells. The answer depends on the file alone, never on how
- * it is split into chunks.
+ * Finds what ends the rows of a CSV from its first
+ * {@link ROW_END_SEARCH_CHARACTERS}, reading each once. It is a CR where the
+ * first row end outside quotes is a bare CR and the bare CRs there outnumber
+ * the LFs, a CRLF counted as an LF, and an LF otherwise. The answer depends on
+ * the file alone, never on how it is split into chunks.
  */
-export function csvRowEnd(
-  text: string,
-  delimiters: string,
-  complete: boolean,
-): CSVRowEnd | undefined {
-  const searched = text.slice(0, ROW_END_SEARCH_CHARACTERS);
-  const beforeCell = `\r\n${delimiters}`;
-  for (let at = 0; at < searched.length; at++) {
-    if (searched[at] === "\n") return "\n";
-    if (searched[at] !== '"') continue;
-    if (at > 0 && !beforeCell.includes(searched[at - 1])) continue;
-    at = quotedCellEnd(searched, at);
-  }
-  if (!complete && text.length < ROW_END_SEARCH_CHARACTERS) return undefined;
-  const guess = Papa.parse(searched, { delimiter: ",", preview: 1 }).meta
-    .linebreak;
-  return guess === "\r" ? "\r" : "\n";
-}
+class RowEndSearch {
+  /** The characters that stand before a quote that opens a cell. */
+  private readonly beforeCell: string;
+  private searched = 0;
+  /** The last character read outside quotes; a file starts as a row does. */
+  private previous = "\n";
+  private inQuotes = false;
+  /** Whether the last character in quotes was a quote: the closing one, unless
+   * another follows it. */
+  private quoteSeen = false;
+  private bareCRs = 0;
+  private lfs = 0;
 
-/** The index of the quote that closes the cell opened at `start`, or the length
- * of `text` where none does. */
-function quotedCellEnd(text: string, start: number): number {
-  let quote = text.indexOf('"', start + 1);
-  while (quote !== -1 && text[quote + 1] === '"')
-    quote = text.indexOf('"', quote + 2);
-  return quote === -1 ? text.length : quote;
+  /** `delimiters` are the characters that may separate cells. */
+  constructor(delimiters: string) {
+    this.beforeCell = `\r\n${delimiters}`;
+  }
+
+  /** Read the file's next characters. Gives `undefined` while those read are
+   * too few to tell; `complete` says no more follow. */
+  add(text: string, complete: boolean): CSVRowEnd | undefined {
+    for (let at = 0; at < text.length; at++) {
+      // A CR that ends the search may be half of a CRLF.
+      const limit =
+        ROW_END_SEARCH_CHARACTERS + (this.previous === "\r" ? 1 : 0);
+      if (this.searched >= limit) return this.answer();
+      this.read(text[at]);
+      if (this.lfs > 0 && this.bareCRs === 0) return "\n";
+    }
+    if (!complete) return undefined;
+    if (this.previous === "\r") this.bareCRs++;
+    return this.answer();
+  }
+
+  private read(character: string): void {
+    this.searched++;
+    if (this.inQuotes) {
+      if (character === '"') {
+        this.quoteSeen = !this.quoteSeen;
+        return;
+      }
+      if (!this.quoteSeen) return;
+      this.inQuotes = false;
+      this.quoteSeen = false;
+    }
+    if (character === "\n") this.lfs++;
+    else if (this.previous === "\r") this.bareCRs++;
+    if (character === '"')
+      this.inQuotes = this.beforeCell.includes(this.previous);
+    this.previous = character;
+  }
+
+  private answer(): CSVRowEnd {
+    return this.bareCRs > this.lfs ? "\r" : "\n";
+  }
 }
 
 /**
@@ -119,7 +145,7 @@ function lengthBeforeTrailingSpace(text: string, rowEnd: CSVRowEnd): number {
  * chunk instead. Decoding is non-fatal: an invalid byte becomes U+FFFD, as it
  * did under PapaParse's own decode.
  *
- * The leading text is held back until {@link csvRowEnd} can tell what ends a
+ * The leading text is held back until {@link RowEndSearch} can tell what ends a
  * row, because a parse is given one line ending for the whole file.
  *
  * A source whose first bytes are a spreadsheet's or a zip file's fails with
@@ -127,7 +153,7 @@ function lengthBeforeTrailingSpace(text: string, rowEnd: CSVRowEnd): number {
  */
 export class DecodedCSVTextSource {
   private readonly driver: TextSourceDriver;
-  private readonly delimiters: string;
+  private readonly rowEndSearch: RowEndSearch;
 
   /** Read by PapaParse to select its stream reader. */
   readonly readable = true;
@@ -145,7 +171,7 @@ export class DecodedCSVTextSource {
 
   constructor(driver: TextSourceDriver, delimiters: string) {
     this.driver = driver;
-    this.delimiters = delimiters;
+    this.rowEndSearch = new RowEndSearch(delimiters);
   }
 
   /** Whether any text delivered holds a mark {@link withoutCRMarks} removes. */
@@ -240,15 +266,27 @@ export class DecodedCSVTextSource {
   }
 
   private deliver(added: string, last: boolean): void {
-    let text = this.held + added;
-    if (this.rowEnd === undefined) {
-      this.rowEnd = csvRowEnd(text, this.delimiters, last);
-      if (this.rowEnd === undefined) {
-        this.held = text;
-        return;
-      }
-      this.onOpen?.(this.rowEnd, text);
+    // White space alone is held unread, so a long run of it is scanned once.
+    if (
+      !last &&
+      this.rowEnd !== undefined &&
+      lengthBeforeTrailingSpace(added, this.rowEnd) === 0
+    ) {
+      this.held += added;
+      return;
     }
+    let text = this.held + added;
+    const opened = this.rowEnd !== undefined;
+    this.rowEnd ??= this.rowEndSearch.add(added, last);
+    if (this.rowEnd === undefined) {
+      this.held = text;
+      return;
+    }
+    // An LF that ends a file of bare CRs ends its last row. After a CR this
+    // makes a blank line, which no read takes for a row.
+    if (last && this.rowEnd === "\r" && text.endsWith("\n"))
+      text = `${text.slice(0, -1)}\r`;
+    if (!opened) this.onOpen?.(this.rowEnd, text);
     const end = last
       ? text.length
       : lengthBeforeTrailingSpace(text, this.rowEnd);

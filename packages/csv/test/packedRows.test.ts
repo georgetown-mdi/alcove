@@ -42,12 +42,12 @@ test("holds the rows of a file read in several chunks", async () => {
   expect([...packed]).toStrictEqual(whole);
 });
 
-// PapaParse renames a repeated name only where the header is the first line.
+// The header's names are made unique wherever the header is.
 test("holds the rows of a header that repeats a name after a blank line", async () => {
   const { whole, packed } = await readBothWays("\nid,id,name\n1,2,Ann\n3,,Lee");
   expect(whole).toStrictEqual([
-    { id: "2", name: "Ann" },
-    { id: "", name: "Lee" },
+    { id: "1", id_1: "2", name: "Ann" },
+    { id: "3", id_1: "", name: "Lee" },
   ]);
   expect([...packed]).toStrictEqual(whole);
 });
