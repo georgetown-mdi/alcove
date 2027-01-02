@@ -370,16 +370,15 @@ describe("an operation a dropped session cuts off", () => {
     },
   );
 
-  test("a repeated rename the server refused, its session then lost at the check, keeps the server's answer", async () => {
+  test("a repeated rename answered with the generic failure, its session then lost at the check, is undetermined", async () => {
     const server = await connected();
     server.files.set(TEMP, bytes(4));
     server.files.set(MESSAGE, bytes(4));
     server.live.cuts = [{ operation: "rename", effect: "none" }];
     server.laterCuts = [{ operation: "stat", effect: "none" }];
     const error = await failure(server.transport.rename(TEMP, MESSAGE));
-    expect(error).toBeInstanceOf(SftpFailureError);
-    expect(renameCutOffTwice(error)).toBe(false);
-    expect(failureCauseOf(error)).toBeUndefined();
+    expect(error).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect((error as Error).cause).toBeInstanceOf(SftpFailureError);
     expect(server.live.count("stat")).toBe(1);
     expect(server.dials).toBe(2);
   });

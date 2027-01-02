@@ -285,7 +285,8 @@ Both transports reject it with the same error as any other operation, and what t
 
 **Which failed renames spend the message's sequence number.**
 Only the server's or the folder's own answer, the `rename-refused` cause, leaves the number free (`renameOwnTemp`, `packages/file-sync/src/internal/fileSyncWrite.ts`).
-After every other failure the message may be under its final name, or may have been read and removed, so `send()` refuses every later message of the run.
+It is free because nothing sends again after a failed send ([FILE_SYNC.md](FILE_SYNC.md), I6), and the exchange record counts the message all the same ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#when-a-record-is-owed)).
+After every other failure `send()` refuses every later message of the run.
 Two of those failures are reported as `message-write-unconfirmed`: an undetermined write, and a `rename` cut off twice.
 The others are reported as themselves:
 
@@ -316,7 +317,7 @@ The relaxations below never touch the first attempt, so genuine lock-conflict an
 `list`/`get`/`exists` re-issue verbatim, and so does a `put` to a protocol temp (`temp-<uuid>.tmp` or `temp-hello-<uuid>.tmp`): its `flags:"w"` truncate-overwrite is effect-idempotent, no reader acts on a temp, and its bounded source is rebuilt from the retained Buffer/chunk list; a one-shot stream source is never re-issued.
 A `put` to any other name is a direct write, whose re-issue is below.
 `delete` maps a source-absent re-issue (`SSH_FX_NO_SUCH_FILE`) to success, since a pre-drop delete that landed reports the source gone, and it first checks a file this side read, as "A repeated delete removes only the file that was read" below states.
-`rename` treats a re-issue whose source is gone (or a code-4 dest-exists) as success when `exists(dest)` confirms the destination, taking a present destination as this party's own landed attempt.
+`rename` treats a re-issue the server answers with any failure status as success when `exists(dest)` confirms the destination, taking a present destination as this party's own landed attempt.
 Every rename destination is self-prefixed, but a name is a convention, not proof of who wrote the file.
 A server, which can answer a first rename with success without performing it, gains nothing by planting a file there, nor does another writer of the directory that can replace files in it.
 Where the directory lets only a file's owner remove it, a file another account has at the destination when a rename is re-issued is taken as this party's landed attempt.
@@ -346,7 +347,7 @@ Where the server carries out an earlier delete after the check, before the repea
 `apps/cli/test/integration/repeatedDelete.test.ts` holds the rule on the command line against the in-process server and a native `sshd`, and `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` in the browser transport.
 
 **A write the transport cannot resolve is rejected as undetermined, never as a determined non-delivery.**
-One state survives the recovery above unresolved.
+The recovery above can leave a write unresolved.
 A `rename` torn after its filesystem work landed at the server but before its reply was written is a durable write the sender never learned of.
 If the partner consumes it inside the sender's recovery window -- in delete mode, the consume-delete of a message is the partner's normal receipt path -- the re-issue then reports `SSH_FX_NO_SUCH_FILE` over an absent destination, which is exactly what a write that never landed reports.
 A source still on the server is the one signal that does separate them, and the adapter probes for it: a re-issue whose source survived is a write that never landed, classified determinately.
@@ -357,9 +358,14 @@ The runs behind that reach the source-absent state by the landed-and-consumed ro
 Separating them would take a durable artifact created by the write or by the consumption -- a change to the write shape or the protocol, not to this recovery.
 So the adapter rejects that state with a distinct error type (`TransportWriteIndeterminateError`) with the re-issue's own error as its `cause`, rather than resolving it (which would report a message that never landed as sent) or propagating the raw `SSH_FX_NO_SUCH_FILE` (which states a non-delivery it cannot know).
 A re-issue that loses its session too leaves the same doubt: the adapter rejects it with the error that names the server's limit, and `send()` treats that as it treats this type ([A step that no session is long enough for](#the-switch-to-a-session-for-each-poll)).
-Every neighbouring state is unchanged: a confirmed destination resolves, a re-issue failing with the source still on the server propagates its own error, and a non-`SSH_FX_NO_SUCH_FILE` failure -- including the code-4 generic failure, the server's answer that the rename did not take effect -- propagates unchanged.
-A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
-The rejection is caller-neutral by design: `rename` is shared machinery, and four writes reach it -- the message loop's `send()`, its ack, the rendezvous `joining` -> `hello` rename, and the abort marker -- which share no recovery.
+A re-issue answered with any other status, such as a refused permission, goes by the same two checks, since the first attempt may have put the file there whatever the server says of the second.
+So it is rejected as that type where the destination check is unanswered, and where the destination is absent and the source is not seen on the server.
+The code-4 generic failure differs in one case, a destination seen absent, which is below.
+Every neighbouring state is unchanged: a confirmed destination resolves, and a re-issue failing with the source still on the server propagates its own error.
+The code-4 generic failure over a destination seen absent, the server's answer that the rename did not take effect, propagates unchanged, with no check of the source.
+A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate where the destination is seen absent; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
+A failure of the re-issue that is not a status from the server propagates with no check at all.
+The rejection is caller-neutral by design: `rename` is shared machinery, and the writes that reach it -- a message, an ack, a hello or `joining` sentinel, the `joining` -> `hello` rename, the files that clear an interrupted run, and the abort marker -- share no recovery.
 So its message names the *file* rather than a message, prescribes no next step, and is not marked with `markStatesItsOwnNextStep`; a caller whose recovery is established restates it as its own marked error holding this one as the `cause`.
 The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under (so is one after [any other rename the server did not answer](#the-switch-to-a-session-for-each-poll)), and `send()` is the one caller that does restate this rejection with a remedy.
 A party [writing without renaming](FILE_SYNC_RUN.md#writing-without-renaming) issues no `rename`, so neither arm above runs for it: each write is a `put` to the final name, and a reply lost to a drop is resolved by probing that destination, never by re-issuing the `put` blind.

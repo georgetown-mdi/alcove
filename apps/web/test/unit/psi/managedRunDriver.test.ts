@@ -12,9 +12,14 @@ import {
   RoundSetLimitError,
 } from "@alcove/errors/errors";
 import {
+  bothOutput,
+  firstNameTerms,
+} from "@alcove/linkage-terms/testing/minimalTerms";
+import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/exchange/failureRecords";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
 import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
@@ -26,13 +31,17 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { runExchange } from "@alcove/exchange/exchange";
 
+import {
+  AEAD_ENVELOPE_VERSION,
+  EncryptedMessageConnection,
+} from "@alcove/session/encryptedMessageConnection";
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/exchange/testing/minimalExchange";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
+import { SEND_WINDOW_BYTES } from "@alcove/webrtc/framedTransport";
+import { linkedRelaySockets } from "@alcove/relay/testing/fakeRelaySocket";
 
 import {
   DISCLOSURE_NOT_FILED_WARNING,
@@ -97,6 +106,10 @@ import {
   retryPendingManagedRelayRegistration,
 } from "../../../src/psi/managed/managedRelayRegistration.js";
 import {
+  openWebSocketRelayConnection,
+  parkWebSocketRelayConnection,
+} from "../../../src/psi/transport/websocketRelayConnection.js";
+import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "../../../src/psi/managed/managedExchangeRecord.js";
@@ -114,7 +127,6 @@ import { getSigningIdentity } from "../../../src/psi/signingIdentityStore.js";
 import { hostKeyRefusedAtCloseNotice } from "../../../src/psi/transport/sftpRefusedHostKeyNotice.js";
 import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
-import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
 import { prepareManagedRerunExchange } from "../../../src/psi/managed/managedPreparedExchange.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
@@ -150,8 +162,11 @@ import type { ReleasableTermsRotation } from "@alcove/exchange/protocolSetup";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
+import type {
+  PreparedExchange,
+  RunExchangeOptions,
+} from "@alcove/exchange/exchange";
 import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
-import type { RunExchangeOptions } from "@alcove/exchange/exchange";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
@@ -3544,6 +3559,146 @@ describe("the note a run leaves before it sends", () => {
     );
 
     expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+  });
+
+  describe("over the WebSocket relay, with a real exchange", () => {
+    const NOTE_BYTES = SEND_WINDOW_BYTES;
+
+    function partyOf(identity: string): PreparedExchange {
+      return prepareForExchange(
+        {
+          metadata: [
+            {
+              name: "first_name",
+              type: "first_name",
+              role: "linkage",
+              isPayload: false,
+            },
+            { name: "note", type: "other", role: "payload", isPayload: true },
+          ],
+          linkageTerms: { ...firstNameTerms, identity, output: bothOutput },
+        },
+        identity,
+        ["Carol", "Elizabeth", "Henry"].map((first_name) => ({
+          first_name,
+          note: first_name.padEnd(NOTE_BYTES, "x"),
+        })),
+        ["first_name", "note"],
+      );
+    }
+
+    /** Runs the driver over a relay whose partner goes away at this side's
+     * payload send, with the send window full from the start where `full`. */
+    async function runCutAtTheSend(full: boolean): Promise<void> {
+      const { default: PSI } = await vi.importActual<{
+        default: () => Promise<PackedEngine>;
+      }>("@openmined/psi.js");
+      const psiLibrary = await PSI();
+      const exchange = await vi.importActual<typeof ExchangeModule>(
+        "@alcove/exchange/exchange",
+      );
+      const records = await vi.importActual<typeof FailureRecordsModule>(
+        "@alcove/exchange/failureRecords",
+      );
+      const relayKey = await deriveRelayKey(generateSharedSecret());
+      const [own, other] = linkedRelaySockets();
+      const open = (createSocket: () => WebSocket, role: RendezvousRole) =>
+        openWebSocketRelayConnection({
+          url: "wss://relay.example.org/relay",
+          relaySource: "own",
+          exchangeId: "exchange",
+          relayKey,
+          role,
+          createSocket,
+        });
+      const [mc, partnerMc] = await Promise.all([
+        open(own.createSocket, "acceptor"),
+        open(other.createSocket, "inviter"),
+      ]);
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      const sessionKey = new Uint8Array(32);
+      let partnerRun: Promise<unknown> = Promise.resolve();
+      mockedAuthenticate.mockImplementationOnce(async (connection, role) => {
+        const partnerRole: HandshakeRole =
+          role === "initiator" ? "responder" : "initiator";
+        const partner = await EncryptedMessageConnection.create(
+          partnerMc,
+          sessionKey,
+          partnerRole,
+        );
+        partnerRun = exchange
+          .runExchange(partner, partnerRole, partyOf("Partner"), {
+            psiLibrary,
+          })
+          .catch((reason: unknown) => reason);
+        return wrappedHandshake(
+          await EncryptedMessageConnection.create(connection, sessionKey, role),
+        );
+      });
+      mockedRecordFromFailure.mockImplementationOnce(
+        records.exchangeRecordFromFailure,
+      );
+      let pieces = -1;
+      mockedRunExchange.mockImplementationOnce(
+        (connection, role, _prepared, options) =>
+          exchange.runExchange(connection, role, partyOf("Own"), {
+            psiLibrary,
+            beforePayloadSend: async () => {
+              await options.beforePayloadSend?.();
+              const before = own.socket.binarySent().length;
+              const handedOver = () => own.socket.binarySent().length - before;
+              own.socket.buffers = true;
+              if (full) own.socket.bufferedAmount = SEND_WINDOW_BYTES;
+              const atTheWindow = full
+                ? new Promise((resolve) => setTimeout(resolve, 50))
+                : vi.waitFor(() => expect(handedOver()).toBeGreaterThan(1));
+              void atTheWindow.finally(() => {
+                pieces = handedOver();
+                own.socket.closedByRelay(4000);
+              });
+            },
+          }),
+      );
+
+      await expect(runDriver(new AbortController().signal)).rejects.toThrow(
+        ConnectionError,
+      );
+      expect(pieces > 0).toBe(!full);
+      other.socket.closedByRelay(4000);
+      await partnerRun;
+    }
+
+    test("is replaced by the record of a run cut once some of its data was handed over", async () => {
+      await runCutAtTheSend(false);
+
+      expect(mockedAppendDisclosure.mock.calls).toEqual([
+        [
+          RECORD.id,
+          expect.objectContaining({
+            outcome: "receipt-swap-terminated",
+            governance: expect.objectContaining({
+              payloadSent: [{ name: "note" }],
+            }),
+          }),
+        ],
+      ]);
+      expect(mockedDropMayHaveSent.mock.calls).toEqual([
+        [RECORD.id, notedAt()],
+      ]);
+      expect(mockedAppendDisclosure.mock.invocationCallOrder[0]).toBeLessThan(
+        mockedDropMayHaveSent.mock.invocationCallOrder[0],
+      );
+    });
+
+    test("is dropped where the run is cut with none of its data handed over", async () => {
+      await runCutAtTheSend(true);
+
+      expect(mockedAppendDisclosure).not.toHaveBeenCalled();
+      expect(mockedDropMayHaveSent.mock.calls).toEqual([
+        [RECORD.id, notedAt()],
+      ]);
+    });
   });
 
   test("is settled once where a step after the filing fails", async () => {

@@ -7,6 +7,7 @@ import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { ProtocolConnectionConfig } from "./protocol";
+import type { PsiWorkerExitWaitOptions } from "./psiWorkerHost";
 import { runArtifactFolder } from "./resultFile";
 import {
   LOG_FILE_SEARCH_BYTES,
@@ -74,11 +75,19 @@ export function exchangeLogId(
   ]);
 }
 
-/** One run's lines about its payload; each is a no-op before the first. */
+/** One run's lines about its payload; each logs nothing before the first. */
 export interface SendLog {
   aboutToSend(): void;
   recordWritten(): void;
   notSent(): void;
+  /** The run writes no record from here on, whether or not it wrote one. */
+  recordSettled(): void;
+  /**
+   * Resolves once the run's record is written, or is known not to be needed or
+   * not to be had. `undefined` where there is nothing to wait for: the run has
+   * not begun to send, writes no record, or has settled it.
+   */
+  recordPending(): Promise<void> | undefined;
 }
 
 /**
@@ -91,8 +100,18 @@ export function sendLog(
   writeLine: (line: string) => void,
 ): SendLog {
   let run: string | undefined;
+  let settled = false;
+  let settle: () => void = () => {};
+  const settlement = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const recordSettled = () => {
+    settled = true;
+    settle();
+  };
   const answer = (text: string) => () => {
     if (run !== undefined) writeLine(text + run);
+    recordSettled();
   };
   return {
     aboutToSend() {
@@ -104,7 +123,40 @@ export function sendLog(
     },
     recordWritten: answer(RECORD_WRITTEN),
     notSent: answer(NOT_SENT),
+    recordSettled,
+    recordPending: () =>
+      run === undefined || settled ? undefined : settlement,
   };
+}
+
+/** The line a stopped run prints when its exchange record takes a while. */
+export const RECORD_WAIT_NOTICE =
+  "finishing the exchange record of what this run may have sent before " +
+  "exiting; press Ctrl-C again or send the signal again to exit without it";
+
+/**
+ * Wait for a stopped run's record ({@link SendLog.recordPending}). A SIGINT or
+ * SIGTERM in that time calls `exitAtOnce`, and {@link RECORD_WAIT_NOTICE} goes
+ * to `announce` after `noticeDelayMs`. There is no timeout: the connection is
+ * closed by then, so what is left is this party's own work.
+ */
+export async function waitForRecord(
+  pending: Promise<void>,
+  options: PsiWorkerExitWaitOptions & { noticeDelayMs: number },
+): Promise<void> {
+  const { announce, exitAtOnce, noticeDelayMs } = options;
+  const onSigint = () => exitAtOnce("SIGINT");
+  const onSigterm = () => exitAtOnce("SIGTERM");
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
+  const notice = setTimeout(() => announce(RECORD_WAIT_NOTICE), noticeDelayMs);
+  try {
+    await pending;
+  } finally {
+    clearTimeout(notice);
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+  }
 }
 
 /**

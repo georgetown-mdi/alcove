@@ -169,6 +169,15 @@ export interface MessageConnection {
    */
   markAllSentRead?(): void;
   /**
+   * Optional: once a {@link send} has rejected, whether any of its message may
+   * have been handed to the partner: a piece of it given to the channel, or its
+   * file put under the name the partner reads. True where that cannot be told,
+   * and false for a message that never reached the transport. Read off the
+   * connection and not the rejection, since whatever ends the connection
+   * rejects the send with its own error.
+   */
+  failedSendMayHaveArrived?(): boolean;
+  /**
    * Optional: whether the two parties on this connection send each other
    * still-working frames through the PSI phase (the WebRTC data channel and
    * the WebSocket relay), or `false` where they do not (file-sync). See
@@ -231,6 +240,7 @@ export const OPTIONAL_CONNECTION_MEMBERS = {
   requireBinaryFrames: "forward",
   markLastSentUnread: "forward",
   markAllSentRead: "override",
+  failedSendMayHaveArrived: "forward",
   exchangesStillWorkingFrames: "forward",
   setPartnerStepWait: "forward",
   armPartnerSilenceBound: "override",
@@ -557,6 +567,7 @@ export class QueuedMessageConnection
   // once (see {@link TerminalState}).
   private state: TerminalState | undefined;
   private sentUnread = false;
+  private failedSendReachedTransport = false;
   private closedAfterEnd = false;
   // The error a frame past the byte bound failed the connection with, compared
   // by identity against the latched one.
@@ -973,6 +984,7 @@ export class QueuedMessageConnection
   }
 
   async send(data: unknown): Promise<void> {
+    this.failedSendReachedTransport = false;
     // Reject on any terminal state. An explicit close is local misuse;
     // `failed`/`draining` report the terminal error - the peer is gone (a
     // half-close has latched an error behind still-buffered inbound frames), so
@@ -989,6 +1001,7 @@ export class QueuedMessageConnection
     try {
       await this.sendWithLiveness(data);
     } catch (err) {
+      this.failedSendReachedTransport = true;
       const error = asConnectionError(err, "transport");
       this.fail(error);
       throw error;
@@ -1100,6 +1113,13 @@ export class QueuedMessageConnection
     this.sentUnread = false;
   }
 
+  failedSendMayHaveArrived(): boolean {
+    return (
+      this.failedSendReachedTransport &&
+      (this.hooks.failedSendMayHaveArrived?.() ?? true)
+    );
+  }
+
   exchangesStillWorkingFrames(): boolean {
     return this.hooks.exchangesStillWorkingFrames?.() ?? false;
   }
@@ -1187,6 +1207,7 @@ export function fromEventConnection(
         useEnvelopeVersion: conn.useEnvelopeVersion?.bind(conn),
         requireBinaryFrames: conn.requireBinaryFrames?.bind(conn),
         markLastSentUnread: conn.markLastSentUnread?.bind(conn),
+        failedSendMayHaveArrived: conn.failedSendMayHaveArrived?.bind(conn),
         setPartnerStepWait: conn.setPartnerStepWait?.bind(conn),
       } satisfies Record<
         Extract<ForwardedConnectionMember, keyof Connection>,

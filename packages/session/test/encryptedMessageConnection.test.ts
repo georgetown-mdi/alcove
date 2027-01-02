@@ -1801,6 +1801,41 @@ test("markAllSentRead is forwarded to the inner transport", async () => {
   await conn.close();
 });
 
+describe("failedSendMayHaveArrived", () => {
+  async function overFailingSend(mayHaveArrived: boolean | undefined) {
+    const inner: MessageConnection = {
+      send: () => Promise.reject(new ConnectionError("dropped", "transport")),
+      receive: () => new Promise(() => {}),
+      close: () => Promise.resolve(),
+      ...(mayHaveArrived !== undefined && {
+        failedSendMayHaveArrived: () => mayHaveArrived,
+      }),
+    };
+    return EncryptedMessageConnection.create(inner, V1_KEYING, "initiator");
+  }
+
+  test.each([
+    [true, true],
+    [false, false],
+    [undefined, true],
+  ])(
+    "is %s on the inner connection and %s here once the inner send failed",
+    async (inner, here) => {
+      const conn = await overFailingSend(inner);
+      expect(conn.failedSendMayHaveArrived()).toBe(false);
+      await conn.send({ n: 1 }).catch(() => {});
+      expect(conn.failedSendMayHaveArrived()).toBe(here);
+    },
+  );
+
+  test("is false for a send refused with the failure of an earlier one", async () => {
+    const conn = await overFailingSend(true);
+    const first = await conn.send({ n: 1 }).catch((e: unknown) => e);
+    await expect(conn.send({ n: 2 })).rejects.toBe(first);
+    expect(conn.failedSendMayHaveArrived()).toBe(false);
+  });
+});
+
 describe("over an inner transport that implements none of the optional members", () => {
   async function wrapPlain() {
     const [, rawLocal] = createMessagePipe();

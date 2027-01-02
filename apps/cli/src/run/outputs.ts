@@ -57,8 +57,8 @@ export async function writeExchangeOutputs(params: {
   loggerName: string;
   log: ReturnType<typeof getLogger>;
   eventStream: EventStreamEmitter | undefined;
-  /** Called once the exchange record is on disk. */
-  onRecordWritten: () => void;
+  /** Called once the exchange record is on disk, or cannot be had. */
+  onRecordSettled: (written: boolean) => void;
   onOutputComplete: FileSyncRuntimeOptions["onOutputComplete"];
   onRemoteFollowUp: FileSyncRuntimeOptions["onRemoteFollowUp"];
 }): Promise<ExchangeOutputs> {
@@ -72,7 +72,7 @@ export async function writeExchangeOutputs(params: {
     loggerName,
     log,
     eventStream,
-    onRecordWritten,
+    onRecordSettled,
     onOutputComplete,
     onRemoteFollowUp,
   } = params;
@@ -251,13 +251,13 @@ export async function writeExchangeOutputs(params: {
       missingArtifacts.push(written.message);
       record = { kind: "notWritten" };
     } else {
-      onRecordWritten();
       record = {
         kind: "written",
         path: pathForSystem(written.paths.recordFilePath),
       };
     }
   }
+  if (writeRecord) onRecordSettled(record.kind === "written");
 
   // Persist the signed receipt after the self-attested record.
   // Written only when the signing step ran and the signature exchange

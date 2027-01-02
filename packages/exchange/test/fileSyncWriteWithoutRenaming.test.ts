@@ -162,7 +162,7 @@ describe("a payload send that fails, through the message bridge", () => {
     expect(reported).toBe(1);
   });
 
-  test("with the mode off, a rename the server refuses does not", async () => {
+  test("with the mode off, a rename the server refuses opens it too", async () => {
     const { raised, reported } = await payloadSendReport(
       false,
       () => false,
@@ -175,7 +175,7 @@ describe("a payload send that fails, through the message bridge", () => {
           link instanceof Error && link.message.includes("Permission denied"),
       ),
     ).toBe(true);
-    expect(reported).toBe(0);
+    expect(reported).toBe(1);
   });
 
   test("with the mode off, a put of the temp before any rename does not", async () => {

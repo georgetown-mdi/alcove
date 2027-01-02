@@ -171,6 +171,8 @@ export class EncryptedMessageConnection implements Required<
   // frames it queued before that failure stay readable then, through the same
   // checks, until one fails them or this side closes.
   private failedOnSend = false;
+  // Whether the last send() rejected in the inner send, not before it.
+  private failedSendReachedInner = false;
   // Memoized inner-teardown promise: undefined until the first teardown, then
   // the single in-flight/settled inner.close() promise. Makes inner teardown
   // run exactly once whether triggered by a terminal failure or by close().
@@ -359,6 +361,7 @@ export class EncryptedMessageConnection implements Required<
   }
 
   async send(data: unknown): Promise<void> {
+    this.failedSendReachedInner = false;
     if (this.failed !== undefined) throw this.failed;
 
     if (this.sendSeq > Number.MAX_SAFE_INTEGER) {
@@ -460,6 +463,7 @@ export class EncryptedMessageConnection implements Required<
     try {
       await this.inner.send(envelope);
     } catch (err) {
+      this.failedSendReachedInner = true;
       // A transport-layer send failure makes this wrapper terminal too (the
       // MessageConnection.send contract), so latch it rather than letting it
       // escape with this.failed still undefined. asConnectionError passes an
@@ -817,6 +821,13 @@ export class EncryptedMessageConnection implements Required<
 
   markAllSentRead(): void {
     this.inner.markAllSentRead?.();
+  }
+
+  failedSendMayHaveArrived(): boolean {
+    return (
+      this.failedSendReachedInner &&
+      (this.inner.failedSendMayHaveArrived?.() ?? true)
+    );
   }
 
   // A failure this layer detected ends the inner connection with a local

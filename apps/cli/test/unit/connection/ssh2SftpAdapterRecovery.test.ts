@@ -975,12 +975,42 @@ describe("session recovery", () => {
     expect(connect).toHaveBeenCalledTimes(2);
   });
 
-  test("a repeated rename the server refused, its session then lost at the check, is not one cut off twice", async () => {
+  test("a repeated rename answered with the generic failure, its session then lost at the check, is undetermined", async () => {
     const { client, state } = droppable(sessionWrapper());
     const refused = Object.assign(new Error("rename: Failure"), { code: 4 });
     const exists = vi.fn().mockImplementation(async () => {
       state.live = false;
       throw notConnected("exists");
+    });
+    Object.assign(client, {
+      rename: vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          state.live = false;
+          throw notConnected("rename");
+        })
+        .mockRejectedValueOnce(refused),
+      exists,
+    });
+    const adapter = new SSH2SFTPClientAdapter();
+    captureAdapterLog(adapter);
+    installClient(adapter, client);
+    await adapter.connect({ host: "h", retries: 0, maxReconnectAttempts: 3 });
+
+    const err = await adapter
+      .rename("/remote/temp.tmp", "/remote/id-7.json")
+      .catch((e: unknown) => e);
+    expect(exists).toHaveBeenCalledOnce();
+    expect(err).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect((err as Error).cause).toBe(refused);
+  });
+
+  test("a repeated rename the server refused, its session lost after the check, is not one cut off twice", async () => {
+    const { client, state } = droppable(sessionWrapper());
+    const refused = Object.assign(new Error("rename: Failure"), { code: 4 });
+    const exists = vi.fn().mockImplementation(async () => {
+      state.live = false;
+      return false;
     });
     Object.assign(client, {
       rename: vi

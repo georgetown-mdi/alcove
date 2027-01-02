@@ -50,7 +50,6 @@ import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
-  isTransportWriteIndeterminate,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -495,6 +494,54 @@ describe("FileSyncMessageLoop counter commit points", () => {
     expect([...files.keys()]).toEqual([]);
   });
 
+  test("a repeated rename answered with the generic failure, its check unanswered, may have arrived", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    // The first attempt puts the file in place and its reply is lost.
+    f.client.rename = async (from: string, to: string) => {
+      await realRename(from, to);
+      await reissueRename(
+        () => Promise.reject(Object.assign(new Error("Failure"), { code: 4 })),
+        {
+          fromPath: from,
+          toPath: to,
+          exists: () => Promise.reject(new Error("the check went unanswered")),
+        },
+      );
+    };
+
+    await expect(f.loop.send({ a: 1 })).rejects.toBeInstanceOf(
+      TransportWriteIndeterminateError,
+    );
+    expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+    expect([...files.keys()].filter((p) => p.endsWith(".json"))).toHaveLength(
+      1,
+    );
+  });
+
+  test.each([3, 4, 11])(
+    "a repeated rename answered with status %i, its file in place, has sent its message",
+    async (code) => {
+      const files = new Map<string, Buffer>();
+      const f = makeLoop({}, {}, files);
+      const realRename = f.client.rename.bind(f.client);
+      f.client.rename = async (from: string, to: string) => {
+        await realRename(from, to);
+        await reissueRename(
+          () => Promise.reject(Object.assign(new Error("refused"), { code })),
+          {
+            fromPath: from,
+            toPath: to,
+            exists: (path) => Promise.resolve(files.has(path)),
+          },
+        );
+      };
+      await f.loop.send({ a: 1 });
+      expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+    },
+  );
+
   test("a rename cut off twice spends its seq slot and names the server's limit beneath", async () => {
     const files = new Map<string, Buffer>();
     const f = makeLoop({}, {}, files);
@@ -579,8 +626,9 @@ describe("FileSyncMessageLoop counter commit points", () => {
       };
 
       await expect(f.loop.send({ a: 1 })).rejects.toBe(failure);
-      expect(isTransportWriteIndeterminate(failure)).toBe(true);
+      expect(f.loop.failedSendMayHaveArrived()).toBe(true);
       const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+      expect(f.loop.failedSendMayHaveArrived()).toBe(false);
       expect(failureCauseOf(refused)).toEqual({
         kind: "message-write-unconfirmed",
         failure: "sequence-spent",
@@ -595,21 +643,57 @@ describe("FileSyncMessageLoop counter commit points", () => {
   test.each([
     ["the server", { code: 3 }],
     ["the folder", { code: "EPERM", syscall: "rename" }],
-  ])("a rename %s refused leaves its seq slot free", async (_, answer) => {
-    const f = makeLoop();
-    const realRename = f.client.rename.bind(f.client);
-    f.client.rename = () =>
-      Promise.reject(Object.assign(new Error("not permitted"), answer));
-    const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
-    expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
-    expect(isTransportWriteIndeterminate(refused)).toBe(false);
+  ])(
+    "a rename %s refused may have arrived, its seq slot free",
+    async (_, answer) => {
+      const f = makeLoop();
+      const realRename = f.client.rename.bind(f.client);
+      f.client.rename = () =>
+        Promise.reject(Object.assign(new Error("not permitted"), answer));
+      const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+      expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
+      expect(f.loop.failedSendMayHaveArrived()).toBe(true);
 
-    f.client.rename = realRename;
-    await f.loop.send({ a: 2 });
-    expect(f.loop.seq).toBe(1);
-    expect(f.loop.lastSentFile).toBe(
-      `${SELF}-${objectMessage({ a: 2 }).length}.json`,
-    );
+      f.client.rename = realRename;
+      await f.loop.send({ a: 2 });
+      expect(f.loop.seq).toBe(1);
+      expect(f.loop.lastSentFile).toBe(
+        `${SELF}-${objectMessage({ a: 2 }).length}.json`,
+      );
+    },
+  );
+
+  const EIO = { code: "EIO", syscall: "rename" };
+
+  test.each([
+    ["EIO", EIO],
+    ["ENOENT", { code: "ENOENT", syscall: "rename" }],
+    ["status 4", { code: 4 }],
+  ])(
+    "a rename that took effect and was answered with %s may have arrived",
+    async (_, answer) => {
+      const files = new Map<string, Buffer>();
+      const f = makeLoop({}, {}, files);
+      const realRename = f.client.rename.bind(f.client);
+      f.client.rename = async (from: string, to: string) => {
+        await realRename(from, to);
+        throw Object.assign(new Error("failed"), answer);
+      };
+      const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+      expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
+      expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+      expect(f.loop.seq).toBe(0);
+      expect([...files.keys()]).toEqual([
+        `${DIR}/${SELF}-${objectMessage({ a: 1 }).length}.json`,
+      ]);
+    },
+  );
+
+  test("a send whose temporary file is not written has not arrived", async () => {
+    const f = makeLoop();
+    f.client.put = () => Promise.reject(new Error("the disk is full"));
+    await expect(f.loop.send({ a: 1 })).rejects.toThrow("the disk is full");
+    expect(f.loop.failedSendMayHaveArrived()).toBe(false);
   });
 
   test("a write the transport could not settle spends its seq slot", async () => {
@@ -819,6 +903,7 @@ describe("FileSyncMessageLoop counter commit points", () => {
           message: `timed out waiting for message from ${SELF} to be consumed`,
         },
       });
+      expect(f.loop.failedSendMayHaveArrived()).toBe(false);
       expect(clock.elapsedMs()).toBeLessThanOrEqual(f.budget.ms + 400 * 2);
     } finally {
       clock.restore();

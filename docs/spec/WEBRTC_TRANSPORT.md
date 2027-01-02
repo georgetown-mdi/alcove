@@ -599,6 +599,10 @@ release and the re-check on a werift bump are in
 A send waiting on the window ends when the data channel leaves `open`, when the
 peer connection fails or closes (a `disconnected` it recovers from does not end the wait), or when the connection closes, and the send
 then fails with a transport error; nothing more of its frame is handed over.
+The partner may hold the datagrams that went before, so a send cut after one of
+them counts as one that may have arrived, and a payload cut so is owed an
+exchange record. One cut with none of its datagrams handed over is owed none
+([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#when-a-record-is-owed)).
 Otherwise a send whose frame has not all been handed over fails once the
 parked-receive budget below has elapsed from the send's start (1 h, or
 `inactivity_timeout_ms`): the library bounds every send's hand-off by that value, and

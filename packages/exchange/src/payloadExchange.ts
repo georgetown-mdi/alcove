@@ -52,7 +52,6 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   UsageError,
-  isTransportWriteIndeterminate,
   ConnectionError,
 } from "@alcove/errors/errors";
 
@@ -573,17 +572,17 @@ export function toCommittedPayload(
  * the initiator's receive, and the throw that follows carries no state saying
  * so. It runs once every part's send has RESOLVED -- the transport has taken
  * the frame (docs/spec/WEBRTC_TRANSPORT.md) -- and also for a send rejected
- * after an earlier part was taken, or rejected as indeterminate, which the
- * transport can neither confirm nor retract, so a payload file may already be
- * in the partner's directory. It does not run for a first part rejected any
- * other way. A caller that owes a record of what it disclosed opens that
- * obligation there (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
+ * after an earlier part was taken, or after any of the first part may have been
+ * handed over ({@link MessageConnection.failedSendMayHaveArrived}), whatever
+ * ended it. It does not run for a first part of which nothing was. A caller
+ * that owes a record of what it disclosed opens that obligation there
+ * (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
  *
  * `beforeLocalPayload` is awaited just before this party's first part is sent;
  * a rejection from it ends the step with nothing of the payload sent.
  *
- * The responder holds the partner's payload before its own send, and an
- * indeterminate rejection discards this function's return value, so its report
+ * The responder holds the partner's payload before its own send, and a
+ * rejection of that send discards this function's return value, so its report
  * hands over what it received; the initiator, which sends first, has received
  * nothing to hand over.
  */
@@ -708,15 +707,14 @@ export function joinPayloadParts(
 
 /**
  * Send this party's payload in parts, reporting the send through `report` once
- * any part's send has resolved or a part's send was rejected as
- * indeterminate, and rethrowing every rejection unchanged.
+ * any part's send has resolved or any of a rejected part may have been handed
+ * over, and rethrowing every rejection unchanged.
  *
  * A part the transport took is a disclosure whatever becomes of the parts
- * after it, and an indeterminate rejection is a hand-off the transport could
- * neither confirm nor retract -- the part's file may already sit in the
- * partner's directory -- so either way the disclosure a record attests may
- * have occurred, and the report is what opens the caller's obligation to write
- * one (docs/spec/EXCHANGE_RECORD.md, When a record is owed). It stays a
+ * after it, and a part cut short may be with the partner in part or whole, so
+ * either way the disclosure a record attests may have occurred, and the report
+ * is what opens the caller's obligation to write one
+ * (docs/spec/EXCHANGE_RECORD.md, When a record is owed). It stays a
  * rejection: the run fails, and the record its `outcome` marks as terminated
  * is the accounting entry for a disclosure that cannot be ruled out, never a
  * claim of delivery.
@@ -735,7 +733,7 @@ async function sendPayloadReportingHandOff(
       partSent = true;
     });
   } catch (error) {
-    if (partSent || isTransportWriteIndeterminate(error)) report?.();
+    if (partSent || (conn.failedSendMayHaveArrived?.() ?? true)) report?.();
     throw error;
   }
   report?.();

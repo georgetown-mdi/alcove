@@ -78,6 +78,10 @@ export type Connection = {
   // does not wait for the peer to consume it. Omitted by a transport whose
   // close does not wait on the peer (WebRTC).
   markLastSentUnread?: () => void;
+  // After a `send` rejected, or was given up on, whether any of its message may
+  // have been handed to the partner. Omitted by a transport that cannot tell,
+  // which is taken as yes.
+  failedSendMayHaveArrived?: () => boolean;
   // Marks the partner as running PSI steps it sends no sign of, until cleared
   // (`undefined`): a send's wait for the partner to take the last message waits
   // `waitMs` where the operator set no budget. Omitted by a transport whose

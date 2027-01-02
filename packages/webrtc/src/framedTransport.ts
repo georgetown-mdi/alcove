@@ -41,6 +41,7 @@ export interface FramedTransport {
     outboundWebRtcFrameBound: () => number;
     requireBinaryFrames: () => void;
     send: (data: unknown) => Promise<void>;
+    failedSendMayHaveArrived: () => boolean;
   };
   /** Takes one inbound message off the transport. */
   accept: (data: unknown) => void;
@@ -84,6 +85,9 @@ export function framedTransport(
   const encoder = new PeerJsFrameEncoder();
   const bounds = transport.inboundFrames?.() ?? new BoundedInboundFrames();
   let sendQueue: Promise<void> = Promise.resolve();
+  let unsettledFrames = 0;
+  // Whether a datagram was handed over since the queue was last empty.
+  let handedOver = false;
 
   const sendFrame = async (data: unknown): Promise<void> => {
     for (const datagram of encoder.encode(data)) {
@@ -93,6 +97,7 @@ export function framedTransport(
       // complaint, so a datagram handed over then would never arrive; each
       // transport answers this before every hand-off.
       if (!transport.sendable()) throw sendCutError();
+      handedOver = true;
       transport.send(arrayBufferBytes(datagram));
     }
   };
@@ -102,10 +107,19 @@ export function framedTransport(
       outboundWebRtcFrameBound: () => bounds.limits.maxFrameBytes,
       requireBinaryFrames: () => bounds.requireBinaryFrames(),
       send: (data) => {
+        if (unsettledFrames === 0) handedOver = false;
+        unsettledFrames += 1;
         const frame = sendQueue.then(() => sendFrame(data));
-        sendQueue = frame.catch(() => {});
+        const settled = (): void => {
+          unsettledFrames -= 1;
+        };
+        sendQueue = frame.then(settled, settled);
         return frame;
       },
+      // A frame still queued on a transport that takes more can yet go out: the
+      // relay's clean close sends what is waiting.
+      failedSendMayHaveArrived: () =>
+        handedOver || (unsettledFrames > 0 && transport.sendable()),
     },
     accept: (data) => {
       let outcome;

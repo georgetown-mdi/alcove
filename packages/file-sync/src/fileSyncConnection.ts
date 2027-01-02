@@ -599,6 +599,11 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     this.unreadSentFile = this.lastSentFile;
   }
 
+  /** Implements `Connection.failedSendMayHaveArrived`. */
+  failedSendMayHaveArrived(): boolean {
+    return this.messageLoop.failedSendMayHaveArrived();
+  }
+
   /** Implements `Connection.setPartnerStepWait`. */
   setPartnerStepWait(waitMs: number | undefined): void {
     this.partnerStepWaitMs = waitMs;

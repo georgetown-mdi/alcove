@@ -26,6 +26,9 @@ import type { Server, TLSSocket } from "node:tls";
 export interface TlsBrokerFront {
   /** Loopback port the front is listening on, for a `wss://` dial. */
   port: number;
+  /** Once `bytes` more have come from the parties, read nothing more from
+   * them, so what they send backs up. */
+  holdUploadsAfter: (bytes: number) => void;
   /** Close the listener and every stream through it. Idempotent. */
   stop: () => Promise<void>;
 }
@@ -46,6 +49,7 @@ export function startTlsBrokerFront(
   // to a party that has already gone would otherwise keep the listener from
   // closing and hold the suite's teardown.
   const streams = new Set<Socket>();
+  let uploadAllowance = Infinity;
 
   const server: Server = tls.createServer(
     { key: credentials.key, cert: credentials.cert },
@@ -53,6 +57,12 @@ export function startTlsBrokerFront(
       const upstream = net.connect(brokerPort, "127.0.0.1");
       streams.add(downstream);
       streams.add(upstream);
+      downstream.on("data", (chunk: Buffer) => {
+        uploadAllowance -= chunk.byteLength;
+        if (uploadAllowance > 0) return;
+        downstream.unpipe(upstream);
+        downstream.pause();
+      });
       downstream.pipe(upstream);
       upstream.pipe(downstream);
       const drop = (): void => {
@@ -84,6 +94,9 @@ export function startTlsBrokerFront(
       }
       resolve({
         port: address.port,
+        holdUploadsAfter: (bytes) => {
+          uploadAllowance = bytes;
+        },
         stop: () =>
           new Promise<void>((done) => {
             for (const stream of streams) stream.destroy();

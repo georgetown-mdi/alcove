@@ -1,0 +1,366 @@
+// A run stopped by a signal waits for its exchange record
+// (docs/spec/EXCHANGE_RECORD.md, A run that is stopped), over real two-party
+// exchanges through a shared folder. Both parties are in this process, so a
+// signal stops both; party B writes no record and so never waits. In a file of
+// its own because it mocks process.exit and raises signals on the process.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import logLibrary from "loglevel";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type * as Exchange from "@alcove/exchange/exchange";
+import type * as FailureRecords from "@alcove/exchange/failureRecords";
+
+import type * as RecordFile from "../../src/recordFile";
+import type * as TransportTeardown from "../../src/transportTeardown";
+import type * as DataIo from "../../src/util/dataIo";
+
+const seams = vi.hoisted(() => ({
+  /** Called as party A's exchange begins, before it sends anything. */
+  atStart: undefined as (() => void) | undefined,
+  /** Called just before party A sends its payload. */
+  beforeSend: undefined as (() => void) | undefined,
+  /** Called once party A has sent its payload, ahead of its partner's. */
+  atSend: undefined as (() => void) | undefined,
+  /** Called as party A writes its result. */
+  atResult: undefined as (() => void) | undefined,
+  /** What the record, or the result ahead of it, waits for. */
+  hold: undefined as Promise<void> | undefined,
+  recordWriteFails: false,
+  recordUnbuilt: false,
+  noticeDelayMs: 50,
+}));
+
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual = await importActual<typeof Exchange>();
+  const runExchange: typeof actual.runExchange = async (
+    conn,
+    role,
+    prepared,
+    options,
+  ) => {
+    if (prepared.linkageTerms.identity !== "A")
+      return actual.runExchange(conn, role, prepared, options);
+    seams.atStart?.();
+    let sending = false;
+    const watched = new Proxy(conn, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === "receive" && sending) seams.atSend?.();
+        return typeof value === "function"
+          ? (value.bind(target) as unknown)
+          : value;
+      },
+    });
+    try {
+      return await actual.runExchange(watched, role, prepared, {
+        ...options,
+        beforePayloadSend: () => {
+          options.beforePayloadSend?.();
+          sending = true;
+          seams.beforeSend?.();
+        },
+      });
+    } catch (error: unknown) {
+      await seams.hold;
+      throw error;
+    }
+  };
+  return { ...actual, runExchange };
+});
+
+vi.mock("@alcove/exchange/failureRecords", async (importActual) => {
+  const actual = await importActual<typeof FailureRecords>();
+  return {
+    ...actual,
+    exchangeRecordFromFailure: (error: unknown) =>
+      seams.recordUnbuilt ? undefined : actual.exchangeRecordFromFailure(error),
+    exchangeRecordOwedButUnbuilt: (error: unknown) =>
+      seams.recordUnbuilt || actual.exchangeRecordOwedButUnbuilt(error),
+  };
+});
+
+vi.mock("../../src/recordFile", async (importActual) => {
+  const actual = await importActual<typeof RecordFile>();
+  const writeExchangeRecord: typeof actual.writeExchangeRecord = (...args) =>
+    seams.recordWriteFails
+      ? {
+          kind: "failed",
+          message: messageWithOperatorText`the exchange record could not be written`,
+        }
+      : actual.writeExchangeRecord(...args);
+  return { ...actual, writeExchangeRecord };
+});
+
+vi.mock("../../src/transportTeardown", async (importActual) => ({
+  ...(await importActual<typeof TransportTeardown>()),
+  get TEARDOWN_WAIT_NOTICE_DELAY_MS() {
+    return seams.noticeDelayMs;
+  },
+}));
+
+vi.mock("../../src/util/dataIo", async (importActual) => {
+  const actual = await importActual<typeof DataIo>();
+  const writeOutput: typeof actual.writeOutput = async (output, ...rest) => {
+    if (output?.startsWith(outA) && seams.atResult !== undefined) {
+      seams.atResult();
+      await seams.hold;
+    }
+    return actual.writeOutput(output, ...rest);
+  };
+  return { ...actual, writeOutput };
+});
+
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+
+import { LocalFSClient } from "../../src/connection/localFSClient";
+import { runProtocol } from "../../src/protocol";
+import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
+import { configureLogging } from "../../src/util/logging";
+import { recordProcessExit } from "../exitCapture";
+
+const BUDGET_MS = 15_000;
+const TEST_MS = 40_000;
+const FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
+const ROWS = [
+  {
+    ssn: "223456789",
+    last_name: "SMITH",
+    first_name: "JOHN",
+    date_of_birth: "19900115",
+  },
+];
+
+let tmpDir: string;
+let dropDir: string;
+let outA: string;
+let logFile: string;
+/** Each exit asked for, with the records on disk at that moment. */
+let exits: { code: unknown; records: number }[];
+let release: () => void;
+let exitSpy: ReturnType<typeof recordProcessExit>;
+let listenersBefore: number[];
+
+const listeners = (): number[] => [
+  process.listenerCount("SIGINT"),
+  process.listenerCount("SIGTERM"),
+];
+const recordsWritten = (): number =>
+  fs.existsSync(outA)
+    ? fs.readdirSync(outA).filter((n) => /^alcove-record-.*Z\.json$/.test(n))
+        .length
+    : 0;
+const logged = (): string => fs.readFileSync(logFile, "utf8");
+const notices = (): number => logged().split(RECORD_WAIT_NOTICE).length - 1;
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-stopped-run-"));
+  dropDir = path.join(tmpDir, "drop");
+  outA = path.join(tmpDir, "out-a");
+  logFile = path.join(tmpDir, "exchange.log");
+  fs.mkdirSync(dropDir);
+  seams.atStart = seams.beforeSend = undefined;
+  seams.atSend = seams.atResult = undefined;
+  seams.recordWriteFails = seams.recordUnbuilt = false;
+  seams.hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  listenersBefore = listeners();
+  exits = [];
+  exitSpy = recordProcessExit();
+  exitSpy.mockImplementation(((code: unknown) => {
+    exits.push({ code, records: recordsWritten() });
+  }) as never);
+});
+
+afterEach(() => {
+  release();
+  exitSpy.mockRestore();
+  process.exitCode = undefined;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+/**
+ * Run both parties; `settled` once both runs have. Party B waits in the folder
+ * first, which makes A the one that sends its payload first.
+ */
+async function runBoth(
+  writeRecord = true,
+): Promise<{ settled: Promise<unknown> }> {
+  const { close } = configureLogging({
+    logLevel: logLibrary.levels.INFO,
+    logFile,
+    name: "test-a",
+  });
+  const run = (identity: "A" | "B") =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          pollIntervalMs: 1,
+          peerTimeoutMs: BUDGET_MS,
+          // A stopped run can wait this out for a message it sent.
+          inactivityTimeoutMs: 2_000,
+        },
+      },
+      auth: null,
+      saveIntent: false,
+      prepared: prepareForExchange(
+        {},
+        identity,
+        ROWS.map((row) => ({ ...row, note: `held by ${identity}` })),
+        [...FIELDS, "note"],
+        [],
+        "direct",
+      ),
+      output: identity === "A" ? outA : path.join(tmpDir, "out-b"),
+      writeRecord: identity === "A" && writeRecord,
+      verbosity: -1,
+      loggerName: `test-${identity.toLowerCase()}`,
+    });
+  const waiting = run("B");
+  await vi.waitFor(
+    () =>
+      expect(fs.readdirSync(dropDir)).toContainEqual(
+        expect.stringMatching(/-hello-\d+\.json$/),
+      ),
+    { timeout: BUDGET_MS },
+  );
+  return { settled: Promise.allSettled([waiting, run("A")]).finally(close) };
+}
+
+const exitCount = (count: number): Promise<void> =>
+  vi.waitFor(() => expect(exits).toHaveLength(count), { timeout: BUDGET_MS });
+
+test.each([
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const)(
+  "a run stopped by %s as it sends exits once its record is written, and says once that it waits",
+  async (signal, code) => {
+    seams.atSend = () => void process.emit(signal);
+    const { settled } = await runBoth();
+    await vi.waitFor(() => expect(notices()).toBe(1), { timeout: BUDGET_MS });
+    await exitCount(1);
+    expect(exits).toEqual([{ code, records: 0 }]);
+
+    release();
+    await exitCount(2);
+    await settled;
+    expect(exits[1]).toEqual({ code, records: 1 });
+    expect(notices()).toBe(1);
+    expect(logged()).toContain("exchange record written for the run");
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test(
+  "a second signal ends the wait for the record at once, with that signal's code",
+  async () => {
+    seams.atSend = () => void process.emit("SIGINT");
+    const { settled } = await runBoth();
+    await vi.waitFor(() => expect(notices()).toBe(1), { timeout: BUDGET_MS });
+    await exitCount(1);
+    process.emit("SIGTERM");
+    expect(exits[1]).toEqual({ code: 143, records: 0 });
+
+    release();
+    await settled;
+    await exitCount(3);
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test.each(["recordWriteFails", "recordUnbuilt"] as const)(
+  "a record that cannot be had ends the wait (%s)",
+  async (fault) => {
+    seams[fault] = true;
+    seams.atSend = () => void process.emit("SIGINT");
+    const { settled } = await runBoth();
+    await vi.waitFor(() => expect(notices()).toBe(1), { timeout: BUDGET_MS });
+    await exitCount(1);
+    release();
+    await exitCount(2);
+    await settled;
+    expect(exits[1]).toEqual({ code: 130, records: 0 });
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test(
+  "a run stopped as it writes its result exits once its record is written",
+  async () => {
+    // The partner has ended by then, or the signal ends it with no wait.
+    seams.atResult = () => void process.emit("SIGINT");
+    const { settled } = await runBoth();
+    await vi.waitFor(() => expect(notices()).toBe(1), { timeout: BUDGET_MS });
+    expect(exits.every(({ records }) => records === 0)).toBe(true);
+    const before = exits.length;
+    release();
+    await exitCount(before + 1);
+    await settled;
+    expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
+  },
+  TEST_MS,
+);
+
+test.each([
+  ["has not begun to send", "atStart", true],
+  ["writes no record", "atSend", false],
+] as const)(
+  "a stopped run that %s does not wait",
+  async (_which, moment, writeRecord) => {
+    seams[moment] = () => void process.emit("SIGINT");
+    const { settled } = await runBoth(writeRecord);
+    // Nothing releases the hold on the failed exchange until both have exited.
+    await exitCount(2);
+    expect(exits).toEqual([
+      { code: 130, records: 0 },
+      { code: 130, records: 0 },
+    ]);
+    expect(notices()).toBe(0);
+    release();
+    await settled;
+  },
+  TEST_MS,
+);
+
+test(
+  "a payload whose rename takes effect and then fails leaves a record, the partner having the rows",
+  async () => {
+    release();
+    const realRename = LocalFSClient.prototype.rename;
+    const renames = vi.spyOn(LocalFSClient.prototype, "rename");
+    seams.beforeSend = () =>
+      void renames.mockImplementationOnce(async (from, to) => {
+        await realRename(from, to);
+        throw Object.assign(new Error("EIO: i/o error, rename"), {
+          code: "EIO",
+          syscall: "rename",
+        });
+      });
+    try {
+      const { settled } = await runBoth();
+      const [partner, own] = (await settled) as PromiseSettledResult<unknown>[];
+      expect(own.status).toBe("rejected");
+      expect(partner.status).toBe("fulfilled");
+      const outB = path.join(tmpDir, "out-b");
+      const results = fs
+        .readdirSync(outB)
+        .map((name) => fs.readFileSync(path.join(outB, name), "utf8"));
+      expect(results.join()).toContain("held by A");
+      expect(recordsWritten()).toBe(1);
+      expect(logged()).not.toContain("no exchange record is needed");
+    } finally {
+      renames.mockRestore();
+    }
+  },
+  TEST_MS,
+);

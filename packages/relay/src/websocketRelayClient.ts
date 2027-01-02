@@ -998,6 +998,7 @@ function forwardingConnection(
             options.closeFlushTimeoutMs ?? limits.closeFlushTimeoutMs,
           );
           const settle = (ended: RelayCloseOutcome): void => {
+            sendStopped = true;
             settleClose = undefined;
             clearTimeout(ceiling);
             signal?.removeEventListener("abort", onAbort);
