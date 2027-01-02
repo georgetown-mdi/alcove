@@ -295,10 +295,11 @@ On macOS a file can additionally inherit an extended (NFSv4) ACL that a `0600` m
 
 ### What not to do
 
-- Never commit the key file to version control. Add it to `.gitignore`, under both names Alcove gives it (`alcove.key` is the web application's export):
+- Never commit the key file, or an invitation `alcove invite` saved, to version control. Add both to `.gitignore`, the key file under both names Alcove gives it (`alcove.key` is the web application's export):
   ```
   /.alcove.key
   /alcove.key
+  /invitation-*.txt
   ```
 - Never transmit the token over an unencrypted channel. If it must be copied between machines, use an encrypted transfer (for example `scp`, SFTP, or a secrets manager API).
 - Never log or display the token in plaintext. Keep `--key-file` content out of bug reports and support tickets.
