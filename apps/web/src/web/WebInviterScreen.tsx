@@ -608,10 +608,6 @@ export function WebInviterScreen() {
     delimiter: string | undefined,
     from: { seedName?: string; fileChoice?: FileChoice } = {},
   ) {
-    // The sample seed has its own inviter name so step 1 lands complete; a
-    // real drop keeps whatever the operator typed. Read before the dispatch so
-    // the derived editor's identity and the name field agree.
-    const identity = from.seedName ?? name;
     chosenFile.current = file;
     dispatch({ type: "read-started", ...from });
     const outcome = await csvRead.read(file, delimiter, (read) => {
@@ -622,7 +618,7 @@ export function WebInviterScreen() {
         columns: read.columns,
         rowCount: read.rows.length,
       };
-      const seeded = editorFromCsv(identity, csv);
+      const seeded = editorFromCsv(name, csv);
       setFileReadAt(performance.now());
       dispatch({
         type: "file-acquired",
@@ -663,8 +659,8 @@ export function WebInviterScreen() {
 
   // Load the synthetic inviter sample into the live spine: build the in-memory
   // File and pass it through the same readFile intake a dropped file uses, with
-  // a sample inviter name so step 1 lands complete. The mint path stays
-  // demo-free -- from here the visitor drives every real step by hand.
+  // a sample name for an empty name field so step 1 lands complete. The mint
+  // path stays demo-free -- from here the visitor drives every real step by hand.
   function loadSample() {
     dispatch({
       type: "delimiter-chosen",
@@ -676,7 +672,7 @@ export function WebInviterScreen() {
   }
 
   // Clear the sample back to a fresh exchange: drop the read, the derived terms,
-  // and every demo-seeded field in place, and return to step 1. A parse still in
+  // and a name the sample filled in, and return to step 1. A parse still in
   // flight is discarded (its resolution falls on the floor). Nothing about the
   // demo persists.
   function clearSample() {

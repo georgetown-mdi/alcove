@@ -132,6 +132,7 @@ function render(expertMode = false, deadDobKey = true) {
       onImport: () => [],
       keysError: undefined,
       announce: () => undefined,
+      backLabel: "Review & create",
       onBack: () => undefined,
     }),
   );
@@ -193,6 +194,7 @@ describe("KeysTab: a file with a ZIP column", () => {
         onImport: () => [],
         keysError: undefined,
         announce: () => undefined,
+        backLabel: "Review & create",
         onBack: () => undefined,
       }),
     );
@@ -323,6 +325,7 @@ describe("KeysTab: the shared-value caveat follows the enabled keys", () => {
         onImport: () => [],
         keysError: undefined,
         announce: () => undefined,
+        backLabel: "Review & create",
         onBack: () => undefined,
       }),
     );
@@ -380,6 +383,7 @@ describe("KeysTab: expert import/export over a rows-withheld console shape", () 
         onImport: () => [],
         keysError: undefined,
         announce: () => undefined,
+        backLabel: "Review & create",
         onBack: () => undefined,
       }),
     );
@@ -442,6 +446,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
       onImport: () => [],
       keysError: undefined,
       announce: () => undefined,
+      backLabel: "Review & create",
       onBack: () => undefined,
     });
   }
@@ -627,6 +632,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
         onImport: () => [],
         keysError: reviewValidation(editor).errors.keys,
         announce: () => undefined,
+        backLabel: "Review & create",
         onBack: () => undefined,
       }),
     );
@@ -1275,6 +1281,7 @@ function ExpertAuthoringHarness({ initial }: { initial: InviterEditor }) {
     onImport: () => [],
     keysError: reviewValidation(editor).errors.keys,
     announce: () => undefined,
+    backLabel: "Review & create",
     onBack: () => undefined,
   });
 }
@@ -1461,6 +1468,7 @@ describe("KeysTab: the notes beside the strategy choice", () => {
         onImport: () => [],
         keysError: undefined,
         announce: () => undefined,
+        backLabel: "Review & create",
         onBack: () => undefined,
       }),
     );
@@ -1562,6 +1570,7 @@ describe("KeysTab: the strategy choice on a count-only draft", () => {
         onImport: () => [],
         keysError: undefined,
         announce: () => undefined,
+        backLabel: "Review & create",
         onBack: () => undefined,
       }),
     );

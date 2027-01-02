@@ -319,11 +319,9 @@ export function InviterSteps({
     mounted.current = true;
   }, [section]);
 
-  // Inside a Customize tab no spine step is current; the step the operator
-  // came from stays navigable like any completed step. The share and save
-  // sections have their own rails, so neither is a Customize tab.
-  const inTab =
-    !isInviterSpineStep(section) && section !== "share" && section !== "save";
+  // Inside a Customize tab the step it was opened from stays current, and the
+  // tab's own link goes back to it. The share and save sections have their own
+  // rails.
   const currentPosition = INVITER_SPINE_ORDER.indexOf(
     isInviterSpineStep(section) ? section : lastSpineStep,
   );
@@ -332,9 +330,9 @@ export function InviterSteps({
       ? timelineSteps(run, runMode === "server-job")
       : INVITER_SPINE_ORDER.map((step, position) => {
           const stepState =
-            !inTab && step === section
+            position === currentPosition
               ? "current"
-              : position < currentPosition || (inTab && step === lastSpineStep)
+              : position < currentPosition
                 ? "done"
                 : "pending";
           return {
@@ -595,7 +593,8 @@ export function InviterSteps({
                   : reviewValidation(editor).errors.standardization
               }
               coveragePendingLabel={coveragePendingLabel}
-              onBack={() => goTo("review")}
+              backLabel={SPINE_LABELS[lastSpineStep]}
+              onBack={() => goTo(lastSpineStep)}
             />
           )}
         {section === "keys" &&
@@ -671,7 +670,8 @@ export function InviterSteps({
               announce={(message) =>
                 dispatch({ type: "editor-announced", announcement: message })
               }
-              onBack={() => goTo("review")}
+              backLabel={SPINE_LABELS[lastSpineStep]}
+              onBack={() => goTo(lastSpineStep)}
             />
           )}
         {section === "agreement" &&
@@ -687,7 +687,8 @@ export function InviterSteps({
               onAgreement={(agreement) =>
                 applyEditor(editorWithLegalAgreement(editor, agreement))
               }
-              onBack={() => goTo("review")}
+              backLabel={SPINE_LABELS[lastSpineStep]}
+              onBack={() => goTo(lastSpineStep)}
             />
           )}
         {section === "share" && shareStep}

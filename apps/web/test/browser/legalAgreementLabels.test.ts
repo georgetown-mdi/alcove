@@ -79,6 +79,7 @@ const screens: Array<[string, () => ReactNode]> = [
         editor,
         validation: reviewValidation(editor),
         onAgreement: nothing,
+        backLabel: "Review & create",
         onBack: nothing,
       }),
   ],

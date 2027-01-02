@@ -92,8 +92,8 @@ export interface InviterScreenState {
   name: string;
   /** The section the work column renders. */
   section: Section;
-  /** The spine step a Customize tab was opened from, which stays navigable while
-   * no spine step is current. */
+  /** The spine step shown, or the one a Customize tab was opened from: the top
+   * bar's current step, which the tab's link goes back to. */
   lastSpineStep: InviterSpineStep;
   /** The read file the terms derive from, and the file card's subject. */
   acquired: AcquiredCsv | undefined;
@@ -171,8 +171,14 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
 /** What moves the create screen in both apps. */
 export type InviterScreenAction =
   /** The work column shows a section; a spine step also becomes the step a
-   * Customize tab returns to. The browser's own history push is the screen's. */
-  | { type: "section-shown"; section: Section }
+   * Customize tab returns to, and a tab restored from the browser's history
+   * brings its own in `openedFrom`. The browser's own history push is the
+   * screen's. */
+  | {
+      type: "section-shown";
+      section: Section;
+      openedFrom?: InviterSpineStep;
+    }
   /** The operator typed a party name, which is also the draft's identity: the two
    * move together so the ledger cannot name a party the terms do not declare. */
   | { type: "name-changed"; name: string }
@@ -268,7 +274,9 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
         problemsBeforeEdit: undefined,
         ...(isInviterSpineStep(action.section)
           ? { lastSpineStep: action.section }
-          : {}),
+          : action.openedFrom !== undefined
+            ? { lastSpineStep: action.openedFrom }
+            : {}),
       };
     case "name-changed":
       return {

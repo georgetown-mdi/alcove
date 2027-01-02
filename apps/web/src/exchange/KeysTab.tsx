@@ -539,6 +539,7 @@ export function KeysTab({
   onStrategy,
   onDeduplicate,
   onImport,
+  backLabel,
   onBack,
   ...keys
 }: MatchingKeysProps & {
@@ -548,6 +549,9 @@ export function KeysTab({
   /** Put in place the editor imported terms and a pasted configuration's
    * cleaning steps loaded to. */
   onImport: (editor: InviterEditor) => void;
+  /** The label of the step the tab was opened from, which
+   * {@link onBack} returns to. */
+  backLabel: string;
   onBack: () => void;
 }) {
   const { editor, expertMode } = keys;
@@ -558,7 +562,7 @@ export function KeysTab({
   return (
     <>
       <button type="button" className={styles.backlink} onClick={onBack}>
-        {"\u2190"} Back to Review &amp; create
+        {"\u2190"} Back to {backLabel}
       </button>
       <p className={styles.eyebrow}>Customize</p>
       <h1 tabIndex={-1}>Matching keys</h1>

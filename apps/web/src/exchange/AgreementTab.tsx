@@ -38,11 +38,15 @@ export function AgreementTab({
   editor,
   validation,
   onAgreement,
+  backLabel,
   onBack,
 }: {
   editor: InviterEditor;
   validation: AdvancedValidation;
   onAgreement: (agreement: DraftLegalAgreement | undefined) => void;
+  /** The label of the step the tab was opened from, which
+   * {@link onBack} returns to. */
+  backLabel: string;
   onBack: () => void;
 }) {
   const agreement = editor.draft.legalAgreement;
@@ -80,7 +84,7 @@ export function AgreementTab({
   return (
     <>
       <button type="button" className={styles.backlink} onClick={onBack}>
-        {"\u2190"} Back to Review &amp; create
+        {"\u2190"} Back to {backLabel}
       </button>
       <p className={styles.eyebrow}>Customize</p>
       <h1 tabIndex={-1}>Legal agreement</h1>

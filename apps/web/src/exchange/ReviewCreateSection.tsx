@@ -182,7 +182,7 @@ export function ReviewCreateSection({
   );
   return (
     <>
-      <p className={styles.eyebrow}>Step 3 of 3</p>
+      <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 3 of 3</p>
       <h1 tabIndex={-1}>Review &amp; create</h1>
       <StepNotice notice={notice} />
       {makesInvitation && (

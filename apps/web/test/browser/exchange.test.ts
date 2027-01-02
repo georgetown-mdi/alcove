@@ -443,6 +443,16 @@ function preparedWith(
   });
 }
 
+/** A small file whose columns build matching keys. */
+const SAMPLE_CSV = new File(
+  [
+    "client_id,first_name,last_name,dob,program_code\n" +
+      "1,Ann,Lee,01/02/1990,A\n2,Bo,Ray,03/04/1985,B\n",
+  ],
+  "clients.csv",
+  { type: "text/csv" },
+);
+
 describe("quick path", () => {
   test("renders the quick-path structure with one main and one h1", async () => {
     app.render(createElement(WebLobby));
@@ -1544,6 +1554,57 @@ describe("inviter screen", () => {
     },
   );
 
+  test("a Customize page keeps the step it was opened from, and its link goes back there", async () => {
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await userEvent.upload(page.getByLabelText("Your data file"), SAMPLE_CSV);
+    const heading = page.getByRole("heading", { level: 1 });
+    const currentStep = () =>
+      document.querySelector('[aria-current="step"] .mantine-Stepper-stepLabel')
+        ?.textContent;
+    const open = async (row: RegExp, shown: string) => {
+      await page.getByRole("button", { name: row }).click();
+      await expect.element(heading).toMatchTextContent(shown);
+    };
+
+    for (const [row, shown] of [
+      [/^Cleaning/, "Cleaning"],
+      [/^Matching keys/, "Matching keys"],
+      [/^Legal agreement/, "Legal agreement"],
+    ] as const) {
+      await open(row, shown);
+      expect(currentStep()).toBe("Your file");
+      expect(page.getByText(/completed/).query()).toBeNull();
+      await page
+        .getByRole("button", { name: "Back to Your file", exact: false })
+        .click();
+      await expect.element(heading).toMatchTextContent("Your file");
+      expect(currentStep()).toBe("Your file");
+    }
+
+    // The same from step 2. Going back past it to the page opened from step 1
+    // brings that page's own step back with it.
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await open(/^Matching keys/, "Matching keys");
+    expect(currentStep()).toBe("Matching & sharing");
+    await expect
+      .element(page.getByRole("button", { name: /Back to Matching & sharing/ }))
+      .toBeVisible();
+    for (const shown of [
+      "Matching & sharing",
+      "Your file",
+      "Legal agreement",
+    ]) {
+      window.history.back();
+      await expect.element(heading).toMatchTextContent(shown);
+    }
+    expect(currentStep()).toBe("Your file");
+    await page.getByRole("button", { name: /Back to Your file/ }).click();
+    await expect.element(heading).toMatchTextContent("Your file");
+  });
+
   test("Back after a start-over lands on review, not a blank share column", async () => {
     expectConsole("error", "Error: kex failed");
     // Reaching the share screen pushes a `share` history entry; start-over then
@@ -1893,6 +1954,33 @@ describe("inviter screen", () => {
     }
   });
 
+  test("the sample leaves a typed name, and a real file takes the sample's away", async () => {
+    app.render(createElement(InviterScreen));
+    const name = page.getByLabelText("Your name");
+    const load = page.getByRole("button", {
+      name: "load it into this exchange",
+    });
+    await userEvent.fill(name, "Dana Okafor");
+    await load.click();
+    await expect
+      .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
+      .toBeInTheDocument();
+    await expect.element(name).toHaveValue("Dana Okafor");
+    await page.getByRole("button", { name: "Clear" }).click();
+    await expect.element(name).toHaveValue("Dana Okafor");
+
+    await userEvent.fill(name, "");
+    await load.click();
+    await expect.element(name).toHaveValue("Sample County Agency");
+    await userEvent.upload(page.getByLabelText("Your data file"), SAMPLE_CSV);
+    await expect.element(name).toHaveValue("");
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeDisabled();
+  });
+
   test("the sample indicator persists across steps and Clear resets to a fresh exchange", async () => {
     const before = window.location.href;
     window.history.replaceState(window.history.state, "", "/exchange?demo=1");
@@ -2200,6 +2288,12 @@ describe("inviter screen", () => {
     await expect
       .element(page.getByText("clients.csv", { exact: true }))
       .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
 
     const ledgerRow = (label: string) =>
       Array.from(
@@ -3231,14 +3325,13 @@ describe("inviter screen", () => {
     });
   });
 
-  test("an empty Other separator holds Create when a Customize tab leads back to it", async () => {
+  test("an empty Other separator holds Create when the browser's Back leads to it", async () => {
     await reachReviewCreate();
     await page.getByRole("button", { name: /Your file/ }).click();
     await page
       .getByRole("combobox", { name: "How your file separates fields" })
       .selectOptions(CSV_DELIMITER_OTHER);
-    await page.getByRole("button", { name: /^Cleaning/ }).click();
-    await page.getByRole("button", { name: /Back to Review & create/ }).click();
+    window.history.back();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Review & create");
@@ -4484,15 +4577,6 @@ describe("inviter screen", () => {
 });
 
 describe("exchange screen at a narrow viewport", () => {
-  const SAMPLE_CSV = new File(
-    [
-      "client_id,first_name,last_name,dob,program_code\n" +
-        "1,Ann,Lee,01/02/1990,A\n2,Bo,Ray,03/04/1985,B\n",
-    ],
-    "clients.csv",
-    { type: "text/csv" },
-  );
-
   // Mount already narrow so the layout hook renders the small-viewport IA from
   // the first paint, read the sample file so the ledger fills and the Customize
   // surfaces become reachable, then walk to Matching & sharing (spine step 2).
@@ -4583,10 +4667,29 @@ describe("exchange screen at a narrow viewport", () => {
       "Step 2 of 3 - Matching & sharing",
     );
 
-    // The decorative "N/M" badge is hidden from assistive tech -- the sentence
-    // already states the position.
-    const badge = (nav as Element).querySelector('[aria-hidden="true"]');
-    expect(badge?.textContent).toBe("2/3");
+    // The strip alone names the step: no "2/3" beside the sentence, and no
+    // "Step 2 of 3" shown above the heading, as there is where the strip is not.
+    expect((nav as Element).textContent).not.toContain("2/3");
+    const eyebrow = page.getByText("Step 2 of 3", { exact: true });
+    await expect.element(eyebrow).not.toBeVisible();
+    await page.viewport(1280, 800);
+    await expect.element(eyebrow).toBeVisible();
+
+    // "Customize" in the same style stays at phone width.
+    await page.viewport(400, 800);
+    await page.getByRole("button", { name: "Customize" }).click();
+    await page.getByRole("button", { name: /Matching keys/ }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Matching keys");
+    await expect
+      .element(
+        page
+          .getByText("Customize", { exact: true })
+          .and(page.getByRole("paragraph")),
+      )
+      .toBeVisible();
+    expect(nav?.textContent).toContain("Step 2 of 3 - Matching & sharing");
   });
 
   test("the Customize tabs fold behind a disclosure keeping each fact value", async () => {

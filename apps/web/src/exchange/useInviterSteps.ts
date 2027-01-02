@@ -4,7 +4,7 @@ import {
 } from "@psi/inviterModel";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
-import { isSection } from "./stepRestore";
+import { formatInviterPosition, parseInviterPosition } from "./stepRestore";
 import { sectionToRestore } from "./inviterScreenModel";
 import { useFileCoverage } from "./useFileCoverage";
 import { useStepHistory } from "./useStepHistory";
@@ -58,7 +58,7 @@ export function useInviterSteps({
   /** Whether the page's run has finished or failed. */
   runEnded: boolean;
 }) {
-  const { acquired, editor, invitation, section } = state;
+  const { acquired, editor, invitation, lastSpineStep, section } = state;
 
   // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
   // value, and the coverage Problems entry, so the fact and the create gate
@@ -89,14 +89,12 @@ export function useInviterSteps({
   // `review` entry after a delimiter change dropped the file) clamps to a step
   // that can still render; the settled section is returned so the hook
   // rewrites the dead entry.
-  function restoreSection(next: Section): Section {
-    const settled = sectionToRestore(state, next, savesFile);
-    dispatch({ type: "section-shown", section: settled });
-    return settled;
-  }
-
   const { pushStep } = useStepHistory("file", (step) => {
-    if (isSection(step)) return restoreSection(step);
+    const place = parseInviterPosition(step);
+    if (place === undefined) return;
+    const settled = sectionToRestore(state, place.section, savesFile);
+    dispatch({ ...place, type: "section-shown", section: settled });
+    return settled === place.section ? step : settled;
   });
 
   // The unload guard arms once a file is loaded and disarms once the exchange is
@@ -118,7 +116,7 @@ export function useInviterSteps({
   function goTo(next: Section): void {
     if (next === section) return;
     dispatch({ type: "section-shown", section: next });
-    pushStep(next);
+    pushStep(formatInviterPosition(next, lastSpineStep));
   }
 
   return { coverage, coverageProblems, goTo };

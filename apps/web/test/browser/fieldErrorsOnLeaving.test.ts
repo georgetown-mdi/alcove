@@ -156,6 +156,7 @@ function Agreement() {
         ...held,
         draft: { ...held.draft, legalAgreement },
       })),
+    backLabel: "Review & create",
     onBack: () => undefined,
   });
 }

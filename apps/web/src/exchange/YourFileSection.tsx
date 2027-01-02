@@ -117,7 +117,7 @@ export function YourFileSection({
   const ready = held === undefined;
   return (
     <>
-      <p className={styles.eyebrow}>Step 1 of 3</p>
+      <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 1 of 3</p>
       <h1 tabIndex={-1}>Your file</h1>
       <TextInput
         ref={nameRef}

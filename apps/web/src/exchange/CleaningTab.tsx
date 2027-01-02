@@ -55,6 +55,7 @@ export function CleaningTab({
   onResetCleaning,
   cleaningError,
   coveragePendingLabel,
+  backLabel,
   onBack,
 }: {
   editor: InviterEditor;
@@ -94,6 +95,9 @@ export function CleaningTab({
   /** Provider-aware coverage pending copy (the console sweep is a whole-file pass
    * on the console); the hosted build leaves it undefined to keep the default. */
   coveragePendingLabel?: string;
+  /** The label of the step the tab was opened from, which
+   * {@link onBack} returns to. */
+  backLabel: string;
   onBack: () => void;
 }) {
   const declaredFields = useMemo(
@@ -131,7 +135,7 @@ export function CleaningTab({
   return (
     <>
       <button type="button" className={styles.backlink} onClick={onBack}>
-        {"\u2190"} Back to Review &amp; create
+        {"\u2190"} Back to {backLabel}
       </button>
       <p className={styles.eyebrow}>Customize</p>
       <h1 tabIndex={-1} ref={headingRef}>

@@ -85,7 +85,7 @@ export function AcceptorReviewStep({
 }) {
   return (
     <>
-      <p className={styles.eyebrow}>Step 1 of 3</p>
+      <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 1 of 3</p>
       <InvitationTerms
         linkageTerms={invitation.terms.linkageTerms}
         expires={invitation.terms.expires}

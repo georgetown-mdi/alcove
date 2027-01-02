@@ -391,7 +391,7 @@ export function AcceptorColumnsStep({
         <button type="button" className={styles.backlink} onClick={onBack}>
           {"←"} Choose a different file
         </button>
-        <p className={styles.eyebrow}>Step 3 of 3</p>
+        <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 3 of 3</p>
         <h1 tabIndex={-1} ref={headingRef}>
           Confirm your columns
         </h1>
@@ -452,7 +452,7 @@ export function AcceptorColumnsStep({
       <button type="button" className={styles.backlink} onClick={onBack}>
         {"←"} Choose a different file
       </button>
-      <p className={styles.eyebrow}>Step 3 of 3</p>
+      <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 3 of 3</p>
       <h1 tabIndex={-1} ref={headingRef}>
         Confirm your columns
       </h1>

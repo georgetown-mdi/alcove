@@ -112,7 +112,7 @@ export function KeptConfigurationTermsStep({
 }) {
   return (
     <>
-      <p className={styles.eyebrow}>Step 2 of 3</p>
+      <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 2 of 3</p>
       <h1 tabIndex={-1}>Matching &amp; sharing</h1>
       <KeptConfigurationSettings view={view} termsOnly />
       <div className={styles.workFoot}>

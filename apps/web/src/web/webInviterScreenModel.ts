@@ -1,5 +1,5 @@
+import { editorWithIdentity, sealEditor } from "@psi/inviterEditor";
 import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
-import { sealEditor } from "@psi/inviterEditor";
 
 import {
   INVITER_SCREEN_INITIAL,
@@ -68,6 +68,9 @@ export interface WebInviterScreenState extends InviterScreenState {
   allowedRelaysEdited: boolean;
   /** Whether the live spine holds the synthetic sample rather than a real file. */
   demoActive: boolean;
+  /** Whether the sample put the name there and it was not edited since, so that
+   * it goes with the sample. */
+  nameFromSample: boolean;
   /** The offer's progress and, for a failed deposit, what it was about when a
    * column name explains it. */
   manageOffer: ManageOfferState;
@@ -90,14 +93,16 @@ export const WEB_INVITER_SCREEN_INITIAL: WebInviterScreenState = {
   inviterAllowedRelays: "",
   allowedRelaysEdited: false,
   demoActive: false,
+  nameFromSample: false,
   manageOffer: MANAGE_OFFER_IDLE,
 };
 
 /** Everything that moves the web app's create screen. */
 export type WebInviterScreenAction =
   | InviterScreenAction
-  /** A read began, over a dropped file or the sample seed (which names the party
-   * it seeds, so step 1 lands complete). */
+  /** A read began: of the sample, whose `seedName` fills an empty name so step 1
+   * lands complete; of a file the person chose, which takes the sample's name
+   * away; or of the same file by another separator, which has neither. */
   | { type: "read-started"; seedName?: string; fileChoice?: FileChoice }
   /** A read settled into a file and the draft terms seeded from it. */
   | {
@@ -193,6 +198,29 @@ function withoutSave(state: WebInviterScreenState): WebInviterScreenState {
   };
 }
 
+/** The party name without the one the sample put there. */
+function withoutSampleName(
+  state: WebInviterScreenState,
+): Pick<WebInviterScreenState, "name" | "nameFromSample"> {
+  return {
+    name: state.nameFromSample ? "" : state.name,
+    nameFromSample: false,
+  };
+}
+
+/** The party name once a read begins. */
+function nameForRead(
+  state: WebInviterScreenState,
+  {
+    seedName,
+    fileChoice,
+  }: Extract<WebInviterScreenAction, { type: "read-started" }>,
+): Pick<WebInviterScreenState, "name" | "nameFromSample"> {
+  if (seedName !== undefined && state.name.trim() === "")
+    return { name: seedName, nameFromSample: true };
+  return fileChoice !== undefined ? withoutSampleName(state) : state;
+}
+
 /** Apply one action to the web app's create screen. */
 export function webInviterScreenReducer(
   state: WebInviterScreenState,
@@ -222,19 +250,27 @@ function applyAction(
             : state.saveTerms,
       };
     }
-    case "read-started":
+    case "name-changed":
+      return {
+        ...inviterScreenReducer(state, action),
+        nameFromSample: false,
+      };
+    case "read-started": {
+      const { name, nameFromSample } = nameForRead(state, action);
       return {
         ...state,
+        name,
+        nameFromSample,
         // A real drop clears the sample marker; the sample seed sets it. Editing
         // the sample's terms never re-reads, so the marker survives edits.
         demoActive: action.seedName !== undefined,
-        ...(action.seedName !== undefined ? { name: action.seedName } : {}),
         reading: true,
         fileChoice: action.fileChoice,
         unread: undefined,
         // So the next file's announcement is spoken where it is the same.
         editorAnnouncement: "",
       };
+    }
     case "read-discarded":
       return { ...inviterScreenReducer(state, action), ...NO_WEB_FILE };
     case "file-acquired":
@@ -244,7 +280,8 @@ function applyAction(
         sanitizedPositions: action.sanitizedPositions,
         acquired: action.acquired,
         sourceFile: action.file,
-        editor: action.editor,
+        // The name may have been filled, emptied or typed since the read began.
+        editor: editorWithIdentity(action.editor, state.name),
         editorAnnouncement: action.announcement ?? "",
       };
     case "read-finished":
@@ -260,7 +297,7 @@ function applyAction(
       return {
         ...state,
         ...NO_WEB_FILE,
-        name: "",
+        ...withoutSampleName(state),
         unread: undefined,
         sanitizedPositions: [],
         reading: false,
@@ -311,7 +348,7 @@ function applyAction(
     case "browser-signing-chosen": {
       const signs = { ...state, browserSigning: action.choice };
       return action.choice.kind === "on" && action.choice.identity !== undefined
-        ? inviterScreenReducer(signs, {
+        ? applyAction(signs, {
             type: "name-changed",
             name: action.choice.identity.name,
           })

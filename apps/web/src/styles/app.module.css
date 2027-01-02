@@ -1818,11 +1818,14 @@
     overflow-x: visible;
   }
 
+  /* The strip above already names the step. */
+  .stepEyebrow {
+    display: none;
+  }
+
   .stepStrip {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
     margin: 0;
     background: var(--app-column);
     border: 1px solid var(--app-rule);

@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import {
   formatAcceptorPosition,
-  isSection,
+  formatInviterPosition,
   parseAcceptorPosition,
+  parseInviterPosition,
   restorablePosition,
   restorableSection,
 } from "@exchange/stepRestore";
@@ -18,22 +19,41 @@ const NO_STEP = [
   "__proto__",
 ];
 
-describe("isSection", () => {
+describe("the inviter's position token", () => {
+  test.each(["file", "columns", "review", "share", "save"] as const)(
+    "names the section %s alone, and back",
+    (section) => {
+      expect(formatInviterPosition(section, "columns")).toBe(section);
+      expect(parseInviterPosition(section)).toEqual({ section });
+    },
+  );
+
   test.each([
-    "file",
-    "columns",
-    "review",
-    "cleaning",
-    "keys",
-    "agreement",
-    "share",
-    "save",
-  ])("admits the section %s", (section) => {
-    expect(isSection(section)).toBe(true);
+    ["cleaning", "file"],
+    ["keys", "columns"],
+    ["agreement", "review"],
+  ] as const)(
+    "names the Customize tab %s with the step %s it was opened from, and back",
+    (section, openedFrom) => {
+      const token = formatInviterPosition(section, openedFrom);
+      expect(token).toBe(`${section}:${openedFrom}`);
+      expect(parseInviterPosition(token)).toEqual({ section, openedFrom });
+    },
+  );
+
+  test("reads a tab an earlier version wrote without its step", () => {
+    expect(parseInviterPosition("keys")).toEqual({ section: "keys" });
   });
 
-  test.each(NO_STEP)("refuses %j", (name) => {
-    expect(isSection(name)).toBe(false);
+  test.each([
+    ...NO_STEP,
+    "keys:",
+    "keys:share",
+    "keys:toString",
+    "keys:file:file",
+    "file:columns",
+  ])("reads %j as no position", (name) => {
+    expect(parseInviterPosition(name)).toBeUndefined();
   });
 });
 

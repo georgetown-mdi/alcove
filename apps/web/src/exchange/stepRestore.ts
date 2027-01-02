@@ -16,6 +16,7 @@
 
 import type { AcceptorColumnsSection } from "./acceptorScreenModel";
 import type { AcceptorStep } from "./acceptorModel";
+import type { InviterSpineStep } from "./inviterScreenModel";
 import type { SpineTarget } from "@psi/inviterModel";
 
 /** The inviter console's work-column sections: the required spine, the Customize
@@ -37,9 +38,56 @@ const SECTION_SET: Record<Section, true> = {
   save: true,
 };
 
-/** Whether a history entry's step names one of the inviter's sections. */
-export function isSection(value: string): value is Section {
+function isSection(value: string): value is Section {
   return Object.hasOwn(SECTION_SET, value);
+}
+
+/** The Customize tabs, each opened from one of the spine steps. */
+type CustomizeTab = Exclude<Section, InviterSpineStep | "share" | "save">;
+
+const CUSTOMIZE_TABS: Record<CustomizeTab, true> = {
+  cleaning: true,
+  keys: true,
+  agreement: true,
+};
+
+const SPINE_STEPS: Record<InviterSpineStep, true> = {
+  file: true,
+  columns: true,
+  review: true,
+};
+
+/** The section a position token names, and for a Customize tab the spine step
+ * it was opened from. */
+interface InviterPlace {
+  section: Section;
+  openedFrom?: InviterSpineStep;
+}
+
+/** The inviter's position as one token: the section, and after a colon the step
+ * a Customize tab was opened from, so that a browser Back or Forward into the
+ * tab restores the step its link goes back to. */
+export function formatInviterPosition(
+  section: Section,
+  openedFrom: InviterSpineStep,
+): string {
+  return Object.hasOwn(CUSTOMIZE_TABS, section)
+    ? `${section}:${openedFrom}`
+    : section;
+}
+
+/** What `token` names, or undefined where it names no live position. A Customize
+ * tab without its step is an entry an earlier version wrote. */
+export function parseInviterPosition(token: string): InviterPlace | undefined {
+  const parts = token.split(":");
+  const section = parts[0];
+  const openedFrom = parts.at(1);
+  if (!isSection(section) || parts.length > 2) return undefined;
+  if (openedFrom === undefined) return { section };
+  return Object.hasOwn(CUSTOMIZE_TABS, section) &&
+    Object.hasOwn(SPINE_STEPS, openedFrom)
+    ? { section, openedFrom: openedFrom as InviterSpineStep }
+    : undefined;
 }
 
 /** The backing state the inviter's guarded sections read: every section past
