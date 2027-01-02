@@ -145,7 +145,7 @@ podman build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fip
 Where SELinux enforces, the command needs no extra option, as measured on AlmaLinux 9.9.
 
 - **Name your base by digest** (`<name>@sha256:...`), so a rebuild uses the base your agency approved.
-- **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify its signature first ([Verifying a Release](VERIFYING_A_RELEASE.md)).
+- **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify the `-fips` image's signature first ([Verifying a Release](VERIFYING_A_RELEASE.md#container-image)), then build from the digest you verified: `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove@sha256:...`. With a tag, the build can use another image than the one you verified: a build with `--pull`, with a `docker-container` builder, or on a computer that has not pulled the image reads the tag from the registry again.
 - **The build uses the network**: it installs the `libatomic` package, and `openssl` in a stage it discards, from your base's package repositories where the base lacks them.
 
 Run `alcove:fips` wherever this document names `docker.io/gumdi/alcove`. The project does not sign or scan the image you built; that is yours to do.
