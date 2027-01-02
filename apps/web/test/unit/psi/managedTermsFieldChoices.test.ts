@@ -8,8 +8,6 @@ import {
   statedDateInputFormat,
   withDateInputFormat,
 } from "@alcove/standardization/date";
-import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
-import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -216,39 +214,24 @@ describe("a column chosen for a new field", () => {
     expect(() => runOver(decision.exchangeFile)).not.toThrow();
   });
 
-  test("cannot be stored alone where the exchange stores neither, so none is offered and the page says to rename it", () => {
-    const { decision, lineOf } = reviewing({}, adding(PHONE), choices);
-    expect(decision.exchangeFile).not.toHaveProperty("metadata");
-    expect(decision.exchangeFile).not.toHaveProperty("standardization");
-    expect(lineOf("phone").columnChoices).toEqual([]);
-    expect(termsNotAcceptableText({ decision })).toBe(
-      "Check that this is the right file. If it is, rename the column for " +
-        'Phone number to "phone_number" in the file. If your file has no ' +
-        "such column, ask your partner for terms without it.",
-    );
-
-    const alone: Array<ManagedOwnSide> = [
-      { standardization: [{ output: "phone", input: "daytime" }] },
+  test("is stored with the columns found by name where the exchange stores neither, and no cleaning", () => {
+    const open = reviewing({}, adding(PHONE));
+    expect(open.lineOf("phone").column).toBeUndefined();
+    expect(open.lineOf("phone").columnChoices).toContain("daytime");
+    expect(open.decision.acceptable).toBe(false);
+    const { decision } = reviewing({}, adding(PHONE), choices);
+    expect(decision.acceptable).toBe(true);
+    expect(decision.exchangeFile.metadata).toEqual([
+      ...inferMetadata(NAMED, []),
       {
-        metadata: [
-          {
-            name: "daytime",
-            type: "phone_number",
-            role: "linkage",
-            isPayload: false,
-          },
-        ],
+        name: "daytime",
+        type: "phone_number",
+        role: "linkage",
+        isPayload: false,
       },
-    ];
-    for (const { metadata, standardization } of alone)
-      expect(
-        decideLinkageTermsVerdict(
-          FILE,
-          decision.exchangeFile.linkageTerms,
-          standardization,
-          metadata ?? inferMetadata(FILE, []),
-        ).fullySatisfied,
-      ).toBe(false);
+    ]);
+    expect(decision.exchangeFile).not.toHaveProperty("standardization");
+    expect(() => runOver(decision.exchangeFile)).not.toThrow();
   });
 
   test("can be one another field is read from", () => {
@@ -492,8 +475,8 @@ describe("a date of birth read from another column", () => {
         reviewing({}, adding(PHONE), [], FILE, { dob: ["x"] }).lineOf(dob),
       ),
     ).toBe(
-      "No single date format fits this column. Write its dates all in one " +
-        "format, such as YYYY-MM-DD.",
+      "No single date format fits this column. Choose the column that holds " +
+        "the dates, or write its dates all in one format, such as YYYY-MM-DD.",
     );
   });
 
@@ -747,38 +730,95 @@ describe("several columns chosen", () => {
   });
 });
 
-describe("an exchange that finds its columns by name", () => {
-  test.each(
-    SEMANTIC_TYPES.filter((type) => type !== "identifier" && type !== "other"),
-  )("finds a column for %s under the name the page gives", (type) => {
-    const field = { name: `their ${type}`, type };
-    const terms: LinkageTerms = {
-      ...before,
-      linkageFields: [field],
-      linkageKeys: [{ name: "one", elements: [{ field: field.name }] }],
+describe("a field the exchange stores no column for", () => {
+  const named = [...FILE, "phone_number"];
+  const found = {
+    name: "phone_number",
+    type: "phone_number",
+    role: "linkage",
+    isPayload: false,
+  };
+
+  test.each([
+    ["columns and no cleaning", { metadata: METADATA }, METADATA],
+    [
+      "columns and cleaning",
+      { metadata: METADATA, standardization: cleaning() },
+      METADATA,
+    ],
+    ["neither", {}, inferMetadata(NAMED, [])],
+  ])(
+    "takes the one a run finds by its name, as a line to check, beside %s",
+    (_, own, columns) => {
+      const { decision, lineOf } = reviewing(own, adding(PHONE), [], named);
+      expect(lineOf("phone")).toMatchObject({
+        column: "phone_number",
+        toCheck: true,
+      });
+      expect(lineOf("phone").columnChoices).toContain("daytime");
+      expect(decision.acceptable).toBe(true);
+      expect(decision.exchangeFile.metadata).toEqual([...columns, found]);
+      const entry = entryOf(decision.exchangeFile, "phone");
+      if ("standardization" in own)
+        expect(entry).toMatchObject({ input: "phone_number" });
+      else expect(entry).toBeUndefined();
+    },
+  );
+
+  test("is not stored for a run's question, which lists no column", () => {
+    const { decision, stored } = reviewing({}, adding(PHONE), [], named);
+    const { write } = decision;
+    const record = {
+      ...buildManagedExchangeRecord({
+        label: "Riverbend quarterly",
+        exchangeFile: stored,
+        side: "acceptor",
+        sharedSecret: generateSharedSecret(),
+      }),
     };
-    const over = (columns: ReadonlyArray<string>) =>
-      reviewing({}, terms, [], columns);
-    const { decision } = over(["theirs", "notes"]);
-    expect(decision.acceptable).toBe(false);
-    const said = termsNotAcceptableText({ decision })!;
-    const [, name] = /rename the column for .* to "([^"]*)" in the/.exec(said)!;
-    const renamed = over([name, "notes"]);
-    expect(renamed.lineOf(field.name).column).toBe(name);
-    expect(renamed.decision.acceptable).toBe(true);
+    const atRun = decideManagedTermsChange(record, { ...write, atRun: true });
+    expect(atRun.exchangeFile.metadata).toBeUndefined();
+    expect(
+      decideManagedTermsChange(record, { ...write, atRun: true }, write.header)
+        .exchangeFile.metadata,
+    ).toBeUndefined();
   });
 
-  test("is given no name for a field another one of its type is read beside", () => {
-    const second: LinkageField = { name: "maiden", type: "last_name" };
-    const columns = FILE.filter((name) => name !== "last_name");
-    const { decision } = reviewing({}, adding(second), [], columns);
-    const said = termsNotAcceptableText({ decision })!;
-    expect(said).not.toContain("rename");
-    expect(said).toBe(
-      "Check that this is the right file. This exchange cannot tell by its " +
-        "name which column is right for: " +
-        `Last name "${nameOf("last_name")}", Last name "maiden". Ask your ` +
-        "partner for terms without them.",
-    );
-  });
+  const dob = nameOf("date_of_birth");
+  const undated = METADATA.filter(({ name }) => name !== "dob");
+
+  test.each([
+    ["with no cleaning", undefined],
+    ["with cleaning", cleaning(undated)],
+  ])(
+    "and only a key's condition reads is no longer said to have no column, %s, until the person says the file has none",
+    (_, standardization) => {
+      const own = {
+        metadata: undated,
+        ...(standardization !== undefined && { standardization }),
+      };
+      const open = reviewing(own, onlyWithout(dob));
+      expect(open.lineOf(dob).column).toBe("dob");
+      expect(open.decision.withoutColumn).toEqual([]);
+      expect(open.decision.exchangeFile.metadata).toContainEqual({
+        name: "dob",
+        type: "date_of_birth",
+        role: "linkage",
+        isPayload: false,
+      });
+      const { dataset } = runOver(open.decision.exchangeFile);
+      expect(dataset.keyValues(dob, 0)).toEqual(["19651231"]);
+
+      const { decision } = reviewing(own, onlyWithout(dob), [
+        { field: dob, column: null },
+      ]);
+      expect(decision.withoutColumn.map(({ name }) => name)).toEqual([dob]);
+      const without = runOver(decision.exchangeFile);
+      expect(
+        without.metadata.filter(
+          ({ type, role }) => type === "date_of_birth" && role === "linkage",
+        ),
+      ).toEqual([]);
+    },
+  );
 });

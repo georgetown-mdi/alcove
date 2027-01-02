@@ -295,6 +295,7 @@ const rawRowsConsumers = [
   "src/exchange/pendingInvitation.ts",
   "src/exchange/useFileCoverage.ts",
   "src/psi/inviterEditor.ts",
+  "src/psi/managed/managedRunColumns.ts",
   "src/psi/runOutputs.ts",
   "src/psi/workers/nonEmptyAggregate.worker.ts",
   "src/psi/workers/nonEmptyAggregateController.ts",

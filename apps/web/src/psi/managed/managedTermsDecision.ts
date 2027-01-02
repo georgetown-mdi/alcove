@@ -13,6 +13,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { columnSending } from "@alcove/consent/termsChangeSummary";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { termsTakenOnByRun } from "@alcove/exchange/protocolSetup";
@@ -77,9 +78,9 @@ export interface ManagedTermsDecision extends ManagedTermsChanged {
   /** The columns the exchange declares as sent that the input file does not
    * hold, which a run refuses it for too. */
   missingSent: ReadonlyArray<string>;
-  /** The fields only a key's condition reads that have no column. A run counts
-   * every record as lacking them, so they do not keep the change from being
-   * accepted. */
+  /** The fields only a key's condition reads that a run finds no column for. It
+   * counts every record as lacking them, so they do not keep the change from
+   * being accepted. */
   withoutColumn: ReadonlyArray<LinkageField>;
   /** Whether the change may be taken on: a run under it takes the input file,
    * or it is a partner's and leaves what is matched on as it was. */
@@ -125,7 +126,7 @@ export function decideManagedTermsChange(
   const decided: ManagedTermsApplyWrite =
     header === undefined ? write : { ...write, header };
   const { exchangeFile } = applyManagedExchangeTermsChange(record, decided);
-  const { linkageTerms, metadata, standardization } = exchangeFile;
+  const { linkageTerms } = exchangeFile;
   assertTermsRunnable(linkageTerms, exchangeFile);
   const own = write.scope === "own";
   const matching = own || changesMatching(before.linkageTerms, linkageTerms);
@@ -141,6 +142,12 @@ export function decideManagedTermsChange(
     acceptable: !matching,
   };
   if (!matching || header === undefined) return decision;
+  const { metadata, standardization } = columnSettingsForInput(
+    linkageTerms,
+    exchangeFile,
+    header.columns,
+    [],
+  );
   const resolved = managedMetadataOver(metadata, header.columns);
   const { fullySatisfied, unsatisfiedFieldColumns } = decideLinkageTermsVerdict(
     [...header.columns],

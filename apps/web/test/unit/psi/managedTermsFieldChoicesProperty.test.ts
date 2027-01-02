@@ -8,6 +8,7 @@ import {
   fieldSourceColumnTypes,
   matchedFieldColumns,
 } from "@alcove/standardization/standardization";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -214,15 +215,24 @@ const deciding = (
     header,
   );
 
-const readUnder = (
-  { linkageTerms, metadata, standardization }: ExchangeSpec,
+/** The column a run under the document reads each field from. */
+function readUnder(
+  exchangeFile: ExchangeSpec,
   columns: ReadonlyArray<string>,
-) =>
-  matchedFieldColumns(
+): Map<string, string> {
+  const { linkageTerms } = exchangeFile;
+  const { metadata, standardization } = columnSettingsForInput(
+    linkageTerms,
+    exchangeFile,
+    columns,
+    [],
+  );
+  return matchedFieldColumns(
     managedMetadataOver(metadata, columns),
     linkageTerms,
     standardization,
   );
+}
 
 const sentUnder = ({ metadata }: ExchangeSpec) =>
   disclosedColumnNames(metadata ?? []);
@@ -249,19 +259,38 @@ function* takenChanges() {
   }
 }
 
-test("opened and accepted with nothing chosen, only the terms and the entries of changed fields are stored", () => {
+test("opened and accepted with nothing chosen, the terms, the entries of changed fields and the columns a run finds are stored", () => {
   let checked = 0;
+  let found = 0;
   for (const { change, before, decision } of takenChanges()) {
     const { exchangeFile, write } = decision;
-    const { linkageTerms } = exchangeFile;
+    const { linkageTerms, metadata, standardization, ...rest } = exchangeFile;
+    const { metadata: columns, standardization: _, ...stored } = before;
     const cleaning = managedCleaningUnder(before, linkageTerms, write.header);
-    const expected = JSON.stringify({
-      ...before,
+    expect({ ...rest, linkageTerms }).toEqual({
+      ...stored,
       linkageTerms,
       expectedPartnerDeduplicate: change.partnerTerms.deduplicate,
-      ...(cleaning !== undefined && { standardization: cleaning }),
     });
-    expect(JSON.stringify(exchangeFile)).toBe(expected);
+    if (columns !== undefined)
+      expect(metadata?.slice(0, columns.length)).toEqual(columns);
+    expect(standardization?.slice(0, cleaning?.length)).toEqual(cleaning);
+    expect(metadata === undefined).toBe(
+      columns === undefined && cleaning !== undefined,
+    );
+    const sorted = (reads: Map<string, string>) =>
+      [...reads]
+        .sort()
+        .filter(([field]) => fieldsRead(linkageTerms).has(field));
+    expect(sorted(readUnder(exchangeFile, change.columns))).toEqual(
+      sorted(
+        readUnder(
+          { ...before, linkageTerms, standardization: cleaning },
+          change.columns,
+        ),
+      ),
+    );
+    if ((metadata?.length ?? 0) > (columns?.length ?? 0)) found += 1;
     const asShown = managedFieldLines(before, linkageTerms, write.header!)
       .filter(({ inFile }) => inFile)
       .map(({ field, column: read, dates }) => ({
@@ -271,10 +300,11 @@ test("opened and accepted with nothing chosen, only the terms and the entries of
       }));
     expect(
       JSON.stringify(deciding(change, write.header!, asShown).exchangeFile),
-    ).toBe(expected);
+    ).toBe(JSON.stringify(exchangeFile));
     checked += 1;
   }
   expect(checked).toBeGreaterThan(100);
+  expect(found).toBeGreaterThan(20);
 }, 60_000);
 
 test("each choice offered is stored as made, and changes nothing else", () => {
@@ -321,8 +351,14 @@ test("each choice offered is stored as made, and changes nothing else", () => {
       JSON.stringify(others(baseline)),
     );
     const touched = new Set([to, readBefore.get(name)]);
+    const declared = new Set(baseline.metadata?.map((own) => own.name));
+    // "Not in my file" declares each column a run would find in its place.
     const untouched = ({ metadata }: ExchangeSpec) =>
-      metadata?.filter((own) => !touched.has(own.name));
+      metadata?.filter(
+        (own) =>
+          !touched.has(own.name) &&
+          (to !== null || own.role !== "ignored" || declared.has(own.name)),
+      );
     expect(JSON.stringify(untouched(after))).toBe(
       JSON.stringify(untouched(baseline)),
     );

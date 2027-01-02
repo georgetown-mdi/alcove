@@ -334,7 +334,11 @@ export function managedTermsChangeHandler(
       weighed =
         input === undefined
           ? { error: new Error("the run's input was not read") }
-          : weighManagedTermsChange(input.record, write, input.header);
+          : weighManagedTermsChange(
+              input.record,
+              { ...write, atRun: true },
+              input.header,
+            );
       if (weighed.decision !== undefined) write = weighed.decision.write;
     }
     const blocked = weighed !== undefined && !managedTermsAcceptable(weighed);

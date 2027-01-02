@@ -2610,8 +2610,8 @@ role wins over the transform (see
 An exchange specification can state its columns, its cleaning, or both, and its
 terms can name a linkage field they serve with no column, such as a field the
 parties agree on later.
-A command-line run, one the console starts included, then finds the field's
-column by name:
+A command-line run, one the console starts included, and a run of an exchange
+saved in the web application then find the field's column by name:
 
 1. A field is looked for when a linkage key reads it, as an element or in its
    condition, no authored transformation names it as its `output`, and the
@@ -2651,13 +2651,16 @@ the one field this rule adds is an `ssn4` read from an `ssn` column.
 The rule is local.
 It decides which of this party's columns is read, and changes neither the terms
 nor what is sent, so the partner's version need not have it.
-A successful run adds the column found and its cleaning to the specification,
-under the conditions in [Columns a run saves](#columns-a-run-saves); until they
-are there, each run looks again.
-The web application's runs do not apply it: a field with no column that a key
-matches on stops the run, and where only a key's condition reads the field, the
-run counts every record as having no valid value for it
-([Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)).
+A successful command-line run adds the column found and its cleaning to the
+specification, under the conditions in
+[Columns a run saves](#columns-a-run-saves); until they are there, each run looks
+again.
+A run in the web application adds neither to a block the exchange states, so each
+of its runs looks again
+([Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-and-cleaning-a-completed-run-saves)).
+A one-off exchange in the web application does not apply the rule: a field with no
+column that a key matches on stops the run, and where only a key's condition reads
+the field, the run counts every record as having no valid value for it.
 
 #### Columns a run saves
 
@@ -2666,8 +2669,11 @@ A column is not cleaned, below, where the `metadata` lists it with
 of the column's type.
 Beside a `standardization`, a field agreed on such a column later would keep the
 identity transformation, so a run that saves the blocks a specification lacks
-([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
-treats it as follows:
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves)
+on the command line,
+[Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-and-cleaning-a-completed-run-saves)
+in the web application, which adds no entry to an authored block) treats it as
+follows:
 
 - A column found by name ([A field no stated column
   serves](#a-field-no-stated-column-serves)) is added as a `metadata` entry,

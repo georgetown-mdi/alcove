@@ -39,6 +39,13 @@ import {
   applyManagedExchangeReinviteRotation,
 } from "./managedRecordReinvite";
 import {
+  applyManagedExchangeColumnSettings,
+  applyManagedExchangePayloadReceiveFill,
+  applyManagedExchangeSentColumns,
+  applyManagedExchangeTermsChange,
+  sameManagedTermsDocument,
+} from "./managedRecordTerms";
+import {
   applyManagedExchangeCommandLinePair,
   applyManagedExchangeImportReplace,
 } from "./managedRecordImport";
@@ -60,12 +67,6 @@ import {
   applyManagedExchangePartnerSigningPin,
   applyManagedExchangeTrustedPartnerCertificate,
 } from "./managedRecordPartnerCertificate";
-import {
-  applyManagedExchangePayloadReceiveFill,
-  applyManagedExchangeSentColumns,
-  applyManagedExchangeTermsChange,
-  sameManagedTermsDocument,
-} from "./managedRecordTerms";
 import {
   applyManagedExchangePreviousSecretDropped,
   applyManagedExchangeRotation,
@@ -145,6 +146,7 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
 import type { ManagedSftpCredential } from "./managedSftpCredential";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { NewManagedExchange } from "./managedRecordBuild";
+import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 import type { StoredDisclosureAccounting } from "../disclosureAccounting";
 
 /** The IndexedDB database name, under the app's origin. */
@@ -2003,6 +2005,31 @@ export async function persistManagedRunPayloadReceiveFill(
   return modifyRunRecordIfCurrent(expected, (existing) =>
     applyManagedExchangePayloadReceiveFill(existing, columns),
   );
+}
+
+/**
+ * Record the blocks `add` of the columns and cleaning a completed run used,
+ * which `read`, the document it ran from, lacks
+ * ({@link applyManagedExchangeColumnSettings}), inside one strict-durability
+ * readwrite transaction. A change made to the stored exchange's linkage fields,
+ * keys, columns or cleaning since that read is kept, and nothing is written.
+ *
+ * @returns the record written, or `undefined` where nothing was.
+ * @throws {ManagedExchangeNotStoredError} if no record with `id` exists.
+ * @throws {ZodError} if the stored value or the resulting record is invalid.
+ */
+export async function persistManagedRunColumnSettings(
+  id: string,
+  read: ExchangeSpec,
+  add: StatedColumnSettings,
+): Promise<ManagedExchangeRecord | undefined> {
+  const outcome = { wrote: false };
+  const record = await modifyStoredRecord(id, (existing) => {
+    const next = applyManagedExchangeColumnSettings(existing, read, add);
+    outcome.wrote = next !== undefined;
+    return next ?? { unwritten: existing };
+  });
+  return outcome.wrote ? record : undefined;
 }
 
 /**

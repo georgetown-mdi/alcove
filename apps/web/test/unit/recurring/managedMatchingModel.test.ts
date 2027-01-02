@@ -112,7 +112,7 @@ test.each<[string, ManagedMatchingEdit, Array<ManagedFieldChoice>]>([
   const decision = decided(edit, choices);
   expect(decision.acceptable).toBe(true);
   expect(matchingChange(decision)).toBe(kind);
-  expect(matchingNotes(decision, true).at(-1)).toBe(
+  expect(matchingNotes(decision).at(-1)).toBe(
     MATCHING_NEXT_TEXT[matchingChange(decision)],
   );
 });
@@ -202,8 +202,8 @@ describe("a change that cannot be saved says why", () => {
     ["a key has no name", authored(""), /^A linkage key is not complete\./],
     [
       "the file has no column for a field",
-      WITH_PHONE,
-      /Phone number.*turn off/is,
+      withManagedTypeAdded(OPENED, TERMS, "email_address"),
+      /Email address.*turn off/is,
     ],
   ])("where %s", (_why, edit, text) => {
     expect(matchingNotAcceptableText(weighed(edit), edit)).toMatch(text);

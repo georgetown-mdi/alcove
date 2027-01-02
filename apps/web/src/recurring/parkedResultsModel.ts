@@ -6,12 +6,14 @@
  * projecting a result larger than this browser keeps raises before it happens.
  * No React, no IndexedDB.
  *
- * The one partner-authored value here is the partner's declared record count,
+ * Two partner-authored values are here. The partner's declared record count is
  * admitted only as a schema-bounded integer from the terms-exchange envelope and
- * rendered through @alcove/failure-causes's formatCount: the safety argument is that bound, not an
- * absence of partner input. Everything else a row states -- an instant, a count
- * this browser produced, the name of a folder the operator themselves chose, and
- * fixed first-party copy -- needs no such boundary. The results themselves are
+ * rendered through @alcove/failure-causes's formatCount: the safety argument is
+ * that bound, not an absence of partner input. A line on a run's columns can hold
+ * a field name of the agreed terms, and is escaped for display. Everything else
+ * a row states -- an instant, a count this browser produced, the name of a folder
+ * the operator themselves chose, and fixed first-party copy -- needs no such
+ * boundary. The results themselves are
  * never rendered -- they are handed to the operator as the file the run built, or
  * written to the folder they granted.
  */
@@ -29,6 +31,7 @@ import {
   parkedResultsExpiryMs,
 } from "@psi/parkedResults";
 import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
+import { appendSanitizedRunWarning } from "@psi/runWarnings";
 
 import { ACCOUNTING_SHOWS_DISCLOSURE } from "./attendedFolderWriteModel";
 
@@ -243,6 +246,7 @@ function resultsSummary(entry: ParkedResultsEntry): string {
     case "results":
       return parkedSummary(entry);
     case "receipt":
+    case "column-notes":
       return NO_RESULTS_FILE;
     case "record-not-written":
       return recordOnlySummary(entry);
@@ -429,9 +433,14 @@ function recordWrittenSummary({
   );
 }
 
+/** A line on a run's columns, which is kept raw, escaped once for display as a
+ * run's page escapes it. */
+const columnNoteText = (note: string): string =>
+  appendSanitizedRunWarning([], note).join("");
+
 /** What a row says about a run: its results, what to check where nothing
- * matched, its signed receipt where the run signed one, and where its record
- * is, or that the folder did not take it. */
+ * matched, its signed receipt where the run signed one, where its record
+ * is, or that the folder did not take it, and what it saved of its columns. */
 function rowSummary(entry: ParkedResultsEntry): string {
   const receipt = "receipt" in entry ? entry.receipt : undefined;
   return [
@@ -446,6 +455,7 @@ function rowSummary(entry: ParkedResultsEntry): string {
     ...(entry.recordNotWritten === undefined
       ? []
       : [recordNotWrittenSummary(entry, entry.recordNotWritten)]),
+    ...(entry.columnNotes ?? []).map(columnNoteText),
   ].join(" ");
 }
 

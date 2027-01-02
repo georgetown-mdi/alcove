@@ -21,7 +21,6 @@ import "@mantine/core/styles.css";
 import {
   ADD_MATCH_ACTION_LABEL,
   ADD_MATCH_LABEL,
-  CHANGE_MATCHING_LABEL,
   CHANGE_MATCHING_TITLE,
   CLOSE_MATCHING_LABEL,
   DISCARD_MATCHING_LABEL,
@@ -34,10 +33,13 @@ import {
   matchingNotSavedText,
 } from "@recurring/managedMatchingModel";
 import {
+  CHANGE_MATCHING_LABEL,
+  MAKE_TERMS_UPDATE_LABEL,
+} from "@psi/termsUpdateLabels";
+import {
   CHECK_COLUMNS_HEADING,
   OWN_FIELD_LIST_WORDS,
   STOP_MATCHING_LABEL,
-  TERMS_COLUMNS_BY_NAME_TEXT,
 } from "@recurring/managedTermsFieldListModel";
 import {
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
@@ -59,7 +61,6 @@ import {
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
 import { CHOOSE_TERMS_INPUT_FILE_LABEL } from "@recurring/managedTermsReviewModel";
 import { DATA_FILE_ACCEPT } from "@components/csvIntake";
-import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedTermsDecisionRefusedError } from "@psi/managed/managedTermsDecision";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
@@ -749,17 +750,13 @@ test("without a folder, the page asks for the file, and one with none of the exc
   await expect.element(line("Last name")).toBeVisible();
 });
 
-test("an exchange that stores no columns shows its lines without a choice, and its keys can be changed", async () => {
+test("an exchange that stores no columns offers the ones of the file, and saving stores them", async () => {
   const { id } = await storedExchange("inviter", inputWith(), {
     linkageTerms: TERMS,
   });
   await openPage(id);
   await userEvent.click(button(CHANGE_MATCHING_LABEL));
-  await expect
-    .element(page.getByText(TERMS_COLUMNS_BY_NAME_TEXT))
-    .toBeVisible();
-  await expect.element(line("Last name")).not.toBeInTheDocument();
-  await expect.element(stop("Last name")).toBeVisible();
+  await expect.element(line("Last name")).toHaveDisplayValue(/last_name/);
   await openKeys();
   await userEvent.click(page.getByRole("checkbox", { name: /^Key 1 / }));
   await userEvent.click(button(SAVE_MATCHING_LABEL));
@@ -767,7 +764,8 @@ test("an exchange that stores no columns shows its lines without a choice, and i
   const { linkageTerms, metadata, standardization } = (await stored(id))
     .exchangeFile;
   expect(linkageTerms.linkageKeys).toEqual(TERMS.linkageKeys.slice(1));
-  expect([metadata, standardization]).toEqual([undefined, undefined]);
+  expect(metadata?.map(({ name }) => name)).toEqual(LINKAGE_COLUMNS);
+  expect(standardization).toBeUndefined();
 });
 
 test("a key is written in expert authoring, and one left without a name cannot be saved", async () => {

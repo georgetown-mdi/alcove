@@ -107,6 +107,7 @@ import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSentColumnsEditable } from "./managedRecordTerms";
 import { noteManagedRunCaller } from "./managedWindowRuns";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
+import { saveManagedRunColumns } from "./managedRunColumns";
 
 import {
   assertManagedProviderTurnTokenSaved,
@@ -135,6 +136,7 @@ import type {
 } from "@alcove/records/exchangeRecord";
 import type { DataConnection } from "peerjs";
 import type { ExchangeResult } from "@alcove/exchange/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -175,9 +177,11 @@ import type { StoredRotation } from "./managedRunRotate";
 const log = getLogger("managedRunDriver");
 
 /** What the input phase yields to the handshake: the prepared exchange bound to
- * this run's freshly-read rows, before any connection. */
+ * this run's freshly-read rows, before any connection, and the document it was
+ * prepared from. */
 interface ManagedRerunInput {
   prepared: ReturnType<typeof prepareManagedRerunExchange>;
+  exchangeFile: ExchangeSpec;
 }
 
 /** The held value the handshake phase hands the data exchange through the lock:
@@ -190,6 +194,9 @@ interface ManagedRerunCarried {
   psiLibrary: PackedEngine;
   runConnection: RunConnection;
   prepared: ReturnType<typeof prepareManagedRerunExchange>;
+  /** The document `prepared` was made from, which the save of the run's columns
+   * compares the stored one with. */
+  preparedFrom: ExchangeSpec;
   exchangeRole: HandshakeRole;
   csvDelimiter: RunnableManagedExchangeRecord["exchangeFile"]["csvDelimiter"];
   /** Whether the run is over SFTP, which the heal note reads. */
@@ -275,6 +282,8 @@ export interface ManagedRunDriverConfig {
    * a partner certificate a first signed run pinned whose ML-DSA-87 signature
    * this browser could not check
    * ({@link PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE});
+   * the columns or cleaning a completed run used and did not save
+   * ({@link saveManagedRunColumns});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
    * ({@link STOPPED_DISCLOSURE_NOT_FILED_WARNING}); and a disclosure whose record
@@ -292,10 +301,17 @@ export interface ManagedRunDriverConfig {
    * the exchange, that the run is connecting again to an SFTP server, the
    * receive list the run filled from the partner's declared columns
    * ({@link payloadReceiveTakenRunNotice}), the partner's certificate a first
-   * signed run pinned ({@link partnerCertificatePinnedRunNotice}), or that the
-   * two parties' terms have different dates.
+   * signed run pinned ({@link partnerCertificatePinnedRunNotice}), the columns
+   * and cleaning a completed run saved ({@link saveManagedRunColumns}), or that
+   * the two parties' terms have different dates.
    * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
+  /** Each line a completed run raises, through {@link onNotice} or
+   * {@link onWarning} too, on the columns and cleaning it saved or could not
+   * save ({@link saveManagedRunColumns}). A scheduled run keeps them for the
+   * next visit. Optional: an attended run shows them as it does any other and
+   * omits it. */
+  onColumnsNote?: (message: string) => void;
   /** The partner is online over WebRTC and no connection to it has opened
    * yet. Not called for a partner met only at a WebSocket relay or over SFTP.
    * Optional: a scheduled run has nobody reading it and omits it. */
@@ -395,6 +411,7 @@ export function runManagedExchangeInBrowser(
     onWarning,
     onWarningWithdrawn,
     onNotice,
+    onColumnsNote,
     onPartnerReached,
     onResolvedMatching,
     onPairTableFactors,
@@ -508,7 +525,7 @@ export function runManagedExchangeInBrowser(
           );
           if (undeclaredNotice !== undefined) emitRunNotice(undeclaredNotice);
         }
-        return { prepared };
+        return { prepared, exchangeFile: current.exchangeFile };
       },
       // Inside the lock: open the side-dispatched rendezvous, authenticate the
       // partner, and yield the rotated secret plus the held exchange resources.
@@ -598,6 +615,7 @@ export function runManagedExchangeInBrowser(
             psiLibrary,
             runConnection,
             prepared: input.prepared,
+            preparedFrom: input.exchangeFile,
             exchangeRole,
             csvDelimiter: current.exchangeFile.csvDelimiter,
             overSftp: sftpRun,
@@ -861,6 +879,18 @@ export function runManagedExchangeInBrowser(
             keyExchangeSuite: carried.kexSuite,
           };
           builtOutputs = true;
+          if (!signal.aborted) {
+            const { information, warnings } = await saveManagedRunColumns({
+              id: record.id,
+              read: carried.preparedFrom,
+              prepared: carried.prepared,
+              matchedRecords: matchedRecordsOf(outputs)?.count,
+            });
+            information.forEach(emitRunInformation);
+            warnings.forEach(emitRunNotice);
+            for (const note of [...information, ...warnings])
+              onColumnsNote?.(note);
+          }
           return outputs;
         } catch (error) {
           runFailure = error;

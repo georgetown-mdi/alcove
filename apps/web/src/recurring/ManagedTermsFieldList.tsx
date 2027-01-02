@@ -4,7 +4,6 @@ import { NativeSelect, Stack, VisuallyHidden } from "@mantine/core";
 
 import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { BusyButton } from "@components/BusyButton";
-import { ConfigRowList } from "@components/ConfigRowList";
 import { SpokenSpace } from "@components/SpokenSpace";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -17,13 +16,11 @@ import {
   NOT_IN_FILE_LABEL,
   PARTNER_FIELD_LIST_WORDS,
   STOP_MATCHING_LABEL,
-  TERMS_COLUMNS_BY_NAME_TEXT,
   dateFormatChoosable,
   dateFormatText,
   fieldCountText,
   fieldLineLabels,
   fieldLineNotes,
-  fieldLineRow,
 } from "./managedTermsFieldListModel";
 
 import type {
@@ -50,22 +47,19 @@ interface NamedLine {
  * One line for each field the new keys read: the column it comes from and the
  * format of its dates, each with a choice where the exchange can store one.
  * The lines the change adds, or that had no column, come first, and keep their
- * place once one is chosen. `choosable` is whether the exchange stores a choice
- * at all. `counts` has the count of each field's usable values, by its name.
+ * place once one is chosen. `counts` has the count of each field's usable values, by its name.
  * `words` are a partner's change's unless given. With `onStop`, each line a key
  * matches on has the button that stops it.
  */
 export function ManagedTermsFieldList({
   lines,
   counts,
-  choosable,
   onPick,
   words = PARTNER_FIELD_LIST_WORDS,
   onStop,
 }: {
   lines: ReadonlyArray<ManagedFieldLine>;
   counts: Counts;
-  choosable: boolean;
   onPick: Pick;
   words?: FieldListWords;
   onStop?: Stop;
@@ -79,9 +73,7 @@ export function ManagedTermsFieldList({
   const spoken = useChangedCounts(named);
   return (
     <div className={styles.termsColumns}>
-      <p className={styles.small}>
-        {choosable ? words.lead : TERMS_COLUMNS_BY_NAME_TEXT}
-      </p>
+      <p className={styles.small}>{words.lead}</p>
       {[
         {
           heading: CHECK_COLUMNS_HEADING,
@@ -96,28 +88,19 @@ export function ManagedTermsFieldList({
         .map(({ heading, held }) => (
           <fieldset key={heading} className={styles.fieldset}>
             <legend>{heading}</legend>
-            {choosable ? (
-              <Stack gap="sm" mt="xs">
-                {held.map(({ line, label, count }) => (
-                  <FieldLine
-                    key={line.field.name}
-                    line={line}
-                    label={label}
-                    count={count}
-                    onPick={onPick}
-                    words={words}
-                    onStop={onStop}
-                  />
-                ))}
-              </Stack>
-            ) : (
-              <ConfigRowList
-                rows={held.map(({ line, label, count }) =>
-                  fieldLineRow(line, label, count, words),
-                )}
-                actionAt={(index) => stopButton(held[index], onStop)}
-              />
-            )}
+            <Stack gap="sm" mt="xs">
+              {held.map(({ line, label, count }) => (
+                <FieldLine
+                  key={line.field.name}
+                  line={line}
+                  label={label}
+                  count={count}
+                  onPick={onPick}
+                  words={words}
+                  onStop={onStop}
+                />
+              ))}
+            </Stack>
           </fieldset>
         ))}
       <VisuallyHidden role="status">{spoken}</VisuallyHidden>

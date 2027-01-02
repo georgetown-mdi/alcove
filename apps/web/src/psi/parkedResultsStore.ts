@@ -30,6 +30,7 @@ import {
   appendParkedResults,
   parseParkedResults,
   retainParkedResults,
+  withColumnNotes,
   withoutRunFilesNote,
 } from "./parkedResults";
 
@@ -183,13 +184,25 @@ async function appendEntry(
   entry: ParkedResultsEntry,
   now: number,
 ): Promise<void> {
+  await updateWhileStored(id, now, (retained) =>
+    appendParkedResults(retained, entry),
+  );
+}
+
+/** Write what `update` makes of the retained results of the exchange `id`, in
+ * one readwrite transaction that also finds the exchange still stored. */
+async function updateWhileStored(
+  id: string,
+  now: number,
+  update: (retained: ParkedResults | undefined) => ParkedResults,
+): Promise<void> {
   await writeWhileStored(
     id,
     MANAGED_EXCHANGE_RESULTS_STORE_NAME,
     ({ store, readEach }) =>
       readEach([store.get(id)], ([raw]) => {
         const { retained } = retainedInStore(raw, now);
-        writeStoredValue(store, id, appendParkedResults(retained, entry));
+        writeStoredValue(store, id, update(retained));
       }),
   );
 }
@@ -277,6 +290,24 @@ export async function recordRunReceipt(
   now: number = Date.now(),
 ): Promise<void> {
   await appendEntry(id, receipt, now);
+}
+
+/**
+ * Record what the run at `runAt` says of its columns, on the entry it left here
+ * or on one of its own.
+ *
+ * @throws if the entry cannot be written; the caller reports it to the
+ *   diagnostic log.
+ */
+export async function recordRunColumnNotes(
+  id: string,
+  runAt: string,
+  columnNotes: ReadonlyArray<string>,
+  now: number = Date.now(),
+): Promise<void> {
+  await updateWhileStored(id, now, (retained) =>
+    withColumnNotes(retained, runAt, columnNotes),
+  );
 }
 
 /**

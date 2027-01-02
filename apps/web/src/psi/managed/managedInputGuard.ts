@@ -6,6 +6,7 @@
  * file each run"). The file-reading half is {@link ./managedInputHandle.ts}.
  */
 
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 
 import { failedRun } from "./managedRunRotate";
@@ -137,19 +138,27 @@ export function managedInputLastRun(
  * Grade a read input's `columns` against a record's standing terms through
  * @alcove/standardization's {@link decideLinkageTermsVerdict}: refused unless the terms declare at
  * least one linkage key and the input satisfies every one, the same rule
- * `prepareForExchange` enforces later, so this is advance notice of that
- * decision, never a looser pre-check. Graded on column shape, so it can
- * over-accept a same-shaped wrong file but never block a conforming one.
+ * `prepareForExchange` enforces later over the same columns, the ones found by
+ * name among them, so this is advance notice of that decision, never a looser
+ * pre-check. Graded on column shape, so it can over-accept a same-shaped wrong
+ * file but never block a conforming one.
  */
 export function assessManagedInputColumns(
   exchangeFile: ExchangeSpec,
   columns: ReadonlyArray<string>,
 ): ManagedInputRejection | undefined {
+  // No row is needed: rows decide only the date format, which grades nothing.
+  const { standardization, metadata } = columnSettingsForInput(
+    exchangeFile.linkageTerms,
+    exchangeFile,
+    columns,
+    [],
+  );
   const verdict = decideLinkageTermsVerdict(
     [...columns],
     exchangeFile.linkageTerms,
-    exchangeFile.standardization,
-    exchangeFile.metadata,
+    standardization,
+    metadata,
   );
   if (verdict.fullySatisfied) return undefined;
   return {

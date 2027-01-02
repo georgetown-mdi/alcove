@@ -136,6 +136,13 @@ describe("assessManagedInputColumns agrees with the run's own refusal", () => {
           ),
         },
       },
+      {
+        name: "authored metadata without a date of birth, which is found by name",
+        file: {
+          ...terms,
+          metadata: metadata.filter(({ type }) => type !== "date_of_birth"),
+        },
+      },
     ];
   }
 
@@ -178,6 +185,12 @@ describe("assessManagedInputColumns agrees with the run's own refusal", () => {
 
   test.each(cases)("the guard and the run agree: $label", ({ guard, run }) => {
     expect(run).toBe(guard);
+  });
+
+  test("a column the stored ones do not list is found by its name by both", () => {
+    const { file } = exchangeFiles().at(-1)!;
+    expect(assessManagedInputColumns(file, standingColumns)).toBeUndefined();
+    expect(runRefuses(file, standingColumns)).toBe(false);
   });
 
   test("both a refusal and an acceptance occur across the cases", () => {

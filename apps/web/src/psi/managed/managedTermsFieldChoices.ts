@@ -25,7 +25,9 @@ import {
 } from "@alcove/standardization/date";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { canonicalString } from "@alcove/document-schema/canonical";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { missingBlocks } from "@alcove/standardization/columnSettingsToSave";
 
 import { applyDisclosure } from "../metadataEditing";
 
@@ -41,6 +43,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
+  ManagedDateFormats,
   ManagedDateRead,
   ManagedInputHeader,
 } from "./managedTermsColumns";
@@ -62,16 +65,6 @@ export interface ManagedFieldChoice {
   /** Set once the file no longer lets the column be read for the field. Such a
    * choice is only told of, until another is made for the field. */
   cleared?: true;
-}
-
-/** Whether an exchange can store a choice of column for one field alone. One
- * that stores neither its columns nor its cleaning finds both from the file at
- * each run, and an entry of either would stop that for every other field. */
-export function managedColumnsChoosable({
-  metadata,
-  standardization,
-}: ExchangeSpec): boolean {
-  return metadata !== undefined || standardization !== undefined;
 }
 
 /** `choices` with `choice` in the place of its field's. A new column drops the
@@ -111,11 +104,9 @@ function contextOf(
   before: ExchangeSpec,
   terms: LinkageTerms,
   header: ManagedInputHeader,
+  datesAreUnread = false,
 ): ChoiceContext {
-  const own: ManagedOwnSide = {
-    metadata: before.metadata,
-    standardization: managedCleaningUnder(before, terms, header),
-  };
+  const own = ownSideWithNoChoice(before, terms, header, datesAreUnread);
   const inferred =
     own.metadata === undefined
       ? managedMetadataOver(undefined, header.columns)
@@ -131,6 +122,89 @@ function contextOf(
   };
 }
 
+/** This party's own blocks under `terms`, over the file `header` was read from,
+ * before any choice: the stored ones, and the columns a run finds by their
+ * names beside them, or for every field where `before` states neither block. */
+function ownSideWithNoChoice(
+  before: ExchangeSpec,
+  terms: LinkageTerms,
+  header: ManagedInputHeader,
+  datesAreUnread: boolean,
+): ManagedOwnSide {
+  const { metadata } = before;
+  if (metadata === undefined && before.standardization === undefined)
+    return {
+      metadata: columnsFoundInFile(before, terms, header),
+      standardization: undefined,
+    };
+  const standardization = managedCleaningUnder(before, terms, header);
+  return withColumnsFound(
+    { metadata, standardization },
+    terms,
+    header,
+    datesAreUnread,
+  );
+}
+
+/** The columns a run under `terms` that finds every column of the file by its
+ * name saves ({@link missingBlocks}). */
+function columnsFoundInFile(
+  { includeOwnColumns }: ExchangeSpec,
+  terms: LinkageTerms,
+  { columns }: ManagedInputHeader,
+): Metadata {
+  const metadata = managedMetadataOver(undefined, columns);
+  const { add } = missingBlocks(
+    terms,
+    {
+      stated: {},
+      columnNames: columns,
+      metadata,
+      standardization: getDefaultStandardization(metadata, terms),
+      found: { metadata: [], standardization: [] },
+    },
+    [],
+    includeOwnColumns === "all",
+  );
+  return add.metadata ?? [];
+}
+
+/** `own` with the column a run finds by its name for each field it serves with
+ * none ({@link columnSettingsForInput}). Beside stated cleaning, a date of birth
+ * is read in the layout that fits its dates. Where these were not read its
+ * column is left out, unless `datesAreUnread` says that the caller is to find
+ * which dates to read. */
+function withColumnsFound(
+  own: ManagedOwnSide,
+  terms: LinkageTerms,
+  header: ManagedInputHeader,
+  datesAreUnread: boolean,
+): ManagedOwnSide {
+  const { metadata, standardization } = own;
+  const { found } = columnSettingsForInput(terms, own, header.columns, []);
+  const entries = found.standardization.filter(
+    (entry) =>
+      datesAreUnread ||
+      standardization === undefined ||
+      statedDateInputFormat(entry.steps ?? []) === undefined ||
+      datesRead(header, entry) !== undefined,
+  );
+  const columns = new Set(entries.map(({ input }) => input));
+  return {
+    metadata: metadata && [
+      ...metadata,
+      ...found.metadata.filter(({ name }) => columns.has(name)),
+    ],
+    standardization: standardization && [
+      ...standardization,
+      ...entries.map((entry) => {
+        const layout = layoutsOf(header, entry).at(0);
+        return layout === undefined ? entry : inLayout(entry, layout);
+      }),
+    ],
+  };
+}
+
 /** The document with choices made, and the column each field is read from. */
 interface ChoicesMade {
   own: ManagedOwnSide;
@@ -141,9 +215,11 @@ interface ChoicesMade {
 
 /**
  * This party's own blocks once `terms` replace those `before` states: its
- * columns as stored and the cleaning {@link managedCleaningUnder} gives, then,
- * over the file `header` was read from, `choices`. One that no longer fits the
- * file is left out, which {@link managedFieldLines} says on its line.
+ * columns as stored and the cleaning {@link managedCleaningUnder} gives. Over
+ * the file `header` was read from, the columns found by their names
+ * ({@link ownSideWithNoChoice}) and then `choices` are added. A choice that no
+ * longer fits the file is left out, which {@link managedFieldLines} says on its
+ * line.
  */
 export function managedOwnSideUnder(
   before: ExchangeSpec,
@@ -151,7 +227,7 @@ export function managedOwnSideUnder(
   header: ManagedInputHeader | undefined,
   choices: ReadonlyArray<ManagedFieldChoice> = [],
 ): ManagedOwnSide {
-  if (header === undefined || choices.length === 0)
+  if (header === undefined)
     return {
       metadata: before.metadata,
       standardization: managedCleaningUnder(before, terms, header),
@@ -212,9 +288,50 @@ function withChoices(
     ({ name }) => read.has(name) && wanted.get(name) !== reads.get(name),
   );
   const standardization = cleaningWith(context, choices, wanted);
-  if (moved.length === 0)
-    return { own: { ...own, standardization }, reads, fits: true };
-  return readingFrom(context, standardization, wanted, moved);
+  return withNoneFound(
+    context,
+    moved.length === 0
+      ? { own: { ...own, standardization }, reads, fits: true }
+      : readingFrom(context, standardization, wanted, moved),
+    new Set(
+      choices.flatMap(({ field, column }) => (column === null ? [field] : [])),
+    ),
+  );
+}
+
+/** `made` with each column a run would find by its name for a field of `none`,
+ * which the person says the file lacks, declared as not matched on. */
+function withNoneFound(
+  context: ChoiceContext,
+  made: ChoicesMade,
+  none: ReadonlySet<string>,
+): ChoicesMade {
+  const { metadata } = made.own;
+  if (none.size === 0 || metadata === undefined) return made;
+  const { found } = columnSettingsForInput(
+    context.terms,
+    made.own,
+    context.header.columns,
+    [],
+  );
+  const columns = new Set(
+    found.standardization
+      .filter(({ output }) => none.has(output))
+      .map(({ input }) => input),
+  );
+  if (columns.size === 0) return made;
+  const declared = found.metadata.filter(({ name }) => columns.has(name));
+  return withNoneFound(
+    context,
+    {
+      ...made,
+      own: {
+        ...made.own,
+        metadata: [...metadata, ...declared.map(notMatchedOn)],
+      },
+    },
+    none,
+  );
 }
 
 /** The cleaning with `choices` made: the entry of each field read from another
@@ -514,15 +631,17 @@ function inLayout(
 }
 
 /** The layouts the file's dates fit, where `entry` reads them. */
-function layoutsOf(
+const layoutsOf = (
+  header: ManagedInputHeader,
+  entry: StandardizationTransformation,
+): ReadonlyArray<string> => datesRead(header, entry)?.formats ?? [];
+
+/** What was read of the dates `entry` reads, where they were. */
+const datesRead = (
   { dates }: ManagedInputHeader,
   { output, input }: StandardizationTransformation,
-): ReadonlyArray<string> {
-  return (
-    dates?.find(({ field, column }) => field === output && column === input)
-      ?.formats ?? []
-  );
-}
+): ManagedDateFormats | undefined =>
+  dates?.find(({ field, column }) => field === output && column === input);
 
 /** The fields a key matches on, its condition aside. */
 function readByConditionsAlone(
@@ -542,7 +661,12 @@ export function managedDateReads(
   header: ManagedInputHeader,
   choices: ReadonlyArray<ManagedFieldChoice> = [],
 ): Array<ManagedDateRead> {
-  const context = contextOf(before, terms, { ...header, dates: undefined });
+  const context = contextOf(
+    before,
+    terms,
+    { ...header, dates: undefined },
+    true,
+  );
   const fitting = fittingChoices(context, choices).map(
     ({ field, column }): ManagedFieldChoice => ({ field, column }),
   );
@@ -686,7 +810,7 @@ export function managedFieldLines(
         conditionOnly,
         labelledRecords:
           column !== columnBefore &&
-          before.metadata?.find((declared) => declared.name === column)
+          context.own.metadata?.find((declared) => declared.name === column)
             ?.role === "identifier",
       };
     });

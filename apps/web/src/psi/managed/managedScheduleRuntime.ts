@@ -67,6 +67,7 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunColumnNotes,
   recordRunFilesNotWritten,
   recordRunReceipt,
 } from "../parkedResultsStore";
@@ -466,6 +467,7 @@ async function runUnattendedAttempt(
   // before that run happens.
   let pairTableFactors: PairTableFactors | undefined;
   const disclosed: { run?: DisclosedRun } = {};
+  const columnNotes: Array<string> = [];
   const urls: ObjectUrls = {
     create: (blob) => {
       const url = window.URL.createObjectURL(blob);
@@ -516,6 +518,7 @@ async function runUnattendedAttempt(
         for (const notice of appendSanitizedRunWarning([], message))
           log.info(UNATTENDED_RUN_NOTICE_PREFIX, notice);
       },
+      onColumnsNote: (message) => columnNotes.push(message),
     }).catch(async (error: unknown) => {
       if (disclosed.run !== undefined)
         await deliverFailedRunRecord(attempt.record, disclosed.run);
@@ -533,6 +536,7 @@ async function runUnattendedAttempt(
       pairTableFactors,
       disclosed.run,
     );
+    await keepColumnNotes(attempt.record.id, result.lastRun.at, columnNotes);
     await backUpUnattendedRun(
       attempt.record.id,
       browserFolderBackupDeps(),
@@ -741,6 +745,25 @@ async function deliverFailedRunRecord(
     recordNotWritten: recordState.recordNotWritten,
     ...(outcome === "completed" ? {} : { stopped: true }),
   });
+}
+
+/** Keep what the run at `runAt` says of its columns for the next visit, where
+ * it says anything. Never rejects: the diagnostic log has the lines too. */
+async function keepColumnNotes(
+  id: string,
+  runAt: string,
+  columnNotes: ReadonlyArray<string>,
+): Promise<void> {
+  if (columnNotes.length === 0) return;
+  try {
+    await recordRunColumnNotes(id, runAt, columnNotes);
+  } catch (error) {
+    log.warn(
+      `scheduled managed exchange ${id}: this browser would not store the ` +
+        `note of the columns the run saved:`,
+      error,
+    );
+  }
 }
 
 /** The record a run built, and whether the accounting of disclosures took it. */

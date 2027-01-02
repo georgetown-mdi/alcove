@@ -51,9 +51,6 @@ export const CHANGE_MATCHING_TEXT =
   "Add something to match on, stop matching on something, or change which " +
   "column is read.";
 
-/** The action that opens the section. */
-export const CHANGE_MATCHING_LABEL = "Change columns and keys";
-
 /** Why the input file is asked for. */
 export const CHANGE_MATCHING_INPUT_TEXT =
   "Choose the input file you use for this exchange, so this page can check " +
@@ -291,16 +288,13 @@ export function matchingNotAcceptableText(
 
 /** What saving `decision` does beside the change itself, and then what
  * happens. */
-export function matchingNotes(
-  decision: ManagedTermsDecision,
-  choosable: boolean,
-): Array<string> {
+export function matchingNotes(decision: ManagedTermsDecision): Array<string> {
   const turnedOff = matchingKeyTurnedOffBy(
     decision.before,
     decision.exchangeFile,
   );
   return [
-    ...termsNoColumnNotes(decision, choosable),
+    ...termsNoColumnNotes(decision, true),
     ...(turnedOff === undefined
       ? []
       : [matchingKeyTurnedOffNotice(turnedOff, "will")]),

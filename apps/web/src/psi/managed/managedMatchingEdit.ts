@@ -27,7 +27,6 @@ import { encodeKeyForComparison } from "../linkageComparison";
 
 import { fieldsRead, managedMetadataOver } from "./managedTermsColumns";
 import {
-  managedColumnsChoosable,
   managedFieldLines,
   managedOwnSideUnder,
   withManagedFieldChoice,
@@ -592,14 +591,13 @@ export function managedKeyGrades(
  * `edit` with a column chosen for each field it newly reads that has none, over
  * the input file: the one column whose type fits the field, by the exchange's
  * own columns or, for one it does not declare, by its name. Where several do,
- * or the exchange stores no choice, it is left to the person.
+ * it is left to the person.
  */
 export function withManagedColumnsFound(
   edit: ManagedMatchingEdit,
   before: ExchangeSpec,
   header: ManagedInputHeader,
 ): ManagedMatchingEdit {
-  if (!managedColumnsChoosable(before)) return edit;
   const terms = {
     ...before.linkageTerms,
     ...managedMatchingOf(edit, before.linkageTerms),

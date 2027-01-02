@@ -508,7 +508,12 @@ describe("the run's answer to a partner terms change", () => {
       undefined,
       () => ({ record, header }),
     )(change);
-    const write = { scope: "apply", partnerTerms, header } as const;
+    const write = {
+      scope: "apply",
+      partnerTerms,
+      header,
+      atRun: true,
+    } as const;
     expect(persist).toHaveBeenCalledWith(
       expected,
       write,
