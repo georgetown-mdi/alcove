@@ -36,7 +36,6 @@ import {
   managedMetadataOver,
 } from "@psi/managed/managedTermsColumns";
 import {
-  managedColumnsChoosable,
   managedFieldLines,
   withManagedFieldChoice,
 } from "@psi/managed/managedTermsFieldChoices";
@@ -356,28 +355,26 @@ function editsOf(
     ),
   );
   const lines = managedFieldLines(exchangeFile, stored, header);
-  const chosen = managedColumnsChoosable(exchangeFile)
-    ? lines.flatMap((line) => {
-        const to = line.columnChoices.find((column) => column !== line.column);
-        if (to === undefined || line.column === undefined) return [];
-        const field = line.field.name;
-        const choices = [{ field, column: to }];
-        return [
-          {
-            name: `choose ${field}`,
-            edited: { ...opened, choices },
-            undone: {
-              ...opened,
-              choices: withManagedFieldChoice(choices, {
-                field,
-                column: line.column,
-              }),
-            },
-            fields: [field],
-          },
-        ];
-      })
-    : [];
+  const chosen = lines.flatMap((line) => {
+    const to = line.columnChoices.find((column) => column !== line.column);
+    if (to === undefined || line.column === undefined) return [];
+    const field = line.field.name;
+    const choices = [{ field, column: to }];
+    return [
+      {
+        name: `choose ${field}`,
+        edited: { ...opened, choices },
+        undone: {
+          ...opened,
+          choices: withManagedFieldChoice(choices, {
+            field,
+            column: line.column,
+          }),
+        },
+        fields: [field],
+      },
+    ];
+  });
   return [
     { name: "nothing", edited: opened, undone: opened },
     {
@@ -442,9 +439,10 @@ test("each edit changes only what it names, and its opposite gives the stored ex
     if (made === undefined) continue;
     const { record, shape, next } = made;
     for (const [name, holds] of Object.entries(shape)) if (holds) count(name);
-    const { exchangeFile: stored } = record;
-    const header = managedInputHeaderOf(stored, FILE, () => []);
-    const opened = openManagedMatchingEdit(stored.linkageTerms);
+    const header = managedInputHeaderOf(record.exchangeFile, FILE, () => []);
+    const opened = openManagedMatchingEdit(record.exchangeFile.linkageTerms);
+    // The change is made over the stored document and the columns a run finds.
+    const stored = storing(record, opened, header);
     count(opened.floor === undefined ? "authored" : "guided");
     const usedBefore = usedBy(stored);
 
@@ -509,15 +507,23 @@ test("each edit changes only what it names, and its opposite gives the stored ex
           termsBefore.linkageFields.find((held) => held.name === field),
         );
       }
-      const columnsNamed = new Set(
-        edited.choices.flatMap(({ field, column }) => [
+      const columnOf = (used: string | undefined) =>
+        JSON.parse(used ?? "[]")[0];
+      const columnsNamed = new Set([
+        ...edited.choices.flatMap(({ field, column }) => [
           column,
-          JSON.parse(usedBefore.get(field) ?? "[]")[0],
+          columnOf(usedBefore.get(field)),
         ]),
-      );
+        ...[...usedAfter].flatMap(([field, used]) =>
+          usedBefore.has(field) ? [] : [columnOf(used)],
+        ),
+      ]);
       const untouched = (columns: Metadata | undefined) =>
         columns?.filter((column) => !columnsNamed.has(column.name));
-      expect(untouched(metadata), about).toEqual(untouched(metadataBefore));
+      // Without stored columns or cleaning, the edited terms decide which
+      // columns beside the fields' own are found.
+      if (!(shape.noColumns && shape.noCleaning))
+        expect(untouched(metadata), about).toEqual(untouched(metadataBefore));
     }
   }
   for (const [name, least] of Object.entries({

@@ -9,6 +9,7 @@
  */
 
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import type { CSVRow } from "@alcove/csv/file";
@@ -17,9 +18,10 @@ import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
  * Build the re-run's prepared exchange, with this party's identity from the
- * persisted terms. Metadata and standardization come from the document when
- * authored, otherwise the library infers them from the columns as the quick
- * path does.
+ * persisted terms. Metadata and standardization come from the document where it
+ * states them, with a column found by its name for each field those serve with
+ * none (`columnSettingsForInput`), and are otherwise inferred from the columns
+ * as the quick path does.
  */
 export function prepareManagedRerunExchange(
   exchangeFile: ExchangeSpec,
@@ -54,6 +56,12 @@ export function prepareManagedRerunExchange(
     undefined,
     undefined,
     BROWSER_PSI_SET_MAX_ELEMENTS,
+    columnSettingsForInput(
+      exchangeFile.linkageTerms,
+      exchangeFile,
+      columns,
+      rawRows,
+    ),
   );
   // Passed as-is, as the accept path does: an absent declaration binds nothing.
   prepared.expectedPartnerDeduplicate = exchangeFile.expectedPartnerDeduplicate;

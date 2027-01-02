@@ -15,10 +15,7 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
-import {
-  fieldCountText,
-  fieldLineRow,
-} from "@recurring/managedTermsFieldListModel";
+import { fieldCountText } from "@recurring/managedTermsFieldListModel";
 import {
   managedDateReads,
   managedDatesUnread,
@@ -34,7 +31,6 @@ import type {
   ManagedOwnSide,
 } from "@psi/managed/managedTermsFieldChoices";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 
 const NAMED = ["first_name", "last_name", "dob", "ssn"];
 const METADATA = inferMetadata(NAMED, []);
@@ -259,19 +255,6 @@ describe("the count of a line's usable values", () => {
     const read = await reviewing(own, fileOf(3), choices);
     expect(read.said(DOB)).toBe("Usable in 3 of 3 records.");
   });
-
-  test("is in the note of a line with no choice", () => {
-    const line = {
-      field: { name: "phone", type: "phone_number" },
-      column: "phone",
-    } as ManagedFieldLine;
-    const count: ManagedFieldCount = { usable: 1, total: 1, whole: true };
-    expect(fieldLineRow(line, "Phone number", count)).toEqual({
-      label: "Phone number",
-      value: "phone",
-      note: "Usable in 1 of 1 record.",
-    });
-  });
 });
 
 describe("a count is of the values a run finds", () => {
@@ -284,7 +267,7 @@ describe("a count is of the values a run finds", () => {
     ["cleaning alone", { standardization: cleaning("MM/DD/YYYY") }],
     ["neither", {}],
   ])("where the exchange stores %s", async (_, own) => {
-    // A name Alcove finds by itself, where no column can be chosen.
+    // A name Alcove finds by itself.
     const text = fileOf(40).replace("daytime", "phone_number");
     const { counts, exchangeFile, header, records } = await reviewing(
       own,
@@ -373,9 +356,8 @@ describe("a count is of the values a run finds", () => {
           .get(index)
           .some((value) => value !== ""),
       ).length;
-      const chosen = columns || cleaned;
-      expect(lineOf(DOB).column).toBe(chosen ? "client_dob" : "dob");
-      if ((chosen ? to : from) !== "no one format") expect(found).toBe(12);
+      expect(lineOf(DOB).column).toBe("client_dob");
+      if (to !== "no one format") expect(found).toBe(12);
       expect(counts?.get(DOB)?.usable).toBe(found);
     },
   );

@@ -23,23 +23,17 @@ import {
   inferMetadata,
   linkageDateOfBirthColumn,
 } from "@alcove/linkage-terms/metadata";
-import {
-  matchedFieldColumns,
-  runPipeline,
-} from "@alcove/standardization/standardization";
 import { canonicalString } from "@alcove/document-schema/canonical";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
+import { runPipeline } from "@alcove/standardization/standardization";
 
-import type {
-  LinkageField,
-  LinkageTerms,
-} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Standardization,
   StandardizationStep,
 } from "@alcove/linkage-terms/standardizationSchema";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 /** A field whose dates a terms change matches on, the column it reads them
@@ -230,40 +224,6 @@ export function managedCleaningUnder(
       !(unchanged.has(output) && readBefore.has(output)),
   );
   return [...kept, ...added];
-}
-
-/**
- * The column name each of `fields` is found by, in a file with `columns` and
- * under `terms`, where a run takes its columns from the file. A field with no
- * such name is left out, as is one whose type another field a key reads has
- * too, since a name tells only the type.
- */
-export function columnNamesFound(
-  terms: LinkageTerms,
-  columns: ReadonlyArray<string>,
-  fields: ReadonlyArray<LinkageField>,
-): Map<string, string> {
-  const read = fieldsRead(terms);
-  const alone = fields.filter(
-    ({ name, type }) =>
-      !terms.linkageFields.some(
-        (other) =>
-          other.name !== name && other.type === type && read.has(other.name),
-      ),
-  );
-  const found = matchedFieldColumns(
-    managedMetadataOver(undefined, [
-      ...columns,
-      ...alone.map(({ type }) => type),
-    ]),
-    terms,
-    undefined,
-  );
-  return new Map(
-    alone
-      .filter(({ name, type }) => found.get(name) === type)
-      .map(({ name, type }) => [name, type]),
-  );
 }
 
 /** The fields a key of `terms` reads, for matching or in its condition. */

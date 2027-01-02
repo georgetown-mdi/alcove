@@ -39,6 +39,7 @@ import {
   persistManagedExchangeSentColumns,
   persistManagedExchangeTermsChange,
   persistManagedExchangeWorkingDirectory,
+  persistManagedRunColumnSettings,
   persistManagedRunPayloadReceiveFill,
   persistManagedRunTermsChange,
   putManagedExchange,
@@ -384,6 +385,14 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
         { at: AT, outcome: "succeeded" },
         Date.parse(AT),
       ),
+  },
+  {
+    name: "persistManagedRunColumnSettings",
+    refused: on(RECORDS, "put"),
+    act: (record) =>
+      persistManagedRunColumnSettings(record.id, record.exchangeFile, {
+        metadata: inferMetadata(["ssn"], []),
+      }),
   },
   {
     name: "persistManagedRunPayloadReceiveFill",

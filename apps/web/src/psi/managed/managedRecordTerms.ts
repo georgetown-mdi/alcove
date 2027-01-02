@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { applyDisclosure } from "../metadataEditing";
 
+import { managedCleaningUnder } from "./managedTermsColumns";
 import { managedOwnSideUnder } from "./managedTermsFieldChoices";
 import { parseManagedExchangeRecord } from "./managedExchangeRecord";
 import { recentRunsOf } from "./managedRecordLastRun";
@@ -36,6 +37,7 @@ import type { ManagedFieldChoice } from "./managedTermsFieldChoices";
 import type { ManagedInputHeader } from "./managedTermsColumns";
 import type { ManagedMatching } from "./managedMatchingEdit";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
+import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 
 /**
@@ -69,6 +71,55 @@ export function applyManagedExchangePayloadReceiveFill(
   });
 }
 
+/** What of an exchange document decides the columns and cleaning a run over it
+ * saves. */
+function columnSettingsBasis({
+  linkageTerms: { linkageFields, linkageKeys },
+  metadata,
+  standardization,
+  includeOwnColumns,
+}: ExchangeSpec): string {
+  return asStored({
+    linkageFields,
+    linkageKeys,
+    metadata,
+    standardization,
+    includeOwnColumns,
+  });
+}
+
+/**
+ * Record the blocks `add`, which a run found missing from `read`, the document
+ * it ran from. A block the record holds is never changed. `undefined`, with
+ * nothing to write, where the record's linkage fields, keys, columns, cleaning
+ * or choice of its own columns are no longer those of `read`. Everything else
+ * on the record is untouched, and the result is re-validated through the
+ * schema. The input record is not mutated.
+ *
+ * @throws {ZodError} if the resulting record is invalid.
+ */
+export function applyManagedExchangeColumnSettings(
+  record: ManagedExchangeRecord,
+  read: ExchangeSpec,
+  add: StatedColumnSettings,
+): ManagedExchangeRecord | undefined {
+  const { exchangeFile } = record;
+  if (columnSettingsBasis(exchangeFile) !== columnSettingsBasis(read))
+    return undefined;
+  return parseManagedExchangeRecord({
+    ...record,
+    exchangeFile: {
+      ...exchangeFile,
+      ...(exchangeFile.metadata === undefined &&
+        add.metadata !== undefined && { metadata: add.metadata }),
+      ...(exchangeFile.standardization === undefined &&
+        add.standardization !== undefined && {
+          standardization: add.standardization,
+        }),
+    },
+  });
+}
+
 /**
  * How a record takes on changed linkage terms. The first three are a partner's,
  * mirroring the writes the command line makes (docs/CLI.md, "When your
@@ -95,7 +146,8 @@ export function applyManagedExchangePayloadReceiveFill(
  *
  * Every write but a `run`'s that changes what is matched on also sets this
  * party's own cleaning to the new terms, over the input file's `header`
- * ({@link managedCleaningUnder}), and stores the columns chosen.
+ * ({@link managedCleaningUnder}), and, between runs, stores the columns chosen
+ * and those found by their names ({@link managedOwnSideUnder}).
  *
  * In every scope, a stored `includeMatchingKey` the new terms do not admit
  * (`matchingKeyUnavailableReason`) is dropped with the terms change
@@ -120,6 +172,9 @@ export type ManagedOwnTermsWrite = {
 export interface ManagedTermsOverInput {
   header?: ManagedInputHeader;
   choices?: ReadonlyArray<ManagedFieldChoice>;
+  /** Set where a run in progress makes the change. Its question lists no
+   * column, so none found by its name in the file is stored. */
+  atRun?: true;
 }
 
 /**
@@ -190,14 +245,15 @@ export function applyManagedExchangeTermsChange(
 function withTermsOverInput(
   document: ExchangeSpec,
   linkageTerms: LinkageTerms,
-  { header, choices }: ManagedTermsOverInput,
+  { header, choices, atRun }: ManagedTermsOverInput,
 ): ExchangeSpec {
-  const { metadata, standardization } = managedOwnSideUnder(
-    document,
-    linkageTerms,
-    header,
-    choices,
-  );
+  const { metadata, standardization } =
+    atRun === true
+      ? {
+          metadata: document.metadata,
+          standardization: managedCleaningUnder(document, linkageTerms, header),
+        }
+      : managedOwnSideUnder(document, linkageTerms, header, choices);
   return {
     ...document,
     linkageTerms,

@@ -12,11 +12,9 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
-  columnNamesFound,
   fieldsRead,
   noMatchingColumnIn,
 } from "@psi/managed/managedTermsColumns";
-import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
 
 import { fieldLineLabels } from "./managedTermsFieldListModel";
 import { inputFileNewColumns } from "./managedTermsUpdateModel";
@@ -81,9 +79,6 @@ export const TURN_OFF_KEYS: NoColumnRemedy = {
   without: (one) => `turn off the linkage keys that use ${one ? "it" : "them"}`,
 };
 
-const capitalized = (text: string): string =>
-  text.charAt(0).toUpperCase() + text.slice(1);
-
 /**
  * Why the terms `weighed` is for cannot be accepted, and what to do, below the
  * list of columns, or `undefined` where they can or the input file is not read
@@ -111,11 +106,9 @@ export function missingColumnsText(
     ...(labels.length === 0
       ? []
       : [
-          managedColumnsChoosable(decision.before)
-            ? `${remedy.aim}, choose a column for: ${labels.join(", ")}. ` +
-              `If your file has no such column${one ? "" : "s"}, ` +
-              `${remedy.without(one)}.`
-            : renameColumnsText(decision, remedy),
+          `${remedy.aim}, choose a column for: ${labels.join(", ")}. ` +
+            `If your file has no such column${one ? "" : "s"}, ` +
+            `${remedy.without(one)}.`,
         ]),
     ...missingSentTexts(decision),
   ].join(" ");
@@ -157,9 +150,7 @@ export function termsStopRunText(
   return [
     "This run cannot go on: no column of your file is in use for " +
       `${labels.join(", ")}.`,
-    ...(managedColumnsChoosable(decision.before)
-      ? [choose]
-      : [renameColumnsText(decision, ASK_PARTNER_WITHOUT), where]),
+    choose,
     ...missingSentTexts(decision),
   ].join(" ");
 }
@@ -210,44 +201,6 @@ const missingLabels = (decision: ManagedTermsDecision): Array<string> =>
     decision,
     decision.missing.map(({ field }) => field),
   );
-
-/** What a person does about the fields with no column where the exchange finds
- * its columns by their names: the name to give each, where there is one. */
-function renameColumnsText(
-  decision: ManagedTermsDecision,
-  { without }: NoColumnRemedy,
-): string {
-  const { exchangeFile, missing, write } = decision;
-  const names = columnNamesFound(
-    exchangeFile.linkageTerms,
-    write.header?.columns ?? [],
-    missing.map(({ field }) => field),
-  );
-  const labels = missingLabels(decision);
-  const renamed = missing.flatMap(({ field }, index) => {
-    const name = names.get(field.name);
-    return name === undefined ? [] : [`${labels[index]} to "${name}"`];
-  });
-  const unnamed = missing.flatMap(({ field }, index) =>
-    names.has(field.name) ? [] : [labels[index]],
-  );
-  return [
-    "Check that this is the right file.",
-    ...(renamed.length === 0
-      ? []
-      : [
-          `If it is, rename the column for ${renamed.join(", and the one for ")} ` +
-            `in the file. If your file ${renamed.length === 1 ? "has no such column" : "lacks one of them"}, ` +
-            `${without(true)}.`,
-        ]),
-    ...(unnamed.length === 0
-      ? []
-      : [
-          "This exchange cannot tell by its name which column is right for: " +
-            `${unnamed.join(", ")}. ${capitalized(without(unnamed.length === 1))}.`,
-        ]),
-  ].join(" ");
-}
 
 /** The columns this party sends that the file lacks. */
 function missingSentTexts({

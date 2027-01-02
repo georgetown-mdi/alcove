@@ -74,7 +74,6 @@ import {
   CHECK_COLUMNS_HEADING,
   DATE_FORMAT_CHOICE_TEXT,
   OTHER_COLUMNS_HEADING,
-  TERMS_COLUMNS_BY_NAME_TEXT,
 } from "@recurring/managedTermsFieldListModel";
 import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
@@ -1264,21 +1263,41 @@ describe("applying a partner's terms update", () => {
     );
   });
 
-  test("an exchange that stores neither columns nor cleaning shows each line and offers no choice", async () => {
-    renderSection(await storedAgencyB("inferred"));
+  test("an exchange that stores neither columns nor cleaning offers the columns of the chosen file, and Accept stores them", async () => {
+    const record = await storedAgencyB("inferred");
+    renderSection(record);
     await checkUpdate(await updateAddingPhone());
+    await expect.element(acceptButton()).not.toBeInTheDocument();
     await chooseTermsInputFile(
-      `${[...LINKAGE_COLUMNS, "daytime"].join(",")}\n`,
+      `${[...LINKAGE_COLUMNS, "daytime"].join(",")}\n` +
+        "Ada,Lovelace,12/25/1965,123456781,202-555-0143\n",
     );
     await expect.element(noPhoneColumn()).toBeVisible();
+    await expect.element(lineFor("Last name")).toHaveValue("column:last_name");
     await expect
-      .element(page.getByText(TERMS_COLUMNS_BY_NAME_TEXT))
-      .toBeVisible();
-    await expect
-      .element(page.getByText("No column", { exact: true }))
-      .toBeVisible();
-    await expect.element(lineFor(PHONE_LINE)).not.toBeInTheDocument();
+      .element(lineFor(PHONE_LINE))
+      .toHaveDisplayValue("Choose a column");
     await expectNoAxeViolations(app.container);
+
+    await userEvent.selectOptions(lineFor(PHONE_LINE), "column:daytime");
+    await expect.element(noPhoneColumn()).not.toBeInTheDocument();
+    expect((await getManagedExchange(record.id))!.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+
+    const { metadata } = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(metadata?.map(({ name }) => name)).toEqual([
+      ...LINKAGE_COLUMNS,
+      "daytime",
+    ]);
+    expect(metadata?.at(-1)).toMatchObject({
+      name: "daytime",
+      type: "phone_number",
+    });
   });
 
   test.each([

@@ -339,6 +339,21 @@ describe("the rows a returning operator reads", () => {
     expect(rows[0].summary).toContain("The run completed. ");
   });
 
+  test("say what a run says of its columns, after the rest, escaped once", () => {
+    const columnNotes = ['This run saved the columns it used: "a\\b\u202e".'];
+    const [own, beside] = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        { ...results().entries[0], columnNotes } as ParkedResults["entries"][0],
+        { kind: "column-notes", runAt: LATER, columnNotes },
+      ],
+    });
+    const shown = 'This run saved the columns it used: "a\\\\b\\u202e".';
+    expect(own.summary).toBe(`This run left no results file for you. ${shown}`);
+    expect(beside.summary).toMatch(/42 matched records/);
+    expect(beside.summary.endsWith(` ${shown}`)).toBe(true);
+  });
+
   test("say a run whose page was left is one the operator started", () => {
     const [completed, stopped] = parkedResultsRows({
       version: PARKED_RESULTS_VERSION,

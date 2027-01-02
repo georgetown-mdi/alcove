@@ -19,7 +19,6 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { isolatedColumnName } from "@components/ColumnName";
 
-import type { ConfigRow } from "@components/ConfigRowList";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
@@ -34,11 +33,6 @@ export const OTHER_COLUMNS_HEADING = "Other columns";
 /** What the list is. */
 export const TERMS_COLUMNS_TEXT =
   "Check which column of your file each item comes from. Nothing is saved yet.";
-
-/** What the list is where the exchange stores no choice of column. */
-export const TERMS_COLUMNS_BY_NAME_TEXT =
-  "This exchange finds these columns in your file by their names, so you " +
-  "cannot choose them here.";
 
 /** The words of the list that depend on whose change it is under. */
 export interface FieldListWords {
@@ -234,25 +228,4 @@ export function fieldCountText(
     `${whole ? "" : "the first "}${formatCount(total)} ` +
     `${total === 1 ? "record" : "records"}.`
   );
-}
-
-/** A line as a row, where no column can be chosen for it. */
-export function fieldLineRow(
-  line: ManagedFieldLine,
-  label: string,
-  count?: ManagedFieldCount,
-  words: Pick<FieldListWords, "conditionOnly"> = PARTNER_FIELD_LIST_WORDS,
-): ConfigRow {
-  const notes = [
-    ...conditionOnlyNotes(line, words),
-    dateFormatText(line),
-    fieldCountText(line, count),
-  ].filter((note) => note !== undefined);
-  return {
-    label,
-    ...(line.column === undefined
-      ? { muted: "No column" }
-      : { value: sanitizeForDisplay(line.column) }),
-    ...(notes.length > 0 && { note: notes.join(" ") }),
-  };
 }

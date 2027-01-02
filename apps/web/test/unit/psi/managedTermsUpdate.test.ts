@@ -1342,38 +1342,50 @@ describe("applying a partner's terms update", () => {
     });
   }
 
-  test.each([
-    ["has no column for it", CLI_TERMS_UPDATE_LINKAGE_COLUMNS],
-    ["has one the exchange does not match on", WITH_PHONE],
-  ])(
-    "refuses an update that adds a field where the file %s, and the exchange still runs on its old terms",
-    async (_, columns) => {
-      const record = await agencyBRecord();
-      const before = storedBytes.get(record.id);
-      const reading = await readManagedTermsUpdate(
-        record,
-        await updateStating(termsAddingPhone()),
-      );
-      const source = inputFile(...columns);
-      for (const decision of [
-        reading.decision,
-        await decidedOver(record, reading, source),
-      ])
-        expect(
-          await refusalOf(
-            applyManagedTermsUpdate(record.id, reading, decision, source),
-          ),
-        ).toBe("columns");
-      expect(storedBytes.get(record.id)).toBe(before);
-      expect(clearManagedExchangeTermsProposal).not.toHaveBeenCalled();
+  test("refuses an update that adds a field the file has no column for, and the exchange still runs on its old terms", async () => {
+    const columns = CLI_TERMS_UPDATE_LINKAGE_COLUMNS;
+    const record = await agencyBRecord();
+    const before = storedBytes.get(record.id);
+    const reading = await readManagedTermsUpdate(
+      record,
+      await updateStating(termsAddingPhone()),
+    );
+    const source = inputFile(...columns);
+    for (const decision of [
+      reading.decision,
+      await decidedOver(record, reading, source),
+    ])
       expect(
-        assessManagedInputColumns(
-          storedRecord(record.id).exchangeFile,
-          columns,
+        await refusalOf(
+          applyManagedTermsUpdate(record.id, reading, decision, source),
         ),
-      ).toBeUndefined();
-    },
-  );
+      ).toBe("columns");
+    expect(storedBytes.get(record.id)).toBe(before);
+    expect(clearManagedExchangeTermsProposal).not.toHaveBeenCalled();
+    expect(
+      assessManagedInputColumns(storedRecord(record.id).exchangeFile, columns),
+    ).toBeUndefined();
+  });
+
+  test("applies an update that adds a field the file has a column for by its name, and stores that column", async () => {
+    const record = await agencyBRecord();
+    const reading = await readManagedTermsUpdate(
+      record,
+      await updateStating(termsAddingPhone()),
+    );
+    const source = inputFile(...WITH_PHONE);
+    await applyManagedTermsUpdate(
+      record.id,
+      reading,
+      await decidedOver(record, reading, source),
+      source,
+    );
+    expect(
+      storedRecord(record.id).exchangeFile.metadata?.filter(
+        ({ role }) => role === "linkage",
+      ),
+    ).toEqual(inferMetadata(WITH_PHONE, []));
+  });
 
   test("applies an update that adds a field the exchange has a column for, cleaned, and the next run's file check passes", async () => {
     const record = await recordWithPhone();

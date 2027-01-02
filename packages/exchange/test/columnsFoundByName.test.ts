@@ -18,6 +18,7 @@ import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import {
   columnSettingsToSave,
+  missingBlocks,
   withAdded,
 } from "@alcove/standardization/columnSettingsToSave";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
@@ -385,6 +386,9 @@ describe("a run after the one that saved its columns and cleaning", () => {
     };
   };
 
+  const rowLabel = ({ metadata }: PreparedExchange) =>
+    metadata.find(({ role }) => role === "identifier")?.name;
+
   test("reads the same columns, cleaned alike, under the same row labels", () => {
     const seen = { neither: 0, columns: 0, cleaning: 0, both: 0 };
     const withFound = { added: 0, notAdded: 0 };
@@ -412,6 +416,8 @@ describe("a run after the one that saved its columns and cleaning", () => {
         continue;
       }
       const label = `seed ${seed}`;
+      const found =
+        first.foundColumns?.standardization.map(({ output }) => output) ?? [];
       const all = seed % 2 === 0;
       const saves = columnSettingsToSave(
         terms,
@@ -420,11 +426,24 @@ describe("a run after the one that saved its columns and cleaning", () => {
         all,
       );
       const { add, entries, unsettledDates, columnByField } = saves;
+
+      // One that takes the missing blocks alone finds the others again.
+      const blocksAlone = prepare(
+        found.length === 0 ? withColumnsAdded(generated, seed) : generated,
+        {
+          ...spec,
+          ...missingBlocks(terms, first.columnSettingsUsed!, rows, all).add,
+        },
+        true,
+      );
+      for (const { name } of terms.linkageFields)
+        expect(valuesOf(blocksAlone, name), `${label} ${name}`).toEqual(
+          valuesOf(first, name),
+        );
+      expect(rowLabel(blocksAlone), label).toBe(rowLabel(first));
       for (const block of ["metadata", "standardization"] as const)
         if (spec[block] !== undefined)
           expect(add, label).not.toHaveProperty(block);
-      const found =
-        first.foundColumns?.standardization.map(({ output }) => output) ?? [];
       const isAdded = found.length > 0 && saves.foundNotAdded === undefined;
       if (found.length === 0) {
         expect(entries, label).toEqual({});
@@ -480,8 +499,6 @@ describe("a run after the one that saved its columns and cleaning", () => {
         expect(valuesOf(second, name), `${label} ${name}`).toEqual(
           valuesOf(first, name),
         );
-      const rowLabel = ({ metadata }: PreparedExchange) =>
-        metadata.find(({ role }) => role === "identifier")?.name;
       expect(rowLabel(second), label).toBe(rowLabel(first));
       expect(disclosedColumnNames(second.metadata), label).toEqual(
         disclosedColumnNames(first.metadata),

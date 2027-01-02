@@ -49,6 +49,7 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunColumnNotes,
   recordRunFilesNotWritten,
   recordRunReceipt,
 } from "../../../src/psi/parkedResultsStore.js";
@@ -115,6 +116,7 @@ vi.mock("../../../src/psi/parkedResultsStore.js", () => ({
   recordParkedResultsRefusal: vi.fn(),
   recordResultsTooLarge: vi.fn(),
   recordResultsWrittenToFolder: vi.fn(),
+  recordRunColumnNotes: vi.fn(),
   recordRunReceipt: vi.fn(),
   recordRunFilesNotWritten: vi.fn(),
 }));
@@ -149,6 +151,7 @@ const mockedRefusal = vi.mocked(recordParkedResultsRefusal);
 const mockedWrittenNote = vi.mocked(recordResultsWrittenToFolder);
 const mockedTooLarge = vi.mocked(recordResultsTooLarge);
 const mockedReceipt = vi.mocked(recordRunReceipt);
+const mockedColumnNotes = vi.mocked(recordRunColumnNotes);
 const mockedRecordNote = vi.mocked(recordRunFilesNotWritten);
 
 const RECORD = {
@@ -1862,6 +1865,50 @@ describe("the notices an unattended run can raise", () => {
     for (const raw of ["\u0007", "\u202e"]) expect(logged).not.toContain(raw);
     warn.mockRestore();
     info.mockRestore();
+  });
+});
+
+describe("what a scheduled run says of the columns it saved", () => {
+  const attemptRun = () =>
+    browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+  test("is kept for the next visit, once the results are", async () => {
+    mockedRun.mockImplementation((config) => {
+      config.onColumnsNote?.("the columns saved");
+      config.onColumnsNote?.("the cleaning not saved");
+      return Promise.resolve(matchedRun(config));
+    });
+    await attemptRun();
+    expect(mockedColumnNotes.mock.calls).toEqual([
+      [RECORD.id, RUN_AT, ["the columns saved", "the cleaning not saved"]],
+    ]);
+    expect(mockedPark.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedColumnNotes.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("is nothing for a run that says nothing of them", async () => {
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(matchedRun(config)),
+    );
+    await attemptRun();
+    expect(mockedColumnNotes).not.toHaveBeenCalled();
+  });
+
+  test("that this browser would not store does not fail the run, and is logged", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    mockedColumnNotes.mockRejectedValueOnce(new Error("the disk is full"));
+    mockedRun.mockImplementation((config) => {
+      config.onColumnsNote?.("the columns saved");
+      return Promise.resolve(completedRun());
+    });
+    await expect(attemptRun()).resolves.toBeDefined();
+    expect(String(warn.mock.calls[0]?.[0])).toContain(
+      "would not store the note of the columns",
+    );
+    warn.mockRestore();
   });
 });
 

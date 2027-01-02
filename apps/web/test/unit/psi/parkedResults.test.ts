@@ -9,6 +9,7 @@ import {
   retainParkedResults,
   runReceiptFileName,
   runResultsFileName,
+  withColumnNotes,
   withoutRunFilesNote,
 } from "../../../src/psi/parkedResults.js";
 
@@ -408,6 +409,25 @@ describe("what a stored set of parked results admits", () => {
     ).toThrow();
   });
 
+  test("round-trips what a run says of its columns, on its entry or as one of its own", () => {
+    const columnNotes = ['This run saved the columns it used: ... "dob".'];
+    const value = results(
+      { ...parked(), columnNotes },
+      {
+        kind: "column-notes",
+        runAt: "2026-03-08T09:00:00.000Z",
+        columnNotes,
+      },
+    );
+    expect(parseParkedResults(value)).toEqual(value);
+    for (const none of [[], [""]])
+      expect(() =>
+        parseParkedResults(
+          results({ kind: "column-notes", runAt: RUN_AT, columnNotes: none }),
+        ),
+      ).toThrow();
+  });
+
   test("rejects an unrecognized version rather than migrating it", () => {
     expect(() =>
       parseParkedResults({
@@ -553,6 +573,28 @@ describe("adding a run's entry", () => {
       refused,
       later,
     ]);
+  });
+});
+
+describe("adding what a run says of its columns", () => {
+  const columnNotes = ["This run saved the columns it used."];
+
+  test("goes on the entry the run left, whatever it holds", () => {
+    const later = parked("2026-03-08T09:00:00.000Z");
+    expect(
+      withColumnNotes(results(parked(), later), RUN_AT, columnNotes).entries,
+    ).toEqual([{ ...parked(), columnNotes }, later]);
+  });
+
+  test("is an entry of its own where the run left none", () => {
+    const entry = { kind: "column-notes", runAt: RUN_AT, columnNotes } as const;
+    const later = parked("2026-03-08T09:00:00.000Z");
+    expect(withColumnNotes(undefined, RUN_AT, columnNotes).entries).toEqual([
+      entry,
+    ]);
+    expect(
+      withColumnNotes(results(later), RUN_AT, columnNotes).entries,
+    ).toEqual([later, entry]);
   });
 });
 

@@ -56,11 +56,13 @@ export interface ColumnSettingsAdded {
   entries: StatedColumnSettings;
 }
 
-/** What {@link columnSettingsToSave} gives. */
-export interface ColumnSettingsToSave extends ColumnSettingsAdded {
+/** What {@link missingBlocks} gives. */
+export interface MissingBlocks {
+  /** The blocks the configuration lacks. */
+  add: StatedColumnSettings;
   /** The column each field a linkage key reads takes under the configuration
-   * with `add` and `entries` in it, by field name. A field whose column was
-   * found by name and is not added is absent. */
+   * with what is given in it, by field name. A field whose column was found by
+   * name and is not added is absent. */
   columnByField: Map<string, string>;
   /** The date columns whose values do not settle their layout, which keep the
    * cleaning out of `add`; empty where the configuration states a cleaning. */
@@ -69,6 +71,11 @@ export interface ColumnSettingsToSave extends ColumnSettingsAdded {
    * which keep the cleaning out of `add`; empty where the configuration states
    * a cleaning. */
   uncleanedColumns: string[];
+}
+
+/** What {@link columnSettingsToSave} gives. */
+export interface ColumnSettingsToSave
+  extends MissingBlocks, ColumnSettingsAdded {
   /** Set where the columns found by name are in neither `add` nor `entries`:
    * why, what adds them once those are written, and the date columns whose
    * layout those lines state though their values do not settle it. */
@@ -389,7 +396,9 @@ function unsettledDatesOf(
 }
 
 /**
- * The block or blocks a configuration that states `used.stated` lacks.
+ * The block or blocks a configuration that states `used.stated` lacks, and
+ * nothing for the ones it has. `listEveryColumn` is as
+ * {@link columnSettingsToSave} takes it.
  *
  * - A column or cleaning entry found by name is in neither block. Where that
  *   would not give the next run the same columns and cleaning, the columns are
@@ -404,12 +413,12 @@ function unsettledDatesOf(
  *   the layout the run took to be theirs ({@link datesShowLayout}).
  * - A block that would list nothing is left out.
  */
-function missingBlocks(
+export function missingBlocks(
   terms: LinkageTerms,
   used: ColumnSettingsUsed,
   rawRows: CSVRows,
   listEveryColumn: boolean,
-): Omit<ColumnSettingsToSave, "entries" | "foundNotAdded"> {
+): MissingBlocks {
   const { stated, found } = used;
   const foundFields = new Set(
     found.standardization.map(({ output }) => output),

@@ -6,7 +6,6 @@ import { BusyButton } from "@components/BusyButton";
 import { DATA_FILE_ACCEPT } from "@components/csvIntake";
 import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
-import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
 
 import styles from "@styles/app.module.css";
 
@@ -53,7 +52,7 @@ export function ManagedTermsReviewBody({
   const notes =
     decision === undefined || wrongFile
       ? []
-      : termsNoColumnNotes(decision, managedColumnsChoosable(decision.before));
+      : termsNoColumnNotes(decision, true);
   return (
     <>
       {decision === undefined ? (
@@ -69,7 +68,6 @@ export function ManagedTermsReviewBody({
         <ManagedTermsFieldList
           lines={review.lines}
           counts={review.counts}
-          choosable={managedColumnsChoosable(decision.before)}
           onPick={review.pick}
         />
       )}

@@ -89,6 +89,11 @@ interface ParkedRunEntry {
   /** Set where the accounting of disclosures refused the run's record, so no
    * surface says that it holds the disclosure. */
   disclosureNotFiled?: true;
+  /** What a completed scheduled run says of the columns and cleaning it saved
+   * in the exchange or could not save (`./managed/managedRunColumns.ts`). A
+   * line names columns of the input, so it is raw text, escaped where it is
+   * shown. */
+  columnNotes?: ReadonlyArray<string>;
 }
 
 /** Where a scheduled run's signed receipt went: into the granted folder, or
@@ -207,6 +212,13 @@ export interface RunRecordNotWritten extends ParkedRunEntry {
   attended?: true;
 }
 
+/** A completed scheduled run that left nothing here but what it says of its
+ * columns. */
+export interface RunColumnNotes extends ParkedRunEntry {
+  kind: "column-notes";
+  columnNotes: ReadonlyArray<string>;
+}
+
 /** A completed run the operator started in an earlier version of the app and
  * left the page of, whose results or signed receipt nothing kept: the working
  * folder did not take them, or none was held. The entry says so and holds
@@ -215,6 +227,8 @@ export interface RunFilesNotKept extends ParkedRunEntry {
   kind: "files-not-kept";
   /** This entry holds no count. */
   pairTableFactors?: never;
+  /** This entry says nothing of the run's columns. */
+  columnNotes?: never;
   /** Set where the run built a results file that was not kept. */
   resultsNotKept?: true;
   /** Set where the run signed a receipt that was not kept. */
@@ -242,6 +256,8 @@ export interface RunFilesNotDownloaded extends ParkedRunEntry {
   recordNotWritten?: never;
   /** This entry says nothing of the accounting. */
   disclosureNotFiled?: never;
+  /** The run's own page says what it saved of its columns. */
+  columnNotes?: never;
   /** The files, in {@link RUN_FILE_KINDS} order. */
   files: ReadonlyArray<RunFileKind>;
   /** Why the working folder did not take them, where one was held
@@ -259,6 +275,7 @@ export type ParkedResultsEntry =
   | TooLargeRunResults
   | RunReceiptOnly
   | RunRecordNotWritten
+  | RunColumnNotes
   | RunFilesNotKept
   | RunFilesNotDownloaded;
 
@@ -329,11 +346,15 @@ const uncountedRunEntryFields = {
   disclosureNotFiled: z.literal(true).optional(),
 };
 
-/** {@link uncountedRunEntryFields} and the declared record counts, which every
- * shape but `files-not-kept` and `files-not-downloaded` may hold. */
+const columnNotesSchema = z.array(z.string().min(1)).min(1);
+
+/** {@link uncountedRunEntryFields}, the declared record counts and the lines on
+ * the run's columns, which every shape but `files-not-kept` and
+ * `files-not-downloaded` may hold. */
 const runEntryFields = {
   ...uncountedRunEntryFields,
   pairTableFactors: pairTableFactorsSchema.optional(),
+  columnNotes: columnNotesSchema.optional(),
 };
 
 const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
@@ -395,6 +416,13 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       recordNotWritten: fallbackSchema,
       stopped: z.literal(true).optional(),
       attended: z.literal(true).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...runEntryFields,
+      kind: z.literal("column-notes"),
+      columnNotes: columnNotesSchema,
     })
     .strict(),
   z
@@ -490,6 +518,30 @@ export function appendParkedResults(
       ? entries.map((stored) => (sameRun(stored) ? entry : stored))
       : [...entries, entry],
   };
+}
+
+/** Add what the completed scheduled run at `runAt` says of its columns to the
+ * entry it left, or as an entry of its own where it left none. */
+export function withColumnNotes(
+  current: ParkedResults | undefined,
+  runAt: string,
+  columnNotes: ReadonlyArray<string>,
+): ParkedResults {
+  const left = current?.entries.find(
+    (
+      stored,
+    ): stored is Exclude<
+      ParkedResultsEntry,
+      RunFilesNotKept | RunFilesNotDownloaded
+    > =>
+      stored.runAt === runAt &&
+      stored.kind !== "files-not-kept" &&
+      stored.kind !== "files-not-downloaded",
+  );
+  return appendParkedResults(current, {
+    ...(left ?? { kind: "column-notes", runAt }),
+    columnNotes,
+  });
 }
 
 /** The set without the files-not-downloaded entry of the run at `runAt`, or

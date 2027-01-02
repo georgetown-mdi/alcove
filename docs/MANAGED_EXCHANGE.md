@@ -1114,6 +1114,33 @@ The record also holds the field delimiter you chose at the file step, so an
 unattended run splits fields and writes its result file the same way. It applies
 only to your side.
 
+**The columns a run saves.** An exchange can hold no list of its columns, such as
+one imported from a file that had none. Its first successful run finds them in
+your file by their names, then saves them and how it cleaned them in the
+exchange, so that later runs use the same ones when your file gains another
+column.
+
+- **What you see.** The run says which column each thing you match on came from.
+  For a scheduled run, this is on the exchange's page, with what the run left
+  under **Files from your runs** or **Results from earlier runs**. If a column
+  is wrong, choose **Change columns and keys** on the same page.
+- **When nothing is saved.** A run that fails, that you stop, or that matches no
+  record saves nothing, and neither does one during which you changed the
+  exchange's columns or keys.
+- **Dates that fit two formats.** Where your dates do not show which format they
+  are in, such as `03/04/1990`, the run saves the columns but not the cleaning,
+  and says how it read the dates. If it read them wrong, write them as
+  `YYYY-MM-DD` and run the exchange again.
+- **If your browser cannot save them,** the run is still complete, and it says so.
+  The next run tries again.
+- **What it leaves alone.** Columns or cleaning steps the exchange already holds
+  are not changed, and your partner is told nothing. Column names and cleaning
+  steps are saved, never a value from your file.
+
+Where an exchange lists its columns but none for something you match on, or for a
+date of birth a key checks is missing, each run looks for that column in your
+file by its name.
+
 **A missing file.** A folder with no `input.csv` fails the run before any
 connection is attempted, as a benign state. An attended run names the file and
 the folder. An unattended run records a benign `input` failure, reports it by
@@ -2321,8 +2348,8 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     matching alone stops the run only where your partner's exchange holds a
     record of your earlier setting, as one that accepted your invitation does.
     Otherwise the run goes ahead under the new setting.
-  - **An exchange that finds its columns by their names** shows the lines
-    without a choice, as below. You can still change its keys and settings.
+  - **An exchange that holds no columns yet** shows the ones your file has, as
+    below. Saving a change saves them too.
 - **Send a terms update.** **Make a terms update** makes the update `alcove
   update` prints for a configuration holding these terms: your linkage terms and
   the names of the columns you send, authenticated under the shared secret, with
@@ -2389,15 +2416,14 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     file is not caught here, a date that fits two formats counts under either,
     and a date of birth of 1 January counts although it is never matched on. The
     records are read in your browser, and neither they nor the counts are saved.
-  - **An exchange that finds its columns by their names** shows the lines without
-    a choice, because each run finds the columns in your file. If a line has no
-    column, check that you have the right file, or rename the column in it to
-    the name the page gives, such as `phone_number`. The page gives none where
-    the new terms match on two of the same kind, such as two last names, because
-    the names cannot tell the two columns apart. An exchange that saved its
-    columns but no cleaning steps lets you choose a column, but not a date
-    format: where the dates fit two formats and the page reads them under the
-    wrong one, write them in your file as `YYYY-MM-DD`.
+  - **An exchange that holds no columns yet**, such as one imported from a file
+    that had none and not run since, shows the columns found in your file by
+    their names. Choose another where one is wrong. **Accept** saves them in the
+    exchange. Without a file, the page shows no columns and **Accept** is not
+    offered.
+  - **An exchange with no saved cleaning steps** lets you choose a column, but not
+    a date format: where the dates fit two formats and the page reads them under
+    the wrong one, write them in your file as `YYYY-MM-DD`.
   - **Accept is offered only where your columns cover the new terms.** Otherwise
     the page names each field with no column, and each column you send that the
     file lacks, and nothing is changed. To go on without a field, ask your

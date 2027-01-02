@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import { page } from "vitest/browser";
 
@@ -21,14 +23,21 @@ import {
 import {
   clearManagedExchanges,
   createManagedExchange,
+  getManagedExchange,
 } from "@psi/managed/managedExchangeStore";
+import { CHANGE_MATCHING_LABEL } from "@psi/termsUpdateLabels";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { saveManagedRunColumns } from "@psi/managed/managedRunColumns";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
+import { expectNoAxeViolations } from "./axeScan";
+
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 // A run's notices show from the moment they are raised: during the wait for the
 // partner, and then once on the state the run lands in. A run that stopped after
@@ -44,6 +53,9 @@ interface RunCallbacks {
 const raised = vi.hoisted(() => ({
   notice: "",
   information: "",
+  /** What the completed run used of the columns, where one is set: the real
+   * code saves it in the exchange and composes what the page says of it. */
+  columns: undefined as PreparedExchange | undefined,
   /** Withdraws the notice once it resolves, where one is set. */
   withdraw: undefined as Promise<void> | undefined,
   /** Holds the run before it meets the partner, where one is set. */
@@ -71,6 +83,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     ...actual,
     runManagedExchangeInBrowser: async (
       config: RunCallbacks & {
+        record: RunnableManagedExchangeRecord;
         options?: { onDataExchangeStart?: () => void };
         urls: { create: (blob: Blob) => string };
       },
@@ -84,7 +97,16 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
       if ((await raised.meet) === "fail")
         throw new Error("the data channel closed");
       config.options?.onDataExchangeStart?.();
-      if ((await raised.hold) === "complete")
+      if ((await raised.hold) === "complete") {
+        if (raised.columns !== undefined) {
+          const { information } = await saveManagedRunColumns({
+            id: config.record.id,
+            read: config.record.exchangeFile,
+            prepared: raised.columns,
+            matchedRecords: 1,
+          });
+          for (const line of information) config.onNotice?.(line);
+        }
         return {
           exchange: {
             kind: "matched",
@@ -94,6 +116,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
           lastRun: { at: "2026-03-01T14:00:00.000Z", outcome: "succeeded" },
           lastRunSaved: true,
         };
+      }
       throw new Error("the data channel closed");
     },
   };
@@ -124,7 +147,7 @@ async function workingFolder(): Promise<FileSystemDirectoryHandle> {
 const app = createAppMount();
 
 /** Mount a saved exchange's run surface and press Run. */
-async function startRun(): Promise<void> {
+async function startRun(): Promise<{ id: string }> {
   const created = await createManagedExchange(
     newExchange({ workingDirectoryHandle: await workingFolder() }),
   );
@@ -132,6 +155,7 @@ async function startRun(): Promise<void> {
   const runButton = page.getByRole("button", { name: "Run exchange" });
   await expect.element(runButton).toBeEnabled();
   await runButton.click();
+  return created;
 }
 
 /** Press Run and return once the stubbed run has failed into the surface's
@@ -176,6 +200,7 @@ function holdRun(): (end: "complete" | "fail") => void {
 beforeEach(async () => {
   raised.notice = "";
   raised.information = "";
+  raised.columns = undefined;
   raised.withdraw = undefined;
   raised.meet = undefined;
   raised.hold = undefined;
@@ -205,6 +230,48 @@ describe("a line that asks nothing of the operator", () => {
       .toHaveTextContent(raised.information);
     expect(copiesOf(raised.information)).toBe(1);
     expect(app.container.textContent).not.toContain("reported a warning");
+  });
+
+  test("says which columns the run saved in an exchange that had none, and where to change them", async () => {
+    const columns = ["first_name", "last_name", "dob", "ssn"];
+    raised.columns = prepareForExchange(
+      {
+        linkageTerms: getDefaultLinkageTerms(
+          "County Health Dept",
+          inferMetadata(columns, []),
+        ),
+      },
+      undefined,
+      [
+        {
+          first_name: "Ada",
+          last_name: "Lovelace",
+          dob: "12/25/1965",
+          ssn: "531-24-7869",
+        },
+      ],
+      columns,
+    );
+    const end = holdRun();
+
+    const { id } = await startRun();
+    end("complete");
+
+    await expect
+      .element(page.getByTestId("run-notices"))
+      .toHaveTextContent(
+        "This run saved the columns it used and how it cleaned them: " +
+          'Social Security number from "ssn", ' +
+          'Last 4 of Social Security number from "ssn", ' +
+          'First name from "first_name", Last name from "last_name", ' +
+          'Date of birth from "dob". Later runs use the same ones. ' +
+          `If a column is wrong, choose "${CHANGE_MATCHING_LABEL}" on this exchange's page.`,
+      );
+    expect(app.container.textContent).not.toContain("reported a warning");
+    await expectNoAxeViolations(app.container);
+    const { exchangeFile } = (await getManagedExchange(id))!;
+    expect(exchangeFile.metadata?.map(({ name }) => name)).toEqual(columns);
+    expect(exchangeFile.standardization).toBeDefined();
   });
 });
 

@@ -568,7 +568,8 @@ function describeStoreError(error: unknown): string {
     : errorName(error);
 }
 
-function storeErrorReason(error: unknown): string {
+/** Why a store write failed, as far as its error tells, for a person to read. */
+export function storeErrorReason(error: unknown): string {
   switch (errorName(error)) {
     case "QuotaExceededError":
       return "this browser's storage is full";

@@ -159,17 +159,13 @@ describe("a change that adds a field", () => {
     expect(decision.acceptable).toBe(false);
   });
 
-  test.each([
-    ["the file has no column for it", FILE_COLUMNS],
-    [
-      "the file has one this exchange does not match on",
-      [...FILE_COLUMNS, "phone"],
-    ],
-  ])("is not acceptable where %s, as a run would refuse", (_, columns) => {
-    const decision = decided(recordHolding(), adding([PHONE]), columns);
+  test("is not acceptable where the file has no column for it, as a run would refuse", () => {
+    const decision = decided(recordHolding(), adding([PHONE]));
     expect(decision.missing).toEqual([{ field: PHONE }]);
     expect(decision.acceptable).toBe(false);
-    expect(() => prepare(decision.exchangeFile, columns)).toThrow(UsageError);
+    expect(() => prepare(decision.exchangeFile, FILE_COLUMNS)).toThrow(
+      UsageError,
+    );
     expect(termsNotAcceptableText({ decision })).toBe(
       "To accept these terms, choose a column for: Phone number. If your " +
         "file has no such column, ask your partner for terms without it.",
@@ -177,19 +173,18 @@ describe("a change that adds a field", () => {
   });
 
   test.each([
-    ["declares", { metadata: PHONE_METADATA }],
-    ["infers", {}],
+    ["declares one", { metadata: PHONE_METADATA }, PHONE_METADATA],
+    ["declares columns without one", undefined, PHONE_METADATA],
+    ["declares none", {}, inferMetadata([...LINKAGE_COLUMNS, "phone"], [])],
   ])(
-    "is acceptable where the exchange %s a column for it, and changes no column",
-    (_, own) => {
+    "is acceptable where the file has a column for it by its name and the exchange %s, and sends nothing more",
+    (_, own, stored) => {
       const record = recordHolding(own);
       const columns = [...FILE_COLUMNS, "phone"];
       const decision = decided(record, adding([PHONE]), columns);
       expect(decision.missing).toEqual([]);
       expect(decision.acceptable).toBe(true);
-      expect(decision.exchangeFile.metadata).toEqual(
-        record.exchangeFile.metadata,
-      );
+      expect(decision.exchangeFile.metadata).toEqual(stored);
       expect(decision.exchangeFile.linkageTerms.payload).toEqual(
         record.exchangeFile.linkageTerms.payload,
       );
@@ -640,28 +635,20 @@ describe("what a run in progress says", () => {
     "This run cannot go on: no column of your file is in use for Phone number.";
 
   test.each([
-    [
-      true,
-      "Stop this run, then choose the column on this exchange's page.",
-      WAIT,
-    ],
+    [true, "Stop this run, then choose the column on this exchange's page."],
     [
       false,
       "Ask your partner for a terms update, and apply it on this exchange's " +
         "page to choose the column.",
-      NOT_KEPT,
     ],
-  ])("is where to choose the column (kept: %s)", (kept, choose, where) => {
-    expect(
-      termsStopRunText(
-        { decision: decided(recordHolding(), adding([PHONE])) },
-        kept,
-      ),
-    ).toBe(`${NO_PHONE} ${choose}`);
-    const byName = decided(recordHolding({}), adding([PHONE]));
-    expect(termsStopRunText({ decision: byName }, kept)).toBe(
-      `${NO_PHONE} ${termsNotAcceptableText({ decision: byName })} ${where}`,
-    );
+  ])("is where to choose the column (kept: %s)", (kept, choose) => {
+    for (const own of [undefined, {}])
+      expect(
+        termsStopRunText(
+          { decision: decided(recordHolding(own), adding([PHONE])) },
+          kept,
+        ),
+      ).toBe(`${NO_PHONE} ${choose}`);
   });
 
   test.each([
@@ -786,7 +773,12 @@ describe("over every combination of these files, exchanges and changes", () => {
             );
             if (acceptable) expect(run, name).not.toThrow();
             else expect(run, name).toThrow(UsageError);
-            expect(exchangeFile.metadata).toEqual(record.exchangeFile.metadata);
+            const held = record.exchangeFile.metadata ?? [];
+            const stored = exchangeFile.metadata ?? [];
+            expect(stored.slice(0, held.length)).toEqual(held);
+            expect(disclosedColumnNames(stored)).toEqual(
+              disclosedColumnNames(held),
+            );
             seen[acceptable ? "taken" : "refused"] += 1;
           }
       expect(seen.taken).toBeGreaterThan(0);

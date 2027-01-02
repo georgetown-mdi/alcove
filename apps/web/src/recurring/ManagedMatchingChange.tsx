@@ -23,6 +23,7 @@ import {
   sameTermsBesideColumns,
 } from "@psi/managed/managedRecordTerms";
 import { BusyButton } from "@components/BusyButton";
+import { CHANGE_MATCHING_LABEL } from "@psi/termsUpdateLabels";
 import { ConfigRowList } from "@components/ConfigRowList";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { PRECISION_FLOORS } from "@alcove/standardization/builtInLinkageTerms";
@@ -30,7 +31,7 @@ import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { StatusRegion } from "@components/StatusRegion";
 import { applyManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import { keyMovedAnnouncement } from "@psi/inviterEditor";
-import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
+import { managedOwnSideUnder } from "@psi/managed/managedTermsFieldChoices";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -43,7 +44,6 @@ import {
   ADD_MATCH_ACTION_LABEL,
   ADD_MATCH_LABEL,
   CHANGE_MATCHING_INPUT_TEXT,
-  CHANGE_MATCHING_LABEL,
   CHANGE_MATCHING_TEXT,
   CHANGE_MATCHING_TITLE,
   CHOOSE_MATCH_LABEL,
@@ -207,7 +207,10 @@ function OpenChange({
 
   const edited =
     decision !== undefined && header !== undefined
-      ? !sameManagedTermsDocument(decision.exchangeFile, exchangeFile)
+      ? !sameManagedTermsDocument(
+          decision.exchangeFile,
+          withColumnsInFile(exchangeFile, header),
+        )
       : managedMatchingEdited(edit, linkageTerms) || edit.choices.length > 0;
   useBeforeUnloadPrompt(edited, "file");
   useAppShellUpdateHold(edited, "edits");
@@ -235,7 +238,6 @@ function OpenChange({
     change(withColumnsFound(next, exchangeFile, header), tell);
   }
 
-  const choosable = managedColumnsChoosable(exchangeFile);
   const blocked =
     wrongFile || !edited ? undefined : matchingNotAcceptableText(review, edit);
   const savable =
@@ -299,7 +301,6 @@ function OpenChange({
               <ManagedTermsFieldList
                 lines={review.lines}
                 counts={review.counts}
-                choosable={choosable}
                 onPick={review.pick}
                 words={OWN_FIELD_LIST_WORDS}
                 onStop={(field) => {
@@ -350,7 +351,7 @@ function OpenChange({
       <SectionStatus>
         {blocked !== undefined && <p className={styles.small}>{blocked}</p>}
         {savable !== undefined &&
-          matchingNotes(savable, choosable).map((note) => (
+          matchingNotes(savable).map((note) => (
             <p key={note} className={styles.small}>
               {note}
             </p>
@@ -379,6 +380,16 @@ function OpenChange({
     </>
   );
 }
+
+/** `exchangeFile` with the columns found by their names in the file `header` was
+ * read from, which a change is made over and is not itself one. */
+const withColumnsInFile = (
+  exchangeFile: ExchangeSpec,
+  header: NonNullable<ManagedTermsReview["header"]>,
+): ExchangeSpec => ({
+  ...exchangeFile,
+  ...managedOwnSideUnder(exchangeFile, exchangeFile.linkageTerms, header),
+});
 
 /** What is told of `next` where it stops matching on something. */
 function noLongerSaid(
