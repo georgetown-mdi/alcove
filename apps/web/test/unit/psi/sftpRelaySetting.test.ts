@@ -56,7 +56,7 @@ describe("parseSftpRelayUrl", () => {
       "wss://Relay.agency.example@evil.example/sftp",
       "a user name, a password, or @",
     ],
-    ["wss://relay.agency.example\\evil.example/sftp", "\\"],
+    ["wss://relay.agency.example\\evil.example/sftp", "a backslash"],
     ["wss://relay.agency.example:443/sftp?x", "?"],
     ["wss://relay.agency.example/sftp#x", "#"],
     ["wss://relay.agency.example/s%66tp", "%"],
