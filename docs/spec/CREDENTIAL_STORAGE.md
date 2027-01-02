@@ -451,8 +451,8 @@ runs on Linux only, where they skip.
 The `--log-file` descriptor is stripped at its own open instead, between that
 open and the installation of the sink that writes the first line -- the same
 placement, the point where the file's mode is enforced. Its content is the run's
-diagnostics, which at `debug`/`trace` hold partner identity, linkage keys, and
-data categories. That strip runs on a file the open created and one it appends
+diagnostics, which at the default level can name the partner, the linkage keys,
+and the columns of the exchange. That strip runs on a file the open created and one it appends
 to alike, unlike the `0600` mode, which the open applies on creation only. The
 mode an operator leaves on a file they supplied is a value they can read and set,
 while an ACE grants access the mode cannot express on a file the run is about to

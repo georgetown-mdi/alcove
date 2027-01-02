@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2027-01-01"
+last_reviewed: "2027-01-02"
 ---
 
 # Alcove security
@@ -572,7 +572,7 @@ Alcove uses the identifying fields to compute the intersection, and by default d
 
 **Third parties.** The coordination server and relays see connection metadata and, of the exchange itself, only application-layer ciphertext; the page host sees connection metadata and none of the exchange. The SFTP or shared-folder infrastructure sees ciphertext on a recurring exchange; on a quick exchange its administrator can read the files, including the payload values for matched rows. What each can observe is in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
 
-**Logging.** Alcove's log output is designed to hold no PII. What it holds, and what the check behind that covers, are in [PRIVACY.md](../PRIVACY.md#what-alcove-retains-on-your-systems).
+**Logging.** Alcove's log output is designed to hold no value from either party's records. At the default level, a log can name the partner as its terms state it, often a person's name and contact details ([PRIVACY.md](../PRIVACY.md#what-alcove-retains-on-your-systems)). What a test checks is in [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md#nist-sp-800-53), AU-12.
 
 **Output.** The output each party writes, and when it holds identifiers used for matching, are in [PRIVACY.md](../PRIVACY.md#what-alcove-retains-on-your-systems). Each party handles the written output under its applicable data governance policies.
 
