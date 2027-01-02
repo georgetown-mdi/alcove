@@ -2,6 +2,7 @@ import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
@@ -176,6 +177,10 @@ interface OnlineBootstrapParams {
   /** Under `reuseExistingConfig`, the kept config's `signing.identity_file`,
    * as it writes it. */
   keptIdentityFile?: string;
+  /** Under `reuseExistingConfig`, the kept config's `linkage_terms` as the
+   * command read them. The run saves its columns only while the file states the
+   * same linkage fields and keys. */
+  keptTerms?: LinkageTerms;
   /**
    * Under `reuseExistingConfig`, whether `connection` names the kept config's
    * own SFTP server. Set, a host key confirmed on first use is pinned in that
@@ -542,6 +547,7 @@ export async function runOnlineBootstrap(
         onExchangeSucceeded: (result) =>
           saveRunColumns({
             configPath: params.configPath,
+            statedTerms: params.keptTerms,
             prepared: params.prepared,
             result,
             writeLine: writeOutcomeLine,

@@ -817,6 +817,8 @@ interface AcceptReadyShared {
   reuseExistingConfig: boolean;
   /** The kept configuration's `signing.identity_file`, as it writes it. */
   keptIdentityFile?: string;
+  /** The kept configuration's `linkage_terms`, as this command read them. */
+  keptTerms?: LinkageTerms;
   /**
    * The kept configuration's `allowed_relays`, which governs every later run
    * and marks the invitation's TURN urls on the review; absent when unset.
@@ -1891,6 +1893,7 @@ export async function validateAccept(params: {
       token,
       accepted,
       reuseExistingConfig: keptConfig !== undefined,
+      ...(keptConfig !== undefined && { keptTerms: keptConfig.linkageTerms }),
       ...(keptConfig?.signing?.identityFile !== undefined && {
         keptIdentityFile: keptConfig.signing.identityFile,
       }),
@@ -4135,6 +4138,7 @@ async function runAcceptedExchange(
     eventStream,
     reuseExistingConfig: ready.reuseExistingConfig,
     keptIdentityFile: ready.keptIdentityFile,
+    keptTerms: ready.keptTerms,
     settingOptions: connectionFlagsGiven(options),
     namesKeptServer,
     keptHostKeyPin: ready.mode === "online" ? ready.keptHostKeyPin : undefined,

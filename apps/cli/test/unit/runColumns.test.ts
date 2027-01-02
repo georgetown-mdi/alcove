@@ -63,8 +63,17 @@ const stating = (blocks: StatedColumnSettings): string =>
     ? TEMPLATE
     : `${TEMPLATE}\n${configBlockText(blocks)}\n`;
 
+/** The `linkage_terms` the configuration `text` states. */
+const termsIn = (text: string) =>
+  parseExchangeSpec(YAML.parse(text)).linkageTerms;
+
 const addBlocks = (add: StatedColumnSettings) =>
-  persistColumnSettings(configPath, { add, entries: {} }, {});
+  persistColumnSettings(
+    configPath,
+    { add, entries: {} },
+    {},
+    termsIn(TEMPLATE),
+  );
 
 let dir: string;
 let configPath: string;
@@ -213,6 +222,7 @@ describe("what a completed run saves and prints", () => {
     const exitCode = process.exitCode;
     saveRunColumns({
       configPath,
+      statedTerms: termsIn(read()),
       prepared,
       result,
       writeLine: (line) => printed.push(line),
@@ -433,6 +443,7 @@ describe("what a completed run saves and prints", () => {
       const warnings: string[] = [];
       saveRunColumns({
         configPath,
+        statedTerms: TERMS,
         prepared: prepareForOnlineExchange(
           { linkageTerms: TERMS },
           "Agency A",
@@ -548,6 +559,7 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       finish: () => {
         saveRunColumns({
           configPath,
+          statedTerms: termsIn(before),
           prepared,
           result,
           writeLine: (line) => printed.push(line),
@@ -881,13 +893,15 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       source: PLAIN,
       edit: (text: string) =>
         text.replace(/^( +role): linkage$/m, "$1: ignored"),
-      reason: /has other columns or cleaning than when this run read it/,
+      reason:
+        /has other terms, columns, or cleaning than when this run read it/,
     },
     {
       why: "a block that lost its list while the exchange ran",
       source: PLAIN,
       edit: () => TEMPLATE,
-      reason: /has other columns or cleaning than when this run read it/,
+      reason:
+        /has other terms, columns, or cleaning than when this run read it/,
     },
   ])(
     "is not added over $why, and the warning says where the lines are",
@@ -908,6 +922,72 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       );
     },
   );
+
+  /** `text` with the date of birth field, and the key on it, gone from its
+   * terms. */
+  const withoutBorn = (text: string) => {
+    const doc = YAML.parseDocument(text);
+    doc.deleteIn(["linkage_terms", "linkage_fields", 1]);
+    doc.deleteIn(["linkage_terms", "linkage_keys", 1]);
+    return String(doc);
+  };
+
+  test.each([
+    {
+      what: "added as an entry",
+      source: PLAIN,
+      unsaved: "the column it found by its name, date of birth (dob), ",
+    },
+    {
+      what: "saved as a block",
+      source: TEMPLATE,
+      unsaved: "the columns and the cleaning it used ",
+    },
+  ])(
+    "is not $what where a field left the file's terms during the run",
+    ({ source, unsaved }) => {
+      fs.writeFileSync(configPath, source);
+      const { finish } = save();
+      const edited = withoutBorn(source);
+      expect(termsIn(edited).linkageFields).toHaveLength(1);
+      fs.writeFileSync(configPath, edited);
+      const { printed, warnings } = finish();
+      expect(read()).toBe(edited);
+      expect(printed).toEqual([]);
+      expect(warnings).toEqual([expect.stringContaining(unsaved)]);
+      expect(warnings[0]).toContain(
+        "has other terms, columns, or cleaning than when this run read it; " +
+          "it was left unchanged.",
+      );
+    },
+  );
+
+  test.each<{ what: string; during: () => void }>([
+    {
+      what: "filled in payload.receive",
+      during: () => persistFilledPayloadReceive(configPath, ["notes"]),
+    },
+    {
+      what: "wrote the fields in another order",
+      during: () => {
+        const doc = YAML.parseDocument(read());
+        const { linkageFields } = termsIn(read());
+        doc.setIn(
+          ["linkage_terms", "linkage_fields"],
+          doc.createNode([...linkageFields].reverse()),
+        );
+        fs.writeFileSync(configPath, String(doc));
+      },
+    },
+  ])("is added where the run $what in between", ({ during }) => {
+    fs.writeFileSync(configPath, PLAIN);
+    const { finish } = save();
+    during();
+    expect(read()).not.toBe(PLAIN);
+    const { warnings } = finish();
+    expect(warnings).toEqual([]);
+    expect(YAML.parse(read()).metadata.at(-1)).toMatchObject({ name: "dob" });
+  });
 
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "is not added to a file it cannot write, and the lines are given (skipped as root)",

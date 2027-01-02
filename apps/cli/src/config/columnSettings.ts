@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { isSeq } from "yaml";
+import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { describeConfigSchemaError } from "@alcove/party-files/configDocument";
 import {
@@ -11,6 +12,7 @@ import {
 import { withAdded } from "@alcove/standardization/columnSettingsToSave";
 import type { Document } from "yaml";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ColumnSettingsAdded } from "@alcove/standardization/columnSettingsToSave";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 
@@ -31,17 +33,19 @@ const ANCHOR_REFUSAL =
  * removed ({@link removeInferredSectionsHint}). Every other line stays as it
  * is ({@link editConfigInPlace}).
  *
- * `stated` is what the file stated of the two when the run read it, which is
- * what `added` was chosen for.
+ * `stated` is what the file stated of the two when the run read it, and
+ * `statedTerms` its `linkage_terms` then: `added` was chosen for those columns,
+ * that cleaning, and those linkage fields and keys.
  *
- * @throws {UsageError} where the file cannot be written, states other columns
- *   or cleaning than `stated`, or would not load with the additions; it is
- *   left unchanged.
+ * @throws {UsageError} where the file cannot be written, states other linkage
+ *   fields or keys than `statedTerms` or other columns or cleaning than
+ *   `stated`, or would not load with the additions; it is left unchanged.
  */
 export function persistColumnSettings(
   configPath: string,
   added: ColumnSettingsAdded,
   stated: StatedColumnSettings,
+  statedTerms: LinkageTerms | undefined,
 ): void {
   const { add, entries } = added;
   const adds = BLOCKS.filter((block) => add[block] !== undefined);
@@ -80,6 +84,10 @@ export function persistColumnSettings(
   }
   const expected = withAdded(stated, added);
   if (
+    !isDeepStrictEqual(
+      fieldsAndKeys(edited.linkageTerms),
+      fieldsAndKeys(statedTerms),
+    ) ||
     !BLOCKS.every((block) =>
       isDeepStrictEqual(asWritten(edited[block]), asWritten(expected[block])),
     )
@@ -106,9 +114,18 @@ function appendEntries(
 const changedSinceRead = (configPath: string) =>
   configFileRefusal(
     configPath,
-    "has other columns or cleaning than when this run read it; it was left " +
-      "unchanged.",
+    "has other terms, columns, or cleaning than when this run read it; it was " +
+      "left unchanged.",
   );
+
+/** The linkage fields and keys of `terms`, the fields sorted by name since
+ * their order means nothing ({@link partnerBoundTerms}). A run writes other
+ * parts of `linkage_terms` itself. */
+function fieldsAndKeys(terms: LinkageTerms | undefined): unknown {
+  if (terms === undefined) return undefined;
+  const { linkageFields, linkageKeys } = partnerBoundTerms(terms);
+  return asWritten({ linkageFields, linkageKeys });
+}
 
 /** `block` without the keys that hold `undefined`, which no file states. */
 const asWritten = (block: object | undefined): unknown =>

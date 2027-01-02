@@ -2697,11 +2697,15 @@ treats it as follows:
   key matches on from the same column, of the same type, with the same cleaning
   and to the same values, and would label the rows alike; where, beside an
   authored `standardization`, its dates show their layout
-  ([Saving the cleaning of dates](#saving-the-cleaning-of-dates)); and where a
-  field of the column's own type, agreed later, would be read as it is without
-  the entry. The last excludes an `ssn` column read for an `ssn4` field beside
-  an authored `standardization`, where an `ssn` field agreed later would be
-  matched on uncleaned. The run adds all the columns it found or none.
+  ([Saving the cleaning of dates](#saving-the-cleaning-of-dates)); and, where no
+  key reads a field of the column's own type yet, where such a field, agreed
+  later, would be read as it is without the entry. The last excludes an `ssn`
+  column read for an `ssn4` field beside an authored `standardization`, where no
+  key reads an `ssn` field and one agreed later would be matched on uncleaned.
+  It does not cover a second field of a type a key already reads: that limit is
+  stated after this list, in the paragraph that begins "A second field of a type
+  that a saved transformation already covers". The run adds all the columns it
+  found or none.
 - A saved `metadata` leaves out every such column, or, under
   `include_own_columns: all`, lists it with `role: payload` and
   `is_payload: false`. It does so only where the next run over the same input
@@ -2719,6 +2723,10 @@ treats it as follows:
   same, no `metadata` is saved.
 - A `standardization` is saved only where the `metadata` beside it, authored or
   saved, lists no such column. Otherwise a later run cleans by the defaults.
+
+Where the file system reports a failure after the configuration has been
+replaced, the run says that the columns could not be saved although they are in
+the file.
 
 A quick exchange under `--save` applies these rules as under
 `include_own_columns: all`, so the `metadata` it writes lists every column of

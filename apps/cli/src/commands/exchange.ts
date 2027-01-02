@@ -1168,6 +1168,7 @@ async function runConfiguredExchange(
         onExchangeSucceeded: (result) =>
           saveRunColumns({
             configPath: options.configFile,
+            statedTerms: exchangeDataSpec.linkageTerms,
             prepared,
             result,
             writeLine: writeOutcomeLine,

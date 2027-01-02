@@ -14,6 +14,7 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 import type {
@@ -58,7 +59,9 @@ type RunColumns = Pick<
  * ones it has for each column found by name. Which column each saved field is
  * read from is written through `writeLine`. What is not saved, and why, is
  * written there and on `eventStream` ({@link reportCleaningNotSaved}), for a
- * column found by name with the lines that add it.
+ * column found by name with the lines that add it. `statedTerms` are the
+ * `linkage_terms` the run read from that file: nothing is saved where the file
+ * no longer states their linkage fields and keys.
  *
  * Nothing is saved or written where the configuration leaves nothing to add.
  * Where `result` says that nothing matched, which a wrong column can cause,
@@ -72,13 +75,15 @@ type RunColumns = Pick<
  */
 export function saveRunColumns(params: {
   configPath: string;
+  statedTerms: LinkageTerms | undefined;
   prepared: RunColumns;
   result: ResultDelivery;
   writeLine: (line: string) => void;
   eventStream: WarningStream;
   log: { warn: (message: string) => void };
 }): void {
-  const { configPath, prepared, result, writeLine, eventStream, log } = params;
+  const { configPath, statedTerms, prepared, result } = params;
+  const { writeLine, eventStream, log } = params;
   const used = prepared.columnSettingsUsed;
   if (
     used === undefined ||
@@ -110,7 +115,12 @@ export function saveRunColumns(params: {
   let { foundNotAdded } = saves;
   if (!matchedNothing && blocks.length > 0)
     try {
-      persistColumnSettings(configPath, { add, entries }, used.stated);
+      persistColumnSettings(
+        configPath,
+        { add, entries },
+        used.stated,
+        statedTerms,
+      );
       // Entries alone settle the found fields, and a block every field.
       const fields = matchedFieldsWithColumns(
         prepared.linkageTerms,
