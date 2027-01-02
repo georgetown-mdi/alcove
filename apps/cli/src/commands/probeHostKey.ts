@@ -13,12 +13,14 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
+import type { NothingSharedDiagnosis } from "../connection/sftpNegotiationFailure";
 import type { PeerIdentificationDiagnosis } from "../connection/sftpPeerIdentification";
 
 import { channelFromURL } from "../connectionFromUrl";
 import { SSH2SFTPClientAdapter } from "../connection/ssh2SftpAdapter";
-import { markRemedyContext } from "../failureRemedy";
+import { markRemedyContext, markRemedyForRun } from "../failureRemedy";
 import { HOST_KEY_PROBE_DIALS_ONCE } from "../hostKeyTrust";
+import { nothingSharedDiagnosisOf } from "../connection/sftpNegotiationFailure";
 import { peerIdentificationDiagnosisOf } from "../connection/sftpPeerIdentification";
 import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
@@ -93,9 +95,11 @@ export function builder(cmd: Argv): Argv {
         "print one line of machine-readable JSON " +
         '({"fingerprint":"SHA256:...","key_type":"..."}) on stdout instead ' +
         "of the human-readable summary. A dial that failed because something " +
-        "other than an SSH server answered the port, or the server refused " +
-        "the connection, prints a diagnosis line " +
-        '({"diagnosis":"non_ssh"|"closed_unanswered"|"connections_refused", ' +
+        "other than an SSH server answered the port, the server refused the " +
+        "connection, or the server shares no key exchange method or no host " +
+        "key type with Alcove, prints a diagnosis line " +
+        '({"diagnosis":"non_ssh"|"closed_unanswered"|"connections_refused"|' +
+        '"no_shared_key_exchange"|"no_shared_host_key_type", ' +
         "...}) on stdout before exiting 69, so a caller that discards stderr " +
         "still gets the cause",
     });
@@ -193,10 +197,35 @@ function probeJsonLine(presented: PresentedHostKey): string {
   });
 }
 
+/** Why a dial reached the port and read no host key. */
+type ProbeDiagnosis = PeerIdentificationDiagnosis | NothingSharedDiagnosis;
+
+/** The `diagnosis` values the `--json` line can hold. The console admits this
+ * list alone (`parseProbeDiagnosis` in apps/console/src/jobs/sftpProbe.ts). */
+const PROBE_DIAGNOSIS_VALUES: Readonly<Record<ProbeDiagnosis["kind"], string>> =
+  {
+    "non-ssh": "non_ssh",
+    "closed-unanswered": "closed_unanswered",
+    "connections-refused": "connections_refused",
+    "no-shared-key-exchange": "no_shared_key_exchange",
+    "no-shared-host-key-type": "no_shared_host_key_type",
+  };
+
+/** The diagnosis of a failed dial, or undefined. The peer's own answer is read
+ * first: the words a negotiation failure is known by can stand in its excerpt. */
+function probeDiagnosisOf(err: unknown): ProbeDiagnosis | undefined {
+  return peerIdentificationDiagnosisOf(err) ?? nothingSharedDiagnosisOf(err);
+}
+
+/** The next step beneath a dial that shared no host key type with the server:
+ * both types are in Alcove's offer on every supported crypto provider. */
+const NO_SHARED_HOST_KEY_TYPE_STEP =
+  "Ask the server's administrator to add an ECDSA or RSA host key.";
+
 /**
- * The single stdout line the `--json` form emits for a dial that died before
- * the peer identified itself: the classification and, for a peer that answered
- * with something, the shape and the first bytes it sent. `diagnosis` is the
+ * The single stdout line the `--json` form emits for a dial that reached the
+ * port and read no host key: the classification and, for a peer that answered
+ * with something other than SSH, the shape and the first bytes it sent. `diagnosis` is the
  * discriminant key -- the success line never includes it, so the two shapes
  * are never read for one another.
  *
@@ -211,23 +240,13 @@ function probeJsonLine(presented: PresentedHostKey): string {
  *
  * @internal exported for testing
  */
-export function probeDiagnosisJsonLine(
-  diagnosis: PeerIdentificationDiagnosis,
-): string {
-  return asciiSafeJsonLine(
-    diagnosis.kind === "non-ssh"
-      ? {
-          diagnosis: "non_ssh",
-          shape: diagnosis.shape,
-          excerpt: diagnosis.excerpt,
-        }
-      : {
-          diagnosis:
-            diagnosis.kind === "closed-unanswered"
-              ? "closed_unanswered"
-              : "connections_refused",
-        },
-  );
+export function probeDiagnosisJsonLine(diagnosis: ProbeDiagnosis): string {
+  return asciiSafeJsonLine({
+    diagnosis: PROBE_DIAGNOSIS_VALUES[diagnosis.kind],
+    ...(diagnosis.kind === "non-ssh"
+      ? { shape: diagnosis.shape, excerpt: diagnosis.excerpt }
+      : {}),
+  });
 }
 
 /** The human-readable summary, mirroring the trust-prompt copy in
@@ -314,17 +333,20 @@ export async function handler(argv: Arguments): Promise<void> {
         json,
         verbosity: (argv["verbose"] as number | undefined) ?? 0,
       }).catch((err: unknown) => {
-        // The dial's own diagnosis of a peer that never identified itself goes
-        // to stdout on the --json path, where the exit-69 result would
-        // otherwise be indistinguishable from an unreachable host: a machine
-        // consumer discards stderr because it can hold server-controlled
-        // bytes. The human path reads it off the rendered cause chain.
-        const diagnosis = json ? peerIdentificationDiagnosisOf(err) : undefined;
-        if (diagnosis !== undefined)
+        // The dial's own diagnosis goes to stdout on the --json path, where the
+        // exit-69 result would otherwise be indistinguishable from an
+        // unreachable host: a machine consumer discards stderr because it can
+        // hold server-controlled bytes. The human path reads it off the
+        // rendered cause chain.
+        const diagnosis = probeDiagnosisOf(err);
+        if (json && diagnosis !== undefined)
           console.log(probeDiagnosisJsonLine(diagnosis));
-        throw markRemedyContext(unreachableOnce(err), {
+        const failure = markRemedyContext(unreachableOnce(err), {
           sftpSettings: "host-key-probe",
         });
+        throw diagnosis?.kind === "no-shared-host-key-type"
+          ? markRemedyForRun(failure, NO_SHARED_HOST_KEY_TYPE_STEP)
+          : failure;
       });
       // The --json line is the command's sole result, so it goes to stdout via
       // console.log (like `alcove signing fingerprint`), keeping a

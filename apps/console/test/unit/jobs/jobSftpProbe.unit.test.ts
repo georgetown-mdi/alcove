@@ -202,6 +202,45 @@ describe("parseProbeDiagnosis re-validates the exit-69 diagnosis line", () => {
     ).toEqual({ kind: "connectionsRefused" });
   });
 
+  test.each([
+    ["no_shared_key_exchange", "noSharedKeyExchange"],
+    ["no_shared_host_key_type", "noSharedHostKeyType"],
+  ])(
+    "a %s line parses to its kind, with nothing else from it",
+    (diagnosis, kind) => {
+      expect(
+        parseProbeDiagnosis(JSON.stringify({ diagnosis, excerpt: "anything" })),
+      ).toEqual({ kind });
+    },
+  );
+
+  // apps/console must not import apps/cli, so the CLI's own declaration is read
+  // for the values its line can hold.
+  test("every diagnosis value the CLI declares is admitted", () => {
+    const source = fs.readFileSync(
+      path.join(REPO_ROOT, "apps", "cli", "src", "commands", "probeHostKey.ts"),
+      "utf8",
+    );
+    const declared = /PROBE_DIAGNOSIS_VALUES[^{]*\{([^}]*)\}/.exec(source)?.[1];
+    const values = Array.from(
+      (declared ?? "").matchAll(/"[a-z-]+":\s*"([a-z_]+)"/g),
+      (match) => match[1],
+    );
+    const admitted = values.map(
+      (diagnosis) =>
+        parseProbeDiagnosis(
+          JSON.stringify({ diagnosis, shape: "http", excerpt: "x" }),
+        )?.kind,
+    );
+    expect(admitted).toEqual([
+      "nonSsh",
+      "closedUnanswered",
+      "connectionsRefused",
+      "noSharedKeyExchange",
+      "noSharedHostKeyType",
+    ]);
+  });
+
   test("a non-SSH line includes the shape and the excerpt", () => {
     expect(
       parseProbeDiagnosis(

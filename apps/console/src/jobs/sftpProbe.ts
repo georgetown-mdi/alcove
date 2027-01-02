@@ -17,7 +17,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * the CLI's probe verifier refuses before authenticating.
  *
  * A dial that reached the port and read no host key holds the child's own
- * diagnosis of what answered instead, crossing STRUCTURALLY (a closed
+ * diagnosis of why, crossing STRUCTURALLY (a closed
  * vocabulary plus a bounded, escaped excerpt) rather than as forwarded
  * stderr.
  *
@@ -105,6 +105,8 @@ type SftpPeerAnswerShape = "http" | "tls-alert" | "unrecognized";
  *   sent nothing.
  * - `connectionsRefused`: the peer sent OpenSSH's refusal line in place of an
  *   identification.
+ * - `noSharedKeyExchange`, `noSharedHostKeyType`: an SSH server answered, and
+ *   shares no key exchange method, or no host key type, with the CLI.
  *
  * Absent on an `unreachable` the child could not diagnose -- a refused
  * connection, an unresolvable name, a peer that stalled.
@@ -112,7 +114,17 @@ type SftpPeerAnswerShape = "http" | "tls-alert" | "unrecognized";
 type SftpProbeDiagnosis =
   | { kind: "nonSsh"; shape: SftpPeerAnswerShape; excerpt: string }
   | { kind: "closedUnanswered" }
-  | { kind: "connectionsRefused" };
+  | { kind: "connectionsRefused" }
+  | { kind: "noSharedKeyExchange" }
+  | { kind: "noSharedHostKeyType" };
+
+/** The CLI's `diagnosis` values that hold no other field. */
+const BARE_DIAGNOSES: ReadonlyMap<unknown, SftpProbeDiagnosis> = new Map([
+  ["closed_unanswered", { kind: "closedUnanswered" }],
+  ["connections_refused", { kind: "connectionsRefused" }],
+  ["no_shared_key_exchange", { kind: "noSharedKeyExchange" }],
+  ["no_shared_host_key_type", { kind: "noSharedHostKeyType" }],
+]);
 
 /**
  * The reconciled outcome of a probe attempt:
@@ -161,7 +173,7 @@ export function reconcileProbeExit(
  * Parse and re-validate the diagnosis line the `--json` form emits on the
  * exit-69 path, or undefined when the child emitted none or emitted one
  * this boundary does not accept. Every field is checked here: the
- * discriminant against a closed three-value vocabulary, the shape against
+ * discriminant against a closed five-value vocabulary, the shape against
  * the closed shape set, and the excerpt -- bytes an untrusted party chose
  * -- ESCAPED and capped before it is retained.
  *
@@ -186,10 +198,8 @@ export function parseProbeDiagnosis(
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
     return undefined;
   const record = parsed as Record<string, unknown>;
-  if (record["diagnosis"] === "closed_unanswered")
-    return { kind: "closedUnanswered" };
-  if (record["diagnosis"] === "connections_refused")
-    return { kind: "connectionsRefused" };
+  const bare = BARE_DIAGNOSES.get(record["diagnosis"]);
+  if (bare !== undefined) return bare;
   if (record["diagnosis"] !== "non_ssh") return undefined;
   const shape = record["shape"];
   const excerpt = record["excerpt"];

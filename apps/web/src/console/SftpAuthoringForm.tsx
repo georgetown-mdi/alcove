@@ -963,6 +963,21 @@ export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
         "address is the usual cause. Ask whoever administers the server " +
         "whether this machine may reach the SFTP port.",
     );
+  if (answer.kind === "noSharedKeyExchange")
+    return spokenAsShown(
+      "The server answered, so the address is right. It shares no key " +
+        "exchange method with Alcove, so its fingerprint could not be read. " +
+        "Ask whoever administers the server to enable ecdh-sha2-nistp256 or " +
+        "diffie-hellman-group14-sha256. An exchange cannot connect to this " +
+        "server until then.",
+    );
+  if (answer.kind === "noSharedHostKeyType")
+    return spokenAsShown(
+      "The server answered, so the address is right. It shares no host key " +
+        "type with Alcove, so its fingerprint could not be read. Ask whoever " +
+        "administers the server to add an ECDSA or RSA host key. An exchange " +
+        "cannot connect to this server until then.",
+    );
   return {
     ...spokenAsShown(
       `${PROBE_PEER_ANSWER_SHAPE_COPY[answer.shape]} Check that the address ` +

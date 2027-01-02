@@ -279,7 +279,8 @@ export type ProbePeerAnswerShape = "http" | "tls-alert" | "unrecognized";
  * What answered the port on a probe that reached it and read no host key: the
  * peer sent bytes that are not an SSH identification string (with the shape and
  * an excerpt of what it sent), it accepted the connection and closed it
- * having sent nothing, or it sent OpenSSH's refusal line.
+ * having sent nothing, it sent OpenSSH's refusal line, or it is an SSH server
+ * that shares no key exchange method, or no host key type, with the CLI.
  *
  * `excerpt` is a fragment somebody else chose. It arrives already escaped by the
  * console -- the display sink for those bytes is on the server side of this
@@ -290,7 +291,17 @@ export type ProbePeerAnswerShape = "http" | "tls-alert" | "unrecognized";
 export type ProbePeerAnswer =
   | { kind: "nonSsh"; shape: ProbePeerAnswerShape; excerpt: string }
   | { kind: "closedUnanswered" }
-  | { kind: "connectionsRefused" };
+  | { kind: "connectionsRefused" }
+  | { kind: "noSharedKeyExchange" }
+  | { kind: "noSharedHostKeyType" };
+
+/** The `peerAnswer` values that hold no other field. */
+const BARE_PEER_ANSWERS: ReadonlyMap<unknown, ProbePeerAnswer> = new Map([
+  ["closedUnanswered", { kind: "closedUnanswered" }],
+  ["connectionsRefused", { kind: "connectionsRefused" }],
+  ["noSharedKeyExchange", { kind: "noSharedKeyExchange" }],
+  ["noSharedHostKeyType", { kind: "noSharedHostKeyType" }],
+]);
 
 /** Read the probe-outcome body defensively: re-check the fingerprint against the
  * canonical regex client-side (the console is trusted, but a malformed body
@@ -368,9 +379,8 @@ function probePeerAnswerOf(
   body: Record<string, unknown>,
 ): ProbePeerAnswer | undefined {
   const peerAnswer = body.peerAnswer;
-  if (peerAnswer === "closedUnanswered") return { kind: "closedUnanswered" };
-  if (peerAnswer === "connectionsRefused")
-    return { kind: "connectionsRefused" };
+  const bare = BARE_PEER_ANSWERS.get(peerAnswer);
+  if (bare !== undefined) return bare;
   if (peerAnswer !== "nonSsh") return undefined;
   const shape = body.peerAnswerShape;
   const excerpt = body.peerAnswerExcerpt;

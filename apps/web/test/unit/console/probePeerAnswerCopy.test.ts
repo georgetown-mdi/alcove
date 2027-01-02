@@ -88,6 +88,32 @@ describe("the probe's peer-answer copy names what answered", () => {
     });
   });
 
+  test.each([
+    {
+      kind: "noSharedKeyExchange",
+      shares: "It shares no key exchange method with Alcove",
+      ask:
+        "Ask whoever administers the server to enable ecdh-sha2-nistp256 or " +
+        "diffie-hellman-group14-sha256.",
+    },
+    {
+      kind: "noSharedHostKeyType",
+      shares: "It shares no host key type with Alcove",
+      ask: "Ask whoever administers the server to add an ECDSA or RSA host key.",
+    },
+  ] as const)(
+    "a server with nothing in common ($kind) says the address is right and what to ask for",
+    ({ kind, shares, ask }) => {
+      const copy = probePeerAnswerCopy({ kind });
+      expect(copy.message).toContain("the address is right");
+      expect(copy.message).toContain(shares);
+      expect(copy.message).toContain(ask);
+      expect(copy.message).not.toContain("Check the address");
+      expect(copy.spoken).toBe(copy.message);
+      expect(copy.peerExcerpt).toBeUndefined();
+    },
+  );
+
   test("the excerpt stays verbatim, so an already-escaped fragment is neither escaped twice nor shortened again", () => {
     // The console escapes the peer's bytes at its own boundary and caps them
     // there; escaping again would double every backslash it wrote, and clipping

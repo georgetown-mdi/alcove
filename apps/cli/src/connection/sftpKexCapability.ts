@@ -19,6 +19,8 @@ import type {
   SshKeyExchangePrimitive,
 } from "@alcove/failure-causes/failureCause";
 
+import { KEX_NEGOTIATION_FAILURE_FRAGMENT } from "./sftpNegotiationFailure";
+
 /**
  * A key-agreement primitive an SSH key-exchange algorithm can be built on,
  * paired with the way to find out whether this process can perform it and the
@@ -108,16 +110,6 @@ export function unavailableKexPrimitives(): readonly KexPrimitive[] {
     detectUnavailableKexPrimitives(KEX_PRIMITIVES));
 }
 
-/**
- * The fragment ssh2 raises when key-exchange negotiation finds nothing in
- * common, reached through ssh2-sftp-client's `getConnection:` wrapper: ssh2's
- * structured `level: "handshake"` does not survive that wrapper (measured),
- * so the message text is what there is to match on. A reworded message degrades
- * to a missing diagnostic rather than a wrong one: an unmatched rejection
- * passes through untouched.
- */
-const KEX_NEGOTIATION_FAILURE_FRAGMENT = "no matching key exchange algorithm";
-
 // Identified by type rather than recognized by its text: this diagnostic
 // REPLACES ssh2's message and keeps it one cause link down, so a downstream
 // classifier -- the connection-per-poll cycle-start re-dial, which sees what
@@ -132,6 +124,8 @@ class UnperformableKexNegotiationError extends Error {
   }
 }
 
+// A reworded message degrades to a missing diagnostic rather than a wrong one:
+// an unmatched rejection passes through untouched.
 const hasNegotiationFailureFragment = (error: unknown): boolean =>
   error instanceof Error &&
   error.message.includes(KEX_NEGOTIATION_FAILURE_FRAGMENT);

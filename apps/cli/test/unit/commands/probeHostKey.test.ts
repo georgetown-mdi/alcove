@@ -1,4 +1,6 @@
-import { describe, expect, test } from "vitest";
+import net from "node:net";
+
+import { describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import { UsageError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -454,6 +456,162 @@ describe("both routes hold the producer's excerpt as it stands", () => {
     expect(rendered).toContain(
       `first bytes the peer sent; PEM private-key blocks replaced: ${sanitizeForDisplay(PRODUCED_EXCERPT)}`,
     );
+  });
+});
+
+const SSH_MSG_DISCONNECT = 1;
+const SSH_MSG_KEXINIT = 20;
+
+const uint32 = (value: number): Buffer => {
+  const encoded = Buffer.alloc(4);
+  encoded.writeUInt32BE(value);
+  return encoded;
+};
+
+const sshString = (text: string): Buffer =>
+  Buffer.concat([uint32(Buffer.byteLength(text)), Buffer.from(text)]);
+
+/** An unencrypted SSH binary packet (RFC 4253 6). */
+function sshPacket(payload: Buffer): Buffer {
+  const block = 8 - ((payload.length + 5) % 8);
+  const padding = Buffer.alloc(block < 4 ? block + 8 : block);
+  return Buffer.concat([
+    uint32(payload.length + padding.length + 1),
+    Buffer.from([padding.length]),
+    payload,
+    padding,
+  ]);
+}
+
+/** The SSH_MSG_KEXINIT of a server with these two lists and otherwise
+ * algorithms ssh2 offers. Written here so that the host key type can be one
+ * ssh2 does not have. */
+const kexinit = (kex: string, hostKeyType: string): Buffer =>
+  Buffer.concat([
+    Buffer.from([SSH_MSG_KEXINIT]),
+    Buffer.alloc(16),
+    ...[
+      kex,
+      hostKeyType,
+      "aes128-ctr",
+      "aes128-ctr",
+      "hmac-sha2-256",
+      "hmac-sha2-256",
+      "none",
+      "none",
+      "",
+      "",
+    ].map(sshString),
+    Buffer.from([0]),
+    uint32(0),
+  ]);
+
+const disconnect = (description: string): Buffer =>
+  Buffer.concat([
+    Buffer.from([SSH_MSG_DISCONNECT]),
+    uint32(3),
+    sshString(description),
+    sshString(""),
+  ]);
+
+/** Run the whole command, real SSH library included, against a server that
+ * identifies itself and answers with `payload`. */
+async function probeServerAnswering(
+  payload: Buffer,
+  json: boolean,
+): Promise<{ stdout: unknown[][]; stderr: string }> {
+  const server = net.createServer((socket) => {
+    socket.on("error", () => {});
+    socket.write("SSH-2.0-test\r\n");
+    socket.once("data", () => socket.write(sshPacket(payload)));
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  const { port } = server.address() as net.AddressInfo;
+  const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+  const stdio = captureStdio();
+  const exit = captureProcessExit();
+  try {
+    await expect(
+      probeHostKeyHandler({
+        _: [],
+        $0: "alcove",
+        "sftp-url": `sftp://127.0.0.1:${port}`,
+        "connect-timeout": "5s",
+        "log-level": "info",
+        json,
+      } as unknown as Arguments),
+    ).rejects.toThrow("exit:69");
+    return {
+      stdout: [...stdout.mock.calls],
+      stderr: stdio.stderrWrites.join(""),
+    };
+  } finally {
+    stdio.restore();
+    exit.mockRestore();
+    stdout.mockRestore();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+describe("a server that shares no algorithm with Alcove", () => {
+  const SHARED_KEX = "ecdh-sha2-nistp256";
+  const SHARED_HOST_KEY_TYPE = "ecdsa-sha2-nistp256";
+  const HOST_KEY_STEP =
+    "Ask the server's administrator to add an ECDSA or RSA host key.";
+
+  test.each([
+    {
+      value: "no_shared_key_exchange",
+      answer: kexinit("diffie-hellman-group1-sha1", SHARED_HOST_KEY_TYPE),
+    },
+    {
+      value: "no_shared_host_key_type",
+      answer: kexinit(SHARED_KEX, "ssh-ed448"),
+    },
+  ])(
+    "--json prints $value alone on stdout and exits 69",
+    async ({ value, answer }) => {
+      const { stdout } = await probeServerAnswering(answer, true);
+      expect(stdout).toEqual([[`{"diagnosis":"${value}"}`]]);
+    },
+  );
+
+  test("without --json, no shared host key type ends with what to ask for", async () => {
+    const { stdout, stderr } = await probeServerAnswering(
+      kexinit(SHARED_KEX, "ssh-ed448"),
+      false,
+    );
+    expect(stdout).toEqual([]);
+    expect(stderr).toContain("no matching host key format");
+    expect(stderr.trimEnd().endsWith(`\n${HOST_KEY_STEP}`)).toBe(true);
+  });
+
+  test("without --json, no shared key exchange takes no host key step", async () => {
+    const { stdout, stderr } = await probeServerAnswering(
+      kexinit("diffie-hellman-group1-sha1", SHARED_HOST_KEY_TYPE),
+      false,
+    );
+    expect(stdout).toEqual([]);
+    expect(stderr).toContain("no matching key exchange algorithm");
+    expect(stderr).not.toContain(HOST_KEY_STEP);
+  });
+
+  test("a server that writes the library's words chooses the value and no text", async () => {
+    const { stdout } = await probeServerAnswering(
+      disconnect("no matching host key format -- SERVER TEXT"),
+      true,
+    );
+    expect(stdout).toEqual([['{"diagnosis":"no_shared_host_key_type"}']]);
+  });
+
+  test("any other failure after the server answered prints no line", async () => {
+    const { stdout } = await probeServerAnswering(
+      disconnect("SERVER TEXT"),
+      true,
+    );
+    expect(stdout).toEqual([]);
   });
 });
 
