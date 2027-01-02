@@ -869,7 +869,9 @@ export type FailureCause =
        * finished. A partner that ended its run, one whose process or page
        * ended, and a lost network can all close it, so the cause names none of
        * them. Through the WebSocket relay, a partner's socket that ended
-       * without a normal close has the `relay-connection-failed` cause instead.
+       * without a normal close has the `relay-connection-failed` cause
+       * instead, or either one where this side was sending as the connection
+       * closed: a failed send does not wait for the close code.
        */
       readonly kind: "partner-connection-closed";
     }

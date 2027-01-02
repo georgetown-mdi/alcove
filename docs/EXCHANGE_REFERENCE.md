@@ -148,7 +148,7 @@ linkage_terms:
 *Required:* yes  
 *Consistency:* soft
 
-Date these linkage terms were last modified. A mismatch does not stop a run. Every run until the dates agree says that one party may have a stale copy: the command line in its log, the web app and the console as information on the run's page, and a scheduled web run in the diagnostic log.
+Date these linkage terms were last modified. A mismatch does not stop a run. Every run until the dates agree says that one party may have an older copy: the command line in its log, the web app and the console as information on the run's page, and a scheduled web run in the diagnostic log.
 
 ### `linkage_terms.algorithm`
 
