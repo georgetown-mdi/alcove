@@ -76,7 +76,7 @@ These steps show that the image on this computer is the one a named release publ
 
    The command prints a list. Each digest in it is `sha256:` and 64 characters.
 
-2. Find the release's digest. On the [releases page](https://github.com/georgetown-mdi/alcove/releases), open the release that `latest` names. Until Alcove's first final release, that is the newest one whose name begins with "Alcove v", such as "Alcove v0.9.0-beta.3". After that, it is the newest of them not marked "Pre-release".
+2. Find the release's digest. On the [releases page](https://github.com/georgetown-mdi/alcove/releases), open the release that `latest` names. Until Alcove's first final release, that is the newest one whose name begins with "Alcove v", such as "Alcove v0.9.0-beta.3". After that, it is the one marked "Latest".
 
    In the release's notes, under the heading that begins "Container images", find the line that begins with the version alone, such as `0.9.0-beta.3`. The digest on that line must be in the list from step 1.
 
@@ -95,7 +95,11 @@ These steps show that the image on this computer is the one a named release publ
 
    The signature is good when the command prints `The cosign claims were validated`.
 
-If no release's notes have a digest from your list, or the signature check fails, do not run the image. Check that `cosign version` shows 2.6.3 or later, pull the image again, and repeat the steps. If the result is the same, report it as the [security policy](../../SECURITY.md) describes.
+If no release's notes have a digest from your list, do not run the image yet. A new release's image is out before its notes are, so pull the image again the next day and repeat the steps.
+
+If the signature check fails, do not run the image. Check that `cosign version` shows 2.6.3 or later, pull the image again, and repeat the steps.
+
+If the result is the same, report it as the [security policy](../../SECURITY.md) describes.
 
 What each argument pins, and how to check an image without internet access: [Verifying a Release](../../docs/VERIFYING_A_RELEASE.md#container-image).
 

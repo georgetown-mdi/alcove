@@ -29,7 +29,7 @@ Each registry also holds the image's build provenance attestation beside its sig
 
 Each release image is also signed with Cosign, keylessly through Sigstore. The signature includes a short-lived certificate Fulcio issued against the release workflow's OIDC identity, and it is recorded in Rekor's public transparency log. There is no project-held signing key and no public key to fetch: what a verifier pins is the workflow that produced the signature ([cosign-keyless-signing.md](notes/cosign-keyless-signing.md)).
 
-To verify the image you pulled, put its digest from the release notes in place of the tag, as in `docker.io/gumdi/alcove@sha256:...`: a tag names whatever image the registry has under it when the command runs. Run either command; they differ only in the registry they name:
+To verify the image you pulled, put its digest from the release notes in place of the tag, as in `docker.io/gumdi/alcove@sha256:...`: a tag names whatever image the registry has under it when the command runs. Both commands below are written with a tag: put the digest there before you run one. They differ only in the registry they name:
 
 ```sh
 cosign verify \
@@ -115,11 +115,11 @@ cosign verify-attestation \
 
 Once each release run completes, the [release verification](RELEASES.md#the-release-verification) runs this command on each image on both registries, with the exact identity of that release's tag in place of the pattern, followed by the `cosign verify` command on the same digest. A failure there opens an issue and leaves the release published. On v0.9.0-beta.2, the first release to push the attestation to the registries, both commands passed for all three images on both registries.
 
-**In GitHub's attestation store.** Verify by digest:
+**In GitHub's attestation store.** Verify by digest, putting the digest from the release notes in place of `sha256:...`. It must be in the list `docker inspect` prints:
 
 ```sh
 docker pull ghcr.io/georgetown-mdi/alcove:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove:X.Y.Z
+docker inspect --format '{{json .RepoDigests}}' ghcr.io/georgetown-mdi/alcove:X.Y.Z
 gh attestation verify oci://ghcr.io/georgetown-mdi/alcove@sha256:... \
   --repo georgetown-mdi/alcove \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
@@ -150,21 +150,21 @@ What the attestation is and is not evidence of, for an agency assessment, is in 
 
 The SFTP relay's image, which an SFTP server's operator runs in front of that server ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy)), is published at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, with its signature on each registry. Its tags follow the default image's: `X.Y.Z`, `X.Y` and `latest`. The release workflow signs it under the same identity and attests it the same way as the Alcove images, so the commands above verify it with only the reference changed.
 
-Read the digest of the image you pulled, and compare it against the value in the release notes:
+Print the digests of the image you pulled. The digest in the release notes must be in the list printed:
 
 ```sh
 docker pull docker.io/gumdi/alcove-sftp-relay:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' docker.io/gumdi/alcove-sftp-relay:X.Y.Z
+docker inspect --format '{{json .RepoDigests}}' docker.io/gumdi/alcove-sftp-relay:X.Y.Z
 ```
 
 or, for an image pulled from ghcr.io:
 
 ```sh
 docker pull ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
+docker inspect --format '{{json .RepoDigests}}' ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
 ```
 
-Verify its signature with either command, with both `--certificate-` arguments as above; they differ only in the registry they name:
+Verify its signature with either command, with that digest in place of the tag and both `--certificate-` arguments as above; they differ only in the registry they name:
 
 ```sh
 cosign verify \
