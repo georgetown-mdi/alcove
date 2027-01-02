@@ -17,6 +17,15 @@ export const BROWSER_HOST_KEY_MISMATCH_GUIDANCE =
   "accept it. If the server's administrator confirms the change, enter the " +
   "new fingerprint in the SFTP connection, then run the exchange again.";
 
+/** What a person who entered the relay for this exchange is told beside a
+ * server's fingerprint: the relay may lead to a server other than `host`. */
+export function enteredRelayCheck(host: string): string {
+  return (
+    "You entered your own SFTP relay. Check that it leads to " +
+    `${sanitizeForDisplay(host)}.`
+  );
+}
+
 /** The most fingerprints a failure names; a connection can hold more. */
 const MAX_NAMED_FINGERPRINTS = 3;
 
@@ -45,8 +54,12 @@ export function isBrowserHostKeyMismatch(
 }
 
 /** What a one-off run's alert says of `error`, a host-key mismatch refusal:
- * both sides of the comparison, then the recovery step. */
-export function browserHostKeyMismatchMessage(error: unknown): string {
+ * both sides of the comparison, the relay to check where the person entered one
+ * to reach `enteredRelayHost`, then the recovery step. */
+export function browserHostKeyMismatchMessage(
+  error: unknown,
+  enteredRelayHost?: string,
+): string {
   const cause = failureCauseOf(error);
   const expected = changedHostKeyOf(error)?.pinned ?? [];
   const presented =
@@ -61,6 +74,9 @@ export function browserHostKeyMismatchMessage(error: unknown): string {
     `The SFTP server presented ${presented}, ${comparison}. This run stopped ` +
     "without accepting it. The change may be a planned one or an attack, and " +
     "only the server's administrator can say which. " +
+    (enteredRelayHost === undefined
+      ? ""
+      : `${enteredRelayCheck(enteredRelayHost)} `) +
     BROWSER_HOST_KEY_MISMATCH_GUIDANCE
   );
 }

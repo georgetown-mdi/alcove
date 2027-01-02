@@ -3,13 +3,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   parseSftpRelayUrl,
   readSftpRelaySetting,
-  sftpRelayForExchange,
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
 
 const STORAGE_KEY = "alcove-own-sftp-relay";
 const OWN = "wss://relay.agency.example/sftp";
-const PARTNER = "wss://sftp.partner.example/sftp";
 
 /** A localStorage stand-in over a Map, returned so a test reads what was
  * written. */
@@ -97,11 +95,10 @@ describe("the stored SFTP relay", () => {
     expect(values.has(STORAGE_KEY)).toBe(false);
   });
 
-  test("a padded url placed in storage is unreadable and selects no url", () => {
+  test("a padded url placed in storage is unreadable", () => {
     const values = stubStorage();
     values.set(STORAGE_KEY, JSON.stringify({ version: 1, url: ` ${OWN} ` }));
     expect(readSftpRelaySetting()).toEqual({ kind: "unreadable" });
-    expect(sftpRelayForExchange(PARTNER)).toEqual({ kind: "unreadable" });
   });
 
   test("a stored value with another member or version is unreadable", () => {
@@ -122,32 +119,5 @@ describe("the stored SFTP relay", () => {
       },
     });
     expect(readSftpRelaySetting()).toEqual({ kind: "unreadable" });
-  });
-});
-
-describe("sftpRelayForExchange", () => {
-  test("this browser's own relay replaces the invitation's", () => {
-    expect(
-      sftpRelayForExchange(PARTNER, () => ({ kind: "set", url: OWN })),
-    ).toEqual({ kind: "own", url: OWN });
-  });
-
-  test("with none set, the invitation's is used", () => {
-    expect(sftpRelayForExchange(PARTNER, () => ({ kind: "none" }))).toEqual({
-      kind: "invitation",
-      url: PARTNER,
-    });
-  });
-
-  test("with neither, none is chosen", () => {
-    expect(sftpRelayForExchange(undefined, () => ({ kind: "none" }))).toEqual({
-      kind: "none",
-    });
-  });
-
-  test("an unreadable setting chooses neither, rather than the invitation's", () => {
-    expect(
-      sftpRelayForExchange(PARTNER, () => ({ kind: "unreadable" })),
-    ).toEqual({ kind: "unreadable" });
   });
 });

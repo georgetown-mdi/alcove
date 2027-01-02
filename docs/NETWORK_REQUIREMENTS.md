@@ -84,7 +84,7 @@ Given a web app's address, the console reads that app's `/alcove.json` once, as 
 | STUN server | Default `stun:stun.l.google.com:19302`, only where the run lists no STUN server: neither the exchange's Connection settings nor the invitation names one, or the only one named is the default relay's and the Allowed relays leave its TURN relay out | Out | A query for the browser's public address | [Connection settings](WEB_APP.md#connection-settings) |
 | TURN relay, WebSocket relay, registrar | As for the CLI | Out | As for the CLI | [Connection settings](WEB_APP.md#connection-settings), [The default relay](DEPLOYMENT.md#the-default-relay), the invitation |
 | Partner's computer | WebRTC data channel; ports not documented | Both, by ICE | The exchange, under application-layer encryption | -- |
-| SFTP relay, for an SFTP exchange | `wss:`, 443 unless the url names a port | Out, as each SFTP run starts | The SSH session to the SFTP server, and inside it the sign-in and the exchange's files | The browser's own SFTP relay setting, the invitation, or the saved exchange ([WebSocket-to-TCP proxy](DEPLOYMENT.md#websocket-to-tcp-proxy)) |
+| SFTP relay, for an SFTP exchange | `wss:`, 443 unless the url names a port | Out, as each SFTP run starts | The SSH session to the SFTP server, and inside it the sign-in and the exchange's files | The relay entered on the exchange's SFTP card, the invitation, or the saved exchange ([WebSocket-to-TCP proxy](DEPLOYMENT.md#websocket-to-tcp-proxy)) |
 
 A browser that cannot reach its TURN relay reports it as in [A relay that could not be reached](DEPLOYMENT.md#a-relay-that-could-not-be-reached). A browser opens no connection to an SFTP server itself: it reaches the server through the SFTP relay.
 

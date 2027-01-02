@@ -23,6 +23,7 @@ export function useWebAcceptorExchange({
   launch: AcceptorLaunch | undefined;
 }): WebAcceptorExchange {
   const { extras, eventsFor, ...browserRun } = useBrowserRun(settings);
+  const { hostedSftp } = settings;
   const exchange = useAcceptorExchange({
     ...browserRun,
     launch,
@@ -35,6 +36,9 @@ export function useWebAcceptorExchange({
           state.raiseFailure(category, error, {
             channel:
               endpoint.channel === "webrtc" ? "browser" : endpoint.channel,
+            ...(hostedSftp?.relayEntered === true && {
+              enteredRelayHost: hostedSftp.connection.server.host,
+            }),
             ...known,
           }),
       }),

@@ -490,6 +490,9 @@ export interface FailureContext extends RunConfiguration {
   inputSource?: JobInputSource;
   /** The channel the run used. */
   channel?: Transport;
+  /** The SFTP server a browser run was to reach, where the person entered the
+   * relay it dialed for this exchange. */
+  enteredRelayHost?: string;
   /** The seat whose alert this is, which decides the recovery it names. */
   seat?: ExchangeSeat;
   /** The columns of the run's input, on a page that shows them. */
@@ -934,7 +937,11 @@ type ResolvedFailureContext = Pick<FailureContext, OptionalFailureContext> &
   Required<Omit<FailureContext, OptionalFailureContext>>;
 
 type OptionalFailureContext =
-  "inputSource" | "inputColumns" | "channel" | keyof RunConfiguration;
+  | "inputSource"
+  | "inputColumns"
+  | "channel"
+  | "enteredRelayHost"
+  | keyof RunConfiguration;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -1641,7 +1648,12 @@ function ownConfigurationContent(
 function securityContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  { channel, seat, openedConfiguration }: ResolvedFailureContext,
+  {
+    channel,
+    seat,
+    openedConfiguration,
+    enteredRelayHost,
+  }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (category !== "security") return undefined;
   // A refusal the console relayed whose own message states the cause and the
@@ -1700,7 +1712,7 @@ function securityContent(
     return {
       category,
       title: HOST_KEY_MISMATCH_TITLE,
-      message: browserHostKeyMismatchMessage(error),
+      message: browserHostKeyMismatchMessage(error, enteredRelayHost),
       changeSftpConnection: true,
     };
   // A tagged credential/expiry error's message is composed only from local
@@ -2094,6 +2106,7 @@ function failureContentFor(
     inputSource,
     inputColumns,
     channel,
+    enteredRelayHost,
     seat = "inviter",
     singleColumnInput = false,
     thisSideNamed = false,
@@ -2109,6 +2122,7 @@ function failureContentFor(
     inputSource,
     inputColumns,
     channel,
+    enteredRelayHost,
     seat,
     singleColumnInput,
     thisSideNamed,

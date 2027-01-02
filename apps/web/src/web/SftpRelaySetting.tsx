@@ -11,6 +11,9 @@ import {
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
+import styles from "@styles/app.module.css";
+
+import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 
 /** What the relay is for, beside the setting. */
@@ -44,26 +47,43 @@ function storageFailure(notDone: string, thrown: unknown): string {
 
 function summaryOf(
   setting: SftpRelayRead,
-  invitationRelayUrl: string | undefined,
+  invitation: InvitationSftpServer | undefined,
 ): string {
   switch (setting.kind) {
-    case "set":
-      return `SFTP relay: ${sanitizeForDisplay(setting.url)}`;
+    case "set": {
+      const relay = `SFTP relay: ${sanitizeForDisplay(setting.url)}`;
+      if (invitation === undefined) return relay;
+      return invitation.relayUrl === undefined
+        ? `${relay}, yours.`
+        : `${relay}, yours instead of the invitation's.`;
+    }
     case "none":
-      return invitationRelayUrl === undefined
+      return invitation?.relayUrl === undefined
         ? "No SFTP relay set."
-        : `SFTP relay: ${sanitizeForDisplay(invitationRelayUrl)}, from your ` +
+        : `SFTP relay: ${sanitizeForDisplay(invitation.relayUrl)}, from your ` +
             "partner's invitation.";
     case "unreadable":
       return SFTP_RELAY_UNREADABLE;
   }
 }
 
+/** What an accepted invitation states of its server. */
+type InvitationSftpServer = Pick<SFTPEndpoint, "host" | "port" | "relayUrl">;
+
+/** What the open field says of an invitation's relay. */
+function invitationRelayUse({ host, port }: InvitationSftpServer): string {
+  return (
+    "Used for this exchange only. The relay must lead to " +
+    `${sanitizeForDisplay(host)}, port ${port ?? 22}. `
+  );
+}
+
 /**
- * This browser's own SFTP relay, kept in its storage for every exchange on
- * this site: one line until the user opens it, then the url field with Save.
- * Save refuses a blank url; Remove is the one way to clear the setting.
- * Where none is set and the invitation names a relay, the line names that one.
+ * The SFTP relay a person gives: one line until they open it, then the url
+ * field with Save. Save refuses a blank url; Remove is the one way to clear the
+ * setting. An inviter's is kept in this browser's storage for the invitations
+ * created in it. With `invitation`, it is for that exchange alone and nothing is
+ * stored; where none is given, the line names the invitation's relay.
  * `setting` is the one the run dials by, held by the caller and never read from
  * storage here: another tab can change what is stored, and the line names the
  * relay the run uses. `onChange` gets each save or removal once it is stored.
@@ -72,16 +92,16 @@ export function SftpRelaySetting({
   setting,
   onChange,
   intro = SFTP_RELAY_INTRO,
-  invitationRelayUrl,
+  invitation,
   write = writeSftpRelaySetting,
 }: {
   setting: SftpRelayRead;
   onChange: (setting: SftpRelayRead) => void;
   /** What the relay is for, where the SFTP server is not the user's own. */
   intro?: string;
-  /** The relay an accepted invitation names, which this setting replaces for
-   * this party alone. */
-  invitationRelayUrl?: string | undefined;
+  /** The accepted invitation's server, whose relay this one replaces for this
+   * party alone. */
+  invitation?: InvitationSftpServer;
   /** @internal */
   write?: (url: string | undefined) => void;
 }) {
@@ -93,7 +113,7 @@ export function SftpRelaySetting({
 
   const store = (url: string | undefined): boolean => {
     try {
-      write(url);
+      if (invitation === undefined) write(url);
     } catch (thrown) {
       setError(
         storageFailure(
@@ -133,7 +153,11 @@ export function SftpRelaySetting({
         <TextInput
           ref={fieldRef}
           label="SFTP relay url"
-          description={`For example: ${SFTP_RELAY_URL_EXAMPLE}`}
+          description={
+            (invitation === undefined ? "" : invitationRelayUse(invitation)) +
+            `For example: ${SFTP_RELAY_URL_EXAMPLE}`
+          }
+          descriptionProps={{ className: styles.wrapLongText }}
           value={text}
           error={error}
           errorProps={{ role: "alert" }}
@@ -167,10 +191,10 @@ export function SftpRelaySetting({
     <Stack gap="xs">
       <Text size="sm">{intro}</Text>
       <SettingSummaryLine
-        summary={summaryOf(setting, invitationRelayUrl)}
+        summary={summaryOf(setting, invitation)}
         isSet={setting.kind !== "none"}
         settingName="SFTP relay"
-        {...(invitationRelayUrl === undefined
+        {...(invitation?.relayUrl === undefined
           ? { setLabel: "Set SFTP relay" }
           : {
               setLabel: "Use my own",

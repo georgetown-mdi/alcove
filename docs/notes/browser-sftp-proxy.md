@@ -125,7 +125,7 @@ The bound, as built:
    Nothing a browser sends, an invitation included, selects the target.
 2. An invitation may name a relay, never a target.
    The `relayUrl` it carries chooses which relay the browser dials, and the relay's operator chooses where that relay connects.
-   One function judges the url at decode, at mint and when the party's own setting is read, and the browser party's own relay replaces the invitation's ([INVITATION_TOKEN.md, The SFTP relay url](../spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
+   One function judges the url at decode, at mint and when the party's own setting is read, and a relay the accepting party enters replaces the invitation's for that exchange alone ([INVITATION_TOKEN.md, The SFTP relay url](../spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
 3. The host-key pin protects a party that dials a partner-named relay.
    A relay that connects to a server other than the one the party expects presents that server's host key, so the party signs in only when the key matches its pin or it confirms the key shown ([SFTP_CONNECTION.md, The browser SFTP path](../spec/SFTP_CONNECTION.md#sftp-host-key-verification)).
    The browser client does not compare the endpoint to the relay's target, which it cannot read.
@@ -370,7 +370,7 @@ Each is left open for the maintainer; the linked section carries the argument.
 5. **How the browser authenticates to the proxy**: origin check, static token, or per-exchange credential.
    Origin check only; a per-exchange proof is a later option for a deployment that asks ([Authentication of the browser to the proxy](#authentication-of-the-browser-to-the-proxy)).
 6. **Where the proxy setting lives**: the exchange file, or a browser-local setting.
-   Browser-local ([Which client reads the proxy setting](#which-client-reads-the-proxy-setting)). Built with two additions: an invitation can name a relay (`alcove invite --sftp-relay`, or `connection.sftp_relay`) and the browser's own setting overrides it, and a saved exchange keeps the relay its runs dial.
+   Browser-local ([Which client reads the proxy setting](#which-client-reads-the-proxy-setting)). Built with two additions: an invitation can name a relay (`alcove invite --sftp-relay`, or `connection.sftp_relay`) and a relay entered while accepting replaces it for that exchange, and a saved exchange keeps the relay its runs dial.
 7. **The browser SSH client**: `ssh2` bundled, a WebAssembly C library, or another JavaScript client.
    Ruled 2026-10-29: `@microsoft/dev-tunnels-ssh`, on a dependency check and a sizing ([The chosen client](#the-chosen-client-dependency-check-and-sizing)); the check was ruled 2026-11-10 and the client is built.
 8. **SFTP credentials for recurring browser exchanges**: stored in browser storage, or entered each run.

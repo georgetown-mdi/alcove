@@ -27,7 +27,6 @@ import { sftpSignInStep } from "./sftpSignIn";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { PastedSftpAddress } from "@psi/sftpServerFields";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 import type { SftpSignIn } from "./sftpSignIn";
 
 /** The form's field values, as typed. */
@@ -235,12 +234,9 @@ export function hostedSftpCreateHeld(
 export function hostedSftpStartHeld(
   values: HostedSftpConnectionValues,
   signIn: SftpSignIn,
-  relay: SftpRelayForExchange,
+  relaySet: boolean,
 ): string | undefined {
-  if (relay.kind === "none")
-    return "Set the SFTP relay above to start the exchange.";
-  if (relay.kind === "unreadable")
-    return "Change or remove the SFTP relay setting above to start the exchange.";
+  if (!relaySet) return "Set the SFTP relay above to start the exchange.";
   const errors = hostedSftpConnectionErrors(values);
   if (errors.username !== undefined)
     return "Enter the username above to start the exchange.";

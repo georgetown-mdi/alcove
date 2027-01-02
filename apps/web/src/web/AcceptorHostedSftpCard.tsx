@@ -16,7 +16,6 @@ import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
 } from "@exchange/hostedSftpConnection";
-import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /** What the relay is for, on the accepting side. */
@@ -29,25 +28,28 @@ export interface HostedSftpAccount {
   hostKeyFingerprint: string;
 }
 
+/** What the accepting operator gives beside the sign-in, for this exchange
+ * alone. */
+export interface AcceptorHostedSftpEntries extends HostedSftpAccount {
+  /** The relay dialed in place of the invitation's. */
+  relayUrl: string | undefined;
+}
+
 /** The hosted connection values for an invitation's SFTP server and the
  * account typed for it. */
 export function acceptorHostedSftpValues(
   endpoint: SFTPEndpoint,
-  account: HostedSftpAccount,
+  { username, hostKeyFingerprint }: HostedSftpAccount,
 ): HostedSftpConnectionValues {
   return {
     host: endpoint.host,
     port: endpoint.port === undefined ? "" : String(endpoint.port),
     path: endpoint.path ?? "",
     outboundPath: undefined,
-    ...account,
+    username,
+    hostKeyFingerprint,
   };
 }
-
-/** Shown below this party's own relay, where the invitation names one too. */
-const OWN_RELAY_REPLACES_INVITATIONS =
-  "This exchange uses your SFTP relay instead of the one your partner's " +
-  "invitation names.";
 
 /** What leads the block naming the partner's server. */
 const PARTNER_SERVER_LEAD = "From your partner's invitation:";
@@ -101,19 +103,14 @@ export function AcceptorHostedSftpCard({
   endpoint,
   account,
   signIn,
-  ownRelay,
   onAccountChange,
   onSignInChange,
-  onRelayChange,
 }: {
   endpoint: SFTPEndpoint;
-  account: HostedSftpAccount;
+  account: AcceptorHostedSftpEntries;
   signIn: SftpSignIn;
-  /** This browser's own relay, as the run reads it. */
-  ownRelay: SftpRelayRead;
-  onAccountChange: (change: Partial<HostedSftpAccount>) => void;
+  onAccountChange: (change: Partial<AcceptorHostedSftpEntries>) => void;
   onSignInChange: (signIn: SftpSignIn) => void;
-  onRelayChange: (setting: SftpRelayRead) => void;
 }) {
   const values = acceptorHostedSftpValues(endpoint, account);
   const allErrors = hostedSftpConnectionErrors(values);
@@ -129,19 +126,20 @@ export function AcceptorHostedSftpCard({
   };
   return (
     <Stack gap="md">
-      <Stack gap="xs">
-        <SftpRelaySetting
-          setting={ownRelay}
-          intro={ACCEPTOR_SFTP_RELAY_INTRO}
-          invitationRelayUrl={endpoint.relayUrl}
-          onChange={onRelayChange}
-        />
-        {ownRelay.kind === "set" && endpoint.relayUrl !== undefined && (
-          <Text size="sm" c="dimmed">
-            {OWN_RELAY_REPLACES_INVITATIONS}
-          </Text>
-        )}
-      </Stack>
+      <SftpRelaySetting
+        setting={
+          account.relayUrl === undefined
+            ? { kind: "none" }
+            : { kind: "set", url: account.relayUrl }
+        }
+        intro={ACCEPTOR_SFTP_RELAY_INTRO}
+        invitation={endpoint}
+        onChange={(relay) =>
+          onAccountChange({
+            relayUrl: relay.kind === "set" ? relay.url : undefined,
+          })
+        }
+      />
       <HostedSftpConnectionFields
         values={values}
         errors={errors}
