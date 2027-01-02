@@ -10,10 +10,6 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { TermsChangeSummary } from "../termsChangeSummary.ts";
 
-type ChangeSentences = Partial<
-  Record<keyof Omit<TermsChangeSummary, "differs">, string[]>
->;
-
 /** One change, seen by the party asked to take it on. */
 export interface TermsChangeCase {
   /** What the change is, as a test's title. */
@@ -27,10 +23,9 @@ export interface TermsChangeCase {
   /** The partner's terms now, as the partner states them. */
   partnerTerms: LinkageTerms;
   /** The sentences shown. A part left out has none. */
-  sentences: ChangeSentences;
-  /** The parts the command line's terminal words otherwise, with the value a
-   * configuration file states. */
-  terminalSentences?: ChangeSentences;
+  sentences: Partial<
+    Record<keyof Omit<TermsChangeSummary, "differs">, string[]>
+  >;
 }
 
 const PARTNER_BEFORE: LinkageTerms = {
@@ -99,11 +94,9 @@ function changeTo(
   sentences: TermsChangeCase["sentences"],
   {
     was = {},
-    terminalSentences,
     ...own
   }: Partial<Omit<TermsChangeCase["configured"], "linkageTerms">> & {
     was?: Partial<LinkageTerms>;
-    terminalSentences?: ChangeSentences;
   } = {},
 ): TermsChangeCase {
   const before = { ...PARTNER_BEFORE, ...was };
@@ -117,7 +110,6 @@ function changeTo(
     },
     partnerTerms: { ...before, ...now },
     sentences,
-    terminalSentences,
   };
 }
 
@@ -335,14 +327,7 @@ export const TERMS_CHANGE_CASES: ReadonlyArray<TermsChangeCase> = [
         "The matching method changes. Before: Reveal the matched identifiers (standard). After: Count only.",
       ],
     },
-    {
-      metadata: undefined,
-      terminalSentences: {
-        other: [
-          "The matching method changes. Before: Reveal the matched identifiers (standard). After: Count only (psi-c).",
-        ],
-      },
-    },
+    { metadata: undefined },
   ),
   changeTo(
     "the partner's duplicate setting, the strategy, the date and the agreement",

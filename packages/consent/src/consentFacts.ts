@@ -364,10 +364,9 @@ export const CONSENT_FACTS = {
       "With duplicate matching set for your own records, the exchange will " +
       "refuse to run. Your partner declares that several of its records may " +
       "match one of yours, so each party's records could group the other's, " +
-      "and the setting these terms have for how keys are tried does not " +
-      "match records grouped on both sides. Leave your own setting off " +
-      "to run these terms, or ask your partner for an invitation that drops " +
-      "its own duplicate matching.",
+      "and the way these terms try keys does not match records grouped on " +
+      "both sides. Leave your own setting off to run these terms, or ask " +
+      "your partner for an invitation that drops its own duplicate matching.",
   },
   /**
    * The fields the linkage keys are computed over - what the exchange actually
@@ -831,8 +830,8 @@ export function describeDeduplicatePair({
  */
 export const PROPOSED_NOT_APPLIED_NOTES = {
   fuzzyComparisons:
-    "(The exchange will refuse to run these terms, because the agreed " +
-    "setting for how keys are tried cannot match approximate variants. Ask your partner " +
+    "(The exchange will refuse to run these terms, because the way these " +
+    "terms try keys cannot match approximate variants. Ask your partner " +
     "for an invitation that drops the approximate matching.)",
 } as const;
 

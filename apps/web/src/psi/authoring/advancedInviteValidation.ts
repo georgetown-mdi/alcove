@@ -326,9 +326,9 @@ function cleaningFanOutMessage(
         "keys tab and add it to the transform of the linkage key elements " +
         "that read that field; or " +
         REVEAL_IDENTIFIERS_INSTEAD
-    : `This way of trying keys matches one value per record, but ${step} ` +
-        "splits a value into parts. Remove that step, or on the Matching keys " +
-        `tab change "${LINKAGE_STRATEGY_LABEL}".`;
+    : "The way this invitation tries keys matches one value per record, but " +
+        `${step} splits a value into parts. Remove that step, or on the ` +
+        `Matching keys tab change "${LINKAGE_STRATEGY_LABEL}".`;
 }
 
 /** Shown when the draft asks for a deduplicating match under a linkage strategy

@@ -21,7 +21,6 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { builtInAllowedCharacters } from "@alcove/standardization/builtInLinkageTerms";
 import { keyAsRun } from "@alcove/standardization/linkageKeyEffect";
-import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   LinkageField,
   LinkageKey,
@@ -41,7 +40,6 @@ import {
   LINKAGE_STRATEGY_LABEL,
   LINKAGE_STRATEGY_OPTION_COPY,
   MATCHING_METHOD_LABELS,
-  MATCHING_METHOD_WITH_VALUE,
   OWN_DUPLICATE_MATCHES,
   RESULTS_DIRECTION_LABELS,
 } from "./termsSettingLabels.ts";
@@ -1067,19 +1065,12 @@ function strategyText({ algorithm, linkageStrategy }: LinkageTerms): Shown {
       );
 }
 
-/** What the command line calls each matching method in a sentence. */
-const COMMAND_LINE_METHOD_NAMES: Record<Algorithm, string> = {
-  psi: MATCHING_METHOD_LABELS.psi,
-  "psi-c": MATCHING_METHOD_WITH_VALUE["psi-c"],
-};
-
 /** What each member of the terms adds under "Other terms", where its two
  * values differ. The members left to the other parts say nothing here. */
 const OTHER_TERMS: {
   [Member in keyof Required<LinkageTerms>]: (
     before: LinkageTerms,
     after: LinkageTerms,
-    methodNames: Record<Algorithm, string>,
   ) => Array<Displayable>;
 } = {
   linkageKeys: () => [],
@@ -1095,11 +1086,11 @@ const OTHER_TERMS: {
           displayText`What the linkage keys use is listed in a different order.`,
         ];
   },
-  algorithm: (before, after, methodNames) => [
+  algorithm: (before, after) => [
     changes(
       shown`The matching method changes`,
-      shownWhole(methodNames[before.algorithm]),
-      shownWhole(methodNames[after.algorithm]),
+      shownWhole(MATCHING_METHOD_LABELS[before.algorithm]),
+      shownWhole(MATCHING_METHOD_LABELS[after.algorithm]),
     ),
   ],
   linkageStrategy: (before, after) => [
@@ -1185,13 +1176,12 @@ function optionalText(text: string | undefined): Shown {
 function otherChanges(
   before: LinkageTerms,
   after: LinkageTerms,
-  methodNames: Record<Algorithm, string>,
 ): Array<Displayable> {
   return (Object.keys(OTHER_TERMS) as Array<keyof LinkageTerms>).flatMap(
     (member) =>
       same(before[member], after[member])
         ? []
-        : OTHER_TERMS[member](before, after, methodNames),
+        : OTHER_TERMS[member](before, after),
   );
 }
 
@@ -1223,17 +1213,16 @@ export function termsChangeSummary(
   return composedSummary(terms, orderText).whole;
 }
 
-/** {@link termsChangeSummary} as the command line uses it: `whole` is what a
- * terminal shows, with the value of a matching method after its name, and
- * `short` is what its JSON holds, whose lists of columns are shortened where the
- * sentences on what is sent, or on what is received, do not pass `fits`. */
+/** {@link termsChangeSummary} `whole`, and `short`, whose lists of columns are
+ * shortened where the sentences on what is sent, or on what is received, do not
+ * pass `fits`. */
 export function termsChangeSummaryWithin(
   terms: TermsToCompare,
   fits: (sentences: ReadonlyArray<Displayable>) => boolean,
 ): { whole: TermsChangeSummary; short: TermsChangeSummary } {
   const { whole, sent, received } = composedSummary(terms);
   return {
-    whole: composedSummary(terms, undefined, COMMAND_LINE_METHOD_NAMES).whole,
+    whole,
     short: {
       ...whole,
       sent: shortened(sent, fits),
@@ -1245,7 +1234,6 @@ export function termsChangeSummaryWithin(
 function composedSummary(
   { before, after, partnerDeduplicate, sending }: TermsToCompare,
   orderText?: KeyOrderText,
-  methodNames = MATCHING_METHOD_LABELS,
 ): {
   whole: TermsChangeSummary;
   sent: ColumnSentences;
@@ -1261,7 +1249,7 @@ function composedSummary(
   const keys = keyChanges(compared, orderText);
   const sent = sentChanges(before.payload?.send, after.payload?.send, sending);
   const received = receivedChanges(before, after);
-  const other = otherChanges(before, after, methodNames);
+  const other = otherChanges(before, after);
   // A list that differs has a sentence of its own, so this is a `payload`
   // stated empty on one side and absent on the other.
   if (
