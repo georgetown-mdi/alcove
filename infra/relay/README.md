@@ -1327,9 +1327,11 @@ files written since it started, and the timer runs in
   most days the ACME client renews nothing, and the files keep the time they
   were last written.
 - **The restarts.** It restarts each of the two services that is running and
-  started before either file was written. So a restart that failed, or that a
-  stopped run did not reach, is made by the next run of the hook. A service
-  that is stopped stays stopped, and reads the files when it starts.
+  started before either file was written. So a restart that was not made,
+  because the run stopped first or systemd did not take the request, is made by
+  the next run of the hook. The hook starts no service that is down. One that a
+  failed restart left down is started again by its unit's `Restart=always`, and
+  reads the files when it starts.
 - **A failed restart.** When the front does not restart, the hook still
   restarts the registrar if it is due, then fails, and
   `alcove-relay-cert.service` with it. A registrar that does not restart is

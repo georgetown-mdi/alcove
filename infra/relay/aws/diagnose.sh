@@ -81,7 +81,10 @@ section() { printf '\n== %s\n' "$1"; }
 failed() {
   FAILED=$((FAILED + 1))
   printf 'NOT READ: %s\n' "$1"
-  grep -m 1 '[^[:space:]]' "$WORK/error" 2>/dev/null | cut -c1-300 | sed 's/^/  /'
+  (
+    export LC_ALL=C
+    grep -m 1 '[^[:space:]]' "$WORK/error" 2>/dev/null | cut -c1-300 | sed 's/^/  /'
+  )
   printf '  %s\n' "$2"
 }
 
@@ -215,10 +218,11 @@ import os, re, stat, sys
 file = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
 if not stat.S_ISREG(os.fstat(file).st_mode):
     sys.exit(1)
-*lines, rest = os.read(file, 4096).split(b"\n")
+data = os.read(file, 4097)
+*lines, rest = data[:4096].split(b"\n")
 counts = [line for line in lines if re.fullmatch(rb"[a-z0-9_]+=.*", line)]
 sys.stdout.buffer.write(b"".join(line + b"\n" for line in counts))
-sys.exit(0 if counts and counts == lines and not rest else 1)
+sys.exit(0 if counts and counts == lines and not rest and len(data) <= 4096 else 1)
 PY
 }
 echo alcove-diagnose-begin

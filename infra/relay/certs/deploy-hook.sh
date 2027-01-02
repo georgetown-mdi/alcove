@@ -17,9 +17,10 @@
 # is the same for lego and acme.sh.
 #
 # Whether to restart is decided from the files' times and the services' starts
-# (unit-state.sh), so a restart that failed, or that a stopped run did not
-# reach, is made by the next run. A stopped service is left stopped: it reads
-# the files when it starts.
+# (unit-state.sh), so a restart that was not made, because the run stopped first
+# or systemd did not take the request, is made by the next run. This starts no
+# service that is down. One that a failed restart left down is started by its
+# unit's Restart=always, and reads the files when it starts.
 #
 # A real Let's Encrypt certificate has been deployed through this script, on
 # the 2026-09-03/04 live run (docs/notes/standing-relay-record.md).

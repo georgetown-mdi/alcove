@@ -57,7 +57,8 @@ const FRONT = "alcove-relay-front.service";
 const REGISTRAR = "alcove-relay-registrar.service";
 
 // systemd as the hook sees it: a file for each active unit in $S/active, holding
-// its start in microseconds. `fail` names a unit whose next restart fails, and
+// its start in microseconds. `fail` names a unit whose next restart systemd
+// refuses, leaving it up, and
 // `stop-at` one whose next restart ends the hook's run first.
 const SYSTEMCTL_STUB = String.raw`
 for unit; do :; done
@@ -275,7 +276,7 @@ describe.skipIf(process.platform !== "linux")(
       expect(host.run().restarts).toEqual([]);
     });
 
-    it("restarts the registrar where the front does not restart, and the front on the next run", () => {
+    it("restarts the registrar where the front's restart is refused, and the front, still up, on the next run", () => {
       const host = fixtureHost();
       host.issue(1);
       host.failNextRestart(FRONT);
@@ -286,7 +287,7 @@ describe.skipIf(process.platform !== "linux")(
       expect(host.run().restarts).toEqual([]);
     });
 
-    it("restarts on the next run a registrar that did not restart", () => {
+    it("restarts on the next run a registrar still up after its restart was refused", () => {
       const host = fixtureHost();
       host.issue(1);
       host.failNextRestart(REGISTRAR);

@@ -555,6 +555,22 @@ describe("diagnose.sh", () => {
       expect(long.stdout).not.toMatch(/999|last=1/);
       expectNotRead(long);
     });
+
+    it("is read whole at 4096 bytes, and not where more follows a line that ends there", () => {
+      const relay = fixtureRelay();
+      const file = join(relay.host, REGISTRAR);
+      writeFileSync(file, "a=1\n".repeat(1024));
+      const whole = relay.run();
+      expect(whole.status, whole.stdout).toBe(0);
+
+      writeFileSync(file, `${"a=1\n".repeat(1024)}junk\n`);
+      const longer = relay.run();
+      expect(longer.stdout).not.toContain("junk");
+      expect(longer.status).toBe(1);
+      expect(longer.stdout).toContain(
+        "NOT READ: /var/lib/alcove-relay/registrar-counters could not be read",
+      );
+    });
   });
 
   it("prints no control character the host sent but tab and newline", () => {
