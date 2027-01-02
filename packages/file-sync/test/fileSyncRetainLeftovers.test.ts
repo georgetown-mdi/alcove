@@ -1183,7 +1183,7 @@ describe("a rerun after a bilateral-mode mismatch", () => {
       expect((err as Error).message).toContain(
         "may hold a retain-mode transcript",
       );
-      expect((err as Error).message).toContain("--force-retain-sweep");
+      expect(sanitizeErrorForDisplay(err)).toContain("--force-retain-sweep");
     }
     expect([...files.keys()].sort()).toEqual(leftovers.sort());
   });
@@ -1197,7 +1197,7 @@ describe("a rerun after a bilateral-mode mismatch", () => {
     for (const err of rerun) {
       expect(err).toBeInstanceOf(UsageError);
       expect((err as Error).message).toContain("advertises retain_files=true");
-      expect((err as Error).message).toContain("--force-retain-sweep");
+      expect(sanitizeErrorForDisplay(err)).toContain("--force-retain-sweep");
     }
     expect([...files.keys()].sort()).toEqual(leftovers.sort());
   });

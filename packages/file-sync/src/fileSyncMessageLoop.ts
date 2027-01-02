@@ -88,6 +88,7 @@ import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
 } from "./internal/namedCountRead.ts";
+import { MAX_DIRECTORY_ENTRIES } from "./transportOperationBounds.ts";
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 
 // A message write the transport could not settle, and the refusal of the next
@@ -123,8 +124,8 @@ const ACKNOWLEDGE_NEXT_STEP =
 // `security` failure, as the encryption layer reports any frame that is not
 // binary, and terminal, since re-reading the file cannot change it.
 class UnencryptedMessageRefusedError extends ConnectionError {
-  constructor(message: string) {
-    super(message, "security");
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, "security", options);
     this.name = "UnencryptedMessageRefusedError";
     markUnencryptedMessageRefused(this);
   }
@@ -137,9 +138,21 @@ interface SelectedMessage {
   declaredSize: number;
 }
 
-const messageFileLabel = (name: string, peerId: string, path: string) =>
-  `message file ${redactPrivateKeyMaterial(name)} from ` +
-  `${redactPrivateKeyMaterial(peerId)} in ${redactPrivateKeyMaterial(path)}`;
+// The name and the peer id are the writing peer's bytes (neither bounded here;
+// the id is adopted from a `<peerId>-hello-<n>.json` name), and the path is the
+// configured rendezvous directory's. So each takes a labelled cause link of its
+// own behind the refusal's cause and step, one value per link, redacted where
+// it is interpolated: no value can spend the budget of the text it stands
+// beside, or forge the label of the next (docs/spec/DISPLAY_REDACTION.md).
+const messageFileDetails = (
+  name: string,
+  peerId: string,
+  path: string,
+): [string, ...string[]] => [
+  `message file: ${redactPrivateKeyMaterial(name)}`,
+  `writing party: ${redactPrivateKeyMaterial(peerId)}`,
+  `shared folder: ${redactPrivateKeyMaterial(path)}`,
+];
 
 // A fully synced peer message whose size is not the byte count its name
 // states. Terminal: re-reading cannot change a file already past its size gate.
@@ -150,9 +163,10 @@ const messageSizeMismatch = (
   sizes: { actual: number; declared: number },
 ): UsageError =>
   new UsageError(
-    `${messageFileLabel(name, peerId, path)} is ${sizes.actual} byte(s), not ` +
-      `the ${sizes.declared} its name states, so it is corrupt or does not ` +
-      "belong to this exchange. Inspect the directory before retrying.",
+    `a message file is ${sizes.actual} byte(s), not the ${sizes.declared} ` +
+      "its name states, so it is corrupt or does not belong to this " +
+      "exchange. Inspect the directory before retrying.",
+    { cause: chainDetailCauses(messageFileDetails(name, peerId, path)) },
   );
 
 // A peer message whose name states 0 bytes. Every message has a header, so
@@ -163,9 +177,10 @@ const zeroCountMessage = (
   path: string,
 ): UsageError =>
   new UsageError(
-    `${messageFileLabel(name, peerId, path)} states 0 bytes in its name, ` +
-      "and no message is empty, so it is corrupt or does not belong to this " +
-      "exchange. Inspect the directory before retrying.",
+    "a message file states 0 bytes in its name, and no message is empty, so " +
+      "it is corrupt or does not belong to this exchange. Inspect the " +
+      "directory before retrying.",
+    { cause: chainDetailCauses(messageFileDetails(name, peerId, path)) },
   );
 
 // The highest per-session send sequence number, so a timestamped message name
@@ -553,9 +568,9 @@ export class FileSyncMessageLoop {
   // before the request that puts it there, and kept whatever that request
   // answers, a refusal included.
   private lastSendMayHaveArrived = false;
-  // Unexpected names already warned about. Reset per session
-  // (resetSessionState) so a name reused across exchanges on the same instance
-  // can warn again.
+  // Unexpected names already warned about, at most MAX_DIRECTORY_ENTRIES of
+  // them (warnUnexpectedFiles). Reset per session (resetSessionState) so a name
+  // reused across exchanges on the same instance can warn again.
   private warnedUnexpectedFiles = new Set<string>();
 
   constructor(deps: MessageLoopDeps) {
@@ -725,7 +740,8 @@ export class FileSyncMessageLoop {
             if (await ackForLastSentPresent(expectedAck)) break;
             if (Date.now() > waitDeadlineMs) {
               throw partnerWaitExpiredError(
-                `ack ${expectedAck} from ${deps.peerId()!}`,
+                `ack ${redactPrivateKeyMaterial(expectedAck)} from ` +
+                  redactPrivateKeyMaterial(deps.peerId()!),
                 partnerWait,
                 deps.options().inactivityTimeoutSettable === true,
               );
@@ -898,11 +914,13 @@ export class FileSyncMessageLoop {
     this.seq = seq + 1;
   }
 
-  // Once per name: poll() re-lists every cycle, and an unrecognized file stays
-  // where it is.
+  // Once per name, since poll() re-lists every cycle and an unrecognized file
+  // stays where it is, and for as many names as one listing may hold: a listing
+  // is bounded, and the names seen over a run are not.
   private warnUnexpectedFiles(names: string[], path: string): void {
     const { deps } = this;
     for (const name of names) {
+      if (this.warnedUnexpectedFiles.size >= MAX_DIRECTORY_ENTRIES) return;
       if (this.warnedUnexpectedFiles.has(name)) continue;
       this.warnedUnexpectedFiles.add(name);
       deps
@@ -912,6 +930,15 @@ export class FileSyncMessageLoop {
             `${redactAndSanitizeForDisplay(path)} during the exchange and is ` +
             "not part of it. The exchange continues. Check what else uses this folder.",
         );
+      if (this.warnedUnexpectedFiles.size === MAX_DIRECTORY_ENTRIES)
+        deps
+          .log()
+          .warn(
+            `[${deps.role()}] ${MAX_DIRECTORY_ENTRIES} files that are not ` +
+              "part of the exchange have appeared in " +
+              `${redactAndSanitizeForDisplay(path)}. Further ones will not be ` +
+              "listed. The exchange continues. Check what else uses this folder.",
+          );
     }
   }
 
@@ -952,15 +979,17 @@ export class FileSyncMessageLoop {
               // fires mid-scan, so any other unexpected files this cycle
               // holds are reported by a clean re-run instead.
               throw new UsageError(
-                `message file ${redactPrivateKeyMaterial(name)} from ` +
-                  `${redactPrivateKeyMaterial(peerId)} in ` +
-                  `${redactPrivateKeyMaterial(path)} has a ` +
-                  "byte-count terminal segment but no parseable NNN segment; " +
-                  "a correctly configured retain-mode peer cannot produce " +
-                  "this name, so the file is corrupt or does not belong to " +
-                  "this exchange. The directory may contain further " +
-                  "unexpected files this error does not enumerate; inspect it " +
-                  "before retrying",
+                "a message file has a byte-count terminal segment but no " +
+                  "parseable NNN segment; a correctly configured " +
+                  "retain-mode peer cannot produce this name, so the file " +
+                  "is corrupt or does not belong to this exchange. The " +
+                  "directory may contain further unexpected files this " +
+                  "error does not enumerate; inspect it before retrying",
+                {
+                  cause: chainDetailCauses(
+                    messageFileDetails(name, peerId, path),
+                  ),
+                },
               );
             }
             // NNN < recvSeq is an already-consumed retained message; higher
@@ -1038,25 +1067,11 @@ export class FileSyncMessageLoop {
             "the message asked for",
         );
     } else if (overReadGate) {
-      // The name and the peer id are the writing peer's bytes (neither
-      // bounded here; the id is adopted from a `<peerId>-hello-<n>.json`
-      // name), and the path is the configured rendezvous directory's: so
-      // every chooser takes a labelled link of its own, one value per
-      // link, rather than sharing one where the first value could spend
-      // the whole budget and forge the text that would have introduced
-      // the next. Each fragment is redacted where it is interpolated
-      // (see redactPrivateKeyMaterial).
       throw new FrameSizeExceededError(
         `an inbound message file declares ${declaredSize} byte(s) ` +
           `(on disk: ${messageFile.size}), exceeding the maximum inbound ` +
           `frame size of ${frameCap} bytes; refusing to read it into memory`,
-        {
-          details: [
-            `message file: ${redactPrivateKeyMaterial(messageFile.name)}`,
-            `writing party: ${redactPrivateKeyMaterial(peerId)}`,
-            `shared folder: ${redactPrivateKeyMaterial(path)}`,
-          ],
-        },
+        { details: messageFileDetails(messageFile.name, peerId, path) },
       );
     } else if (messageFile.size < declaredSize) {
       // The file has appeared but the sync tool has not finished
@@ -1099,6 +1114,8 @@ export class FileSyncMessageLoop {
             ),
         );
       const inPath = joinFileSyncPath(path, messageFile.name);
+      const fileDetails = (): Error =>
+        chainDetailCauses(messageFileDetails(messageFile.name, peerId, path));
       deps
         .log()
         .debug(
@@ -1119,10 +1136,8 @@ export class FileSyncMessageLoop {
         null,
         () =>
           new UsageError(
-            largerThanNamedCountMessage(
-              messageFileLabel(messageFile.name, peerId, path),
-              declaredSize,
-            ),
+            largerThanNamedCountMessage("a message file", declaredSize),
+            { cause: fileDetails() },
           ),
       );
       cycle.reachedGet = false;
@@ -1163,23 +1178,20 @@ export class FileSyncMessageLoop {
           // instead of the raw "malformed envelope" text.
           if (parseErr instanceof IncompatibleEnvelopeVersionError)
             throw new PartnerProtocolRefusalError(
-              `message file ${redactPrivateKeyMaterial(messageFile.name)} ` +
-                `from ${redactPrivateKeyMaterial(peerId)} has an ` +
-                `unrecognized wire ` +
-                `format (envelope version byte ${parseErr.foundVersion}, ` +
-                `not the expected ${parseErr.expectedVersion}); the partner ` +
-                `is likely running an incompatible Alcove version, and ` +
-                `both parties must run the same version`,
+              `a message file has an unrecognized wire format (envelope ` +
+                `version byte ${parseErr.foundVersion}, not the expected ` +
+                `${parseErr.expectedVersion}); the partner is likely ` +
+                `running an incompatible Alcove version, and both parties ` +
+                `must run the same version`,
               // A pre-envelope peer's leading '{' reads as a higher byte.
-              { olderVersion: "unknown" },
+              { olderVersion: "unknown", cause: fileDetails() },
             );
           // Any other envelope failure (truncation, unknown type, out-of-
           // range seq) is genuine corruption from a same-version peer.
           throw new UsageError(
-            `message file ${redactPrivateKeyMaterial(messageFile.name)} ` +
-              `from ${redactPrivateKeyMaterial(peerId)} is fully ` +
-              `synced but has a malformed envelope: ` +
+            `a message file is fully synced but has a malformed envelope: ` +
               `${errorMessage(parseErr)}`,
+            { cause: fileDetails() },
           );
         }
         if (envelope.type === MESSAGE_TYPE_BINARY)
@@ -1197,20 +1209,19 @@ export class FileSyncMessageLoop {
             type: envelope.type,
             data: undefined,
             refusal: new UnencryptedMessageRefusedError(
-              `message file ${redactPrivateKeyMaterial(messageFile.name)} ` +
-                `from ${redactPrivateKeyMaterial(peerId)} is an ` +
-                `unencrypted message on an encrypted channel, so it was ` +
-                `refused without being parsed`,
+              `a message file is an unencrypted message on an encrypted ` +
+                `channel, so it was refused without being parsed`,
+              { cause: fileDetails() },
             ),
           };
         const jsonCap = deps.options().maxJsonMessageBytes;
         if (jsonCap !== undefined && envelope.payload.length > jsonCap)
           throw new UsageError(
-            `message file ${redactPrivateKeyMaterial(messageFile.name)} ` +
-              `from ${redactPrivateKeyMaterial(peerId)} holds a JSON ` +
-              `message of ${envelope.payload.length} bytes, over the ` +
-              `${jsonCap}-byte limit for a key-exchange message, so it ` +
-              `was refused without being parsed`,
+            `a message file holds a JSON message of ` +
+              `${envelope.payload.length} bytes, over the ${jsonCap}-byte ` +
+              `limit for a key-exchange message, so it was refused without ` +
+              `being parsed`,
+            { cause: fileDetails() },
           );
         let value: unknown;
         try {
@@ -1223,9 +1234,9 @@ export class FileSyncMessageLoop {
           value = parseBoundedJson(envelope.payload);
         } catch (parseErr: unknown) {
           throw new UsageError(
-            `message file ${redactPrivateKeyMaterial(messageFile.name)} ` +
-              `from ${redactPrivateKeyMaterial(peerId)} is fully ` +
-              `synced but is not valid JSON: ${errorMessage(parseErr)}`,
+            `a message file is fully synced but is not valid JSON: ` +
+              `${errorMessage(parseErr)}`,
+            { cause: fileDetails() },
           );
         }
         return { seq: envelope.seq, type: envelope.type, data: value };
@@ -1499,7 +1510,9 @@ export class FileSyncMessageLoop {
       // ABORT_MARKER_MAX_BYTES (1 KiB), so the repeat I/O is negligible.
       // A file over the read gate that no parked receive waits on is left for
       // a later cycle, as an incomplete one is, so it does not hold the
-      // marker back.
+      // marker back. A complete file within the gate is read before the marker,
+      // also where it waits until the messages already read are received
+      // (readAheadFull).
       const peerMessageReady =
         messages.length === 1 &&
         messages[0].file.size >= messages[0].declaredSize &&

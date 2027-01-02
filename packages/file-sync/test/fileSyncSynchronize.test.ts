@@ -1274,7 +1274,7 @@ test("synchronize() lock starter: a sentinel visible when the TTL expires yields
   // abort, but via the TTL fallback ("the exchange timed out before it
   // completed" rather than "within the recovery window").
   expect((err as Error).message).toMatch(/^The partner began arriving/);
-  expect((err as Error).message).toContain(joiningName);
+  expect(sanitizeErrorForDisplay(err)).toContain(joiningName);
   expect((err as Error).message).toMatch(
     /the exchange timed out before it completed/,
   );
@@ -1583,7 +1583,7 @@ test("synchronize() lock starter: a peer hello alongside a foreign-id joining se
 
   const err = await conn.synchronize().catch((e: unknown) => e);
   expect(err).toBeInstanceOf(UsageError);
-  expect((err as Error).message).toContain(foreignSentinel);
+  expect(sanitizeErrorForDisplay(err)).toContain(foreignSentinel);
   expect((err as Error).message).toMatch(/matches no peer hello/);
 });
 
@@ -2858,10 +2858,122 @@ test("synchronize() --sweep-exchange-files: refuses (exit 64) on a peer hello ad
   );
   expect(err).toBeInstanceOf(UsageError);
   expect((err as Error).message).toMatch(/retain/i);
-  expect((err as Error).message).toContain("--force-retain-sweep");
+  expect(sanitizeErrorForDisplay(err)).toContain("--force-retain-sweep");
   expect(deleted).toHaveLength(0);
   expect(files.has(`/test/${peerHelloName}`)).toBe(true);
 });
+
+// A name as long as a directory holds, whose control characters are each shown
+// as four, so it leaves a cause link little room for other text.
+const LONGEST_NAME_BYTES = 255;
+const longestName = (ending: string): string =>
+  "\u0001".repeat(LONGEST_NAME_BYTES - ending.length) + ending;
+const shownName = (name: string): string => name.replaceAll("\u0001", "\\x01");
+
+test.each([
+  {
+    signal: "a peer hello advertises retain_files=true",
+    label: "peer hello",
+    name: longestName(helloName("", RETAIN_HELLO_BODY)),
+    body: RETAIN_HELLO_BODY,
+  },
+  {
+    signal: "a retain-mode message ack",
+    label: "message ack",
+    name: longestName("-20260101T000000-000-100-ack.json"),
+    body: Buffer.alloc(0),
+  },
+])(
+  "synchronize() --sweep-exchange-files: a refusal naming a $label of the longest name shows its warning and step",
+  async ({ signal, label, name, body }) => {
+    const { client, files } = makeMockClient();
+    const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
+    conn.id = "me";
+    conn.options.sweepExchangeFiles = true;
+    files.set(`/test/${name}`, body);
+
+    const err = await conn.synchronize().catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(UsageError);
+    const links = sanitizeErrorForDisplay(err).split("\ncaused by: ");
+    expect(links).toHaveLength(4);
+    expect(links[0]).toBe(
+      `this path may hold a retain-mode transcript (${signal}), so ` +
+        "--sweep-exchange-files will not delete it: it may be an audit record.",
+    );
+    expect(links[1]).toBe(
+      "Confirm no other exchange is using this path, then re-run with " +
+        "--force-retain-sweep to delete the earlier transcript and start a " +
+        "fresh exchange.",
+    );
+    expect(links[2]).toBe(`${label}: ${shownName(name)}`);
+    expect(links[3]).toBe("shared folder: /test");
+    expect(files.has(`/test/${name}`)).toBe(true);
+  },
+);
+
+test.each([
+  {
+    at: "the recovery window",
+    joinerRecoveryMs: 30,
+    timeToLiveMs: 5_000,
+    withPeerHello: false,
+    says:
+      "The partner began arriving but did not complete within the recovery " +
+      "window; it appears to have failed after announcing its arrival but " +
+      "before writing its hello. Retry the exchange.",
+  },
+  {
+    at: "the peer timeout",
+    joinerRecoveryMs: 10_000,
+    timeToLiveMs: 150,
+    withPeerHello: false,
+    says:
+      "The partner began arriving but the exchange timed out before it " +
+      "completed; it appears to have failed after announcing its arrival but " +
+      "before writing its hello. Retry the exchange.",
+  },
+  {
+    at: "another party's hello",
+    joinerRecoveryMs: 10_000,
+    timeToLiveMs: 5_000,
+    withPeerHello: true,
+    says:
+      "a joining sentinel matches no peer hello - are there other sessions " +
+      "using this path?",
+  },
+])(
+  "synchronize() lock starter: a joining sentinel of the longest name, refused at $at, is shown behind the whole message",
+  async ({ joinerRecoveryMs, timeToLiveMs, withPeerHello, says }) => {
+    const { client, files } = makeMockClient();
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 10,
+      joinerRecoveryMs,
+      timeToLiveMs,
+    });
+    conn.id = "ffffffff-ffff-4fff-bfff-ffffffffffff";
+    const names = [
+      longestName(joiningSentinelName("")),
+      ...(withPeerHello ? [helloName("peer")] : []),
+    ];
+    for (const name of names) files.set(`/test/${name}`, LOCK_HELLO_BODY);
+    let listCallCount = 0;
+    client.list = async () => {
+      listCallCount++;
+      return listCallCount === 1
+        ? []
+        : names.map((name) => ({ name, modifyTime: Date.now(), size: 0 }));
+    };
+
+    const err = await conn.synchronize().catch((e: unknown) => e);
+
+    const links = sanitizeErrorForDisplay(err).split("\ncaused by: ");
+    expect(links).toHaveLength(3);
+    expect(links[0]).toBe(says);
+    expect(links[1]).toBe(`joining sentinel: ${shownName(names[0])}`);
+    expect(links[2]).toBe("shared folder: /test");
+  },
+);
 
 test("synchronize() --sweep-exchange-files: refuses (exit 64) on a retain-only message ack, without deleting it", async () => {
   const { client, files } = makeMockClient();
@@ -2888,8 +3000,8 @@ test("synchronize() --sweep-exchange-files: refuses (exit 64) on a retain-only m
     (e: unknown) => e,
   );
   expect(err).toBeInstanceOf(UsageError);
-  expect((err as Error).message).toContain(ackName);
-  expect((err as Error).message).toContain("--force-retain-sweep");
+  expect(sanitizeErrorForDisplay(err)).toContain(ackName);
+  expect(sanitizeErrorForDisplay(err)).toContain("--force-retain-sweep");
   expect(deleted).toHaveLength(0);
   expect(files.has(`/test/${ackName}`)).toBe(true);
 });
@@ -2943,6 +3055,7 @@ test("synchronize() --sweep-exchange-files: refuses (exit 64) when this party is
   conn.options.retainFiles = true;
   conn.options.locklessRendezvous = true;
   conn.options.timestampInFilename = true;
+  (conn as unknown as { outbound: string }).outbound = "/outbound";
   files.set("/test/me-100-0-50.json", Buffer.from("stale transcript"));
 
   const deleted: string[] = [];
@@ -2958,7 +3071,11 @@ test("synchronize() --sweep-exchange-files: refuses (exit 64) when this party is
   );
   expect(err).toBeInstanceOf(UsageError);
   expect((err as Error).message).toMatch(/retain/i);
-  expect((err as Error).message).toContain("--force-retain-sweep");
+  expect(sanitizeErrorForDisplay(err)).toContain("--force-retain-sweep");
+  expect(sanitizeErrorForDisplay(err)).toContain(
+    "\ncaused by: shared folder (inbound): /test" +
+      "\ncaused by: shared folder (outbound): /outbound",
+  );
   expect(deleted).toHaveLength(0);
 });
 

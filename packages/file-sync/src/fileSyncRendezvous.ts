@@ -218,6 +218,28 @@ const unfinishedHelloRefusal = (
   );
 };
 
+// The labelled detail fragments behind a refusal, one value per cause link (see
+// messageFileDetails in fileSyncMessageLoop.ts).
+const sharedFolderDetails = (
+  inboundPath: string,
+  outboundPath: string | undefined,
+): string[] =>
+  outboundPath === undefined
+    ? [`shared folder: ${redactPrivateKeyMaterial(inboundPath)}`]
+    : [
+        `shared folder (inbound): ${redactPrivateKeyMaterial(inboundPath)}`,
+        `shared folder (outbound): ${redactPrivateKeyMaterial(outboundPath)}`,
+      ];
+
+// The lock path's joining sentinel, met only where both parties use one folder.
+const joiningSentinelDetails = (
+  name: string,
+  inboundPath: string,
+): [string, ...string[]] => [
+  `joining sentinel: ${redactPrivateKeyMaterial(name)}`,
+  ...sharedFolderDetails(inboundPath, undefined),
+];
+
 // Chains the step as a cause link of its own, so the display cap on a link
 // holding partner-chosen text cannot cut it: behind the class's own next step
 // (its first cause link) and ahead of every detail fragment.
@@ -1224,7 +1246,9 @@ export class FileSyncRendezvous {
     // mode it collapses to the inbound display path.
     const dirsDisplay = composeDirsDisplay(inboundPath, deps.outbound());
 
+    // `signals` are fixed text, the files they were read from `signalFiles`.
     const signals: string[] = [];
+    const signalFiles: string[] = [];
     let unreadableHello:
       { name: string; size: number; reason: string } | undefined;
 
@@ -1240,8 +1264,12 @@ export class FileSyncRendezvous {
     const messageAck = unexpectedProtocol.find((e) =>
       isRetainMessageAck(e.file.name),
     );
-    if (messageAck)
-      signals.push(`a retain-mode message ack (${messageAck.file.name})`);
+    if (messageAck) {
+      signals.push("a retain-mode message ack");
+      signalFiles.push(
+        `message ack: ${redactPrivateKeyMaterial(messageAck.file.name)}`,
+      );
+    }
 
     // Read peer hello bodies only when no cheaper signal has decided it
     // already: the hello read is the critical check, and the only one that
@@ -1273,8 +1301,9 @@ export class FileSyncRendezvous {
             deps.signal(),
           );
           if (envelope.retainFiles) {
-            signals.push(
-              `peer hello ${hello.name} advertises retain_files=true`,
+            signals.push("a peer hello advertises retain_files=true");
+            signalFiles.push(
+              `peer hello: ${redactPrivateKeyMaterial(hello.name)}`,
             );
             break;
           }
@@ -1296,6 +1325,9 @@ export class FileSyncRendezvous {
             size: hello.size,
             reason: reason ?? "it did not become readable in the time allowed",
           };
+          signalFiles.push(
+            `peer hello: ${redactPrivateKeyMaterial(hello.name)}`,
+          );
           break;
         }
       }
@@ -1310,12 +1342,18 @@ export class FileSyncRendezvous {
           : "a peer hello could not be read in the time allowed, so retain " +
             "mode cannot be ruled out";
       throw new UsageError(
-        `path ${redactPrivateKeyMaterial(dirsDisplay)} may hold a retain-mode ` +
-          `transcript (${redactPrivateKeyMaterial(reason)}), so ` +
+        `this path may hold a retain-mode transcript (${reason}), so ` +
           "--sweep-exchange-files will not delete it: it may be an audit " +
-          "record. Confirm no other exchange is using this path, then re-run " +
-          "with --force-retain-sweep to delete the earlier transcript and " +
-          "start a fresh exchange.",
+          "record.",
+        {
+          cause: chainDetailCauses([
+            "Confirm no other exchange is using this path, then re-run with " +
+              "--force-retain-sweep to delete the earlier transcript and " +
+              "start a fresh exchange.",
+            ...signalFiles,
+            ...sharedFolderDetails(inboundPath, deps.outbound()),
+          ]),
+        },
       );
     }
 
@@ -2557,11 +2595,15 @@ export class FileSyncRendezvous {
                   "within the recovery window",
               );
             throw new Error(
-              `The partner began arriving ` +
-                `(${redactPrivateKeyMaterial(joiningName)}) but did ` +
-                "not complete within the recovery window; it appears to " +
-                "have failed after announcing its arrival but before " +
-                "writing its hello. Retry the exchange.",
+              "The partner began arriving but did not complete within the " +
+                "recovery window; it appears to have failed after " +
+                "announcing its arrival but before writing its hello. " +
+                "Retry the exchange.",
+              {
+                cause: chainDetailCauses(
+                  joiningSentinelDetails(joiningName, scope.inboundPath),
+                ),
+              },
             );
           }
         } else {
@@ -2590,10 +2632,13 @@ export class FileSyncRendezvous {
       );
       if (foreignSentinel) {
         throw new UsageError(
-          `joining sentinel ${redactPrivateKeyMaterial(foreignSentinel.name)} ` +
-            `in ${redactPrivateKeyMaterial(scope.inboundPath)} ` +
-            "matches no peer hello - are there other sessions using " +
-            "this path?",
+          "a joining sentinel matches no peer hello - are there other " +
+            "sessions using this path?",
+          {
+            cause: chainDetailCauses(
+              joiningSentinelDetails(foreignSentinel.name, scope.inboundPath),
+            ),
+          },
         );
       }
       joiningSeenAt = undefined;
@@ -2636,11 +2681,14 @@ export class FileSyncRendezvous {
             "before it completed",
         );
       throw new Error(
-        `The partner began arriving ` +
-          `(${redactPrivateKeyMaterial(joiningSeenName)}) but the ` +
-          "exchange timed out before it completed; it appears to have " +
-          "failed after announcing its arrival but before writing its " +
-          "hello. Retry the exchange.",
+        "The partner began arriving but the exchange timed out before it " +
+          "completed; it appears to have failed after announcing its " +
+          "arrival but before writing its hello. Retry the exchange.",
+        {
+          cause: chainDetailCauses(
+            joiningSentinelDetails(joiningSeenName, scope.inboundPath),
+          ),
+        },
       );
     }
     deps.log().debug("[starter] synchronization has timed out");

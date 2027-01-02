@@ -37,6 +37,7 @@ import {
   unencryptedMessageRefused,
 } from "@alcove/connection/keyExchangeAbort";
 import { abortMarkerName } from "../src/abortMarker.ts";
+import { MAX_DIRECTORY_ENTRIES } from "../src/transportOperationBounds.ts";
 import { cancellableDelay } from "../src/internal/fileSyncConstants.ts";
 import {
   reissueRename,
@@ -54,6 +55,10 @@ import {
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
+import {
+  installCapturedLogsInterceptor,
+  withCapturedLogs,
+} from "@alcove/untrusted-text/testing/capturedLogs";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
@@ -67,6 +72,9 @@ import {
   makeMockClient,
   type MockClientOptions,
 } from "../src/testing/memoryFileTransport.ts";
+
+// Every loop shares one named logger, which binds its methods when it is made.
+installCapturedLogsInterceptor();
 
 describe("messageFilename", () => {
   test("no-timestamp form is <id>-<byteCount>.json", () => {
@@ -999,6 +1007,31 @@ describe("FileSyncMessageLoop counter commit points", () => {
     }
   });
 
+  // Checked on the error object, not the rendering: the display sink redacts
+  // every link again, so only the raw link shows where redaction ran.
+  test("retain: the ack-wait timeout redacts a key marker in the peer id where it is composed", async () => {
+    const f = makeLoop({
+      retainFiles: true,
+      timestampInFilename: true,
+      pollingFrequency: 1,
+    });
+    f.state.peerId = "-----BEGIN RSA PRIVATE KEY-----";
+    f.budget.ms = 1_000;
+    const clock = virtualClock(f, 400);
+    try {
+      await f.loop.send({ a: 1 });
+      await expect(f.loop.send({ a: 2 })).rejects.toMatchObject({
+        cause: {
+          message:
+            "timed out waiting for ack [redacted private key] from " +
+            "[redacted private key]",
+        },
+      });
+    } finally {
+      clock.restore();
+    }
+  });
+
   test("retain: writeAck then lastAckedNNN then emit(data) then recvSeq++", async () => {
     const files = new Map<string, Buffer>();
     const f = makeLoop(
@@ -1420,6 +1453,9 @@ describe("FileSyncMessageLoop exact message size gate", () => {
     return { f, name, gets };
   }
 
+  const detailLines = (f: LoopFixture): string[] =>
+    sanitizeErrorForDisplay(f.emitted[0].arg).split("\ncaused by: ").slice(1);
+
   const expectTerminalMismatch = (
     f: LoopFixture,
     actual: number,
@@ -1487,11 +1523,16 @@ describe("FileSyncMessageLoop exact message size gate", () => {
     expect(f.emitted[0].arg).toBeInstanceOf(UsageError);
     expect(f.emitted[0].arg).not.toBeInstanceOf(FrameSizeExceededError);
     expect((f.emitted[0].arg as Error).message).toBe(
-      `message file ${name} from ${PEER} in ${DIR} is larger than the ` +
+      "a message file is larger than the " +
         `${declared} byte(s) its name states, so it is not the file your ` +
         "partner finished writing. The run stops; inspect the directory " +
         "before retrying.",
     );
+    expect(detailLines(f)).toEqual([
+      `message file: ${name}`,
+      `writing party: ${PEER}`,
+      `shared folder: ${DIR}`,
+    ]);
   });
 
   test("a name stating 0 bytes, listed at 0, is terminal before any read", async () => {
@@ -1505,10 +1546,220 @@ describe("FileSyncMessageLoop exact message size gate", () => {
     expect(f.emitted[0].arg).toBeInstanceOf(UsageError);
     expect(f.emitted[0].pollerActiveAtEmit).toBe(false);
     expect((f.emitted[0].arg as Error).message).toBe(
-      `message file ${name} from ${PEER} in ${DIR} states 0 bytes in its ` +
-        "name, and no message is empty, so it is corrupt or does not belong " +
-        "to this exchange. Inspect the directory before retrying.",
+      "a message file states 0 bytes in its name, and no message is empty, " +
+        "so it is corrupt or does not belong to this exchange. Inspect the " +
+        "directory before retrying.",
     );
+    expect(detailLines(f)[0]).toBe(`message file: ${name}`);
+  });
+});
+
+describe("FileSyncMessageLoop message file refusals", () => {
+  // Each character is shown as four, so a message file's name and this id are
+  // together past the length one cause link shows.
+  const LONG_PEER = "\u0001".repeat(170);
+  const jsonBody = (payload: string) =>
+    serializeFileSyncMessage(MESSAGE_TYPE_OBJECT, 0, Buffer.from(payload));
+  const sized = (f: LoopFixture, declared: number, body: Buffer) =>
+    f.files.set(`${DIR}/${LONG_PEER}-${declared}.json`, body);
+
+  interface Refusal {
+    says: string[];
+    plant: (f: LoopFixture) => void;
+    options?: Partial<MessageLoopOptions>;
+  }
+  const refusals: [string, Refusal][] = [
+    [
+      "a size that is not the named count",
+      {
+        says: [
+          "a message file is 12 byte(s), not the 11 its name states",
+          "Inspect the directory before retrying.",
+        ],
+        plant: (f) => sized(f, 11, jsonBody("{}")),
+      },
+    ],
+    [
+      "a named count of 0",
+      {
+        says: [
+          "a message file states 0 bytes in its name",
+          "Inspect the directory before retrying.",
+        ],
+        plant: (f) => sized(f, 0, Buffer.alloc(0)),
+      },
+    ],
+    [
+      "a read past the named count",
+      {
+        says: [
+          "a message file is larger than the 11 byte(s) its name states",
+          "The run stops; inspect the directory before retrying.",
+        ],
+        plant: (f) => {
+          sized(f, 11, jsonBody("{}"));
+          const list = f.client.list.bind(f.client);
+          f.client.list = async (path) =>
+            (await list(path)).map((entry) => ({ ...entry, size: 11 }));
+          capReadsAtMaxBytes(f.client);
+        },
+      },
+    ],
+    [
+      "a name with no NNN",
+      {
+        says: [
+          "a message file has a byte-count terminal segment but no parseable " +
+            "NNN segment",
+          "inspect it before retrying",
+        ],
+        options: { retainFiles: true, timestampInFilename: true },
+        plant: (f) =>
+          f.files.set(`${DIR}/${LONG_PEER}-foo-5.json`, Buffer.from("xxxxx")),
+      },
+    ],
+    [
+      "a frame over the read gate",
+      {
+        says: [
+          "an inbound message file declares 12 byte(s)",
+          "refusing to read it into memory",
+        ],
+        plant: (f) => {
+          sized(f, 12, jsonBody("{}"));
+          f.loop.setInboundFrameCap(5);
+        },
+      },
+    ],
+    [
+      "another envelope version",
+      {
+        says: [
+          "a message file has an unrecognized wire format (envelope version " +
+            "byte 9,",
+          "both parties must run the same version",
+        ],
+        plant: (f) => {
+          const body = jsonBody("{}");
+          body[0] = 9;
+          sized(f, body.length, body);
+        },
+      },
+    ],
+    [
+      "a malformed envelope",
+      {
+        says: [
+          "a message file is fully synced but has a malformed envelope: " +
+            "unknown message payload type 9",
+        ],
+        plant: (f) => {
+          const body = jsonBody("{}");
+          body[1] = 9;
+          sized(f, body.length, body);
+        },
+      },
+    ],
+    [
+      "an unencrypted message on an encrypted channel",
+      {
+        says: [
+          "a message file is an unencrypted message on an encrypted channel, " +
+            "so it was refused without being parsed",
+        ],
+        plant: (f) => {
+          sized(f, 12, jsonBody("{}"));
+          f.loop.requireBinaryFrames();
+        },
+      },
+    ],
+    [
+      "a JSON message over its limit",
+      {
+        says: [
+          "a message file holds a JSON message of 2 bytes, over the 1-byte " +
+            "limit for a key-exchange message, so it was refused without " +
+            "being parsed",
+        ],
+        options: { maxJsonMessageBytes: 1 },
+        plant: (f) => sized(f, 12, jsonBody("{}")),
+      },
+    ],
+    [
+      "a message that is not valid JSON",
+      {
+        says: ["a message file is fully synced but is not valid JSON: "],
+        plant: (f) => sized(f, 14, jsonBody("[[[,")),
+      },
+    ],
+  ];
+
+  test.each(refusals)(
+    "%s is shown whole, with a long name and party id on lines of their own",
+    async (_, { says, plant, options }) => {
+      const f = makeLoop(options);
+      f.state.peerId = LONG_PEER;
+      plant(f);
+
+      await f.pollOnce();
+
+      expect(f.emitted).toHaveLength(1);
+      expect(f.emitted[0].pollerActiveAtEmit).toBe(false);
+      const rendered = sanitizeErrorForDisplay(f.emitted[0].arg);
+      expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
+      const links = rendered.split("\ncaused by: ");
+      for (const text of says) expect(links[0]).toContain(text);
+      const shownPeer = "\\x01".repeat(LONG_PEER.length);
+      const [file, party, folder] = links.slice(-3);
+      expect(file.startsWith(`message file: ${shownPeer}-`)).toBe(true);
+      expect(party).toBe(`writing party: ${shownPeer}`);
+      expect(folder).toBe(`shared folder: ${DIR}`);
+    },
+  );
+});
+
+describe("FileSyncMessageLoop unexpected file warnings", () => {
+  test("a run names at most one listing's worth of files, then says it lists no more", async () => {
+    const perPoll = MAX_DIRECTORY_ENTRIES / 2;
+    let poll = 0;
+    const [f, logs] = await withCapturedLogs(async () => {
+      const f = makeLoop();
+      f.client.list = async () =>
+        Array.from({ length: perPoll }, (_, i) => ({
+          name: `stray-${poll}-${i}.txt`,
+          modifyTime: 0,
+          size: 0,
+        }));
+      for (; poll < 4; poll++) await f.pollOnce();
+      f.loop.stop();
+      return f;
+    });
+
+    expect(f.emitted).toEqual([]);
+    expect(internals(f.loop).warnedUnexpectedFiles.size).toBe(
+      MAX_DIRECTORY_ENTRIES,
+    );
+    const lines = logs.map((entry) => entry.message);
+    expect(lines).toHaveLength(MAX_DIRECTORY_ENTRIES + 1);
+    expect(lines.filter((line) => line.includes("stray-"))).toHaveLength(
+      MAX_DIRECTORY_ENTRIES,
+    );
+    expect(lines.at(-1)).toContain(
+      `[self-role] ${MAX_DIRECTORY_ENTRIES} files that are not part of the ` +
+        `exchange have appeared in ${DIR}. Further ones will not be listed. ` +
+        "The exchange continues. Check what else uses this folder.",
+    );
+
+    plantDeleteMessage(f.files, { m: 1 });
+    f.client.list = async () =>
+      [...f.files].map(([path, body]) => ({
+        name: path.slice(DIR.length + 1),
+        modifyTime: 0,
+        size: body.length,
+      }));
+    await f.pollOnce();
+    f.loop.stop();
+    expect(f.emitted.map((e) => e.event)).toEqual(["data"]);
   });
 });
 
@@ -1759,6 +2010,23 @@ describe("FileSyncMessageLoop read-ahead", () => {
     await f.pollOnce();
     expect(f.emitted.map((e) => e.event)).toEqual(["data", "data"]);
     expect(f.files.has(second.name)).toBe(false);
+  });
+
+  test("a held message is read before the peer's abort marker", async () => {
+    const f = readAheadLoop(2 * 50 - 1);
+    plantBinary(f.files, 40);
+    await f.pollOnce();
+    f.state.abortArmed = true;
+    f.state.verify = async () => true;
+    plantBinary(f.files, 40);
+    await f.pollOnce();
+    expect(f.state.verifyCalls).toBe(0);
+
+    f.consumer.received = 1;
+    await f.pollOnce();
+    await f.pollOnce();
+    expect(f.emitted.map((e) => e.event)).toEqual(["data", "data", "error"]);
+    expect(f.emitted[2].arg).toBeInstanceOf(PeerAbortError);
   });
 
   test("with nothing queued a message at the frame bound is read", async () => {
@@ -2735,8 +3003,10 @@ test("retain mode: a peer message with a valid byte count but unparseable NNN is
   // disagree" message would misdirect the operator.
   expect(errors[0]).toBeInstanceOf(UsageError);
   expect(errors[0]).not.toBeInstanceOf(BilateralModeMismatchError);
-  expect((errors[0] as Error).message).toContain("peer-foo-5.json");
   expect((errors[0] as Error).message).toContain("NNN");
+  expect(sanitizeErrorForDisplay(errors[0])).toContain(
+    "message file: peer-foo-5.json",
+  );
   expect(pollerActiveBeforeDriverStop).toBe(false);
 });
 
