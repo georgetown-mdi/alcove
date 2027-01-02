@@ -2137,8 +2137,9 @@ describe("handler", () => {
     const unreadArtifacts = async (
       halves: readonly Half[],
       edit: (record: ExchangeRecord) => void = () => {},
+      recordOverrides: Partial<ExchangeRecordInputs> = {},
     ): ReturnType<typeof exchangeArtifacts> => {
-      const artifacts = await exchangeArtifacts();
+      const artifacts = await exchangeArtifacts(recordOverrides);
       const record = JSON.parse(
         readFileSync(artifacts.recordPath, "utf8"),
       ) as ExchangeRecord;
@@ -2200,6 +2201,28 @@ describe("handler", () => {
         expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
       },
     );
+
+    test("a configuration whose receive list the run filled in does not fail the run's record", async () => {
+      const { recordPath } = await unreadArtifacts(
+        ["partnerTerms"],
+        undefined,
+        {
+          localTerms: {
+            ...baseInputs.localTerms,
+            payload: { send: [{ name: "dose" }] },
+          },
+        },
+      );
+      const { stdout, exits, exitCode } = await runVerify({
+        record: recordPath,
+        "config-file": ownConfig(),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout.split("\n")[0]).toMatch(/^INCOMPLETE/);
+      expect(stdout).toContain("agreed-terms hash: not checked");
+      expect(stdout).not.toContain("DOES NOT MATCH");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
 
     test.each<[string, Half, (record: ExchangeRecord) => void]>([
       ["name", "partnerTerms", (record) => (record.localIdentity = "Party C")],

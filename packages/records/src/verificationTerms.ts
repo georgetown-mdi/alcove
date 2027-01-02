@@ -80,24 +80,33 @@ function sameHalf(
   }
 }
 
-// Whether the receipt's copy states the half the verifier named. With no
-// partner's half to resolve against, a receive list the named document alone
-// sets may be the one a recurring first run filled in, so it is left out of
-// the comparison. A match then, where neither pair verificationTerms hashes
-// gives the signed hash, leaves the hash not checked, never verified.
-function receiptStatesNamedHalf(
+// Whether a copy of this party's half, the record's or a receipt's, states the
+// half the verifier named. With no partner's half to resolve an unset receive
+// list against, a list only one of the two sets may be the one a recurring
+// first run filled in, so it is left out of the comparison. Such a match must
+// leave the hash not checked, never verified.
+function statesNamedHalf(
+  copy: LinkageTerms,
   named: LinkageTerms,
-  receiptTerms: LinkageTerms,
   partnerTerms: LinkageTerms | undefined,
 ): boolean {
-  const receive = named.payload?.receive;
-  const receiptHalf =
-    partnerTerms === undefined &&
-    receive !== undefined &&
-    payloadReceiveFillsOnFirstRun(receiptTerms)
-      ? { ...receiptTerms, payload: { ...receiptTerms.payload, receive } }
-      : receiptTerms;
-  return sameHalf(named, receiptHalf, partnerTerms);
+  return partnerTerms === undefined
+    ? sameHalf(
+        withUnsetReceiveFrom(copy, named),
+        withUnsetReceiveFrom(named, copy),
+        undefined,
+      )
+    : sameHalf(copy, named, partnerTerms);
+}
+
+function withUnsetReceiveFrom(
+  terms: LinkageTerms,
+  other: LinkageTerms,
+): LinkageTerms {
+  const receive = other.payload?.receive;
+  return receive !== undefined && payloadReceiveFillsOnFirstRun(terms)
+    ? { ...terms, payload: { ...terms.payload, receive } }
+    : terms;
 }
 
 interface ResolvedHalves {
@@ -125,7 +134,7 @@ function resolveWithHalves(
   let differencesNamingAnotherParty = 0;
   let halvesConfirmed = 0;
   if (copyOfLocal !== undefined && sources.namedLocalTerms !== undefined) {
-    if (sameHalf(copyOfLocal, sources.namedLocalTerms, partnerTerms))
+    if (statesNamedHalf(copyOfLocal, sources.namedLocalTerms, partnerTerms))
       halvesConfirmed += 1;
     else {
       agreedTermsDifferences.push({ half: "localTerms", source: "named" });
@@ -199,9 +208,9 @@ export async function verificationTerms(
       receipt: undefined,
     });
     if (
-      receiptStatesNamedHalf(
-        namedLocalTerms,
+      statesNamedHalf(
         receiptTerms,
+        namedLocalTerms,
         withoutReceipt.partnerTerms,
       ) &&
       (await computeTermsHash(namedLocalTerms, receiptTerms)) !==

@@ -61,15 +61,29 @@ const data = {
   partnerPayloadReceived: { columns: ["status"], rows: [["active"]] },
 };
 
-const { record: written, keys } = await buildExchangeRecord({
-  localTerms,
-  partnerTerms,
-  contributedLinkageFields: ["id"],
-  outcome: "completed",
-  certificateMismatchObserved: false,
-  recordsExposed: 1,
-  createdAt: "2026-01-02T03:04:05.000Z",
-  ...data,
+const filledLocalTerms: LinkageTerms = {
+  ...localTerms,
+  payload: { ...localTerms.payload, receive: [{ name: "status" }] },
+};
+const filledPartnerTerms: LinkageTerms = {
+  ...partnerTerms,
+  payload: { ...partnerTerms.payload, receive: [{ name: "dose" }] },
+};
+
+const buildRun = (terms: AgreedTerms) =>
+  buildExchangeRecord({
+    ...terms,
+    contributedLinkageFields: ["id"],
+    outcome: "completed",
+    certificateMismatchObserved: false,
+    recordsExposed: 1,
+    createdAt: "2026-01-02T03:04:05.000Z",
+    ...data,
+  });
+const { record: written, keys } = await buildRun({ localTerms, partnerTerms });
+const laterRun = await buildRun({
+  localTerms: filledLocalTerms,
+  partnerTerms: filledPartnerTerms,
 });
 
 /** `terms` as a schema this build's is narrower than would hold them. */
@@ -91,8 +105,9 @@ const HALVES: AgreedTermsHalf[][] = [
 function read(
   halves: readonly AgreedTermsHalf[],
   edit: (record: ExchangeRecord) => void = () => {},
+  from: ExchangeRecord = written,
 ): ReadExchangeRecord {
-  const file = JSON.parse(serializeExchangeRecord(written)) as ExchangeRecord &
+  const file = JSON.parse(serializeExchangeRecord(from)) as ExchangeRecord &
     Required<Pick<ExchangeRecord, "agreedTerms">>;
   for (const half of halves)
     file.agreedTerms[half] = unread(file.agreedTerms[half]);
@@ -121,7 +136,7 @@ const exchanged = (record: ReadExchangeRecord): ReadExchangeRecord => ({
 });
 
 // Only the receipt's signed hash and unsigned envelope are read here; its
-// signatures are the signed-receipt verifier's.
+// signatures are the signed-receipt verifier's. Both runs have one hash.
 const receiptHolding = (terms: LinkageTerms): DualSignedRecord =>
   ({
     content: { termsHash: written.termsHash },
@@ -130,7 +145,6 @@ const receiptHolding = (terms: LinkageTerms): DualSignedRecord =>
 
 const named = { namedLocalTerms: localTerms };
 const ownReceipt = { receipt: receiptHolding(partnerTerms) };
-const partnersReceipt = { receipt: receiptHolding(localTerms) };
 
 const verify = async (
   record: ReadExchangeRecord,
@@ -142,6 +156,7 @@ const verify = async (
   });
 
 test("the record as written verifies, so each case below is the half's doing", async () => {
+  expect(laterRun.record.termsHash).toBe(written.termsHash);
   expect((await verify(read([]))).outcome).toBe("verified");
   expect((await verify(read([]))).recordTermsSetAside).toBeUndefined();
 });
@@ -181,33 +196,55 @@ describe("a record with a half this build cannot read", () => {
     },
   );
 
-  test("no record no one changed fails, whichever party's record and receipt are in hand", async () => {
-    for (const halves of HALVES)
-      for (const record of [read(halves), exchanged(read(halves))])
-        for (const sources of [
-          {},
-          named,
-          ownReceipt,
-          partnersReceipt,
-          { ...named, ...ownReceipt },
-          { ...named, ...partnersReceipt },
-        ]) {
-          const terms = await verificationTerms({ ...sources, record });
-          const { termsHash, outcome } = await verifyExchangeRecord(
-            record,
-            keys,
-            terms,
-          );
-          expect({ halves, termsHash, outcome }).toEqual({
-            halves,
-            termsHash:
+  // The run that fills a receive list records its terms as sent, with the list
+  // unset; each later run states the list. The configuration checked with
+  // either record may be from before or after the fill.
+  test.each<[string, string, LinkageTerms, boolean]>([
+    ["a first run", "not filled in", localTerms, false],
+    ["a first run", "filled in", filledLocalTerms, false],
+    ["a later run", "not filled in", localTerms, true],
+    ["a later run", "filled in", filledLocalTerms, true],
+  ])(
+    "no unchanged record of %s fails, whichever party's record and receipt are in hand, beside a configuration whose receive list is %s",
+    async (_run, _list, namedLocalTerms, listStated) => {
+      const run = listStated ? laterRun : { record: written, keys };
+      const sent = listStated
+        ? { local: filledLocalTerms, partner: filledPartnerTerms }
+        : { local: localTerms, partner: partnerTerms };
+      const config = { namedLocalTerms };
+      const own = { receipt: receiptHolding(sent.partner) };
+      const partners = { receipt: receiptHolding(sent.local) };
+      const failed: string[] = [];
+      for (const halves of HALVES)
+        for (const [holder, record] of [
+          ["own", read(halves, undefined, run.record)],
+          ["partner's", exchanged(read(halves, undefined, run.record))],
+        ] as const)
+          for (const [name, sources] of Object.entries({
+            nothing: {},
+            config,
+            "own receipt": own,
+            "partner's receipt": partners,
+            "config and own receipt": { ...config, ...own },
+            "config and partner's receipt": { ...config, ...partners },
+          })) {
+            const terms = await verificationTerms({ ...sources, record });
+            const report = await verifyExchangeRecord(record, run.keys, terms);
+            const expected =
               terms.localTerms !== undefined && terms.partnerTerms !== undefined
                 ? "verified"
-                : "not-checked",
-            outcome: "incomplete",
-          });
-        }
-  });
+                : "not-checked";
+            if (
+              report.outcome !== "incomplete" ||
+              report.termsHash !== expected
+            )
+              failed.push(
+                `${holder} record, ${halves.join("+")} unread, ${name}: ${report.termsHash}, ${report.outcome}`,
+              );
+          }
+      expect(failed).toEqual([]);
+    },
+  );
 });
 
 describe("a change to a record with a half set aside", () => {
@@ -249,6 +286,76 @@ describe("a change to a record with a half set aside", () => {
       expect(report.outcome).toBe("failed");
     },
   );
+
+  test.each<[string, LinkageTerms, LinkageTerms]>([
+    [
+      "receive lists that differ",
+      filledLocalTerms,
+      {
+        ...localTerms,
+        payload: { ...localTerms.payload, receive: [{ name: "other" }] },
+      },
+    ],
+    [
+      "an empty receive list against one naming a column",
+      filledLocalTerms,
+      { ...localTerms, payload: { ...localTerms.payload, receive: [] } },
+    ],
+    [
+      "a filled-in receive list and another date",
+      localTerms,
+      changedDate(filledLocalTerms),
+    ],
+    [
+      "a receive list only the record states and another date",
+      filledLocalTerms,
+      changedDate(localTerms),
+    ],
+  ])(
+    "two copies of this party's half with %s fail with the partner's half unread",
+    async (_name, inRecord, namedLocalTerms) => {
+      const record = read(["partnerTerms"], (file) => {
+        (file.agreedTerms as AgreedTerms).localTerms = inRecord;
+      });
+      for (const held of [record, exchanged(record)])
+        for (const receipt of [undefined, receiptHolding(inRecord)]) {
+          const report = await verifyExchangeRecord(
+            held,
+            keys,
+            await verificationTerms({ namedLocalTerms, receipt, record: held }),
+          );
+          expect(report.outcome).toBe("failed");
+        }
+    },
+  );
+
+  test("a receive list set to another column is not checked, never verified, until the partner's half is known", async () => {
+    const namedLocalTerms: LinkageTerms = {
+      ...localTerms,
+      payload: { ...localTerms.payload, receive: [{ name: "other" }] },
+    };
+    const record = read(["partnerTerms"]);
+    for (const held of [record, exchanged(record)]) {
+      const alone = await verifyExchangeRecord(
+        held,
+        keys,
+        await verificationTerms({ namedLocalTerms, record: held }),
+      );
+      expect(alone.termsHash).toBe("not-checked");
+      expect(alone.outcome).toBe("incomplete");
+      const besideReceipt = await verifyExchangeRecord(
+        held,
+        keys,
+        await verificationTerms({
+          namedLocalTerms,
+          ...ownReceipt,
+          record: held,
+        }),
+      );
+      expect(besideReceipt.termsHash).toBe("mismatch");
+      expect(besideReceipt.outcome).toBe("failed");
+    }
+  });
 
   test.each<[string, AgreedTermsHalf, (file: ExchangeRecord) => void]>([
     [
