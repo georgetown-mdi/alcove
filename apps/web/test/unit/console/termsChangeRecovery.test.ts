@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
+  quickExchangeStep,
+} from "@alcove/failure-causes/termsDifference";
+import {
   RelayedTerminalError,
   relayedTermsChangeOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
@@ -8,10 +12,6 @@ import { alcoveVersion } from "@utils/clientConfig";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 import { failureFor } from "@exchange/runFailure";
-import {
-  QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
-  quickExchangeStep,
-} from "@alcove/failure-causes/termsDifference";
 import { termsApplyOutcomeMessage } from "@console/termsChangeRecoveryModel";
 import { termsChangeView } from "@psi/termsChangeView";
 
