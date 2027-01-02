@@ -74,7 +74,10 @@ import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { MANAGED_REINVITE_FAILURE_ALERTS } from "@recurring/managedRunRecoveryModel";
 import { MANAGED_SCHEDULE_SECTION_ID } from "@recurring/managedSectionIds";
 import { RELAY_REGISTRATION_TITLE } from "@recurring/ManagedRelayRegistration";
-import { SUCCEEDED_DISCLOSURE } from "@recurring/managedDetailModel";
+import {
+  SUCCEEDED_DISCLOSURE,
+  SUCCEEDED_RUNS_DISCLOSURE,
+} from "@recurring/managedDetailModel";
 import { dateTimeLabel } from "@psi/formatting";
 
 import {
@@ -2265,10 +2268,7 @@ describe("managed exchange detail recent runs, partner schedule, and relay secti
     );
     renderDetail(runs);
 
-    const line = page.getByText(
-      `Each run that succeeded: ${SUCCEEDED_DISCLOSURE}`,
-      { exact: true },
-    );
+    const line = page.getByText(SUCCEEDED_RUNS_DISCLOSURE, { exact: true });
     await expect.element(line).toBeInTheDocument();
     const list = page.getByRole("list", { name: "Recent runs" }).element();
     expect(

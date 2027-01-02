@@ -889,7 +889,7 @@ export function transportText(
 
 /** The folder or folders `record`'s runs use, as a sentence, where it runs over
  * SFTP. An invitation can set them, so {@link folderOnServer} escapes them. */
-function exchangeFoldersSentence(
+export function exchangeFoldersSentence(
   record: ManagedExchangeRecord,
 ): string | undefined {
   const server = managedSftpRunTarget(record)?.connection.server;
@@ -1005,6 +1005,17 @@ export function fileHandlingMismatchText(
     sent: "unstated",
     recurs: false,
   };
+}
+
+/** Whether a recorded no-show is told as a run that met no partner. The
+ * catch-up marks a window this app was not running for, and leaves the mark off
+ * where the record held no folder, though nothing was attempted there
+ * either. */
+export function noShowFromARun(record: ManagedExchangeRecord): boolean {
+  return (
+    record.lastRun?.appNotRunning !== true &&
+    record.workingDirectoryHandle !== undefined
+  );
 }
 
 /** A no-show over SFTP, read from the record. Each side reads only the folder
@@ -1516,9 +1527,9 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
           cause: TEMPORARY_PROBLEM,
           step: `${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise ${tryAgain(record)}`,
         };
-      return record.lastRun?.appNotRunning === true
-        ? transportText(record, false)
-        : sftpMissedText(record);
+      return noShowFromARun(record)
+        ? sftpMissedText(record)
+        : transportText(record, false);
     },
   },
   expired: {

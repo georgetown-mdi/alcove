@@ -1051,7 +1051,7 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     message:
       `${NO_SHOW_MESSAGE} If your partner was running it too, one of you may ` +
       "use one folder and the other two: check Connection settings on this " +
-      "page.",
+      "page. This exchange uses the folder /exchange.",
     recovery: "none",
   };
 
@@ -1146,8 +1146,13 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     recovery: "retry",
   };
 
+  const SFTP_WITH_FOLDER: Partial<ManagedExchangeRecord> = {
+    ...SFTP_RECORD_FIELDS,
+    workingDirectoryHandle: {} as FileSystemDirectoryHandle,
+  };
+
   test("recorded, says on a later visit that the folders may differ and names this side's", () => {
-    const stored = record({ ...SFTP_RECORD_FIELDS, lastRun: missedRun(NOW) });
+    const stored = record({ ...SFTP_WITH_FOLDER, lastRun: missedRun(NOW) });
     expect(recordedRunFailure(stored, undefined, NOW, false)).toEqual(
       RECORDED_NO_SHOW,
     );
@@ -1163,13 +1168,21 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
 
   test("recorded for a window this app was closed for, says nothing of folders", () => {
     const stored = record({
-      ...SFTP_RECORD_FIELDS,
+      ...SFTP_WITH_FOLDER,
       lastRun: { ...missedRun(NOW), appNotRunning: true },
     });
     expect(recordedRunFailure(stored, undefined, NOW, false)).toBeUndefined();
     expect(
       managedRunTierFailure("missed", stored, undefined, NOW).message,
     ).not.toContain("folder");
+  });
+
+  test("recorded where the exchange has no folder, claims no run", () => {
+    const stored = record({ ...SFTP_RECORD_FIELDS, lastRun: missedRun(NOW) });
+    expect(recordedRunFailure(stored, undefined, NOW, false)).toBeUndefined();
+    const { message } = managedRunTierFailure("missed", stored, undefined, NOW);
+    expect(message).not.toContain("folder");
+    expect(message).not.toContain("did not connect");
   });
 });
 

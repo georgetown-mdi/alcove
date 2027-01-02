@@ -147,8 +147,9 @@ a terms question is what refuses the run ([A refused terms
 change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)). No control stops a scheduled run
 past that check. A removal leaves either kind to go on, unless its confirmation
 last said that it stops the run, which was then still waiting: it cuts that run
-as **Stop this run** does (`cutManagedWindowRun`), unless the run's exchange with
-the partner is over. A stop asked after
+as **Stop this run** does (`cutManagedWindowRun`), unless it is a run the
+operator started whose exchange with the partner is over. A scheduled run is cut
+until it releases the lock. A stop asked after
 the channel opened but before the check still lands, and the partner sees no
 key exchange. A run whose checks before the handshake fail on their own -- the
 stored copy, its expiry, or the input -- ends on that failure whether or not a

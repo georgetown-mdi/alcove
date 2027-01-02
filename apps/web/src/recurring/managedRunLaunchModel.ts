@@ -76,6 +76,7 @@ import {
 } from "@psi/transport/providerTurn";
 import {
   changedServerKeyText,
+  exchangeFoldersSentence,
   expiredText,
   fileHandlingMismatchText,
   managedFailureGroup,
@@ -83,6 +84,7 @@ import {
   managedFailureText,
   matchingColumnBlankText,
   noDirectConnectionText,
+  noShowFromARun,
   oversizedInputText,
   partnerDataUnusableText,
   partnerRefusedCertificateText,
@@ -382,7 +384,7 @@ const MISSED_AGAIN_REMEDY =
  * and the run control is not gated by a classified state, so the operator runs
  * it again once their partner is ready.
  *
- * This copy is a WebRTC run's; {@link SFTP_MISSED_FAILURE} is an SFTP run's.
+ * This copy is a WebRTC run's; {@link sftpMissedFailure} is an SFTP run's.
  * It names re-invite for a partner who was at their machine at an agreed time
  * and still never arrived (see docs/MANAGED_EXCHANGE.md, "A missed window is
  * neither desync nor attack"), but stays out of the recovery affordance. It
@@ -411,13 +413,18 @@ const RELAY_UNANSWERED_FAILURE: ManagedRunFailure = {
 
 /** {@link MISSED_FAILURE} for a run whose meeting point does not derive from
  * the secret ({@link meetingPointFromSecret}), so an import or a re-invite
- * would not bring the partner. */
-const SFTP_MISSED_FAILURE: ManagedRunFailure = {
-  ...MISSED_FAILURE,
-  message:
-    `${MISSED_MESSAGE} If your partner was running it too, ` +
-    `${ONE_FOLDER_AGAINST_TWO}: check Connection settings on this page.`,
-};
+ * would not bring the partner. It names the folders `record`'s run used. */
+function sftpMissedFailure(record: ManagedExchangeRecord): ManagedRunFailure {
+  const named = exchangeFoldersSentence(record);
+  return {
+    ...MISSED_FAILURE,
+    message: [
+      `${MISSED_MESSAGE} If your partner was running it too, ` +
+        `${ONE_FOLDER_AGAINST_TWO}: check Connection settings on this page.`,
+      ...(named === undefined ? [] : [named]),
+    ].join(" "),
+  };
+}
 
 /**
  * The input state's text for a launch error, `undefined` for one the tier's own
@@ -523,11 +530,11 @@ export function recordedPartnerCertificateRefusal(
  * SFTP run's shared name, unconfirmed message write, refused connection,
  * failed sign-in, unusable sign-in key, lack of anything to sign in with,
  * changed server key, folder holding another run's files, or partner that
- * handles the files differently, its no-show, which one folder against two can
- * look like, or a blank matching column. Unusable partner data has a warning of
- * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
- * run, and for all but the refusal once the secret expired, which has a state
- * of its own.
+ * handles the files differently, its no-show where it holds a working folder,
+ * which one folder against two can look like, or a blank matching column.
+ * Unusable partner data has a warning of its own ({@link
+ * unusablePartnerDataWarning}). `undefined` for any other last run, and for all
+ * but the refusal once the secret expired, which has a state of its own.
  *
  * All but the refusal are also `undefined` while `runInProgress`; the refusal
  * stays, with its trust control.
@@ -555,7 +562,7 @@ export function recordedRunFailure(
     tier === "file-handling-mismatch" ||
     (tier === "missed" &&
       !meetingPointFromSecret(record) &&
-      record.lastRun?.appNotRunning !== true) ||
+      noShowFromARun(record)) ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -694,7 +701,7 @@ function missedFailure(
     )
   )
     return managedRunTierFailure(tier, atLaunch, local, now);
-  if (!meetingPointFromSecret(atLaunch)) return SFTP_MISSED_FAILURE;
+  if (!meetingPointFromSecret(atLaunch)) return sftpMissedFailure(atLaunch);
   if (importedSinceLastSuccess(local))
     return managedRunTierFailure("imported", atLaunch, local, now);
   if (rotationInFlightUnansweredAtLaunch(atLaunch))

@@ -744,10 +744,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
               <BusyButton
                 variant={stoppable ? "default" : undefined}
                 onClick={(event) => {
-                  // The second click of a double click on Run exchange.
-                  if (stoppable) {
-                    if (event.detail < 2) stopRun();
-                  } else if (sftpSignIn.ready()) startRun();
+                  // The second click of a double click, under either label.
+                  if (event.detail >= 2) return;
+                  if (stoppable) stopRun();
+                  else if (sftpSignIn.ready()) startRun();
+                }}
+                onKeyDown={(event) => {
+                  // A held Enter would press the button again and again.
+                  if (event.repeat && event.key === "Enter")
+                    event.preventDefault();
                 }}
                 busy={!stoppable && (running || preparingRun)}
                 disabled={

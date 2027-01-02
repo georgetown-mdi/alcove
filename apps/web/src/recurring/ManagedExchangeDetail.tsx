@@ -62,7 +62,7 @@ import styles from "@styles/app.module.css";
 import {
   DELIVERY_NOT_RECORDED,
   SIDE_LABELS,
-  SUCCEEDED_DISCLOSURE,
+  SUCCEEDED_RUNS_DISCLOSURE,
   completedRunRecorded,
   connectionRows,
   defaultRelayRefusalLine,
@@ -1127,9 +1127,7 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
             Up to {MAX_RECENT_RUNS} runs, newest first.
           </p>
           {entries.some((entry) => entry.disclosure === undefined) && (
-            <p className={styles.small}>
-              Each run that succeeded: {SUCCEEDED_DISCLOSURE}
-            </p>
+            <p className={styles.small}>{SUCCEEDED_RUNS_DISCLOSURE}</p>
           )}
           <ol aria-label="Recent runs" className={styles.runHistoryList}>
             {entries.map((entry, index) => (

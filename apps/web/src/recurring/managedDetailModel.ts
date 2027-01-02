@@ -572,7 +572,7 @@ interface RunHistoryEntry {
   failureDetail?: string;
   /** The plain, accurate disclosure line for this entry, as far as the run
    * bookkeeping shows it. Absent on a run that succeeded, whose line
-   * ({@link SUCCEEDED_DISCLOSURE}) is above the list. */
+   * ({@link SUCCEEDED_RUNS_DISCLOSURE}) is above the list. */
   disclosure?: string;
   /** How many records the run matched, where its output told this party, and
    * that the partner reported the count where it did. */
@@ -688,10 +688,14 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
     : `${FAILURE_KIND_LABELS[kind]}; ${relayStep}`;
 }
 
-/** The disclosure line for a run that completed: once above the list for every
- * run that succeeded, and on the row of a completed run that did not. */
+/** The disclosure line on the row of a completed run that did not succeed. */
 export const SUCCEEDED_DISCLOSURE =
   "Disclosed the agreed terms; the accounting of disclosures below records exactly what this run sent.";
+
+/** The disclosure line said once above the list, for every run that
+ * succeeded. */
+export const SUCCEEDED_RUNS_DISCLOSURE =
+  "Each run that succeeded disclosed the agreed terms. The accounting of disclosures below records exactly what each one sent.";
 
 /** The disclosure line for a run that provably stopped before the terms
  * exchange (a no-show, or a failure before connecting or at the handshake). */

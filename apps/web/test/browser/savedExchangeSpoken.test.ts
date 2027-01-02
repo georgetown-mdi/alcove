@@ -42,10 +42,14 @@ vi.mock("@psi/transport/rendezvous", async () =>
 const liveRun = await vi.hoisted(async () =>
   (await import("./liveRunSignal")).createLiveRunSignal(),
 );
-const runs = vi.hoisted(() => ({ started: 0 }));
+const runs = vi.hoisted(() => ({
+  started: 0,
+  signal: undefined as AbortSignal | undefined,
+}));
 vi.mock("@psi/managed/managedRunDriver", () => ({
-  runManagedExchangeInBrowser: () => {
+  runManagedExchangeInBrowser: (config: { signal: AbortSignal }) => {
     runs.started += 1;
+    runs.signal = config.signal;
     return new Promise((_resolve, reject) => {
       liveRun.announceStart(() => reject(new Error("the test ended the run")));
     });
@@ -86,6 +90,7 @@ let status: ReturnType<typeof listenForStatus>;
 beforeEach(async () => {
   liveRun.reset();
   runs.started = 0;
+  runs.signal = undefined;
   status = listenForStatus();
   await clearManagedExchanges();
 });
@@ -156,6 +161,48 @@ describe("the actions of a saved exchange's page", () => {
     expect(page.getByText("This run was stopped").query()).toBeNull();
     endRun();
     await expect.element(run).toBeInTheDocument();
+  });
+
+  test("the second click of a double click on Stop this run starts no run", async () => {
+    await openSaved({ workingDirectoryHandle: await folder("double-stop") });
+    const run = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(run).toBeEnabled();
+    const button = run.element() as HTMLButtonElement;
+    await userEvent.click(run);
+    const endRun = await liveRun.started;
+    await userEvent.click(page.getByRole("button", { name: "Stop this run" }));
+    endRun();
+    await expect.element(run).toBeEnabled();
+
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    await flushPendingUpdates();
+
+    expect(button.textContent).toBe("Run exchange");
+    expect(runs.started).toBe(1);
+  });
+
+  test("a held Enter presses the button once, and one Enter press presses it again", async () => {
+    await openSaved({ workingDirectoryHandle: await folder("held-enter") });
+    const run = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(run).toBeEnabled();
+    const button = run.element() as HTMLButtonElement;
+    const repeats: Array<boolean> = [];
+    let presses = 0;
+    button.addEventListener("keydown", (event) => repeats.push(event.repeat));
+    button.addEventListener("click", () => (presses += 1));
+    button.focus();
+
+    await userEvent.keyboard("{Enter>3}");
+
+    const endRun = await liveRun.started;
+    expect(repeats).toEqual([false, true, true]);
+    expect(presses).toBe(1);
+    const stop = page.getByRole("button", { name: "Stop this run" });
+    await expect.element(stop).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => runs.signal?.aborted).toBe(true);
+    expect(presses).toBe(2);
+    endRun();
   });
 
   test("saving the settings is announced each time, and its button keeps the focus", async () => {
