@@ -129,7 +129,7 @@ function entryAsset(): { path: string; body: string } {
 /** A script file of the normal build that /verify loads and the front page does
  * not. */
 function scriptOnlyVerifyLoads(): string {
-  const scriptsOf = (document: string) =>
+  const scriptsOf = (document: string): ReadonlyArray<string> =>
     readFileSync(join(hostedOutput, document), "utf8").match(
       /\/assets\/[\w.-]+\.js/g,
     ) ?? [];
