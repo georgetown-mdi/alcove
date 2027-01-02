@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { UsageError } from "@alcove/errors/errors";
 import { type getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -10,7 +11,47 @@ import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedTe
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";
+import { saveKeyFile } from "../../src/keyFile";
 import { exitCodeForError } from "../../src/util/exit";
+
+// The macOS access-list strip's command, answered here so that the host's own
+// `chmod` decides nothing: `strip.failure` is thrown where it is set.
+const strip = vi.hoisted(() => ({
+  operands: [] as string[],
+  failure: undefined as unknown,
+}));
+
+// Windows' `whoami` and `icacls`, answered the same way.
+const windows = vi.hoisted(() => ({
+  whoami: undefined as unknown,
+  icacls: undefined as unknown,
+}));
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    execFileSync: (
+      file: string,
+      args: readonly string[],
+      options?: Parameters<typeof actual.execFileSync>[2],
+    ) => {
+      if (file.endsWith("whoami.exe")) {
+        if (windows.whoami !== undefined) throw windows.whoami;
+        return "host\\user\n";
+      }
+      if (file.endsWith("icacls.exe")) {
+        if (windows.icacls !== undefined) throw windows.icacls;
+        return "";
+      }
+      if (file !== "/bin/chmod")
+        return actual.execFileSync(file, args, options);
+      strip.operands.push(args[args.length - 1]);
+      if (strip.failure !== undefined) throw strip.failure;
+      return "";
+    },
+  };
+});
 
 // Minimal logger stub: the helper calls log.info (the parent-created notice)
 // and log.warn (the hard-link warning). Cast through unknown because the
@@ -40,8 +81,47 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  strip.operands.length = 0;
+  strip.failure = undefined;
+  windows.whoami = undefined;
+  windows.icacls = undefined;
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+/** Run `body` with `process.platform` set to `platform`. */
+function onPlatform(platform: NodeJS.Platform, body: () => void): void {
+  const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+  Object.defineProperty(process, "platform", { ...real, value: platform });
+  try {
+    body();
+  } finally {
+    Object.defineProperty(process, "platform", real);
+  }
+}
+
+/** Run `body` with `process.platform` set to macOS. */
+function onDarwin(body: () => void): void {
+  onPlatform("darwin", body);
+}
+
+/** A system error as Node throws it for `syscall`. */
+function systemError(code: string, syscall: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`${code}: refused, ${syscall}`), {
+    code,
+    syscall,
+  });
+}
+
+/** What `body` threw. */
+function thrownBy(body: () => unknown): Error {
+  try {
+    body();
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error("expected the call to throw");
+}
 
 // --- missing / whitespace-only path ------------------------------------------
 
@@ -163,8 +243,7 @@ test.skipIf(process.platform === "win32")(
     expect((thrown as Error).message).toBe(
       `key file ${link} is a symbolic link that names no file. Point the ` +
         "link at the key file, or name the key file itself, before running " +
-        "the exchange; otherwise saving the rotated key would fail after " +
-        "the key exchange and both parties would need to re-invite.",
+        "the exchange; otherwise the run could not save the key file.",
     );
     expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
   },
@@ -596,6 +675,259 @@ test("sweeps stale probe files but spares look-alike names", () => {
   expect(fs.existsSync(path.join(dir, unrelated))).toBe(true);
 });
 
+test("sweeps the writer's temp name only once it is too old to be in use", () => {
+  const { log } = makeLogger();
+  const inUse = ".alcove-write-probe-7-deadbeef.tmp.7";
+  const stale = ".alcove-write-probe-8-deadbeef.tmp.8";
+  const lookAlikes = [
+    ".alcove-write-probe-8-deadbeef.tmp.",
+    ".alcove-write-probe-8-deadbeef.tmp.8.bak",
+    "key.json.tmp.8",
+  ];
+  const twoMinutesAgo = new Date(Date.now() - 120_000);
+  for (const name of [inUse, stale, ...lookAlikes])
+    fs.writeFileSync(path.join(dir, name), "");
+  for (const name of [stale, ...lookAlikes])
+    fs.utimesSync(path.join(dir, name), twoMinutesAgo, twoMinutesAgo);
+
+  preflightKeyFilePath(path.join(dir, "key.json"), log);
+
+  expect(fs.readdirSync(dir).sort()).toEqual([inUse, ...lookAlikes].sort());
+});
+
+// --- a volume the save's steps do not work on ---------------------------------
+
+/** Assert `error` is the volume refusal, and that `dir` holds no file. */
+function expectVolumeRefusal(error: Error, reason: string): void {
+  expect(error).toBeInstanceOf(UsageError);
+  expect(exitCodeForError(error)).toBe(64);
+  expect(error.message).toContain(
+    `key file parent directory ${dir} is on a volume that cannot hold the ` +
+      `key file safely: ${reason}. Choose a key file path on another volume ` +
+      "before running the exchange; otherwise the run could not save the key " +
+      "file.",
+  );
+  const shown = sanitizeErrorForDisplay(error);
+  expect(shown).not.toContain("key exchange");
+  expect(shown).not.toContain("invit");
+  expect(shown).not.toContain("not writable");
+  expect(shown).not.toContain("chmod");
+  expect(fs.readdirSync(dir)).toEqual([]);
+}
+
+describe.skipIf(process.platform === "win32")("the access-list step", () => {
+  test.each([true, false])(
+    "a failure refuses the volume, as the save fails (exclusive %s)",
+    (exclusive) => {
+      const { log } = makeLogger();
+      const keyFilePath = path.join(dir, "key.json");
+      strip.failure = Object.assign(
+        new Error(`Command failed: /bin/chmod -h -N ${keyFilePath}`),
+        { status: 1, signal: null },
+      );
+      onDarwin(() => {
+        expect(() =>
+          saveKeyFile(
+            keyFilePath,
+            { sharedSecret: "A".repeat(43) },
+            { exclusive },
+          ),
+        ).toThrow("Could not clear extended ACLs");
+        expectVolumeRefusal(
+          thrownBy(() => preflightKeyFilePath(keyFilePath, log, { exclusive })),
+          "access to a file there could not be limited to its owner",
+        );
+      });
+    },
+  );
+
+  test.each([true, false])(
+    "is taken on the probe's temp file (exclusive %s)",
+    (exclusive) => {
+      const { log } = makeLogger();
+      onDarwin(() =>
+        preflightKeyFilePath(path.join(dir, "key.json"), log, { exclusive }),
+      );
+      expect(strip.operands).toHaveLength(1);
+      expect(path.basename(strip.operands[0])).toMatch(
+        /^\.alcove-write-probe-\d+-[0-9a-f]{8}\.tmp\.\d+$/,
+      );
+      expect(fs.readdirSync(dir)).toEqual([]);
+    },
+  );
+});
+
+test.each(["ENOTSUP", "EPERM"])(
+  "a volume with no hard links (%s) is refused only where the run saves exclusively",
+  (code) => {
+    const { log } = makeLogger();
+    const keyFilePath = path.join(dir, "key.json");
+    const key = { sharedSecret: "A".repeat(43) };
+    vi.spyOn(fs, "linkSync").mockImplementation(() => {
+      throw systemError(code, "link");
+    });
+
+    expect(() => saveKeyFile(keyFilePath, key, { exclusive: true })).toThrow(
+      code,
+    );
+    expectVolumeRefusal(
+      thrownBy(() =>
+        preflightKeyFilePath(keyFilePath, log, { exclusive: true }),
+      ),
+      `a hard link could not be made there (${code})`,
+    );
+
+    expect(preflightKeyFilePath(keyFilePath, log, { exclusive: false })).toBe(
+      keyFilePath,
+    );
+    expect(fs.readdirSync(dir)).toEqual([]);
+    saveKeyFile(keyFilePath, key);
+    expect(preflightKeyFilePath(keyFilePath, log)).toBe(keyFilePath);
+    expect(fs.readdirSync(dir)).toEqual(["key.json"]);
+  },
+);
+
+test.skipIf(process.platform === "win32").each([
+  ["the file's flush", 1, true],
+  ["the file's flush", 1, false],
+  ["the folder's flush", 2, true],
+  ["the folder's flush", 2, false],
+])(
+  "%s failing refuses the volume and leaves no probe (call %i, exclusive %s)",
+  (_step, failingCall, exclusive) => {
+    const { log } = makeLogger();
+    const realFsync = fs.fsyncSync;
+    let calls = 0;
+    vi.spyOn(fs, "fsyncSync").mockImplementation((fd) => {
+      calls += 1;
+      if (calls === failingCall) throw systemError("EINVAL", "fsync");
+      realFsync(fd);
+    });
+    expectVolumeRefusal(
+      thrownBy(() =>
+        preflightKeyFilePath(path.join(dir, "key.json"), log, { exclusive }),
+      ),
+      "EINVAL: refused, fsync",
+    );
+  },
+);
+
+// --- a check that could not be made ------------------------------------------
+
+/** What `execFileSync` really throws for this Node run with `args`. */
+function commandFailure(
+  file: string,
+  args: string[],
+  timeout?: number,
+): NodeJS.ErrnoException {
+  return thrownBy(() => execFileSync(file, args, { stdio: "ignore", timeout }));
+}
+
+const missingProgram = () => commandFailure(path.join(dir, "no-program"), []);
+const timedOut = () =>
+  commandFailure(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], 100);
+const exitedOne = () =>
+  commandFailure(process.execPath, ["-e", "process.exit(1)"]);
+
+/** Assert `error` says the check could not be made, not that the volume failed. */
+function expectUncheckedRefusal(error: Error, failure: unknown): void {
+  expect(error).toBeInstanceOf(UsageError);
+  expect(exitCodeForError(error)).toBe(64);
+  expect(sanitizeErrorForDisplay(error)).toBe(
+    `key file parent directory ${dir} could not be checked: ` +
+      `${(failure as Error).message}. Run the command again. If it fails ` +
+      "again, correct the cause given here, or choose a key file path in " +
+      "another folder; otherwise the run could not save the key file.",
+  );
+  expect(fs.readdirSync(dir)).toEqual([]);
+}
+
+describe.skipIf(process.platform === "win32")(
+  "an access-list command that did not run to its end",
+  () => {
+    test.each([
+      ["a missing program", missingProgram, "ENOENT"],
+      ["a time limit", timedOut, "ETIMEDOUT"],
+    ])("%s is not blamed on the volume (macOS)", (_case, fail, code) => {
+      const { log } = makeLogger();
+      const failure = fail();
+      expect(failure.code).toBe(code);
+      strip.failure = failure;
+      onDarwin(() =>
+        expectUncheckedRefusal(
+          thrownBy(() => preflightKeyFilePath(path.join(dir, "key.json"), log)),
+          failure,
+        ),
+      );
+    });
+  },
+);
+
+describe.skipIf(process.platform === "win32")("on Windows", () => {
+  const preflight = () => {
+    const { log } = makeLogger();
+    return thrownBy(() =>
+      preflightKeyFilePath(path.join(dir, "key.json"), log),
+    );
+  };
+
+  // The writer keeps the first `whoami` answer, so these run before any
+  // case in which it succeeds.
+  test.each([
+    ["a missing program", missingProgram],
+    ["a non-zero exit", exitedOne],
+  ])("a whoami failure (%s) is not blamed on the volume", (_case, fail) => {
+    const failure = fail();
+    windows.whoami = failure;
+    onPlatform("win32", () => expectUncheckedRefusal(preflight(), failure));
+  });
+
+  test.each([
+    ["a missing program", missingProgram],
+    ["a time limit", timedOut],
+  ])("icacls with %s is not blamed on the volume", (_case, fail) => {
+    const failure = fail();
+    windows.icacls = failure;
+    onPlatform("win32", () => expectUncheckedRefusal(preflight(), failure));
+  });
+
+  test("a non-zero exit of icacls refuses the volume", () => {
+    windows.icacls = exitedOne();
+    onPlatform("win32", () =>
+      expectVolumeRefusal(
+        preflight(),
+        "access to a file there could not be limited to its owner",
+      ),
+    );
+  });
+
+  test("a failed save shows the access-list refusal alone", () => {
+    const keyFilePath = path.join(dir, "key.json");
+    windows.icacls = exitedOne();
+    onPlatform("win32", () => {
+      const error = thrownBy(() =>
+        saveKeyFile(keyFilePath, { sharedSecret: "A".repeat(43) }),
+      );
+      expect(sanitizeErrorForDisplay(error)).toBe(
+        `Could not restrict ACLs on ${keyFilePath}; no content was written ` +
+          "and that path is unchanged; restrict manually to owner-read-only " +
+          "via icacls or File Properties",
+      );
+    });
+  });
+});
+
+test("a refused rename is reported as a folder that is not writable", () => {
+  const { log } = makeLogger();
+  vi.spyOn(fs, "renameSync").mockImplementation(() => {
+    throw systemError("EACCES", "rename");
+  });
+  expect(() => preflightKeyFilePath(path.join(dir, "key.json"), log)).toThrow(
+    `key file parent directory ${dir} is not writable: EACCES: refused, rename`,
+  );
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
 // --- valid cases -------------------------------------------------------------
 
 test("accepts a non-existent path under an existing writable directory", () => {
@@ -620,7 +952,7 @@ test("accepts an existing regular file at the key path", () => {
 // --- temp-name length and message content -----------------------------------
 
 const REMEDY_AND_CONSEQUENCE =
-  /before running the exchange; otherwise saving the rotated key would fail after the key exchange/;
+  /before running the exchange; otherwise the run could not save the key file/;
 
 test.skipIf(process.platform === "win32")(
   "rejects a key name whose temp sibling exceeds NAME_MAX though the name itself fits",

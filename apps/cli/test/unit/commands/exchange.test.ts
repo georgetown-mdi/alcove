@@ -4757,6 +4757,37 @@ test("handler: a key-file path the preflight refuses sends no wake call", async 
   }
 });
 
+test("handler: a key file folder with no hard links stops only the run that stores an invitation's key", async () => {
+  const argv = provisionedRun(minimalSFTPConfig.connection);
+  const fetch = stubProvisionFetch(200);
+  const linkSpy = vi.spyOn(fs, "linkSync").mockImplementation(() => {
+    throw Object.assign(new Error("ENOTSUP: not supported, link"), {
+      code: "ENOTSUP",
+      syscall: "link",
+    });
+  });
+  try {
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    await handler(argv);
+    expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    fetch.mockClear();
+    fs.rmSync(keyFile);
+    const invitation = await encodeInvitation(inviteToken());
+    await expectExchangeExit({ ...argv, invitation } as Arguments, 64);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mockState.errors.join("\n")).toContain(
+      "is on a volume that cannot hold the key file safely",
+    );
+    expect(fs.existsSync(keyFile)).toBe(false);
+  } finally {
+    linkSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("handler: an sftp first round over the per-set maximum sends no wake call", async () => {
   const argv = provisionedRun(minimalSFTPConfig.connection);
   const fetch = stubProvisionFetch(200);

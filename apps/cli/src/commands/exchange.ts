@@ -1063,6 +1063,7 @@ async function runConfiguredExchange(
   } = await preflightRun({
     connection,
     auth: authentication,
+    savesInvitedKey: invitedKeyFile !== undefined,
     prepared,
     output,
     signing,
