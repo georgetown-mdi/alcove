@@ -54,6 +54,9 @@ export type Connection = {
   // The inbound poll interval. Omitted by a transport that pushes frames
   // (WebRTC), which the key exchange gives a shorter wait.
   inboundPollIntervalMs?: () => number;
+  // How long the partner needs to read a file this party wrote, by the poll
+  // interval it stated. Omitted by a transport that pushes frames.
+  partnerReadWaitMs?: () => number;
   // The partner's read-gate bound on a message file, which a PSI round checks
   // an outgoing set's file against. Omitted by a transport with no such bound.
   outboundFileSyncFrameBound?: () => number;

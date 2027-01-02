@@ -174,7 +174,7 @@ function withTransportBudgetVoid(
 
 // Teardown bound on close()'s delete-mode wait for the peer to consume the last
 // sent frame, where the peer's stated poll interval needs no longer one
-// (lastFileWaitMs); when the wait ends cleanup() deletes the frame as a
+// (partnerReadWaitMs); when the wait ends cleanup() deletes the frame as a
 // fallback. Not a config setting. See
 // docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
 /** @internal */
@@ -823,11 +823,13 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     );
   }
 
-  // How long close() waits in delete mode for the partner to read the last file:
-  // the partner's stated interval, which nothing authenticates, lengthens it
-  // and never past this run's inactivity limit. An interval over that limit is
-  // taken as not stated.
-  private lastFileWaitMs(): number {
+  /**
+   * Implements `Connection.partnerReadWaitMs`, and bounds {@link close}'s wait
+   * in delete mode for the partner to read the last file: the partner's stated
+   * interval, which nothing authenticates, lengthens it and never past this
+   * run's inactivity limit. An interval over that limit is taken as not stated.
+   */
+  partnerReadWaitMs(): number {
     const limitMs = this.inactivityBudgetMs();
     const statedMs = this.rendezvous.partnerPollIntervalMs;
     const neededMs =
@@ -848,7 +850,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   lastFileWaitExtensionMs(): number {
     return this.options.retainFiles
       ? 0
-      : Math.max(0, this.lastFileWaitMs() - TERMINAL_FRAME_DRAIN_TIMEOUT_MS);
+      : Math.max(0, this.partnerReadWaitMs() - TERMINAL_FRAME_DRAIN_TIMEOUT_MS);
   }
 
   // The budget for a send's wait on the partner, which a PSI step of the
@@ -1324,7 +1326,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       ) {
         const path = this.path;
         const lastSentFile = this.lastSentFile;
-        const drainTimeoutMs = this.lastFileWaitMs();
+        const drainTimeoutMs = this.partnerReadWaitMs();
         const deadline = Date.now() + drainTimeoutMs;
         const lastLookAt =
           deadline - Math.min(LAST_LOOK_BEFORE_LIMIT_MS, drainTimeoutMs / 2);

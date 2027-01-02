@@ -383,6 +383,18 @@ function handshakeReceiveTimeoutMs(
     : undefined;
 }
 
+// The bound on the responder's reply to an abort holding a proof. The run has
+// failed already and the reply only says more of why, so a transport that polls
+// does not get its inactivity limit here: the partner gets the time it needs to
+// read the abort, and this side one more look for the reply.
+function responderReplyTimeoutMs(conn: MessageConnection): number | undefined {
+  const pollIntervalMs = conn.inboundPollIntervalMs?.();
+  const readWaitMs = conn.partnerReadWaitMs?.();
+  return pollIntervalMs === undefined || readWaitMs === undefined
+    ? handshakeReceiveTimeoutMs(conn)
+    : readWaitMs + pollIntervalMs;
+}
+
 const EMPTY = new Uint8Array(0);
 
 // --- Wire message schemas ----------------------------------------------------
@@ -1285,10 +1297,10 @@ function partnerAbortFailure(abort: KexAbort): AuthenticationError {
     : markPartnerAbortedKeyExchange(failure);
 }
 
-// Reads the reply a responder makes to an abort holding a proof, within the
-// per-message bound: a behind notice that verifies under this side's current
-// verifier is a LocalCopyBehindError, and anything else, silence included, the
-// generic failure.
+// Reads the reply a responder makes to an abort holding a proof, within
+// responderReplyTimeoutMs: a behind notice that verifies under this side's
+// current verifier is a LocalCopyBehindError, and anything else, silence
+// included, the generic failure.
 async function failOnResponderReply(
   conn: MessageConnection,
   verifier: Uint8Array<ArrayBuffer>,
@@ -1296,7 +1308,7 @@ async function failOnResponderReply(
 ): Promise<never> {
   let reply: unknown;
   try {
-    reply = await conn.receive(handshakeReceiveTimeoutMs(conn));
+    reply = await conn.receive(responderReplyTimeoutMs(conn));
   } catch {
     throw new AuthenticationError(GENERIC_FAILURE);
   }
@@ -1472,9 +1484,9 @@ async function negotiateOrRefuse(
  *   message `"key exchange authentication failed"`, on any authentication
  *   failure.
  * @throws {Error} `"key exchange handshake timed out"` if a peer does not
- *   respond within 30 seconds, plus two inbound poll intervals on a polling
- *   transport -- a transport fault, not a security
- *   classification.
+ *   respond within 30 seconds on a transport that pushes frames, or within the
+ *   connection's inactivity limit on one that polls -- a transport fault, not a
+ *   security classification.
  * @throws {Error} if `psk` is not 32 bytes. Because `runKex` is async this
  *   is a rejected promise, not a synchronous throw.
  * @throws {ConnectionError} unchanged if the connection terminates for any

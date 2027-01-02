@@ -2160,8 +2160,9 @@ const TEARDOWN_REPORT_ASK_INTERVAL_MS = 2_000;
  * apps/cli/src/transportTeardown.ts) -- so this sits above that with room for
  * the exit that follows it. That ceiling is higher where the partner looks at
  * the folder minutes apart, and the notice of such a close can then come too
- * late for this (docs/spec/SERVER_JOB_SUBPROCESS.md). A WebRTC run's ceiling is longer and such a run has
- * no protocol files to leave, so giving up first costs that run no notice.
+ * late for this (docs/spec/SERVER_JOB_SUBPROCESS.md). A WebRTC run's ceiling is
+ * longer and such a run has no protocol files to leave, so giving up first
+ * costs that run no notice.
  */
 const TEARDOWN_REPORT_WAIT_BUDGET_MS = 4 * 60_000;
 

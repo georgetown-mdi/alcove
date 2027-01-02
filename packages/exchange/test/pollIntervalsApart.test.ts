@@ -12,12 +12,17 @@ import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
+  AuthenticationError,
+  LocalCopyBehindError,
+} from "@alcove/errors/errors";
+import {
   FileSyncConnection,
   type FileTransportClient,
 } from "@alcove/file-sync/fileSyncConnection";
 import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { runKex } from "@alcove/session/kex";
+import { historyVerifierBytes } from "@alcove/session/rotationHistory";
 import { withCapturedLines } from "@alcove/file-sync/testing/fileSyncConnectionFixture";
 
 import { runExchange } from "../src/exchange.ts";
@@ -127,6 +132,20 @@ async function runParty(party: Party, keyExchange: boolean): Promise<unknown> {
   }
 }
 
+/** Moves the fake clock on until every run has settled. */
+async function settleOnFakeClock(
+  runs: Promise<unknown>[],
+): Promise<PromiseSettledResult<unknown>[]> {
+  let settled = false;
+  const all = Promise.allSettled(runs).finally(() => (settled = true));
+  while (!settled) {
+    do await eventLoopTurn();
+    while (cryptoUnderWay > 0);
+    await vi.advanceTimersToNextTimerAsync();
+  }
+  return all;
+}
+
 /** Both parties' results, and every line either logged at the info level. */
 async function exchange(
   parties: [Party, Party],
@@ -134,16 +153,9 @@ async function exchange(
 ): Promise<{ results: unknown[]; lines: string[] }> {
   let results: PromiseSettledResult<unknown>[] = [];
   const logged = await withCapturedLines("INFO", async () => {
-    let settled = false;
-    const both = Promise.allSettled(
+    results = await settleOnFakeClock(
       parties.map((party) => runParty(party, keyExchange)),
-    ).finally(() => (settled = true));
-    while (!settled) {
-      do await eventLoopTurn();
-      while (cryptoUnderWay > 0);
-      await vi.advanceTimersToNextTimerAsync();
-    }
-    results = await both;
+    );
   });
   return {
     results: results.map((result) =>
@@ -250,4 +262,119 @@ test("parties at the default interval complete over a folder that delivers each 
     true,
   );
   expect(results).toEqual(MATCHED);
+});
+
+// An initiator whose secret the responder has retired: no tag of the responder's
+// verifies, and the responder's reply to its abort says whose copy is older.
+describe("an initiator that has failed already waits for the responder's reply", () => {
+  const RETIRED = new Uint8Array(32).fill(8);
+
+  async function staleInitiator(options: {
+    initiatorSeconds: number;
+    responderSeconds: number;
+    inactivityTimeoutMs: number;
+    responderReplies: boolean;
+  }): Promise<{ failure: unknown; waitedMs: number }> {
+    const files = new Map<string, Buffer>();
+    const history = [await historyVerifierBytes(RETIRED)];
+    let failure: unknown;
+    let waitedMs = Number.NaN;
+    const party = async (
+      id: string,
+      startsAfterMs: number,
+      seconds: number,
+    ) => {
+      await new Promise((resolve) => setTimeout(resolve, startsAfterMs));
+      const { client } = makeMockClient({ files });
+      const fileSync = new FileSyncConnection(client, { verbose: -1 });
+      const { inactivityTimeoutMs } = options;
+      await fileSync.open({
+        channel: "filedrop",
+        path: DIR,
+        options: { pollIntervalMs: seconds * SECOND_MS, inactivityTimeoutMs },
+      });
+      fileSync.id = id;
+      const messages = fromEventConnection(fileSync, { inactivityTimeoutMs });
+      await fileSync.synchronize();
+      fileSync.start();
+      return { fileSync, messages };
+    };
+    const responder = async () => {
+      const { fileSync, messages } = await party(
+        ID_A,
+        0,
+        options.responderSeconds,
+      );
+      expect(fileSync.handshakeRole).toBe("responder");
+      let sent = 0;
+      const send = messages.send.bind(messages);
+      messages.send = async (data) => {
+        if (++sent === 1 || options.responderReplies) await send(data);
+      };
+      await runKex(messages, "responder", SECRET, false, { history }).catch(
+        () => {},
+      );
+      await messages.close();
+    };
+    const initiator = async () => {
+      const { fileSync, messages } = await party(
+        ID_B,
+        10 * SECOND_MS,
+        options.initiatorSeconds,
+      );
+      expect(fileSync.handshakeRole).toBe("initiator");
+      let abortSentAt = Number.NaN;
+      const send = messages.send.bind(messages);
+      messages.send = async (data) => {
+        await send(data);
+        abortSentAt = Date.now();
+      };
+      failure = await runKex(messages, "initiator", RETIRED, false).catch(
+        (reason: unknown) => reason,
+      );
+      waitedMs = Date.now() - abortSentAt;
+      await messages.close();
+    };
+    for (const run of await settleOnFakeClock([responder(), initiator()]))
+      expect(run.status).toBe("fulfilled");
+    return { failure, waitedMs };
+  }
+
+  test.each([
+    { initiatorSeconds: 5, responderSeconds: 90 },
+    { initiatorSeconds: 90, responderSeconds: 5 },
+    { initiatorSeconds: 300, responderSeconds: 300 },
+  ])(
+    "the reply of a responder that looks every $responderSeconds s is read by one that looks every $initiatorSeconds s",
+    async (seconds) => {
+      const { failure } = await staleInitiator({
+        ...seconds,
+        inactivityTimeoutMs: DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
+        responderReplies: true,
+      });
+      expect(failure).toBeInstanceOf(LocalCopyBehindError);
+    },
+  );
+
+  test.each([
+    { responderSeconds: 90, limitSeconds: 3_600, waitedSeconds: 120 + 5 },
+    { responderSeconds: 5, limitSeconds: 3_600, waitedSeconds: 60 + 5 },
+    { responderSeconds: 90, limitSeconds: 100, waitedSeconds: 100 },
+  ])(
+    "no reply from one that looks every $responderSeconds s ends the wait after $waitedSeconds s, at a limit of $limitSeconds s",
+    async ({ responderSeconds, limitSeconds, waitedSeconds }) => {
+      const { failure, waitedMs } = await staleInitiator({
+        initiatorSeconds: 5,
+        responderSeconds,
+        inactivityTimeoutMs: limitSeconds * SECOND_MS,
+        responderReplies: false,
+      });
+      expect(failure).toBeInstanceOf(AuthenticationError);
+      expect(failure).not.toBeInstanceOf(LocalCopyBehindError);
+      expect((failure as Error).message).toBe(
+        "key exchange authentication failed",
+      );
+      expect(waitedMs).toBe(waitedSeconds * SECOND_MS);
+    },
+  );
 });

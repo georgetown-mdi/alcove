@@ -37,8 +37,7 @@ export interface HelloEnvelope {
   retainFiles: boolean;
   /**
    * Milliseconds between this party's looks at the folder, which set how long
-   * the peer's close waits for its last file to be read. Nothing authenticates
-   * it. Absent from an earlier build's hello.
+   * the peer waits for its last file to be read. Nothing authenticates it. Absent from an earlier build's hello.
    */
   pollIntervalMs?: number;
   /** The versions offered, written only by a run with no key exchange. */
