@@ -17,8 +17,8 @@ import {
 import { waitFor } from "../support";
 
 // Ctrl-C while a party's PSI worker is masking: the built CLI exits 130 on
-// every attempt, never aborting (134) by tearing its worker down inside a
-// native call. Two file-sync parties run on this host, each on a terminal of
+// every attempt, once its worker has stopped at the end of a masking chunk.
+// Two file-sync parties run on this host, each on a terminal of
 // its own (util-linux script(1)), so the interrupt is a real Ctrl-C: the
 // terminal signals the whole foreground process group. The terminal also
 // turns on the live progress line, which is how the test sees a masking

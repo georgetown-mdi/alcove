@@ -523,7 +523,10 @@ describe('Packed native addon', () => {
   })
 
   // Each worker loads the addon, runs every operation on three threads, and
-  // is torn down by terminate(), by its own exit, or after delete().
+  // is torn down by terminate(), by its own exit, or after delete(). This
+  // process's main thread holds the addon too, so here and in the test below a
+  // crash that needs the addon unloaded does not show:
+  // worker-teardown-validation.mjs loads it in the worker alone.
   const workerScript = `
     const { parentPort, workerData } = require('worker_threads')
     const addon = { exports: {} }

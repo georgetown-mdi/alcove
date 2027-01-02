@@ -61,8 +61,11 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   // patches/boringssl_openssl_thread_stop.patch, since upstream has no public
   // drain API -- frees the state now and clears the thread-exit registration;
   // this env cleanup hook runs it on the worker's own thread before the addon
-  // is unloaded. Enables running the native addon under worker_threads. See
-  // worker-teardown-validation.mjs.
+  // is unloaded.
+  //
+  // The Linux addons also stay in memory (tools/addon.cmake), which by itself
+  // prevents this crash. The drain stays for the macOS and Windows addons,
+  // which have no such link option.
   //
   // Keep this in an env cleanup hook; do NOT relocate it into the
   // SetInstanceData finalizer to make it "run last". Node finalizes instance
@@ -71,18 +74,18 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   // those finalizers. This drain is therefore last-touch only because the
   // packed key and match destructors merely free BoringSSL objects and never
   // touch its per-thread state -- which would re-arm the thread-exit
-  // destructor after the drain. worker-teardown-validation.mjs is the
-  // regression guard on that invariant (run by the engine build workflow).
+  // destructor after the drain. The engine build guards that with
+  // worker-teardown-validation.mjs, on a copy of the addon that is unloaded.
   //
-  // Scope: this drains BoringSSL's per-thread state only. Abseil registers a
-  // second thread-exit destructor (its per-thread identity), but it stays
-  // dormant in shipped builds -- the path that arms it (a contended absl::Mutex
-  // under Abseil's DEBUG deadlock check) is compiled out under NDEBUG, which
-  // the prebuilds and the CI teardown gate use. An addon built without NDEBUG
-  // (a Debug build) and run in a worker thread can crash at teardown from that
-  // destructor regardless of this drain; a shipped build that enabled Abseil
-  // deadlock detection, or put a contended absl::Mutex on the worker's JS
-  // thread, would revive that crash class, uncovered here.
+  // Scope: this drains BoringSSL's per-thread state only. Two other thread-exit
+  // routines would be called after an unload, and only the link option covers
+  // them:
+  // - The C++ runtime in the Linux prebuilds registers its own the first time
+  //   anything in the addon throws, even when the addon catches it. On glibc
+  //   an unloaded prebuild then crashes as the worker ends, drain or not.
+  // - Abseil registers one for its per-thread identity, dormant in shipped
+  //   builds: the path that arms it (a contended absl::Mutex under Abseil's
+  //   DEBUG deadlock check) is compiled out under NDEBUG.
   //
   // Node aborts on a second hook with the same function and argument in one
   // environment, so the argument is this load's napi_env, distinct for each
