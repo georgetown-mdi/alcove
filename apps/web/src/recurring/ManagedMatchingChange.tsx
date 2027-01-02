@@ -72,6 +72,7 @@ import {
   NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
   NO_DECLARED_COLUMNS_TEXT,
 } from "./managedTermsUpdateModel";
+import { OpensSection, SectionStatus } from "./SettingsSection";
 import {
   READING_TERMS_INPUT_TEXT,
   wrongInputFile,
@@ -130,9 +131,9 @@ export function ManagedMatchingChange({
           </BusyButton>
         </>
       )}
-      <StatusRegion>
+      <SectionStatus>
         {saved !== undefined && <p className={styles.small}>{saved}</p>}
-      </StatusRegion>
+      </SectionStatus>
     </Box>
   );
 }
@@ -288,6 +289,7 @@ function OpenChange({
               {review.choose === undefined
                 ? NO_DECLARED_COLUMNS_IN_FOLDER_TEXT
                 : NO_DECLARED_COLUMNS_TEXT}
+              <OpensSection />
             </p>
           )}
         </StatusRegion>
@@ -345,7 +347,7 @@ function OpenChange({
           </>
         )}
       </div>
-      <StatusRegion>
+      <SectionStatus>
         {blocked !== undefined && <p className={styles.small}>{blocked}</p>}
         {savable !== undefined &&
           matchingNotes(savable, choosable).map((note) => (
@@ -359,7 +361,7 @@ function OpenChange({
         {refused?.opening === opened.opening && (
           <p className={styles.small}>{refused.words}</p>
         )}
-      </StatusRegion>
+      </SectionStatus>
       <Group mt="sm">
         {shown && (
           <BusyButton

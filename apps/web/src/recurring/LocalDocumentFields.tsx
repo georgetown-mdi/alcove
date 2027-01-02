@@ -21,6 +21,7 @@ import { BlankColumnRow } from "@components/BlankColumnRow";
 
 import styles from "@styles/app.module.css";
 
+import { OpensSection } from "./SettingsSection";
 import { delimiterRecheckNote } from "./localDocumentFieldsModel";
 
 import type { LocalFieldsDraft } from "./useLocalFieldsDraft";
@@ -150,6 +151,7 @@ export function LocalDocumentFields({
             role="status"
           >
             {recheckNote.message}
+            <OpensSection />
           </Alert>
         ))}
       <Textarea

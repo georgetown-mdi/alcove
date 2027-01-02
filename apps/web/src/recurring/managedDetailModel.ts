@@ -363,6 +363,11 @@ function keptFilesRows(options: FileSyncOptions | undefined): Array<ConfigRow> {
     : [];
 }
 
+/** The channel, as the closed configuration shows it beside its title. */
+export function configurationSummary(exchangeFile: ExchangeSpec): string {
+  return CHANNEL_ROW_VALUES[exchangeFile.connection.channel];
+}
+
 /**
  * The read-only connection rows for the configuration view: the channel and
  * where the exchange meets the partner, and whether it keeps the exchange
@@ -473,6 +478,10 @@ export function partnerFingerprintRows(
       ];
 }
 
+/** What the run schedule section says of an exchange with no schedule. */
+export const NO_SCHEDULE_LINE =
+  "This exchange has no schedule. It runs when you choose Run exchange.";
+
 /**
  * The read-only run-schedule section: the agreed cadence, where the recurrence
  * stands right now, and the states this browser must represent accurately.
@@ -480,8 +489,8 @@ export function partnerFingerprintRows(
  * {@link ./scheduleSurfacingModel.ts}); nothing is persisted, advanced, or
  * promised.
  *
- * The section READS the schedule; the operator sets and clears it in the
- * local-fields editor beside it (see {@link ./ManagedExchangeDetail.tsx}).
+ * This READS the schedule; the operator sets and clears it in the section's own
+ * form (see {@link ./ManagedExchangeDetail.tsx}).
  */
 interface ScheduleView {
   /** The agreed cadence in words. */
@@ -510,8 +519,8 @@ interface ScheduleView {
 
 /**
  * The run-schedule section for a record, or `undefined` for one with no agreed
- * schedule (an attended-only exchange), so the section renders nothing rather
- * than an empty state.
+ * schedule (an attended-only exchange), whose section says
+ * {@link NO_SCHEDULE_LINE} instead.
  *
  * Every platform reading is the caller's, kept out of this model so the
  * derivation stays pure: `hasWorkingFolder` is a stored folder AND the File

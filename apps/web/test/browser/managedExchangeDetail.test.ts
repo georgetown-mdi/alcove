@@ -71,13 +71,18 @@ import {
   allowedRelaysSummary,
 } from "@psi/transport/relayRestriction";
 import {
+  MANAGED_LABEL_FIELD_ID,
+  MANAGED_SCHEDULE_SECTION_ID,
+} from "@recurring/managedSectionIds";
+import {
+  NO_SCHEDULE_LINE,
   SUCCEEDED_DISCLOSURE,
   SUCCEEDED_RUNS_DISCLOSURE,
 } from "@recurring/managedDetailModel";
 import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { MANAGED_REINVITE_FAILURE_ALERTS } from "@recurring/managedRunRecoveryModel";
-import { MANAGED_SCHEDULE_SECTION_ID } from "@recurring/managedSectionIds";
 import { RELAY_REGISTRATION_TITLE } from "@recurring/ManagedRelayRegistration";
+import { TERMS_UPDATE_WITHHELD_TEXT } from "@recurring/managedTermsUpdateModel";
 import { dateTimeLabel } from "@psi/formatting";
 
 import {
@@ -124,9 +129,11 @@ import { repeatedMisses } from "../utils/repeatedMisses";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
+import { clickSettled } from "./collapsePanels";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 import { listenForStatus } from "./spokenStatus";
+import { openSections } from "./savedExchangeSections";
 
 import type {
   ManagedExchangeFailureKind,
@@ -190,8 +197,15 @@ function record(
 
 type DetailProps = ComponentProps<typeof ManagedExchangeDetail>;
 
-/** The detail sections over `record`, every read settled with nothing in it and
- * every command a no-op that resolves, but for what a test overrides. */
+/** A failure's text naming each section that is closed on arrival, which opens
+ * them. */
+const NAMES_EVERY_SECTION =
+  "Run schedule, Configuration, Change terms, Connection settings, " +
+  "Local settings, Accounting of disclosures";
+
+/** The detail sections over `record`, each open, every read settled with
+ * nothing in it and every command a no-op that resolves, but for what a test
+ * overrides. */
 function managedDetail({
   host,
   ...props
@@ -209,6 +223,7 @@ function managedDetail({
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
     runUnderWay: false,
+    shownFailures: [NAMES_EVERY_SECTION],
     ...props,
     host: {
       fileUnfiled: () => Promise.resolve(),
@@ -536,6 +551,7 @@ describe("managed exchange detail schedule entry", () => {
     folder?: FileSystemDirectoryHandle,
     stopUsingRejects?: boolean,
     grantRejects?: boolean,
+    tokenMaxAgeDays?: number,
   ): {
     saved: Array<ManagedExchangeLocalEdits>;
     granted: Array<string>;
@@ -545,6 +561,7 @@ describe("managed exchange detail schedule entry", () => {
     const shown = record("inviter", {
       ...(stored !== undefined ? { schedule: stored } : {}),
       ...(folder !== undefined ? { workingDirectoryHandle: folder } : {}),
+      ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),
     });
     app.render(
       managedDetail({
@@ -576,25 +593,26 @@ describe("managed exchange detail schedule entry", () => {
       name: "Run this exchange on an agreed schedule",
     });
 
-  test("offers the folder first, with keeping results here as what happens when it cannot take them", async () => {
+  test("the tick says where a run's files go when the folder cannot take them, and the page goes on saying it", async () => {
     renderEntry();
+    await expect.element(scheduleCheckbox()).toBeInTheDocument();
+    expect(page.getByText(PARKED_RESULTS_SCHEDULE_TITLE).query()).toBeNull();
     await scheduleCheckbox().click();
-
-    // The grant is the path offered, and the browser-storage statement is
-    // titled as the case the folder does not cover rather than as the only
-    // outcome.
-    const grant = page.getByRole("heading", { name: "Folder" }).element();
-    const fallback = page
-      .getByText(PARKED_RESULTS_SCHEDULE_TITLE)
-      .last()
-      .element();
-    expect(
-      grant.compareDocumentPosition(fallback) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
     await expect
-      .element(page.getByRole("button", { name: "Choose folder" }))
-      .toBeInTheDocument();
+      .element(page.getByText(PARKED_RESULTS_SCHEDULE_NOTE))
+      .toBeVisible();
+
+    const anchor = new Date(Date.now() + 3600_000).toISOString();
+    renderEntry({
+      anchor,
+      intervalDays: 7,
+      windowSeconds: 10_800,
+      nextWindow: anchor,
+      consecutiveMisses: 0,
+    });
+    await expect
+      .poll(() => page.getByText(PARKED_RESULTS_SCHEDULE_NOTE).all().length)
+      .toBe(1);
   });
 
   test("the tick speaks the notice it shows, from a region that was there before it", async () => {
@@ -769,7 +787,7 @@ describe("managed exchange detail schedule entry", () => {
     await page.getByLabelText("Time the window opens").fill("09:00");
     await page.getByLabelText("A window opens every (days)").fill("7");
     await page.getByLabelText("Each window stays open (hours)").fill("3");
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("button", { name: "Save schedule" }).click();
 
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     const entered = saved[0].schedule;
@@ -815,7 +833,7 @@ describe("managed exchange detail schedule entry", () => {
       .element(page.getByLabelText("Each window stays open (hours)"))
       .toHaveValue("4");
 
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("button", { name: "Save schedule" }).click();
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].schedule?.anchor).toBe(theirs.anchor);
     expect(saved[0].schedule?.intervalDays).toBe(14);
@@ -860,7 +878,7 @@ describe("managed exchange detail schedule entry", () => {
 
     await expect.element(scheduleCheckbox()).toBeChecked();
     await scheduleCheckbox().click();
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("button", { name: "Save schedule" }).click();
 
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].schedule).toBeNull();
@@ -924,7 +942,7 @@ describe("managed exchange detail schedule entry", () => {
       .toHaveValue("1.5");
 
     await page.getByLabelText("A window opens every (days)").fill("14");
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("button", { name: "Save schedule" }).click();
 
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].schedule?.intervalDays).toBe(14);
@@ -1006,62 +1024,66 @@ describe("managed exchange detail schedule entry", () => {
       .element(page.getByText("absorbs the clock difference", { exact: false }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Save settings" }))
+      .element(page.getByRole("button", { name: "Save schedule" }))
       .toBeDisabled();
   });
 
-  test("a cadence that outruns the max-age bound is shown, not silently accepted", async () => {
-    const { saved } = renderEntry();
+  const wouldExpire = () =>
+    page.getByText("The shared secret would expire between runs");
+
+  test("a typed cadence that outruns the saved max age is shown, and can be saved", async () => {
+    const { saved } = renderEntry(undefined, undefined, false, false, 10);
 
     await scheduleCheckbox().click();
-    await page.getByLabelText("A window opens every (days)").fill("30");
-    await page
-      .getByRole("checkbox", {
-        name: "Shared secret expires after inactivity",
-      })
-      .click();
-    await page.getByLabelText("Days of inactivity").fill("7");
+    const every = page.getByLabelText("A window opens every (days)");
+    await every.fill("7");
+    await expect.element(every).toHaveValue("7");
+    expect(wouldExpire().query()).toBeNull();
 
-    await expect
-      .element(page.getByText("The shared secret would expire between runs"))
-      .toBeInTheDocument();
+    await every.fill("30");
+    await expect.element(wouldExpire()).toBeVisible();
     // The bound's own terms, and the cadence it is weighed against.
     await expect
       .element(
         page.getByText(
-          "must run within 7 days, but a run window opens only every 30 days",
+          "must run within 10 days, but a run window opens only every 30 days",
           { exact: false },
         ),
       )
-      .toBeInTheDocument();
+      .toBeVisible();
 
     // Shown rather than refused: an operator who renews by hand is entitled to
-    // this cadence, and the problem stands beside the save rather than blocking
-    // it.
-    await page.getByRole("button", { name: "Save settings" }).click();
+    // this cadence.
+    await page.getByRole("button", { name: "Save schedule" }).click();
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].schedule?.intervalDays).toBe(30);
-    expect(saved[0].tokenMaxAgeDays).toBe(7);
   });
 
-  test("a cadence inside the bound raises no problem", async () => {
-    renderEntry();
+  test("a typed max age shorter than the saved cadence is shown, and can be saved", async () => {
+    const anchor = new Date(Date.now() + 3600_000).toISOString();
+    const { saved } = renderEntry({
+      anchor,
+      intervalDays: 30,
+      windowSeconds: 10_800,
+      nextWindow: anchor,
+      consecutiveMisses: 0,
+    });
 
-    await scheduleCheckbox().click();
-    await page.getByLabelText("A window opens every (days)").fill("7");
     await page
       .getByRole("checkbox", {
         name: "Shared secret expires after inactivity",
       })
       .click();
-    await page.getByLabelText("Days of inactivity").fill("30");
+    const days = page.getByLabelText("Days of inactivity");
+    await days.fill("60");
+    await expect.element(days).toHaveValue("60");
+    expect(wouldExpire().query()).toBeNull();
 
-    await expect
-      .element(page.getByLabelText("Days of inactivity"))
-      .toHaveValue("30");
-    expect(
-      page.getByText("The shared secret would expire between runs").query(),
-    ).toBeNull();
+    await days.fill("7");
+    await expect.element(wouldExpire()).toBeVisible();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].tokenMaxAgeDays).toBe(7);
   });
 });
 
@@ -1159,6 +1181,7 @@ describe("managed exchange detail local fields against the real store", () => {
       schedule: { ...dailySchedule(), anchor, nextWindow: anchor },
     });
     app.render(createElement(ManagedRunSurface, { id }));
+    await openSections("Change the schedule", "Local settings");
     const label = page.getByRole("textbox", { name: "Label" });
     const every = page.getByLabelText("A window opens every (days)");
     await label.fill("Riverbend monthly");
@@ -1223,8 +1246,8 @@ describe("managed exchange detail local fields against the real store", () => {
     });
 
     await page.getByLabelText("A window opens every (days)").fill("7");
-    await page.getByRole("button", { name: "Save settings" }).click();
-    await expect.element(page.getByText("Settings saved.")).toBeInTheDocument();
+    await page.getByRole("button", { name: "Save schedule" }).click();
+    await expect.element(page.getByText("Schedule saved.")).toBeInTheDocument();
 
     // A cadence the operator did edit is a new lattice, so the count the old one
     // accumulated goes with it -- the omission above is scoped to a cadence nobody
@@ -1258,6 +1281,8 @@ describe("managed exchange detail local fields against the real store", () => {
 
     show(await updateManagedExchangeLocalFields(stored.id, { schedule: null }));
     await expect.element(box).not.toBeChecked();
+    await page.getByRole("button", { name: "Save schedule" }).click();
+    await expect.element(page.getByText("Schedule saved.")).toBeInTheDocument();
     await page
       .getByRole("textbox", { name: "Label" })
       .fill("Riverbend monthly");
@@ -1303,16 +1328,13 @@ describe("managed exchange detail run schedule", () => {
     );
   }
 
-  test("a record with no agreed schedule renders no schedule section", async () => {
+  test("a record with no agreed schedule says so, and offers to set one up", async () => {
     renderWithSchedule();
 
-    // The other sections still render, so this is not a blank surface passing.
+    await expect.element(page.getByText(NO_SCHEDULE_LINE)).toBeVisible();
     await expect
-      .element(page.getByRole("heading", { name: "Run history" }))
-      .toBeInTheDocument();
-    expect(
-      page.getByRole("heading", { name: "Run schedule" }).query(),
-    ).toBeNull();
+      .element(page.getByRole("button", { name: "Set up a schedule" }))
+      .toBeVisible();
     expect(
       page.getByRole("heading", { name: "Keep it running" }).query(),
     ).toBeNull();
@@ -1380,7 +1402,7 @@ describe("managed exchange detail run schedule", () => {
       .toBeInTheDocument();
   });
 
-  test("the section promises no run this tab will not make, and points at the editor", async () => {
+  test("the section promises no run this tab will not make, and holds its own form", async () => {
     // The suite runs in an ordinary browser tab rather than an installed app, so
     // the accurate reading here is the one that promises nothing.
     renderWithSchedule(schedule(-60 * 60 * 1000));
@@ -1392,15 +1414,9 @@ describe("managed exchange detail run schedule", () => {
         }),
       )
       .toBeInTheDocument();
-    // The cadence is editable, in the local-fields form below, and the section
-    // names where rather than implying it is nowhere.
     await expect
-      .element(
-        page.getByText("Change the schedule under Local settings below", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+      .element(page.getByRole("button", { name: "Change the schedule" }))
+      .toBeVisible();
   });
 
   test("a record holding no working folder says nothing can run with nobody present", async () => {
@@ -1980,6 +1996,7 @@ describe("managed exchange detail document settings", () => {
         }),
       );
 
+      await openSections("Connection settings");
       const relaySwitch = page.getByRole("switch", {
         name: DEFAULT_RELAY_SWITCH_LABEL,
       });
@@ -3828,14 +3845,14 @@ describe("the results a scheduled run left for this visit", () => {
       .toBeInTheDocument();
   });
 
-  test("stops offering them once the store holds nothing, which is what a delete leaves", async () => {
+  test("the section goes while nothing is kept, with a schedule too", async () => {
     renderParked({ kind: "none" });
-    expect(
-      page.getByRole("button", { name: "Download result" }).query(),
-    ).toBeNull();
     await expect
-      .element(page.getByText(NO_PARKED_RESULTS_NOTE))
-      .toBeInTheDocument();
+      .element(page.getByRole("heading", { name: "Run history" }))
+      .toBeVisible();
+    expect(
+      page.getByRole("heading", { name: "Results from earlier runs" }).query(),
+    ).toBeNull();
   });
 
   test("reports a run this browser would not store the results of, and offers no file", async () => {
@@ -4182,16 +4199,6 @@ describe("the results a scheduled run left for this visit", () => {
       .element(page.getByText(NO_PARKED_RESULTS_NOTE))
       .toBeInTheDocument();
     expect(page.getByText(UNREADABLE_PARKED_RESULTS_NOTE).query()).toBeNull();
-  });
-
-  test("offers no clear where the read found nothing to clear", async () => {
-    renderParked({ kind: "none" });
-    await expect
-      .element(page.getByText(NO_PARKED_RESULTS_NOTE))
-      .toBeInTheDocument();
-    expect(
-      page.getByRole("button", { name: "Clear what is kept here" }).query(),
-    ).toBeNull();
   });
 });
 
@@ -4692,5 +4699,235 @@ describe("an exchange's page beside records it does not read", () => {
       "This exchange cannot be loaded",
     ])
       expect(page.getByRole("heading", { name: heading }).query()).toBeNull();
+  });
+});
+
+describe("the sections of the page closed on arrival", () => {
+  const TITLES = [
+    "Set up a schedule",
+    "Configuration",
+    "Change terms",
+    "Connection settings",
+    "Local settings",
+    "Accounting of disclosures",
+  ];
+  const toggle = (title: string) =>
+    page.getByRole("button", { name: new RegExp(`^${title}`) });
+  const openOnes = () =>
+    [...app.container.querySelectorAll('[aria-expanded="true"]')].map(
+      (button) => button.textContent,
+    );
+  const AT = "2026-08-01T09:00:00.000Z";
+  const soon = new Date(Date.now() + 3600_000).toISOString();
+  const weekly: ManagedExchangeSchedule = {
+    anchor: soon,
+    intervalDays: 7,
+    windowSeconds: 10_800,
+    nextWindow: soon,
+    consecutiveMisses: 0,
+  };
+
+  function renderClosed(
+    props: Omit<Parameters<typeof managedDetail>[0], "record"> = {},
+    overrides: Partial<NewManagedExchange> = {},
+  ) {
+    app.render(
+      managedDetail({
+        record: record("inviter", overrides),
+        shownFailures: [],
+        ...props,
+      }),
+    );
+  }
+
+  test("each says its state beside its title", async () => {
+    renderClosed();
+    for (const title of TITLES)
+      await expect
+        .element(toggle(title))
+        .toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(toggle("Configuration"))
+      .toHaveTextContent("Configuration Live (browser)");
+    await expect
+      .element(toggle("Connection settings"))
+      .toHaveTextContent("Connection settings signaling.example.org");
+    await expect
+      .element(toggle("Accounting of disclosures"))
+      .toHaveTextContent(
+        "Accounting of disclosures Nothing recorded in this browser",
+      );
+    await expect
+      .element(page.getByRole("button", { name: "Save settings" }))
+      .not.toBeInTheDocument();
+  });
+
+  const unfiled = (
+    disclosure: Partial<{ mayHaveSent: true }>,
+  ): UnfiledDisclosureRead => ({
+    kind: "unfiled",
+    disclosures: [{ at: AT, ...disclosure }],
+  });
+  const ALERTS: Record<
+    string,
+    {
+      text: string | RegExp;
+      props?: Parameters<typeof renderClosed>[0];
+      overrides?: Partial<NewManagedExchange>;
+    }
+  > = {
+    "a run this browser could record nowhere": {
+      text: "At least one run of this exchange could not be recorded",
+      props: { unrecordedRunFlagged: true },
+    },
+    "a run that may have sent": {
+      text: "A run may have sent your columns",
+      props: { unfiledDisclosureRead: unfiled({ mayHaveSent: true }) },
+    },
+    "a run missing from the accounting": {
+      text: "A run's record is missing from this accounting",
+      props: { unfiledDisclosureRead: unfiled({}) },
+    },
+    "a note of a missing run that cannot be read": {
+      text: "A run's record may be missing from this accounting",
+      props: { unfiledDisclosureRead: { kind: "unreadable" } },
+    },
+    "a note of a missing run a newer version wrote": {
+      text: "A run's record may be missing from this accounting",
+      props: { unfiledDisclosureRead: { kind: "stale-page" } },
+    },
+    "a note of a missing run the store did not give": {
+      text: /^Whether any run's record is missing/,
+      props: { unfiledDisclosureRead: { kind: "unavailable" } },
+    },
+    "an accounting the store did not give": {
+      text: "This accounting could not be read right now",
+      props: { accountingRead: { kind: "unavailable" } },
+    },
+    "an accounting a newer version wrote": {
+      text: "This page is running an older version of Alcove",
+      props: { accountingRead: { kind: "stale-page", stored: undefined } },
+    },
+    "an accounting that cannot be read": {
+      text: "This accounting could not be read",
+      props: { accountingRead: { kind: "unreadable", stored: undefined } },
+    },
+    "an empty accounting beside a completed run": {
+      text: /^This accounting is empty although a run completed/,
+      overrides: { lastRun: { at: AT, outcome: "succeeded" } },
+    },
+    "the secret's expiry": {
+      text: /^The shared secret expires .+ unless the exchange runs first\.$/,
+      overrides: {
+        tokenMaxAgeDays: 90,
+        expires: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    },
+    "a secret that expired": {
+      text: TERMS_UPDATE_WITHHELD_TEXT.lapsed,
+      overrides: { expires: "2026-01-01T00:00:00.000Z" },
+    },
+    "a secret that would expire between runs": {
+      text: "The shared secret would expire between runs",
+      overrides: { schedule: weekly, tokenMaxAgeDays: 3 },
+    },
+    "where a scheduled run's files are kept": {
+      text: PARKED_RESULTS_SCHEDULE_NOTE,
+      overrides: { schedule: weekly },
+    },
+    "kept results that cannot be read": {
+      text: "These results cannot be read",
+      props: { parkedResultsRead: { kind: "unreadable" } },
+    },
+    "a re-invite that failed": {
+      text: MANAGED_REINVITE_FAILURE_ALERTS.other.title,
+      props: { reinviteFailure: MANAGED_REINVITE_FAILURE_ALERTS.other },
+    },
+  };
+  test.each(Object.entries(ALERTS))(
+    "%s shows with every section closed",
+    async (_name, { text, props, overrides }) => {
+      renderClosed(props, overrides);
+      await expect
+        .element(page.getByText(text, { exact: typeof text === "string" }))
+        .toBeVisible();
+      expect(openOnes()).toEqual([]);
+    },
+  );
+
+  test("a folder that could not be set is said where the section was closed meanwhile", async () => {
+    let fail!: (reason: Error) => void;
+    renderClosed({
+      host: {
+        grantWorkingFolder: () =>
+          new Promise((_resolve, reject) => {
+            fail = reject;
+          }),
+      },
+    });
+    await openSections("Local settings");
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await clickSettled(toggle("Local settings"));
+    fail(new Error("store failed"));
+
+    await expect
+      .element(page.getByText("That folder was not set"))
+      .toBeVisible();
+    expect(openOnes()).toEqual([]);
+  });
+
+  test("a save that failed after its section was closed opens it", async () => {
+    let fail!: (reason: Error) => void;
+    renderClosed({
+      host: {
+        saveLocalFields: () =>
+          new Promise((_resolve, reject) => {
+            fail = reject;
+          }),
+      },
+    });
+    await openSections("Local settings");
+    await page.getByRole("textbox", { name: "Label" }).fill("Renamed");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await clickSettled(toggle("Local settings"));
+    expect(openOnes()).toEqual([]);
+    fail(new Error("store failed"));
+
+    await expect
+      .element(page.getByText("That could not be saved"))
+      .toBeVisible();
+    await expect
+      .element(toggle("Local settings"))
+      .toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a failure that names a section opens it when it appears, and that one alone", async () => {
+    renderClosed();
+    await expect
+      .element(toggle("Connection settings"))
+      .toHaveAttribute("aria-expanded", "false");
+    renderClosed({
+      shownFailures: ["Check both under Connection settings on this page."],
+    });
+    await expect
+      .element(page.getByRole("textbox", { name: "Coordination server" }))
+      .toBeVisible();
+    await clickSettled(toggle("Connection settings"));
+    await expect
+      .element(toggle("Connection settings"))
+      .toHaveAttribute("aria-expanded", "false");
+    expect(openOnes()).toEqual([]);
+  });
+
+  test("the saved list's link to the Label field opens its section and lands on it", async () => {
+    window.history.replaceState(null, "", `#${MANAGED_LABEL_FIELD_ID}`);
+    try {
+      renderClosed();
+      await expect
+        .element(page.getByRole("textbox", { name: "Label" }))
+        .toHaveFocus();
+    } finally {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   });
 });

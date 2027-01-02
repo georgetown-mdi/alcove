@@ -51,8 +51,8 @@ describe("runNotStartedHereText", () => {
   test("says of each run only what the page knows of it", () => {
     expect(runNotStartedHereText("here-waiting", true)).toBe(
       "A scheduled run of this exchange is waiting for your partner in this " +
-        "window. You can stop it here: turn off the schedule under Local " +
-        "settings and save. It then ends within about 10 minutes.",
+        "window. You can stop it here: turn off the schedule under Run " +
+        "schedule and save. It then ends within about 10 minutes.",
     );
     expect(runNotStartedHereText("here-waiting", false)).toBe(
       "A scheduled run of this exchange is waiting for your partner in this " +

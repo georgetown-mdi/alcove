@@ -61,9 +61,11 @@ import styles from "@styles/app.module.css";
 
 import {
   DELIVERY_NOT_RECORDED,
+  NO_SCHEDULE_LINE,
   SIDE_LABELS,
   SUCCEEDED_RUNS_DISCLOSURE,
   completedRunRecorded,
+  configurationSummary,
   connectionRows,
   defaultRelayRefusalLine,
   heldAppUpdateLine,
@@ -139,10 +141,18 @@ import {
   LocalLabelField,
   MaxAgeFields,
 } from "./LocalFieldsControls";
+import {
+  MANAGED_LABEL_FIELD_ID,
+  MANAGED_SCHEDULE_SECTION_ID,
+} from "./managedSectionIds";
+import {
+  OpensSection,
+  SettingsSection,
+  ShownFailures,
+} from "./SettingsSection";
 import { CHANGE_TERMS_TITLE } from "./managedTermsUpdateModel";
 import { KeepRunningSection } from "./KeepRunningSection";
 import { LocalDocumentFields } from "./LocalDocumentFields";
-import { MANAGED_SCHEDULE_SECTION_ID } from "./managedSectionIds";
 import { ManagedConnectionSettings } from "./ManagedConnectionSettings";
 import { ManagedReceiptSetting } from "./ManagedReceiptSetting";
 import { ManagedRelayRegistration } from "./ManagedRelayRegistration";
@@ -177,12 +187,13 @@ import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
 /**
  * The managed exchange detail sections composed onto the per-partnership home at
  * `/saved/$id` (below the run affordance in {@link ./ManagedRunSurface.tsx}).
- * What the exchange has been doing comes first -- the agreed run schedule where
- * one exists with what keeping it running needs, the run history, and the
- * results a scheduled run left for this visit -- then the settings: the
- * read-only configuration, the terms update, the relay registration where it
- * applies, and the local-fields editor. The accounting of disclosures closes the
- * page. Derivations and copy come from
+ * What the exchange has been doing comes first -- the run schedule with what
+ * keeping it running needs, the run history, and the results earlier runs left
+ * for this visit -- then the settings: the read-only configuration, the terms
+ * update, the relay registration where it applies, and the local-fields editor.
+ * The accounting of disclosures closes the page. The settings and the
+ * accounting are closed until asked for ({@link SettingsSection}), with every
+ * alert inside them shown or opening its section. Derivations and copy come from
  * {@link ./managedDetailModel.ts}, {@link ./parkedResultsModel.ts}, and
  * {@link ./disclosureAccountingModel.ts}.
  *
@@ -210,6 +221,7 @@ export function ManagedExchangeDetail({
   onStopRunAndReinvite,
   onRecheckRunLock,
   reinviteFailure,
+  shownFailures = [],
 }: {
   record: ManagedExchangeRecord;
   /** The run surface's state and commands these sections take unchanged. A run
@@ -287,7 +299,15 @@ export function ManagedExchangeDetail({
    * `undefined` where it did not fail. Shared with the run surface's re-invite
    * state. */
   reinviteFailure: ManagedReinviteFailureAlert | undefined;
+  /** The text of each failure the page shows above these sections. */
+  shownFailures?: ReadonlyArray<string>;
 }) {
+  const [notReady, setNotReady] = useState<ReadonlyArray<string>>([]);
+  const failures = [
+    ...shownFailures,
+    ...notReady,
+    ...(reinviteFailure === undefined ? [] : [reinviteFailure.message]),
+  ];
   const {
     fileUnfiled,
     removeMayHaveSentRun,
@@ -329,15 +349,22 @@ export function ManagedExchangeDetail({
     [record],
   );
   return (
-    <>
-      <RunSchedule record={record} resultSizeWarning={resultSizeWarning} />
+    <ShownFailures.Provider value={failures}>
+      <RunSchedule
+        record={record}
+        resultSizeWarning={resultSizeWarning}
+        onSave={saveLocalFields}
+      />
       {scheduled && !isConsoleBuild() && (
-        <KeepRunningSection record={record} sftpSignInSaved={sftpSignInSaved} />
+        <KeepRunningSection
+          record={record}
+          sftpSignInSaved={sftpSignInSaved}
+          onNotReady={setNotReady}
+        />
       )}
       <RunHistory record={record} />
       <ParkedResultsView
         read={parkedResultsRead}
-        scheduled={scheduled}
         onRetryRead={retryParkedResultsRead}
         onClear={clearParked}
         holdsFiles={holdsFiles}
@@ -418,7 +445,7 @@ export function ManagedExchangeDetail({
         onReset={resetAccounting}
         onRetryRead={retryAccountingRead}
       />
-    </>
+    </ShownFailures.Provider>
   );
 }
 
@@ -458,82 +485,87 @@ function ConfigurationView({
 }) {
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Configuration</h2>
-      <ConfigRowList
-        rows={[
-          ...(record.side !== undefined
-            ? [
-                {
-                  label: "Your side",
-                  value: sanitizeForDisplay(SIDE_LABELS[record.side]),
-                },
-              ]
-            : []),
-          ...connectionRows(record.exchangeFile),
-          partnerNameRow(accountingRead),
-          ...partnerFingerprintRows(record.exchangeFile),
-          ...linkageTermsRows(record.exchangeFile),
-        ]}
-      />
-      <p className={`${styles.small} ${styles.sub}`}>
-        Re-inviting gives the exchange a new secret on the same terms. What you
-        can change is under {CHANGE_TERMS_TITLE} below; for anything else, set
-        up a <Link to="/exchange">new exchange</Link>.
-      </p>
-      {canReinvite ? (
-        <>
-          {reinviteFailure !== undefined && (
-            <SpokenAlert color="error" title={reinviteFailure.title} mb="sm">
-              {reinviteFailure.message}
-            </SpokenAlert>
-          )}
+      <SettingsSection
+        title="Configuration"
+        summary={configurationSummary(record.exchangeFile)}
+      >
+        <ConfigRowList
+          rows={[
+            ...(record.side !== undefined
+              ? [
+                  {
+                    label: "Your side",
+                    value: sanitizeForDisplay(SIDE_LABELS[record.side]),
+                  },
+                ]
+              : []),
+            ...connectionRows(record.exchangeFile),
+            partnerNameRow(accountingRead),
+            ...partnerFingerprintRows(record.exchangeFile),
+            ...linkageTermsRows(record.exchangeFile),
+          ]}
+        />
+        <p className={`${styles.small} ${styles.sub}`}>
+          Re-inviting gives the exchange a new secret on the same terms. What
+          you can change is under {CHANGE_TERMS_TITLE} below; for anything else,
+          set up a <Link to="/exchange">new exchange</Link>.
+        </p>
+        {canReinvite ? (
+          <>
+            <p className={styles.small}>
+              {record.exchangeFile.connection.channel === "sftp"
+                ? "The new invitation names this exchange's SFTP server and relay."
+                : "The new invitation names this exchange's coordination server."}
+            </p>
+            <BusyButton
+              variant="default"
+              onClick={onReinviteToChangeTerms}
+              busy={reinviting}
+              disabled={runInFlight}
+            >
+              Re-invite with the same terms
+            </BusyButton>
+            <ManagedRunHolderNote
+              holder={runHolder}
+              text={REINVITE_HELD_BY_RUN_TEXT}
+              stopLabel={STOP_RUN_AND_REINVITE_LABEL}
+              busy={reinviting}
+              onStop={onStopRunAndReinvite}
+            />
+          </>
+        ) : takesPartnerReinvite(record) ? (
           <p className={styles.small}>
-            {record.exchangeFile.connection.channel === "sftp"
-              ? "The new invitation names this exchange's SFTP server and relay."
-              : "The new invitation names this exchange's coordination server."}
+            Only your partner can re-invite, and only on the same terms. Paste
+            their invitation, or open the file they sent, under{" "}
+            {PARTNER_REINVITE_TITLE} below.
           </p>
-          <BusyButton
-            variant="default"
-            onClick={onReinviteToChangeTerms}
-            busy={reinviting}
-            disabled={runInFlight}
-          >
-            Re-invite with the same terms
-          </BusyButton>
-          <ManagedRunHolderNote
-            holder={runHolder}
-            text={REINVITE_HELD_BY_RUN_TEXT}
-            stopLabel={STOP_RUN_AND_REINVITE_LABEL}
-            busy={reinviting}
-            onStop={onStopRunAndReinvite}
-          />
-        </>
-      ) : takesPartnerReinvite(record) ? (
-        <p className={styles.small}>
-          Only your partner can re-invite, and only on the same terms. Paste
-          their invitation, or open the file they sent, under{" "}
-          {PARTNER_REINVITE_TITLE} below.
-        </p>
-      ) : takesPartnerInvitationInPlace(record) ? (
-        <p className={styles.small}>
-          Only your partner can re-invite, and only on the same terms. Open
-          their invitation in this browser, and the page offers to use it for
-          this exchange.
-        </p>
-      ) : (
-        <p className={styles.small}>
-          Only your partner can re-invite, and only on the same terms. What you
-          can change is under {CHANGE_TERMS_TITLE} below; for anything else,
-          your partner sets up a new exchange and sends you its invitation.
-        </p>
+        ) : takesPartnerInvitationInPlace(record) ? (
+          <p className={styles.small}>
+            Only your partner can re-invite, and only on the same terms. Open
+            their invitation in this browser, and the page offers to use it for
+            this exchange.
+          </p>
+        ) : (
+          <p className={styles.small}>
+            Only your partner can re-invite, and only on the same terms. What
+            you can change is under {CHANGE_TERMS_TITLE} below; for anything
+            else, your partner sets up a new exchange and sends you its
+            invitation.
+          </p>
+        )}
+      </SettingsSection>
+      {canReinvite && reinviteFailure !== undefined && (
+        <SpokenAlert color="error" title={reinviteFailure.title} mt="sm">
+          {reinviteFailure.message}
+        </SpokenAlert>
       )}
     </div>
   );
 }
 
 /**
- * The local-fields editor: the label, the agreed run schedule, the
- * max-token-age policy, and the document's own-columns choice, separator,
+ * The local-fields editor: the label, the max-token-age policy, the working
+ * folder, and the document's own-columns choice, separator,
  * retention note, and allowed relays ({@link LocalDocumentFields}) edit in
  * place, without touching
  * the partnership (see docs/spec/MANAGED_EXCHANGE_RECORD.md -- none of them is
@@ -542,20 +574,14 @@ function ConfigurationView({
  * extends the stored credential's life without a rotation); this form only
  * collects the policy, not the derivation.
  *
- * The schedule and the max-age policy share one form because they constrain
- * each other: a cadence that opens its next window past the bound lapses the
- * stored secret between runs, and the operator needs both values in front of
- * them to weigh that (see {@link cadenceAgainstTokenBound}). One Save writes
- * both through the store's single local-fields edit.
+ * A bound shorter than the stored schedule's cadence lapses the secret between
+ * runs, which is said beside the bound as it is typed
+ * ({@link cadenceAgainstTokenBound}). Once it is saved, {@link ScheduleEditor}
+ * says it.
  *
- * The working folder is offered here too ({@link WorkingFolderGrantField}),
- * schedule or no schedule, since every run reads its input from it; with a
- * schedule on, what happens when it cannot take a run's results -- results kept
- * in this browser, which is row values on this disk
- * ({@link ./parkedResultsModel.ts}) -- follows it, before the save, because
- * scheduling is the decision that starts producing results nobody is present to
- * take. The grant is not the schedule's: it takes effect on its own gesture
- * rather than on a save.
+ * The working folder is offered here ({@link WorkingFolderGrantField}), schedule
+ * or no schedule, since every run reads its input from it. It takes effect on
+ * its own gesture rather than on a save.
  */
 function LocalFieldsEditor({
   record,
@@ -584,13 +610,103 @@ function LocalFieldsEditor({
         },
       ),
   );
-  const {
-    edits,
-    markEdited,
-    tokenMaxAgeDays,
-    canSave: localFieldsSavable,
-    submit,
-  } = draft;
+  const { edits, tokenMaxAgeDays, canSave, submit } = draft;
+  const cadenceNote = maxAgeCadenceNote(tokenMaxAgeDays);
+  const cadenceProblem =
+    record.schedule !== undefined && tokenMaxAgeDays !== record.tokenMaxAgeDays
+      ? cadenceAgainstTokenBound(record.schedule.intervalDays, tokenMaxAgeDays)
+      : undefined;
+  const grant = workingFolderGrant(
+    record.workingDirectoryHandle,
+    storedWorkingDirectoryUsable(record.workingDirectoryHandle),
+    workingDirectoryGrantSupported(),
+  );
+  const folder = useWorkingFolderChange();
+  const [labelLinked] = useState(
+    () => window.location.hash === `#${MANAGED_LABEL_FIELD_ID}`,
+  );
+
+  return (
+    <div className={styles.callout}>
+      <SettingsSection
+        title="Local settings"
+        summary={folderSummary(grant)}
+        opens={labelLinked}
+        notices={<FolderChangeFailure failed={folder.failed} grant={grant} />}
+      >
+        <p className={styles.small}>
+          These settings live only in this browser and edit in place, without
+          re-inviting your partner or changing the agreed terms.
+        </p>
+        <LocalLabelField draft={draft} />
+        <WorkingFolderGrantField
+          grant={grant}
+          busy={folder.busy}
+          onGrant={() => folder.change("grant", onGrantWorkingFolder)}
+          onStopUsing={() =>
+            folder.change("stop-using", onStopUsingWorkingFolder)
+          }
+        />
+        <MaxAgeFields draft={draft} />
+        {cadenceNote !== undefined && (
+          <p className={`${styles.small} ${styles.sub}`}>{cadenceNote}</p>
+        )}
+        {cadenceProblem !== undefined && (
+          <Alert
+            color="warn"
+            title={SECRET_EXPIRES_BETWEEN_RUNS_TITLE}
+            mt="sm"
+            mb="sm"
+          >
+            {cadenceProblem}
+            <OpensSection />
+          </Alert>
+        )}
+        <p className={`${styles.small} ${styles.sub}`}>
+          Shortening it applies now. Turning it off or a longer limit applies
+          from the next run.
+        </p>
+        {record.expires === undefined && (
+          <p className={`${styles.small} ${styles.sub}`}>
+            The shared secret does not expire.
+          </p>
+        )}
+        <LocalDocumentFields
+          draft={draft}
+          allowedRelaysScope={EXCHANGE_ALLOWED_RELAYS_SCOPE}
+        />
+        <LocalFieldsSaveFoot
+          draft={draft}
+          canSave={canSave}
+          savedText="Settings saved."
+          onSave={() => {
+            if (canSave) submit(() => onSave(edits));
+          }}
+        />
+      </SettingsSection>
+    </div>
+  );
+}
+
+/**
+ * The schedule's own form, closed until asked for: whether the exchange runs on
+ * a schedule, and its cadence. Turning one on says where a scheduled run's
+ * files go when the folder cannot take them, which the section goes on saying
+ * once it is saved. That the cadence outlasts the max-age policy is said
+ * outside the form, so it shows while the form is closed.
+ */
+function ScheduleEditor({
+  record,
+  opens,
+  onSave,
+}: {
+  record: ManagedExchangeRecord;
+  /** Whether an alert above asks for the form. */
+  opens: boolean;
+  onSave: (
+    edits: ManagedExchangeLocalEditsSource,
+  ) => Promise<ManagedExchangeRecord>;
+}) {
   const [defaultCadence] = useState(() =>
     defaultScheduleEntryFields(Date.now()),
   );
@@ -615,101 +731,99 @@ function LocalFieldsEditor({
   useEffect(() => {
     if (scheduleGone) discardSchedule();
   }, [scheduleGone, discardSchedule]);
-  const cadenceNote = maxAgeCadenceNote(tokenMaxAgeDays);
   const scheduleErrors = schedule.enabled
     ? scheduleEntryErrors(schedule, scheduleForm.seed)
     : {};
-  const scheduleValid =
-    !schedule.enabled || scheduleEntryUsable(schedule, scheduleForm.seed);
   const cadenceProblem = schedule.enabled
-    ? cadenceAgainstTokenBound(schedule.intervalDays, tokenMaxAgeDays)
+    ? cadenceAgainstTokenBound(schedule.intervalDays, record.tokenMaxAgeDays)
     : undefined;
-  const grant = workingFolderGrant(
-    record.workingDirectoryHandle,
-    storedWorkingDirectoryUsable(record.workingDirectoryHandle),
-    workingDirectoryGrantSupported(),
-  );
-  const canSave = localFieldsSavable && scheduleValid;
-  // The title of the notice the tick shows: one already there as the page
-  // opens is read in its place.
-  const [scheduleTicked, setScheduleTicked] = useState(false);
+  const [save, setSave] = useState<"saving" | "saved" | "failed">();
+  // The title of the notice the tick shows, which a schedule already stored
+  // has on the page.
   const spokenNotice = useSpokenAfterOthers(
-    schedule.enabled && scheduleTicked ? PARKED_RESULTS_SCHEDULE_TITLE : "",
+    schedule.enabled && record.schedule === undefined
+      ? PARKED_RESULTS_SCHEDULE_TITLE
+      : "",
   );
 
   function editSchedule(fields: Partial<ScheduleFormValues>) {
     scheduleForm.edit(fields);
-    markEdited();
+    setSave(undefined);
   }
 
-  function save() {
-    if (!canSave) return;
+  function saveSchedule() {
     const now = Date.now();
-    submit(async () => {
-      const saving = onSave((stored) => {
-        const scheduleEdit = scheduleFormEdit(
-          schedule,
-          scheduleForm.seed,
-          stored.schedule,
-          now,
-        );
-        return scheduleEdit === undefined
-          ? edits
-          : { ...edits, schedule: scheduleEdit };
-      });
-      await scheduleForm.save(async () => (await saving).schedule);
-      return saving;
-    });
+    setSave("saving");
+    void scheduleForm
+      .save(async () => {
+        const stored = await onSave((current) => {
+          const edit = scheduleFormEdit(
+            schedule,
+            scheduleForm.seed,
+            current.schedule,
+            now,
+          );
+          return edit === undefined ? {} : { schedule: edit };
+        });
+        return stored.schedule;
+      })
+      .then(
+        () => setSave("saved"),
+        () => setSave("failed"),
+      );
   }
 
   return (
-    <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Local settings</h2>
-      <p className={styles.small}>
-        These settings live only in this browser and edit in place, without
-        re-inviting your partner or changing the agreed terms.
-      </p>
-      <LocalLabelField draft={draft} />
-      <Checkbox
-        label="Run this exchange on an agreed schedule"
-        description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
-        checked={schedule.enabled}
-        onChange={(event) => {
-          editSchedule({ enabled: event.currentTarget.checked });
-          setScheduleTicked(event.currentTarget.checked);
-        }}
-        mt="sm"
-      />
-      {schedule.enabled && (
-        <ScheduleEntryFieldset
-          fields={schedule}
-          errors={scheduleErrors}
-          onEdit={editSchedule}
-        />
-      )}
-      {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
-        <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
-      )}
-      <WorkingFolderGrantField
-        grant={grant}
-        onGrant={onGrantWorkingFolder}
-        onStopUsing={onStopUsingWorkingFolder}
-      />
-      <VisuallyHidden role="status">{spokenNotice}</VisuallyHidden>
-      {schedule.enabled && (
-        <Alert
-          color="info"
-          role="presentation"
-          title={PARKED_RESULTS_SCHEDULE_TITLE}
+    <>
+      <SettingsSection
+        title="Run schedule"
+        label={
+          record.schedule === undefined
+            ? "Set up a schedule"
+            : "Change the schedule"
+        }
+        headingOrder={3}
+        opens={opens}
+      >
+        <Checkbox
+          label="Run this exchange on an agreed schedule"
+          description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
+          checked={schedule.enabled}
+          onChange={(event) =>
+            editSchedule({ enabled: event.currentTarget.checked })
+          }
           mt="sm"
-        >
-          {PARKED_RESULTS_SCHEDULE_NOTE}
-        </Alert>
-      )}
-      <MaxAgeFields draft={draft} />
-      {cadenceNote !== undefined && (
-        <p className={`${styles.small} ${styles.sub}`}>{cadenceNote}</p>
-      )}
+        />
+        {schedule.enabled && (
+          <ScheduleEntryFieldset
+            fields={schedule}
+            errors={scheduleErrors}
+            onEdit={editSchedule}
+          />
+        )}
+        {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
+          <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
+        )}
+        <VisuallyHidden role="status">{spokenNotice}</VisuallyHidden>
+        {schedule.enabled && record.schedule === undefined && (
+          <ScheduledFilesKeptNote />
+        )}
+        <LocalFieldsSaveFoot
+          draft={{
+            saving: save === "saving",
+            saved: save === "saved",
+            failed: save === "failed",
+          }}
+          canSave={
+            save !== "saving" &&
+            (!schedule.enabled ||
+              scheduleEntryUsable(schedule, scheduleForm.seed))
+          }
+          savedText="Schedule saved."
+          saveLabel="Save schedule"
+          onSave={saveSchedule}
+        />
+      </SettingsSection>
       {cadenceProblem !== undefined && (
         <Alert
           color="warn"
@@ -720,31 +834,27 @@ function LocalFieldsEditor({
           {cadenceProblem}
         </Alert>
       )}
-      <p className={`${styles.small} ${styles.sub}`}>
-        Shortening it applies now. Turning it off or a longer limit applies from
-        the next run.
-      </p>
-      <p className={`${styles.small} ${styles.sub}`}>
-        {record.expires !== undefined
-          ? `The shared secret expires ${dateTimeLabel(new Date(record.expires))} unless the exchange runs first.`
-          : "The shared secret does not expire."}
-      </p>
-      <LocalDocumentFields
-        draft={draft}
-        allowedRelaysScope={EXCHANGE_ALLOWED_RELAYS_SCOPE}
-      />
-      <LocalFieldsSaveFoot
-        draft={draft}
-        canSave={canSave}
-        savedText="Settings saved."
-        onSave={save}
-      />
-    </div>
+    </>
+  );
+}
+
+/** Where a scheduled run's files go when the folder cannot take them. */
+function ScheduledFilesKeptNote() {
+  return (
+    <Alert
+      color="info"
+      role="presentation"
+      title={PARKED_RESULTS_SCHEDULE_TITLE}
+      mt="sm"
+      mb="sm"
+    >
+      {PARKED_RESULTS_SCHEDULE_NOTE}
+    </Alert>
   );
 }
 
 /**
- * The cadence fields of {@link LocalFieldsEditor}, shown once the operator opts
+ * The cadence fields of {@link ScheduleEditor}, shown once the operator opts
  * the exchange into a schedule. The entered wall-clock time is echoed back as
  * the instant it resolves to: a time the operator's zone skips or repeats
  * across a daylight-saving transition names a different instant than the wall
@@ -757,9 +867,6 @@ function LocalFieldsEditor({
  * partner's own copy of the schedule, pasting it fills every field at once; a
  * text that is not one is refused at the paste field and the fields keep what
  * they held.
- *
- * Where those runs' results go is settled below it rather than in it, by
- * {@link LocalFieldsEditor}: the grant stands whether or not the schedule does.
  */
 function ScheduleEntryFieldset({
   fields,
@@ -917,30 +1024,15 @@ function ScheduleEntryFieldset({
  */
 function WorkingFolderGrantField({
   grant,
+  busy,
   onGrant,
   onStopUsing,
 }: {
   grant: WorkingFolderGrant;
-  onGrant: () => Promise<void>;
-  onStopUsing: () => Promise<void>;
+  busy: boolean;
+  onGrant: () => void;
+  onStopUsing: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<"grant" | "stop-using" | undefined>(
-    undefined,
-  );
-  // A failed grant leaves runs on the folder they had; with none, a run with
-  // nobody present cannot happen until one is chosen.
-  const grantFailedColor = grant.kind === "granted" ? "info" : "warn";
-
-  function take(which: "grant" | "stop-using", action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    setFailed(undefined);
-    void action()
-      .catch(() => setFailed(which))
-      .finally(() => setBusy(false));
-  }
-
   if (grant.kind === "unsupported")
     return (
       <p className={`${styles.small} ${styles.sub}`}>
@@ -959,28 +1051,7 @@ function WorkingFolderGrantField({
           </p>
         )}
       </div>
-      {failed === "grant" && (
-        <Alert
-          color={grantFailedColor}
-          role={alertRoleFor(grantFailedColor)}
-          title="That folder was not set"
-          mt="sm"
-          mb="sm"
-        >
-          Nothing changed: runs keep using whatever they used before. Try
-          choosing the folder again.
-        </Alert>
-      )}
-      {failed === "stop-using" && (
-        <Alert color="warn" title="That folder was not removed" mt="sm" mb="sm">
-          Nothing changed: runs keep using this folder. Try stopping again.
-        </Alert>
-      )}
-      <BusyButton
-        variant="default"
-        busy={busy}
-        onClick={() => take("grant", onGrant)}
-      >
+      <BusyButton variant="default" busy={busy} onClick={onGrant}>
         {grant.kind === "granted"
           ? "Choose a different folder"
           : "Choose folder"}
@@ -990,7 +1061,7 @@ function WorkingFolderGrantField({
           variant="subtle"
           mt="xs"
           disabled={busy}
-          onClick={() => take("stop-using", onStopUsing)}
+          onClick={onStopUsing}
         >
           Stop using this folder
         </BusyButton>
@@ -999,8 +1070,63 @@ function WorkingFolderGrantField({
   );
 }
 
+type WorkingFolderChange = "grant" | "stop-using";
+
+/** A change of the working folder under way, and the last one that failed. */
+function useWorkingFolderChange() {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<WorkingFolderChange>();
+
+  function change(which: WorkingFolderChange, action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setFailed(undefined);
+    void action()
+      .catch(() => setFailed(which))
+      .finally(() => setBusy(false));
+  }
+  return { busy, failed, change };
+}
+
+/** That the last change of the working folder did not take. */
+function FolderChangeFailure({
+  failed,
+  grant,
+}: {
+  failed: WorkingFolderChange | undefined;
+  grant: WorkingFolderGrant;
+}) {
+  // A failed grant leaves runs on the folder they had; with none, a run with
+  // nobody present cannot happen until one is chosen.
+  const grantFailedColor = grant.kind === "granted" ? "info" : "warn";
+  if (failed === undefined) return null;
+  return failed === "grant" ? (
+    <Alert
+      color={grantFailedColor}
+      role={alertRoleFor(grantFailedColor)}
+      title="That folder was not set"
+      mt="sm"
+      mb="sm"
+    >
+      Nothing changed: runs keep using whatever they used before. Try choosing
+      the folder again.
+    </Alert>
+  ) : (
+    <Alert color="warn" title="That folder was not removed" mt="sm" mb="sm">
+      Nothing changed: runs keep using this folder. Try stopping again.
+    </Alert>
+  );
+}
+
+/** The working folder, beside the title of the closed local settings. */
+function folderSummary(grant: WorkingFolderGrant) {
+  if (grant.kind === "unsupported") return undefined;
+  if (grant.kind !== "granted") return "No folder chosen";
+  return <span className={styles.wrapLongText}>Folder: {grant.name}</span>;
+}
+
 /**
- * The agreed run schedule, read-only: the cadence, where the recurrence stands
+ * The run schedule: the agreed cadence, where the recurrence stands
  * at this render, and the states this runtime owes the operator accurately
  * around it -- whether an unattended run happens here at all, that a browser
  * holding no working folder cannot meet a window with nobody present, that the
@@ -1008,10 +1134,8 @@ function WorkingFolderGrantField({
  * once misses have accumulated, the coordination prompt, and where a folder
  * is granted, that a run's result could exceed what this browser keeps.
  *
- * A record with no agreed schedule renders nothing here: it is attended-only,
- * and the local-fields editor below is where a schedule is entered. Such a
- * record's input file is not read either -- the one reading this section makes
- * of the platform is made only where there is a section to hold it.
+ * A record with no agreed schedule is attended-only, and this says so above the
+ * form that sets one up ({@link ScheduleEditor}). Its input file is not read.
  *
  * The instant is read at render (`Date.now()`) rather than held in state: this
  * section reads where the recurrence stands when the operator opened it, and a
@@ -1025,12 +1149,16 @@ function WorkingFolderGrantField({
 function RunSchedule({
   record,
   resultSizeWarning,
+  onSave,
 }: {
   record: ManagedExchangeRecord;
   /** What a further run on the terms the last one declared projects for the size
    * of its result, where that is more than this browser keeps and a folder is
    * granted; absent otherwise (see {@link ./parkedResultsModel.ts}). */
   resultSizeWarning: string | undefined;
+  onSave: (
+    edits: ManagedExchangeLocalEditsSource,
+  ) => Promise<ManagedExchangeRecord>;
 }) {
   const inputModifiedAtMs = useInputFileModifiedAt(
     record.schedule !== undefined ? record.workingDirectoryHandle : undefined,
@@ -1043,7 +1171,6 @@ function RunSchedule({
     inputModifiedAtMs,
   );
   const sectionRef = useHashTarget<HTMLDivElement>(MANAGED_SCHEDULE_SECTION_ID);
-  if (view === undefined) return null;
   return (
     <div
       className={styles.callout}
@@ -1052,46 +1179,69 @@ function RunSchedule({
       ref={sectionRef}
     >
       <h2 className={styles.eyebrow}>Run schedule</h2>
-      <p className={styles.calloutLead}>{view.dueLine}</p>
-      <p className={styles.small}>{view.cadence}</p>
-      {view.coordination !== undefined && (
-        <Alert color="warn" title={REPEATED_MISS_TITLE} mt="sm" mb="sm">
-          {view.coordination.prompt}
-        </Alert>
+      {view === undefined ? (
+        <p className={styles.small}>{NO_SCHEDULE_LINE}</p>
+      ) : (
+        <>
+          <p className={styles.calloutLead}>{view.dueLine}</p>
+          <p className={styles.small}>{view.cadence}</p>
+          {view.coordination !== undefined && (
+            <Alert color="warn" title={REPEATED_MISS_TITLE} mt="sm" mb="sm">
+              {view.coordination.prompt}
+            </Alert>
+          )}
+          {view.unchangedInputNote !== undefined && (
+            <Alert color="warn" title={UNCHANGED_INPUT_TITLE} mt="sm" mb="sm">
+              {view.unchangedInputNote}
+            </Alert>
+          )}
+          {resultSizeWarning !== undefined && (
+            <Alert
+              color="info"
+              title="A result on these terms could exceed what this browser keeps"
+              mt="sm"
+              mb="sm"
+            >
+              {resultSizeWarning}
+            </Alert>
+          )}
+          <p className={`${styles.small} ${styles.sub}`}>
+            {view.attendanceNote}
+          </p>
+          {view.inputReselectionNote !== undefined && (
+            <p className={`${styles.small} ${styles.sub}`}>
+              {view.inputReselectionNote}
+            </p>
+          )}
+        </>
       )}
-      {view.unchangedInputNote !== undefined && (
-        <Alert color="warn" title={UNCHANGED_INPUT_TITLE} mt="sm" mb="sm">
-          {view.unchangedInputNote}
-        </Alert>
-      )}
-      {resultSizeWarning !== undefined && (
-        <Alert
-          color="info"
-          title="A result on these terms could exceed what this browser keeps"
-          mt="sm"
-          mb="sm"
-        >
-          {resultSizeWarning}
-        </Alert>
-      )}
-      <p className={`${styles.small} ${styles.sub}`}>{view.attendanceNote}</p>
-      {view.inputReselectionNote !== undefined && (
+      {record.expires !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
-          {view.inputReselectionNote}
+          The shared secret expires {dateTimeLabel(new Date(record.expires))}{" "}
+          unless the exchange runs first.
         </p>
       )}
-      <p className={`${styles.small} ${styles.sub}`}>
-        Change the schedule under Local settings below.
-      </p>
-      <h3 className={styles.eyebrow}>Copy this schedule for your partner</h3>
-      <p className={`${styles.small} ${styles.sub}`}>
-        Send this to your partner so both sides open the same windows. It holds
-        no secret and no invitation.
-      </p>
-      <CopyableCode
-        code={view.partnerText}
-        ariaLabel="schedule for your partner"
+      {view !== undefined && <ScheduledFilesKeptNote />}
+      <ScheduleEditor
+        record={record}
+        opens={view?.coordination !== undefined}
+        onSave={onSave}
       />
+      {view !== undefined && (
+        <>
+          <h3 className={styles.eyebrow}>
+            Copy this schedule for your partner
+          </h3>
+          <p className={`${styles.small} ${styles.sub}`}>
+            Send this to your partner so both sides open the same windows. It
+            holds no secret and no invitation.
+          </p>
+          <CopyableCode
+            code={view.partnerText}
+            ariaLabel="schedule for your partner"
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -1169,28 +1319,18 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
  * results of renders as its own row, so the operator meets the state rather than
  * a gap.
  *
- * An exchange with no schedule renders nothing at all where the read FOUND
- * nothing: it produces no unattended results, and the local-fields editor
- * below is where a schedule is entered. The read still being in flight is the
- * same absence for a first visit -- there is nothing yet to show either way,
- * so a visit to an unscheduled exchange never flashes the loading state only
- * to collapse once the read lands on nothing. Once the section has shown
- * something real, though, it holds its ground rather than vanishing under a
- * retry the operator just asked for: a store that did not answer, or answered
- * with a value this build cannot read, still states itself here as it does on
- * a scheduled exchange.
+ * It renders nothing where the read FOUND nothing, or is still in flight on a
+ * first visit, so a visit never flashes the loading state only to collapse once
+ * the read lands on nothing. Once the section has shown something real, it holds
+ * its ground rather than vanishing under a retry the operator just asked for.
  */
 export function ParkedResultsView({
   read,
-  scheduled,
   onRetryRead,
   onClear,
   holdsFiles = false,
 }: {
   read: ParkedResultsRead | undefined;
-  /** Whether this exchange has an agreed schedule, so the section stands with
-   * its empty state for an exchange whose runs will land here. */
-  scheduled: boolean;
   onRetryRead: () => void;
   /** Remove everything this exchange's runs left here. Rejects on a
    * store failure, which the confirm shows while staying open. */
@@ -1200,8 +1340,7 @@ export function ParkedResultsView({
 }) {
   const rows = read?.kind === "parked" ? parkedResultsRows(read.results) : [];
   const shownBefore = useRef(false);
-  const emptyForNow =
-    !scheduled && (read === undefined || read.kind === "none");
+  const emptyForNow = read === undefined || read.kind === "none";
   if (emptyForNow && !shownBefore.current) return null;
   shownBefore.current = true;
   const keptRecords = rows.flatMap((row) => keptRecordFiles(row.entry) ?? []);
@@ -1504,6 +1643,9 @@ function DisclosureAccountingView({
     () => (accounting === undefined ? [] : disclosureEntries(accounting)),
     [accounting],
   );
+  const emptyAccounting =
+    (read?.kind === "accounting" || read?.kind === "none") &&
+    entries.length === 0;
   const partialCount = entries.filter((entry) => entry.partial).length;
   // How many runs the accounting is short, which qualifies the count of entries
   // below: a count of what is here reads as a count of what was disclosed unless
@@ -1512,6 +1654,16 @@ function DisclosureAccountingView({
     unfiledRead?.kind === "unfiled"
       ? unfiledDisclosureRows(unfiledRead.disclosures).length
       : 0;
+  const count =
+    (entries.length === 1
+      ? "1 disclosure recorded in this browser."
+      : `${entries.length} disclosures recorded in this browser.`) +
+    (partialCount === 0
+      ? ""
+      : partialCount === 1
+        ? " 1 of them stopped before the run finished."
+        : ` ${partialCount} of them stopped before the run finished.`) +
+    (unfiledCount === 0 ? "" : ` ${unfiledDisclosureShortfall(unfiledCount)}`);
   const exportCsv = () => {
     if (accounting === undefined) return;
     triggerBlobDownload(
@@ -1522,100 +1674,113 @@ function DisclosureAccountingView({
   };
   return (
     <div className={styles.callout}>
-      <h2
-        className={styles.eyebrow}
-        ref={headingRef}
-        tabIndex={-1}
-        style={{ outline: "none" }}
+      <SettingsSection
+        title="Accounting of disclosures"
+        headingRef={headingRef}
+        summary={
+          read === undefined
+            ? "Reading"
+            : accounting === undefined && read.kind !== "none"
+              ? "Could not be read"
+              : entries.length === 0
+                ? "Nothing recorded in this browser"
+                : count
+        }
+        notices={
+          <>
+            <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
+              {removedAnnouncement}
+            </VisuallyHidden>
+            <UnfiledDisclosureNotice
+              read={unfiledRead}
+              flagged={unrecordedRunFlagged}
+              onFile={onFileUnfiled}
+              runInFlight={runInFlight}
+              onRemoveMayHaveSent={removeMayHaveSent}
+              onFlagShown={onUnrecordedRunFlagShown}
+            />
+            {read?.kind === "unavailable" && (
+              <UnavailableAccountingNotice onRetryRead={onRetryRead} />
+            )}
+            {read?.kind === "stale-page" && (
+              <StalePageAccountingNotice stored={read.stored} />
+            )}
+            {read?.kind === "unreadable" && (
+              <UnreadableAccountingRecovery
+                stored={read.stored}
+                migrationFailure={read.migrationFailure}
+                fromEarlierRelease={read.fromEarlierRelease === true}
+                onReset={onReset}
+              />
+            )}
+            {emptyAccounting && (
+              <EmptyAccountingNotice
+                completedRunOnRecord={completedRunOnRecord}
+                lastRunMayHaveSent={lastRunMayHaveSent}
+              />
+            )}
+          </>
+        }
       >
-        Accounting of disclosures
-      </h2>
-      <p className={styles.small}>
-        Each run that sent your columns files a record here, even if it failed.
-        A run cut off, as by a closed tab, may leave none. Records are unsigned
-        and cannot prove to anyone else what was sent.
-      </p>
-      <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
-        {removedAnnouncement}
-      </VisuallyHidden>
-      <UnfiledDisclosureNotice
-        read={unfiledRead}
-        flagged={unrecordedRunFlagged}
-        onFile={onFileUnfiled}
-        runInFlight={runInFlight}
-        onRemoveMayHaveSent={removeMayHaveSent}
-        onFlagShown={onUnrecordedRunFlagShown}
-      />
-      {read === undefined ? (
-        <>
-          <Loader size="sm" />
+        <p className={styles.small}>
+          Each run that sent your columns files a record here, even if it
+          failed. A run cut off, as by a closed tab, may leave none. Records are
+          unsigned and cannot prove to anyone else what was sent.
+        </p>
+        {read === undefined && (
+          <>
+            <Loader size="sm" />
+            <p className={styles.small}>
+              Reading this browser&apos;s copy of the accounting.
+            </p>
+          </>
+        )}
+        {emptyAccounting && !completedRunOnRecord && !lastRunMayHaveSent && (
           <p className={styles.small}>
-            Reading this browser&apos;s copy of the accounting.
+            No run has filed a disclosure here yet. An exchange imported from
+            the command line&apos;s files, or from a backup made by an earlier
+            version of this app, does not bring its earlier accounting.
           </p>
-        </>
-      ) : read.kind === "unavailable" ? (
-        <UnavailableAccountingNotice onRetryRead={onRetryRead} />
-      ) : read.kind === "stale-page" ? (
-        <StalePageAccountingNotice stored={read.stored} />
-      ) : read.kind === "unreadable" ? (
-        <UnreadableAccountingRecovery
-          stored={read.stored}
-          migrationFailure={read.migrationFailure}
-          fromEarlierRelease={read.fromEarlierRelease === true}
-          onReset={onReset}
-        />
-      ) : entries.length === 0 ? (
-        <EmptyAccountingNotice
-          completedRunOnRecord={completedRunOnRecord}
-          lastRunMayHaveSent={lastRunMayHaveSent}
-        />
-      ) : (
-        <>
-          <p className={`${styles.small} ${styles.sub}`}>
-            {entries.length === 1
-              ? "1 disclosure recorded in this browser."
-              : `${entries.length} disclosures recorded in this browser.`}
-            {partialCount > 0 &&
-              (partialCount === 1
-                ? " 1 of them stopped before the run finished."
-                : ` ${partialCount} of them stopped before the run finished.`)}
-            {unfiledCount > 0 && ` ${unfiledDisclosureShortfall(unfiledCount)}`}
-          </p>
-          {entries.map((entry) => (
-            <DisclosureSection
-              key={entry.bindingNonce}
-              label={
-                entry.partial
-                  ? `${entry.when} - ${PARTIAL_DISCLOSURE_LABEL}`
-                  : entry.when
-              }
-              summary={entry.partner}
-              open={openedNonce === entry.bindingNonce}
-              onToggle={(open) =>
-                setOpenedNonce(open ? entry.bindingNonce : undefined)
-              }
-              headingOrder={3}
-            >
-              <ConfigRowList rows={entry.facts.map(factRow)} />
-            </DisclosureSection>
-          ))}
-          <Button variant="default" onClick={exportCsv} mt="sm">
-            Export this accounting (CSV)
-          </Button>
-        </>
-      )}
-      <p className={`${styles.small} ${styles.sub}`}>
-        Kept in this browser until you remove the exchange.{" "}
-        {leftOutOfBackup
-          ? "The latest backup does not contain the accounting of disclosures, which was too large for a backup file."
-          : "Each backup file contains a copy as of when it was made."}{" "}
-        {entries.length > 0 &&
-          (leftOutOfBackup
-            ? "To keep a copy, export it as CSV. "
-            : "Export it to keep a copy. ")}
-        To check a saved run record, open the{" "}
-        <Link to="/verify">verify page</Link>.
-      </p>
+        )}
+        {entries.length > 0 && (
+          <>
+            <p className={`${styles.small} ${styles.sub}`}>{count}</p>
+            {entries.map((entry) => (
+              <DisclosureSection
+                key={entry.bindingNonce}
+                label={
+                  entry.partial
+                    ? `${entry.when} - ${PARTIAL_DISCLOSURE_LABEL}`
+                    : entry.when
+                }
+                summary={entry.partner}
+                open={openedNonce === entry.bindingNonce}
+                onToggle={(open) =>
+                  setOpenedNonce(open ? entry.bindingNonce : undefined)
+                }
+                headingOrder={3}
+              >
+                <ConfigRowList rows={entry.facts.map(factRow)} />
+              </DisclosureSection>
+            ))}
+            <Button variant="default" onClick={exportCsv} mt="sm">
+              Export this accounting (CSV)
+            </Button>
+          </>
+        )}
+        <p className={`${styles.small} ${styles.sub}`}>
+          Kept in this browser until you remove the exchange.{" "}
+          {leftOutOfBackup
+            ? "The latest backup does not contain the accounting of disclosures, which was too large for a backup file."
+            : "Each backup file contains a copy as of when it was made."}{" "}
+          {entries.length > 0 &&
+            (leftOutOfBackup
+              ? "To keep a copy, export it as CSV. "
+              : "Export it to keep a copy. ")}
+          To check a saved run record, open the{" "}
+          <Link to="/verify">verify page</Link>.
+        </p>
+      </SettingsSection>
     </div>
   );
 }
@@ -1937,8 +2102,8 @@ function FileUnfiledDisclosuresControl({
  *   ./managedDetailModel.ts}, `lastRunMayHaveSentPayload`): the same limit the
  *   run history states for that run, in the same words, since an empty
  *   accounting settles it no better than the run bookkeeping does.
- * - Anything else -- no run, or one that provably stopped before sending: the
- *   plain empty state.
+ * - Anything else -- no run, or one that provably stopped before sending:
+ *   nothing here. The section states the plain empty state once it is open.
  *
  * No reading claims the exchange disclosed nothing: all three speak for this
  * browser's copy, since the exchange may have arrived without its accounting.
@@ -1965,13 +2130,7 @@ function EmptyAccountingNotice({
         accounting does not show that nothing was sent.
       </p>
     );
-  return (
-    <p className={styles.small}>
-      No run has filed a disclosure here yet. An exchange imported from the
-      command line&apos;s files, or from a backup made by an earlier version of
-      this app, does not bring its earlier accounting.
-    </p>
-  );
+  return null;
 }
 
 /**

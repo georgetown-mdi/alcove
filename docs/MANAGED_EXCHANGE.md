@@ -48,6 +48,17 @@ question before a removal do not use it. To give the exchange a label, choose
 **Name this exchange** in the list, which opens its page at the **Label** field,
 then save the settings.
 
+### The exchange's page
+
+The page opens on **Run exchange**, the run schedule, the run history, and any
+results kept from earlier runs. The settings below them stay closed until you
+choose their title, which shows their state beside it: **Configuration**,
+**Change terms**, **Connection settings**, **Local settings**, and **Accounting
+of disclosures**. So does the schedule's form, under **Set up a schedule** or
+**Change the schedule** in the **Run schedule** section. A warning about a
+closed section shows outside it or opens it, and a failure that names a section
+opens it.
+
 ### When a column name stops the save
 
 The stored record bounds the length of every column name the exchange declares,
@@ -628,7 +639,7 @@ its own clock.
 ### Where the schedule is agreed on, and where it lives
 
 The two operators agree on a cadence and a window over their trusted channel,
-as they agreed on the terms, and each enters it under **Local settings** on the
+as they agreed on the terms, and each enters it under **Run schedule** on the
 exchange's page: the date and time of the first window on their own clock, how
 often a window opens, and how long it stays open. Scheduling is off until
 someone enters one, and turning it off returns the exchange to attended runs
@@ -640,8 +651,8 @@ A cadence or window mistyped on one side produces windows that never overlap,
 which shows as missed windows on both sides. To avoid that, the Run schedule
 section offers the schedule as plain text to send your partner. It holds no
 secret and states the next window in UTC, so the two copies can be compared line
-by line. A partner using this app pastes it into the schedule fields under Local
-settings, which fills the date and time on their own clock, the repeat, and the
+by line. A partner using this app pastes it under **Set up a schedule** or **Change
+the schedule**, which fills the date and time on their own clock, the repeat, and the
 window length; text that is not a schedule is refused.
 
 ### When a window opens and closes
@@ -697,7 +708,7 @@ notification](#the-between-visit-notification)).
 Repeated misses do not pause the schedule, and neither does a run whose
 [partner data could not be
 used](#partner-data-that-does-not-follow-the-protocol). Three things stop the attempts:
-turning the schedule off under **Local settings**; removing the exchange (see
+turning the schedule off under **Run schedule**; removing the exchange (see
 [Removing a managed exchange](#removing-a-managed-exchange)); and answering
 "No, or I'm not sure" at a failure check, which turns the schedule off (see
 [Telling a desync from an attack](#telling-a-desync-from-an-attack)).
@@ -1299,7 +1310,7 @@ partner: the usual cause is their software or settings.
 
 The schedule keeps running on its dates, and each run sends your records again.
 The message names the next one. If you would rather wait until your partner has
-corrected the cause, turn the schedule off under **Local settings**.
+corrected the cause, turn the schedule off under **Run schedule**.
 
 The warning stays on the exchange's page and in the recurring exchanges list
 until a run completes with a result. A missed window or another failure after it
@@ -1975,7 +1986,7 @@ Answering no turns the exchange's schedule off, and the page says so and shows
 the advice: treat the secret as exposed, stop running the exchange, and do not
 send a new invitation the way you sent the last one. Nothing else changes. You
 can still run the exchange by hand, create an invitation, use one your partner
-sends, or turn the schedule on again under **Local settings**, and the failure
+sends, or turn the schedule on again under **Run schedule**, and the failure
 check stays until you clear it. If this device could not save the change, the
 page says the schedule is still on.
 
@@ -2002,7 +2013,7 @@ control creates an invitation either, and the page says where the run is:
   **Stop this run** ends it, and your partner's run too. A scheduled run has
   no such button.
 - **In another window or tab, or the installed app.** Closing that window
-  ends it. For a scheduled run, turning off the schedule under Local settings
+  ends it. For a scheduled run, turning off the schedule under Run schedule
   ends the scheduled window after its current attempt, within about 10
   minutes.
 

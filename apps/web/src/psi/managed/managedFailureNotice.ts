@@ -504,8 +504,8 @@ export function partnerDataUnusableText(
     ...(scheduledRunFollows(record, now)
       ? {
           onPage:
-            "The schedule stays on unless you turn it off under Local " +
-            "settings.",
+            "The schedule stays on unless you turn it off under Run " +
+            "schedule.",
         }
       : {}),
     notification: { cause: `${sent}, but there is no result.`, step },

@@ -52,6 +52,7 @@ import {
 } from "./runLockReadings";
 import { acceptorTerms } from "./acceptFixtures";
 import { expectConsole } from "./expectedConsole";
+import { openSections } from "./savedExchangeSections";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type {
@@ -594,6 +595,7 @@ describe("the suspected-compromise answer", () => {
   test("turns the schedule off, says so, shows the advice, and still takes an invitation", async () => {
     const failed = await failedScheduledExchange();
     app.render(createElement(ManagedRunSurface, { id: failed.id }));
+    await openSections("Change the schedule", "Configuration");
     await expect.element(scheduleBox()).toBeChecked();
     expect(app.container.textContent).not.toContain(SCHEDULE_OFF_NOTE);
 
@@ -970,6 +972,7 @@ describe("the suspected-compromise answer", () => {
     await expect
       .element(page.getByText(SCHEDULE_OFF_NOTE).first())
       .toBeInTheDocument();
+    await openSections("Set up a schedule", "Configuration");
     await expect.element(scheduleBox()).not.toBeChecked();
     await expect.element(confirmed()).toBeEnabled();
     await expect
@@ -1181,6 +1184,7 @@ describe("a re-invite control while a run is in flight", () => {
     );
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
+    await openSections("Configuration");
     const recovery = page.getByRole("button", {
       name: "Create a fresh invitation",
     });
@@ -1364,6 +1368,7 @@ describe("a re-invite control while a run is in flight", () => {
 
     try {
       app.render(createElement(ManagedRunSurface, { id: created.id }));
+      await openSections("Configuration");
       const recovery = page.getByRole("button", {
         name: "Create a fresh invitation",
       });

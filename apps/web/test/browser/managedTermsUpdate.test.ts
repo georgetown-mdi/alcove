@@ -93,6 +93,7 @@ import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectNoAxeViolations } from "./axeScan";
 import { holdRunLockElsewhere } from "./runLockReadings";
+import { inOpenSection } from "./savedExchangeSections";
 import { listenForStatus } from "./spokenStatus";
 import { pairsFound } from "./pairsFound";
 
@@ -148,7 +149,12 @@ function renderSection(
   record: RunnableManagedExchangeRecord,
   onChanged: () => void = () => undefined,
 ): void {
-  app.render(createElement(ManagedTermsUpdate, { record, onChanged }));
+  app.render(
+    inOpenSection(
+      "Change terms",
+      createElement(ManagedTermsUpdate, { record, onChanged }),
+    ),
+  );
 }
 
 /** What each status region that holds text says. */

@@ -46,6 +46,7 @@ import type { ReadinessReport } from "./keepRunningModel";
 export function KeepRunningSection({
   record,
   sftpSignInSaved,
+  onNotReady = () => undefined,
   isInstalledRuntime = installedRuntime,
   readinessCheck = browserReadinessCheck,
 }: {
@@ -53,6 +54,9 @@ export function KeepRunningSection({
   /** Whether this browser holds what an SFTP exchange signs in with; absent
    * for any other exchange. */
   sftpSignInSaved?: boolean | undefined;
+  /** Told the lines of each check that are not ready, which can name another
+   * section of the page. */
+  onNotReady?: (lines: ReadonlyArray<string>) => void;
   /** Whether this page is the installed app. Defaults to
    * {@link installedRuntime}. */
   isInstalledRuntime?: () => boolean;
@@ -87,8 +91,15 @@ export function KeepRunningSection({
 
   async function check() {
     setChecking(true);
+    onNotReady([]);
     try {
-      setReport(await runReadinessCheck(record, readinessCheck));
+      const checked = await runReadinessCheck(record, readinessCheck);
+      setReport(checked);
+      onNotReady(
+        readinessLines(checked)
+          .filter((line) => !line.ok)
+          .map((line) => line.message),
+      );
     } finally {
       setChecking(false);
     }

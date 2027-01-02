@@ -37,6 +37,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { clickSettled } from "./collapsePanels";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
+import { openSections } from "./savedExchangeSections";
 
 import type {
   ManagedExchangeLocalEdits,
@@ -260,6 +261,7 @@ describe("a saved exchange's receipt setting", () => {
     await expect
       .element(page.getByText("Receipt setting saved."))
       .toBeInTheDocument();
+    await openSections("Set up a schedule");
     await expect
       .element(
         page.getByRole("checkbox", {
@@ -277,6 +279,7 @@ describe("a saved exchange's receipt setting", () => {
     await expect
       .element(cardHeader().getByText(`Signed as "${PARTY}"`))
       .toBeInTheDocument();
+    await openSections("Set up a schedule");
     await expect
       .element(
         page.getByRole("checkbox", {

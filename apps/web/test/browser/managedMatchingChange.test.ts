@@ -72,6 +72,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectNoAxeViolations } from "./axeScan";
+import { inOpenSection } from "./savedExchangeSections";
 
 import type {
   LinkageTerms,
@@ -192,13 +193,16 @@ function TermsPage({
     "main",
     null,
     createElement("h1", null, record.label),
-    createElement(ManagedTermsUpdate, {
-      record: {
-        ...runnableManagedExchangeOrRefuse(record),
-        ...(folder !== undefined && { workingDirectoryHandle: folder }),
-      },
-      onChanged: readAgain,
-    }),
+    inOpenSection(
+      "Change terms",
+      createElement(ManagedTermsUpdate, {
+        record: {
+          ...runnableManagedExchangeOrRefuse(record),
+          ...(folder !== undefined && { workingDirectoryHandle: folder }),
+        },
+        onChanged: readAgain,
+      }),
+    ),
   );
 }
 
