@@ -48,12 +48,13 @@ function urlPassword(url: URL | undefined): string | undefined {
 }
 
 /**
- * `url` as typed less its password, for an example to copy. A `#` or `?` in a
- * password moves the rest of it out of the URL's password, so a URL with a
- * fragment or a query is replaced whole.
+ * `url` as typed less its password, for an example to copy. A `#`, `?` or `/`
+ * in a password moves the rest of it out of the URL's password, so a URL with
+ * a fragment, a query or an `@` in its path is replaced whole.
  */
 function urlWithoutPassword(url: URL): string {
-  if (url.search !== "" || url.hash !== "") return "sftp://user@host/path";
+  if (url.search !== "" || url.hash !== "" || url.pathname.includes("@"))
+    return "sftp://user@host/path";
   const copy = new URL(url.href);
   copy.password = "";
   return shownOperatorText(copy.href);
