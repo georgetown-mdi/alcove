@@ -91,24 +91,26 @@ describe("the probe's peer-answer copy names what answered", () => {
   test.each([
     {
       kind: "noSharedKeyExchange",
-      shares: "It shares no key exchange method with Alcove",
+      shares: "it shares no key exchange method with Alcove",
       ask:
-        "Ask whoever administers the server to enable ecdh-sha2-nistp256 or " +
+        "ask whoever administers the server to enable ecdh-sha2-nistp256 or " +
         "diffie-hellman-group14-sha256.",
     },
     {
       kind: "noSharedHostKeyType",
-      shares: "It shares no host key type with Alcove",
-      ask: "Ask whoever administers the server to add an ECDSA or RSA host key.",
+      shares: "it shares no host key type with Alcove",
+      ask: "ask whoever administers the server to add an ECDSA or RSA host key.",
     },
   ] as const)(
-    "a server with nothing in common ($kind) says the address is right and what to ask for",
+    "a server with nothing in common ($kind) asks for the address to be checked and says what to ask for",
     ({ kind, shares, ask }) => {
       const copy = probePeerAnswerCopy({ kind });
-      expect(copy.message).toContain("the address is right");
+      expect(copy.message).toContain(
+        "Check that the address and port are the right ones.",
+      );
       expect(copy.message).toContain(shares);
       expect(copy.message).toContain(ask);
-      expect(copy.message).not.toContain("Check the address");
+      expect(copy.pastingDoesNotHelp).toBe(true);
       expect(copy.spoken).toBe(copy.message);
       expect(copy.peerExcerpt).toBeUndefined();
     },

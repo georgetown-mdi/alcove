@@ -222,6 +222,13 @@ function probeDiagnosisOf(err: unknown): ProbeDiagnosis | undefined {
 const NO_SHARED_HOST_KEY_TYPE_STEP =
   "Ask the server's administrator to add an ECDSA or RSA host key.";
 
+/** The next step beneath a dial that shared no key exchange method with the
+ * server: both methods are in Alcove's offer on every supported crypto
+ * provider. */
+const NO_SHARED_KEY_EXCHANGE_STEP =
+  "Ask the server's administrator to enable ecdh-sha2-nistp256 or " +
+  "diffie-hellman-group14-sha256.";
+
 /**
  * The single stdout line the `--json` form emits for a dial that reached the
  * port and read no host key: the classification and, for a peer that answered
@@ -344,9 +351,15 @@ export async function handler(argv: Arguments): Promise<void> {
         const failure = markRemedyContext(unreachableOnce(err), {
           sftpSettings: "host-key-probe",
         });
-        throw diagnosis?.kind === "no-shared-host-key-type"
-          ? markRemedyForRun(failure, NO_SHARED_HOST_KEY_TYPE_STEP)
-          : failure;
+        if (diagnosis?.kind === "no-shared-host-key-type")
+          throw markRemedyForRun(failure, NO_SHARED_HOST_KEY_TYPE_STEP);
+        // A host missing a primitive has the catalog's step, which names it.
+        if (
+          diagnosis?.kind === "no-shared-key-exchange" &&
+          failureCauseOf(err)?.kind !== "sftp-key-exchange-unsupported"
+        )
+          throw markRemedyForRun(failure, NO_SHARED_KEY_EXCHANGE_STEP);
+        throw failure;
       });
       // The --json line is the command's sole result, so it goes to stdout via
       // console.log (like `alcove signing fingerprint`), keeping a

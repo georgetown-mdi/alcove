@@ -588,14 +588,21 @@ describe("a server that shares no algorithm with Alcove", () => {
     expect(stderr.trimEnd().endsWith(`\n${HOST_KEY_STEP}`)).toBe(true);
   });
 
-  test("without --json, no shared key exchange takes no host key step", async () => {
+  test("without --json, no shared key exchange ends with what to ask for", async () => {
     const { stdout, stderr } = await probeServerAnswering(
       kexinit("diffie-hellman-group1-sha1", SHARED_HOST_KEY_TYPE),
       false,
     );
     expect(stdout).toEqual([]);
     expect(stderr).toContain("no matching key exchange algorithm");
-    expect(stderr).not.toContain(HOST_KEY_STEP);
+    expect(
+      stderr
+        .trimEnd()
+        .endsWith(
+          "\nAsk the server's administrator to enable ecdh-sha2-nistp256 or " +
+            "diffie-hellman-group14-sha256.",
+        ),
+    ).toBe(true);
   });
 
   test("a server that writes the library's words chooses the value and no text", async () => {
