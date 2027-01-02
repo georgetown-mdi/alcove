@@ -2383,9 +2383,9 @@ export async function runExchange(
       partnerRowsMatched,
       (reportedPartnerPayload) => {
         localPayloadSent = true;
-        // The responder's own send is the last frame of its exchange, so an
-        // indeterminate rejection there terminates a run that already holds the
-        // partner's payload; the step reports it because the throw discards its
+        // The responder's own send is the last frame of its exchange, so a
+        // rejection of it terminates a run that already holds the partner's
+        // payload; the step reports it because the throw discards its
         // return value. The record commits what had arrived
         // (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
         if (reportedPartnerPayload !== undefined) {
@@ -2478,9 +2478,8 @@ export async function runExchange(
     }
   } catch (error) {
     // Before this party's send reported the region has not opened, so the
-    // failure owes no record and leaves with none. A send the transport
-    // rejects as indeterminate does report, since the payload may have reached
-    // the partner all the same.
+    // failure owes no record and leaves with none. A send that failed once any
+    // of the payload may have been handed over does report.
     if (!localPayloadSent) throw error;
     postDisclosureFailure = { error };
   }

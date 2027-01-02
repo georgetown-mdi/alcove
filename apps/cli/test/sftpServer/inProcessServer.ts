@@ -284,6 +284,7 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     writesAnsweredBeforeWithholding: null,
     renameFailuresRemaining: 0,
     refuseEveryRename: false,
+    beforeRename: null,
     renamesReceived: 0,
     tearAtWriteClose: null,
     pathsOpenedForWrite: [],
@@ -1029,6 +1030,18 @@ function attachSftpHandlers(
   });
 
   sftp.on("RENAME", (reqid: number, oldPath: string, newPath: string) => {
+    const held = inject.beforeRename?.({ username, destination: newPath });
+    if (held === undefined) return serveRename(reqid, oldPath, newPath, true);
+    void held.then((reply) =>
+      serveRename(reqid, oldPath, newPath, reply === "answered"),
+    );
+  });
+  const serveRename = (
+    reqid: number,
+    oldPath: string,
+    newPath: string,
+    answered: boolean,
+  ): void => {
     inject.renamesReceived += 1;
     if (inject.withholdOn === "RENAME") return;
     if (inject.refuseEveryRename)
@@ -1068,9 +1081,10 @@ function attachSftpHandlers(
       if (err && err.code === "ENOENT")
         return sftp.status(reqid, STATUS_CODE.NO_SUCH_FILE);
       if (!err) notePlaced(inject, resolve(newPath));
-      sftp.status(reqid, err ? STATUS_CODE.FAILURE : STATUS_CODE.OK);
+      if (answered)
+        sftp.status(reqid, err ? STATUS_CODE.FAILURE : STATUS_CODE.OK);
     });
-  });
+  };
 
   sftp.on("MKDIR", (reqid: number, p: string) => {
     fs.mkdir(resolve(p), (err) =>

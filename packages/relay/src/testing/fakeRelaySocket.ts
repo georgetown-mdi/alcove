@@ -99,3 +99,44 @@ export function fakeRelaySockets(): {
     },
   };
 }
+
+class LinkedRelaySocket extends FakeRelaySocket {
+  partner: LinkedRelaySocket | undefined;
+
+  override send(data: string | Uint8Array): void {
+    super.send(data);
+    if (typeof data === "string") return;
+    const bytes = new Uint8Array(data);
+    setTimeout(() => this.partner?.fromRelay(bytes), 0);
+  }
+}
+
+/** One party's end of {@link linkedRelaySockets}. */
+export interface LinkedRelayEnd {
+  socket: FakeRelaySocket;
+  /** Opens the socket once dialed, paired and started. */
+  createSocket: () => WebSocket;
+}
+
+/**
+ * Two parties' sockets on one relay, each binary message of one reaching the
+ * other in order, as the relay forwards it.
+ */
+export function linkedRelaySockets(): [LinkedRelayEnd, LinkedRelayEnd] {
+  const first = new LinkedRelaySocket();
+  const second = new LinkedRelaySocket();
+  first.partner = second;
+  second.partner = first;
+  const endOf = (socket: FakeRelaySocket): LinkedRelayEnd => ({
+    socket,
+    createSocket: () => {
+      setTimeout(() => {
+        socket.open();
+        socket.control("paired");
+        socket.control("start");
+      }, 0);
+      return socket as unknown as WebSocket;
+    },
+  });
+  return [endOf(first), endOf(second)];
+}

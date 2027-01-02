@@ -245,15 +245,17 @@ function makeQueued(options?: {
   controls: TransportControls;
   send: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
+  failedSendMayHaveArrived: ReturnType<typeof vi.fn<() => boolean>>;
 } {
   let controls!: TransportControls;
   const send = vi.fn();
   const close = vi.fn();
+  const failedSendMayHaveArrived = vi.fn<() => boolean>(() => true);
   const conn = new QueuedMessageConnection((c) => {
     controls = c;
-    return { send, close };
+    return { send, close, failedSendMayHaveArrived };
   }, options);
-  return { conn, controls, send, close };
+  return { conn, controls, send, close, failedSendMayHaveArrived };
 }
 
 // Whether `promise` has settled once pending callbacks have run.
@@ -516,6 +518,40 @@ test("send: with no inactivity budget arms no liveness guard", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("failedSendMayHaveArrived: asks the transport once the send was ended by something else", async () => {
+  const { conn, controls, send, failedSendMayHaveArrived } = makeQueued({
+    inactivityTimeoutMs: 10_000,
+  });
+  send.mockReturnValue(new Promise(() => {}));
+  const sending = conn.send("x").catch((e: unknown) => e);
+  controls.fail(new ConnectionError("dropped mid-send", "transport"));
+  await sending;
+  failedSendMayHaveArrived.mockReturnValue(false);
+  expect(conn.failedSendMayHaveArrived?.()).toBe(false);
+  failedSendMayHaveArrived.mockReturnValue(true);
+  expect(conn.failedSendMayHaveArrived?.()).toBe(true);
+  // A send on the ended connection never reaches the transport.
+  await conn.send("y").catch(() => {});
+  expect(conn.failedSendMayHaveArrived?.()).toBe(false);
+});
+
+test("failedSendMayHaveArrived: false after a send that resolved, whatever the transport says", async () => {
+  const { conn, send, failedSendMayHaveArrived } = makeQueued();
+  failedSendMayHaveArrived.mockReturnValue(true);
+  send.mockResolvedValue(undefined);
+  await conn.send("x");
+  expect(conn.failedSendMayHaveArrived?.()).toBe(false);
+});
+
+test("failedSendMayHaveArrived: true after a failed send on a transport that cannot tell", async () => {
+  const conn = new QueuedMessageConnection(() => ({
+    send: () => Promise.reject(new Error("refused")),
+    close: () => {},
+  }));
+  await conn.send("x").catch(() => {});
+  expect(conn.failedSendMayHaveArrived()).toBe(true);
 });
 
 // --- receiveParsed -----------------------------------------------------------

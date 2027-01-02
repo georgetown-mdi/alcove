@@ -16,7 +16,6 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { withHostilePayload } from "./hostilePayload.ts";
 import {
   OperatorConfigError,
-  TransportWriteIndeterminateError,
   ConnectionError,
   ReceiptVerificationError,
 } from "@alcove/errors/errors";
@@ -1142,21 +1141,21 @@ function cutAfterPayloadSend(
 }
 
 /** Reject this party's own payload send at the transport, leaving every earlier
- * message of the exchange to go out normally. */
+ * message of the exchange to go out normally. `mayHaveArrived` is whether the
+ * transport had handed any of it over. */
 function rejectPayloadSend(
   conn: MessageConnection,
-  rejection: unknown = new ConnectionError(
-    "the connection dropped",
-    "transport",
-  ),
+  mayHaveArrived: boolean,
 ): MessageConnection {
   return {
     send: async (data) => {
-      if (payloadPartBody(data) !== undefined) throw rejection;
+      if (payloadPartBody(data) !== undefined)
+        throw new ConnectionError("the connection dropped", "transport");
       await conn.send(data);
     },
     receive: (timeoutMs?: number) => conn.receive(timeoutMs),
     close: () => conn.close(),
+    failedSendMayHaveArrived: () => mayHaveArrived,
   };
 }
 
@@ -1706,7 +1705,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       { psiLibrary },
     ).catch((reason: unknown) => reason);
     const failure = await runExchange(
-      rejectPayloadSend(connInitiatorRaw),
+      rejectPayloadSend(connInitiatorRaw, false),
       "initiator",
       prepared("Initiator Co", payloadClient, withSentNote),
       { psiLibrary },
@@ -1731,12 +1730,10 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
     await responder;
   });
 
-  test("a payload send rejected as indeterminate is owed a record on the leg that sends first", async () => {
-    // The transport could neither confirm nor retract the write, so this
-    // party's payload may be in the partner's directory: the region opens on
-    // the rejection, and the run fails holding the record of a disclosure it
-    // cannot rule out. The rejection reaches the step wrapped as the message
-    // connection wraps it, which is the shape a real run raises.
+  test("a payload send cut once some of it was handed over is owed a record on the leg that sends first", async () => {
+    // Some of the payload may be with the partner: the region opens on the
+    // rejection, and the run fails holding the record of a disclosure it cannot
+    // rule out.
     const [connInitiatorRaw, connResponder] = createMessagePipe();
     const responder = runExchange(
       connResponder,
@@ -1745,32 +1742,20 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       { psiLibrary },
     ).catch((reason: unknown) => reason);
     const failure = await runExchange(
-      rejectPayloadSend(
-        connInitiatorRaw,
-        new ConnectionError("the write could not be confirmed", "transport", {
-          cause: new TransportWriteIndeterminateError(
-            "the message may or may not have reached the partner",
-            { cause: new Error("the write was cut off mid-operation") },
-          ),
-        }),
-      ),
+      rejectPayloadSend(connInitiatorRaw, true),
       "initiator",
       prepared("Initiator Co", payloadClient, withSentNote),
       { psiLibrary },
     ).then(
       () => {
-        throw new Error(
-          "expected the indeterminate write to end the initiator's run",
-        );
+        throw new Error("expected the cut send to end the initiator's run");
       },
       (reason: unknown) => reason,
     );
 
     // The run still fails, and on the transport's own error.
     expect(failure).toBeInstanceOf(ConnectionError);
-    expect((failure as ConnectionError).cause).toBeInstanceOf(
-      TransportWriteIndeterminateError,
-    );
+    expect((failure as ConnectionError).message).toBe("the connection dropped");
     const kept = exchangeRecordFromFailure(failure);
     expect(kept?.record.outcome).toBe("receipt-swap-terminated");
     expect(kept?.record.recordsExposed).toBe(payloadClient.length);
@@ -1784,7 +1769,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
     await responder;
   });
 
-  test("the responder's terminal send rejected as indeterminate keeps the payload it received", async () => {
+  test("the responder's terminal send cut once some of it was handed over keeps the payload it received", async () => {
     // The same rejection on the leg that receives first. Its record commits the
     // partner's payload, which had arrived before the send: the commitment is
     // what this party received, however the send then ended.
@@ -1796,23 +1781,13 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       { psiLibrary },
     ).catch((reason: unknown) => reason);
     const failure = await runExchange(
-      rejectPayloadSend(
-        connResponderRaw,
-        new ConnectionError("the write could not be confirmed", "transport", {
-          cause: new TransportWriteIndeterminateError(
-            "the message may or may not have reached the partner",
-            { cause: new Error("the write was cut off mid-operation") },
-          ),
-        }),
-      ),
+      rejectPayloadSend(connResponderRaw, true),
       "responder",
       prepared("Responder Co", payloadServer, withSentNote),
       { psiLibrary },
     ).then(
       () => {
-        throw new Error(
-          "expected the indeterminate write to end the responder's run",
-        );
+        throw new Error("expected the cut send to end the responder's run");
       },
       (reason: unknown) => reason,
     );
@@ -1841,7 +1816,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       { psiLibrary },
     ).catch((reason: unknown) => reason);
     const failure = await runExchange(
-      rejectPayloadSend(connResponderRaw),
+      rejectPayloadSend(connResponderRaw, false),
       "responder",
       prepared("Responder Co", payloadServer, withSentNote),
       { psiLibrary },

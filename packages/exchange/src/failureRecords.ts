@@ -29,9 +29,9 @@ const TERMINATED_RUN_ONE_DIRECTIONAL = annotationKey<true>(
  * recovered from the error {@link runExchange} threw by walking the `cause`
  * chain; `undefined` when the failure has none.
  *
- * A run owes the record once its own payload send resolves or is rejected as
- * indeterminate (docs/spec/EXCHANGE_RECORD.md, When a record is owed). The
- * caller persists it as it persists {@link ExchangeResult.audit}; the record's
+ * A run owes the record once any of its own payload may have been handed to the
+ * partner (docs/spec/EXCHANGE_RECORD.md, When a record is owed). The caller
+ * persists it as it persists {@link ExchangeResult.audit}; the record's
  * `outcome` field states the failure.
  */
 export function exchangeRecordFromFailure(

@@ -18,7 +18,6 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   ProtocolRefusalError,
-  TransportWriteIndeterminateError,
   UsageError,
   ConnectionError,
 } from "@alcove/errors/errors";
@@ -1119,13 +1118,12 @@ test("exchangePayloads: the responder reports its send, the exchange's terminal 
 });
 
 test("exchangePayloads: a send the transport refuses outright is not reported", async () => {
-  // Every rejection but the indeterminate one below: the transport settled the
-  // write as not having happened, so nothing was disclosed to report.
-  const refusing: MessageConnection = {
-    send: () => Promise.reject(new Error("the transport refused the frame")),
-    receive: () => Promise.resolve(partFrame({ hasData: false })),
-    close: () => Promise.resolve(),
-  };
+  // The transport says that none of the frame was handed over, so nothing was
+  // disclosed to report.
+  const refusing = sendRejecting(
+    new Error("the transport refused the frame"),
+    false,
+  );
   const reported: string[] = [];
   await expect(
     exchangePayloads(
@@ -1140,25 +1138,21 @@ test("exchangePayloads: a send the transport refuses outright is not reported", 
 });
 
 /** A connection whose send rejects with `error`, answering every receive with
- * `inbound`. */
+ * `inbound`. With `mayHaveArrived` undefined it cannot say whether any of the
+ * message was handed over. */
 function sendRejecting(
   error: unknown,
+  mayHaveArrived: boolean | undefined,
   inbound: unknown = { hasData: false },
 ): MessageConnection {
   return {
     send: () => Promise.reject(error),
     receive: () => Promise.resolve(partFrame(inbound)),
     close: () => Promise.resolve(),
+    ...(mayHaveArrived !== undefined && {
+      failedSendMayHaveArrived: () => mayHaveArrived,
+    }),
   };
-}
-
-/** The file-sync transport's rejection of a write it can neither confirm nor
- * retract. */
-function indeterminateWrite(): TransportWriteIndeterminateError {
-  return new TransportWriteIndeterminateError(
-    "the message may or may not have reached the partner",
-    { cause: new Error("the write was cut off mid-operation") },
-  );
 }
 
 const inboundPayload = {
@@ -1172,27 +1166,28 @@ test.each([
   ["initiator", undefined],
   ["responder", { columns: ["diagnosis"], rowIndices: [0], rows: [["A"]] }],
 ] as const)(
-  "exchangePayloads: a send rejected as indeterminate is reported on the %s leg",
+  "exchangePayloads: a send cut once some of it was handed over is reported on the %s leg",
   async (handshakeRole, expectedReport) => {
-    // The write may already sit in the partner's directory, so the caller's
-    // record-owed obligation opens on this rejection as it does on a
-    // resolution. The responder holds the partner's payload by then and the
+    // The partner may hold what was handed over, so the caller's record-owed
+    // obligation opens on this rejection as it does on a resolution, whatever
+    // the rejection is. The responder holds the partner's payload by then and the
     // report hands it over, since the throw discards the step's return value.
     const reported: Array<PartnerPayload | undefined> = [];
+    const cut = new ConnectionError("the partner closed", "transport");
     const raised = await exchangePayloads(
-      sendRejecting(indeterminateWrite(), inboundPayload),
+      sendRejecting(cut, true, inboundPayload),
       handshakeRole,
       { hasData: false },
       PAYLOAD_ROWS_ADMITTED,
       (partnerPayload) => reported.push(partnerPayload),
     ).then(
       () => {
-        throw new Error("expected the indeterminate write to reject the send");
+        throw new Error("expected the cut to reject the send");
       },
       (reason: unknown) => reason,
     );
 
-    expect(raised).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(raised).toBe(cut);
     expect(
       reported.map((report) =>
         report === undefined ? undefined : plainPayload(report),
@@ -1201,17 +1196,10 @@ test.each([
   },
 );
 
-test("exchangePayloads: an indeterminate write the connection wrapped is reported all the same", async () => {
-  // The shape an application caller actually sees: MessageConnection.send
-  // re-raises the transport's rejection as a transport ConnectionError holding
-  // it as the cause, so the classification is read off the whole chain.
+test("exchangePayloads: a failed send is reported where the connection cannot say what was handed over", async () => {
   const reported: string[] = [];
   const raised = await exchangePayloads(
-    sendRejecting(
-      new ConnectionError("the write could not be confirmed", "transport", {
-        cause: indeterminateWrite(),
-      }),
-    ),
+    sendRejecting(new ConnectionError("dropped", "transport"), undefined),
     "initiator",
     { hasData: false },
     PAYLOAD_ROWS_ADMITTED,

@@ -14,11 +14,9 @@ import {
   isPeerWaitTimeout,
   isPsiLibraryFailure,
   isSetTooLargeError,
-  isTransportWriteIndeterminate,
   markPeerWaitTimeout,
   markPsiLibraryFailure,
   markStatesItsOwnNextStep,
-  markWriteMayHaveArrived,
   statesItsOwnNextStep,
   RoundSetLimitError,
   RoundCapacityError,
@@ -271,50 +269,6 @@ describe("isPeerWaitTimeout cause-chain walk", () => {
     (tagged as { cause?: unknown }).cause = outer;
 
     expect(isPeerWaitTimeout(outer)).toBe(true);
-  });
-});
-
-describe("isTransportWriteIndeterminate", () => {
-  const indeterminate = (): TransportWriteIndeterminateError =>
-    new TransportWriteIndeterminateError("write torn", {
-      cause: new Error("_rename: No such file or directory"),
-    });
-
-  test("finds the class under the wrapping a send's rejection reaches a caller through", () => {
-    // The shape the payload exchange classifies: the message connection
-    // re-raises whatever the transport threw as a transport ConnectionError
-    // holding it as the cause, so a top-level instanceof would miss it.
-    const wrapped = new ConnectionError(
-      "the write could not be confirmed",
-      "transport",
-      { cause: indeterminate() },
-    );
-
-    expect(isTransportWriteIndeterminate(wrapped)).toBe(true);
-    expect(isTransportWriteIndeterminate(indeterminate())).toBe(true);
-  });
-
-  test("finds a marked error of another class through a cause chain, the error unchanged", () => {
-    const failure = new TransportOperationStalledError("the rename stalled");
-    const wrapped = new ConnectionError("the send failed", "transport", {
-      cause: failure,
-    });
-    expect(isTransportWriteIndeterminate(wrapped)).toBe(false);
-
-    expect(markWriteMayHaveArrived(failure)).toBe(failure);
-
-    expect(isTransportWriteIndeterminate(wrapped)).toBe(true);
-    expect(isTransportWriteIndeterminate(failure)).toBe(true);
-  });
-
-  test("is false for a write the transport settled, and for what holds no error", () => {
-    expect(
-      isTransportWriteIndeterminate(
-        new ConnectionError("the connection dropped", "transport"),
-      ),
-    ).toBe(false);
-    expect(isTransportWriteIndeterminate(undefined)).toBe(false);
-    expect(isTransportWriteIndeterminate("write torn")).toBe(false);
   });
 });
 

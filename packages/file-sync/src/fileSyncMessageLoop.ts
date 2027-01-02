@@ -33,7 +33,6 @@ import {
   TransportWriteIndeterminateError,
   errorMessage,
   markStatesItsOwnNextStep,
-  markWriteMayHaveArrived,
 } from "@alcove/errors/errors";
 import {
   failureCauseOf,
@@ -550,6 +549,10 @@ export class FileSyncMessageLoop {
   // second message under a seq the peer may already have consumed one under.
   private indeterminateWrite:
     { seq: number; error: TransportWriteIndeterminateError } | undefined;
+  // Whether the message of the last send() may be under its final name: set
+  // before the request that puts it there, and cleared where the answer says
+  // that it did not.
+  private lastSendMayHaveArrived = false;
   // Unexpected names already warned about. Reset per session
   // (resetSessionState) so a name reused across exchanges on the same instance
   // can warn again.
@@ -604,12 +607,18 @@ export class FileSyncMessageLoop {
       : files.filter((file) => !ignored.has(file.name));
   }
 
+  /** Implements `Connection.failedSendMayHaveArrived`. */
+  failedSendMayHaveArrived(): boolean {
+    return this.lastSendMayHaveArrived;
+  }
+
   /**
    * Writes one message to the shared directory for the peer to consume. The
    * connection's public send() delegates here.
    */
   async send(data: unknown) {
     const { deps } = this;
+    this.lastSendMayHaveArrived = false;
     if (!deps.connected() || deps.path() === undefined)
       throw new InternalConsistencyError("not connected");
 
@@ -808,6 +817,7 @@ export class FileSyncMessageLoop {
 
       deps.signal().throwIfAborted();
       deps.log().debug(`[${deps.role()}] renaming ${tempFile} to ${outName}`);
+      this.lastSendMayHaveArrived = true;
       try {
         await renameOwnTemp(deps.client(), tempPath, outPath, outName);
       } catch (err: unknown) {
@@ -815,16 +825,16 @@ export class FileSyncMessageLoop {
         // After any other failure the counter does not advance, but this seq is
         // spent all the same -- see the refusal at send() entry for what that
         // costs.
-        if (failureCauseOf(err)?.kind === "rename-refused") throw err;
+        if (failureCauseOf(err)?.kind === "rename-refused") {
+          this.lastSendMayHaveArrived = false;
+          throw err;
+        }
         const undetermined = err instanceof TransportWriteIndeterminateError;
         const renameErr = undetermined
           ? err
           : indeterminateWriteError(err, outPath);
         this.indeterminateWrite = { seq, error: renameErr };
-        if (!undetermined && !renameCutOffTwice(err))
-          throw markWriteMayHaveArrived(
-            err instanceof Error ? err : new Error(errorMessage(err)),
-          );
+        if (!undetermined && !renameCutOffTwice(err)) throw err;
         // The transport's own rejection is caller-neutral (it names a write
         // and prescribes nothing, since the several writes reaching it
         // share no remedy). This one is a catalog cause; the transport's
@@ -867,6 +877,7 @@ export class FileSyncMessageLoop {
     const { deps } = this;
     if (!deps.options().retainFiles) deps.responsibleFiles.add(outName);
     deps.log().debug(`[${deps.role()}] writing message ${outName}`);
+    this.lastSendMayHaveArrived = true;
     try {
       await deps.client().put([header, payloadBytes], outPath, {
         flags: "w",
@@ -880,8 +891,7 @@ export class FileSyncMessageLoop {
           { cause: putErr },
         ),
       };
-      if (putErr instanceof HostKeyRefusedError)
-        throw markWriteMayHaveArrived(putErr);
+      if (putErr instanceof HostKeyRefusedError) throw putErr;
       throw messageWriteUnconfirmedError(
         (message) =>
           new TransportWriteIndeterminateError(message, { cause: putErr }),

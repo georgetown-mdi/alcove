@@ -1392,6 +1392,26 @@ describe.each([
     expect(socket.closeCalls).toEqual([4000]);
   });
 
+  test("the frame waiting when the close began may have arrived once it is sent", async () => {
+    const { socket, connection, closed } = await closingBehindAFrame();
+    expect(connection.failedSendMayHaveArrived?.()).toBe(true);
+    socket.bufferedAmount = 0;
+    await vi.waitFor(() =>
+      expect(socket.binarySent().at(-1)).toEqual(SENTINEL),
+    );
+    socket.closedByRelay(1000);
+    await closed;
+    expect(connection.failedSendMayHaveArrived?.()).toBe(true);
+  });
+
+  test("the frame waiting when the close began cannot have arrived once the close gave up on it", async () => {
+    const { connection, closed } = await closingBehindAFrame({
+      closeFlushTimeoutMs: 60,
+    });
+    await closed;
+    expect(connection.failedSendMayHaveArrived?.()).toBe(false);
+  });
+
   test.each([1000, 4000])(
     "a relay close %i ahead of this side's sentinel is not delivery",
     async (code) => {
