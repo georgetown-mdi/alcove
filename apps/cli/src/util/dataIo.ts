@@ -249,8 +249,7 @@ export function resetStdoutErrorGuard(): void {
  * that reaches that line, and an `'error'` listener held for the drain's
  * duration reports one that reaches any earlier write, whose callback this
  * does not take; without that listener `process.stdout` emits an unhandled
- * `'error'` and the run ends there, before the record of the disclosure it
- * already made is written.
+ * `'error'` and the run ends there, before it reports the loss.
  *
  * Either failure leaves a no-op `'error'` listener behind it for the rest of
  * the process ({@link ignoreLaterStdoutErrors}): the data the reader did not
@@ -386,7 +385,7 @@ async function writeResultToStdout(
  * the first `'error'`, or with a row's own failure as it is -- so a mid-write or close failure
  * (a full disk, a revoked mount) is recoverable rather than crashing with no
  * diagnostic, and the
- * caller can order a later write (the secondary exchange record) after the
+ * caller can order a later write (a `--save` configuration) after the
  * result file is durable. Resolving on `'close'` rather than `'finish'`
  * matters: a networked or userspace filesystem (NFS/CIFS/FUSE) and a full
  * disk both defer their error to the `close(2)` that follows the last
@@ -512,8 +511,8 @@ function terminalCell(cell: string, delimiter: string): string {
     : shown;
 }
 
-// The exchange record is written after the result, so a stderr whose reader is
-// gone must not end the run here.
+// What a run saves after its result is still to come, so a stderr whose reader
+// is gone must not end the run here.
 function ignoreStderrError(): void {}
 function ignoreLaterStderrErrors(): void {
   if (process.stderr.listeners("error").includes(ignoreStderrError)) return;

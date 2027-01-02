@@ -26,7 +26,7 @@ const seams = vi.hoisted(() => ({
   atSend: undefined as (() => void) | undefined,
   /** Called as party A writes its result. */
   atResult: undefined as (() => void) | undefined,
-  /** What the record, or the result ahead of it, waits for. */
+  /** What the record of a failed run, or the result, waits for. */
   hold: undefined as Promise<void> | undefined,
   recordWriteFails: false,
   recordUnbuilt: false,
@@ -295,18 +295,23 @@ test.each(["recordWriteFails", "recordUnbuilt"] as const)(
 );
 
 test(
-  "a run stopped as it writes its result exits once its record is written",
+  "a run stopped as it writes its result has its record, and does not wait for the result",
   async () => {
-    // The partner has ended by then, or the signal ends it with no wait.
-    seams.atResult = () => void process.emit("SIGINT");
+    let recordsAtResult = 0;
+    seams.atResult = () => {
+      recordsAtResult = recordsWritten();
+      process.emit("SIGINT");
+    };
     const { settled } = await runBoth();
-    await vi.waitFor(() => expect(notices()).toBe(1), { timeout: BUDGET_MS });
-    expect(exits.every(({ records }) => records === 0)).toBe(true);
-    const before = exits.length;
+    await vi.waitFor(
+      () => expect(exits).toContainEqual({ code: 130, records: 1 }),
+      { timeout: BUDGET_MS },
+    );
+    expect(recordsAtResult).toBe(1);
+    expect(notices()).toBe(0);
     release();
-    await exitCount(before + 1);
     await settled;
-    expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
+    expect(listeners()).toEqual(listenersBefore);
   },
   TEST_MS,
 );

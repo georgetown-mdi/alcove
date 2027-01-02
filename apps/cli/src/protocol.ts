@@ -2254,7 +2254,7 @@ export interface RunProtocolOptions {
   logFile?: string;
   /**
    * Whether to write the self-attested exchange record and its private
-   * verification keys in the run's folder, after the results
+   * verification keys in the run's folder, before the results
    * ({@link writeExchangeRecord}); omit to skip recording. A record that could
    * not be produced never fails the exchange: it is reported as a `warning`
    * event and `PERSISTENCE_LOSS_EXIT_CODE`, so an unattended run is neither
