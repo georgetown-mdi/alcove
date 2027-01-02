@@ -26,12 +26,8 @@ import {
   fieldHasValue,
   fieldHoldsLastFourOnly,
 } from "@alcove/standardization/blankColumns";
+import { runDataset, runReading } from "@alcove/standardization/runDataset";
 import {
-  lastNameColumn,
-  personColumns,
-} from "@alcove/standardization/personColumns";
-import {
-  buildStandardizedDataset,
   DEFAULT_DATE_INPUT_FORMAT,
   declaredEffectiveKeyCount,
   declaredKeyWidth,
@@ -891,40 +887,20 @@ export function prepareForExchange(
       .join(", "),
   );
 
-  const datasetUnder = (
-    cleaning: Standardization,
-    columns: Metadata,
-    people: Metadata,
-  ): StandardizedDataset =>
-    buildStandardizedDataset(
-      cleaning,
-      rawRows,
-      columns,
+  const dataset = runDataset(
+    linkageTerms,
+    runReading(
       linkageTerms,
-      personColumns(cleaning, people, linkageTerms, rawRows),
-      lastNameColumn(cleaning, people, linkageTerms, rawRows),
-    );
-  let dataset: StandardizedDataset;
-  if (columnSettings === undefined || foundColumns === undefined)
-    dataset = datasetUnder(standardization, metadata, metadata);
-  else {
-    // The configuration's own blocks alone serve every other field, so that a
-    // found name or date of birth does not change what their screens drop.
-    const fields = new Set(
-      foundColumns.standardization.map(({ output }) => output),
-    );
-    const names = new Set(foundColumns.metadata.map(({ name }) => name));
-    const statedMetadata = metadata.filter(({ name }) => !names.has(name));
-    dataset = datasetUnder(
-      standardization.filter(({ output }) => !fields.has(output)),
-      statedMetadata,
-      statedMetadata,
-    ).withFieldsFrom(
-      datasetUnder(standardization, metadata, columnSettings.everyColumn),
-      fields,
-      linkageTerms.linkageKeys,
-    );
-  }
+      {
+        metadata,
+        standardization,
+        found: foundColumns ?? { metadata: [], standardization: [] },
+        everyColumn: columnSettings?.everyColumn ?? metadata,
+      },
+      rawRows,
+    ),
+    rawRows,
+  );
 
   // The count this party declares, which is what the ceiling weighs and what the
   // partner reads: its rows times the factor its own cleaning fans them out by.

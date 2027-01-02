@@ -16,7 +16,10 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
-import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
+import {
+  columnSettingsToSave,
+  withAdded,
+} from "@alcove/standardization/columnSettingsToSave";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { columnValues, inferDateFormat } from "@alcove/standardization/date";
 import {
@@ -211,6 +214,9 @@ const valuesOf = (prepared: PreparedExchange, field: string): string[][] =>
     prepared.dataset.keyValues(field, row),
   );
 
+const outputsOf = (entries: Standardization | undefined): string[] =>
+  (entries ?? []).map(({ output }) => output);
+
 /** `terms` with only the fields `keeps` accepts and their keys. */
 const only = (
   terms: LinkageTerms,
@@ -380,7 +386,8 @@ describe("a run after the one that saved its columns and cleaning", () => {
   };
 
   test("reads the same columns, cleaned alike, under the same row labels", () => {
-    const seen = { neither: 0, columns: 0, cleaning: 0, notSaved: 0 };
+    const seen = { neither: 0, columns: 0, cleaning: 0, both: 0 };
+    const withFound = { added: 0, notAdded: 0 };
     let added = 0;
     for (let seed = 1; seed <= 1500; seed++) {
       const generated = generate(seed);
@@ -396,8 +403,7 @@ describe("a run after the one that saved its columns and cleaning", () => {
             : "cleaning"
           : spec.standardization === undefined
             ? "columns"
-            : undefined;
-      if (states === undefined) continue;
+            : "both";
       let first: PreparedExchange;
       try {
         first = prepare(generated, spec, true);
@@ -407,21 +413,32 @@ describe("a run after the one that saved its columns and cleaning", () => {
       }
       const label = `seed ${seed}`;
       const all = seed % 2 === 0;
-      const { add, unsettledDates, columnByField } = columnSettingsToSave(
+      const saves = columnSettingsToSave(
         terms,
         first.columnSettingsUsed!,
         rows,
         all,
       );
+      const { add, entries, unsettledDates, columnByField } = saves;
       for (const block of ["metadata", "standardization"] as const)
         if (spec[block] !== undefined)
           expect(add, label).not.toHaveProperty(block);
       const found =
         first.foundColumns?.standardization.map(({ output }) => output) ?? [];
+      const isAdded = found.length > 0 && saves.foundNotAdded === undefined;
+      if (found.length === 0) {
+        expect(entries, label).toEqual({});
+        expect(saves, label).not.toHaveProperty("foundNotAdded");
+      } else withFound[isAdded ? "added" : "notAdded"]++;
+      for (const block of ["metadata", "standardization"] as const)
+        expect(entries[block] !== undefined, `${label} ${block}`).toBe(
+          isAdded && spec[block] !== undefined,
+        );
       const typeOf = new Map(
         terms.linkageFields.map(({ name, type }) => [name, type]),
       );
-      const everyListedCleaned = (add.metadata ?? spec.metadata ?? []).every(
+      const next = withAdded(spec, saves);
+      const everyListedCleaned = (next.metadata ?? []).every(
         ({ name, type, role }) =>
           role !== "linkage" ||
           first.columnSettingsUsed!.standardization.some(
@@ -433,30 +450,32 @@ describe("a run after the one that saved its columns and cleaning", () => {
         spec.standardization === undefined &&
           everyListedCleaned &&
           unsettledDates.length === 0 &&
-          first.columnSettingsUsed!.standardization.length > found.length,
+          first.columnSettingsUsed!.standardization.length >
+            (isAdded ? 0 : found.length),
       );
       expect(add.metadata, label).not.toEqual([]);
       for (const field of found) {
-        expect(columnByField.has(field), label).toBe(false);
-        expect(
-          add.standardization?.some(({ output }) => output === field) ?? false,
-          label,
-        ).toBe(false);
+        expect(columnByField.has(field), label).toBe(isAdded);
+        if (!isAdded)
+          expect(outputsOf(add.standardization), label).not.toContain(field);
       }
-      for (const { isPayload } of add.metadata ?? [])
+      for (const { isPayload } of [
+        ...(add.metadata ?? []),
+        ...(entries.metadata ?? []),
+      ])
         expect(isPayload, label).toBe(false);
       if (spec.metadata === undefined && add.metadata === undefined) {
         expect(found.length, label).toBeGreaterThan(0);
-        seen.notSaved++;
+        expect(isAdded, label).toBe(false);
         continue;
       }
       seen[states]++;
 
-      // A field found by name is looked for again among the columns there are.
-      const later =
-        found.length === 0 ? withColumnsAdded(generated, seed) : generated;
-      if (found.length === 0) added++;
-      const second = prepare(later, { ...spec, ...add }, true);
+      // One not added is looked for again among the columns there are.
+      const settled = found.length === 0 || isAdded;
+      const later = settled ? withColumnsAdded(generated, seed) : generated;
+      if (settled) added++;
+      const second = prepare(later, { ...spec, ...next }, true);
       for (const { name } of terms.linkageFields)
         expect(valuesOf(second, name), `${label} ${name}`).toEqual(
           valuesOf(first, name),
@@ -475,7 +494,9 @@ describe("a run after the one that saved its columns and cleaning", () => {
     expect(seen.neither).toBeGreaterThan(100);
     expect(seen.columns).toBeGreaterThan(50);
     expect(seen.cleaning).toBeGreaterThan(50);
-    expect(seen.notSaved).toBeGreaterThan(0);
+    expect(seen.both).toBeGreaterThan(50);
+    expect(withFound.added).toBeGreaterThan(100);
+    expect(withFound.notAdded).toBeGreaterThan(20);
     expect(added).toBeGreaterThan(100);
   });
 
@@ -493,8 +514,6 @@ describe("a run after the one that saved its columns and cleaning", () => {
         seed % 3 === 0
           ? { linkageTerms: terms, allowedBlankColumns: columns }
           : generated.spec;
-      if (spec.metadata !== undefined && spec.standardization !== undefined)
-        continue;
       const unlessStopped = (from: ExchangeDataSpec) => {
         try {
           return prepare(generated, from, true);
@@ -508,13 +527,17 @@ describe("a run after the one that saved its columns and cleaning", () => {
       const first = unlessStopped(spec);
       if (first === undefined) continue;
       const all = seed % 2 === 0;
-      const { add } = columnSettingsToSave(
+      const saves = columnSettingsToSave(
         terms,
         first.columnSettingsUsed!,
         rows,
         all,
       );
-      const savedColumns = add.metadata ?? [];
+      const next = withAdded(spec, saves);
+      const savedColumns = [
+        ...(saves.add.metadata ?? []),
+        ...(saves.entries.metadata ?? []),
+      ];
 
       for (const field of [...SOURCES.map((source) => source.field), MEMBER]) {
         if (terms.linkageFields.some(({ type }) => type === field.type))
@@ -528,7 +551,7 @@ describe("a run after the one that saved its columns and cleaning", () => {
             { name: "LATER", elements: [{ field: field.name }] },
           ],
         };
-        const later = unlessStopped({ ...spec, ...add, linkageTerms });
+        const later = unlessStopped({ ...spec, ...next, linkageTerms });
         if (later === undefined) {
           const stopsUnsaved =
             unlessStopped({ ...spec, linkageTerms }) === undefined;
@@ -572,7 +595,7 @@ describe("a run after the one that saved its columns and cleaning", () => {
           ),
         );
         seen.cleaned++;
-        if (add.standardization !== undefined) seen.cleanedBesideSaved++;
+        if (saves.add.standardization !== undefined) seen.cleanedBesideSaved++;
       }
     }
     expect(seen.cleaned).toBeGreaterThan(100);

@@ -14,6 +14,7 @@ import {
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
@@ -237,7 +238,7 @@ export function payloadSendBeyondConfigurationNotice(
 
 /** `fields` as a list naming each by its type and the column it is read from.
  * Composed raw. */
-const fieldsWithColumns = (
+export const fieldsWithColumns = (
   fields: ReadonlyArray<{
     type: LinkageTerms["linkageFields"][number]["type"];
     column: string | undefined;
@@ -250,6 +251,21 @@ const fieldsWithColumns = (
         : `${compactFieldTypeLabel(type)} (${column})`,
     ),
   );
+
+/** The agreed fields read from a column found by its name, whose cleaning is
+ * `found`, each with that column. */
+export function foundFields(
+  { linkageFields }: LinkageTerms,
+  found: Standardization,
+): Array<{
+  type: LinkageTerms["linkageFields"][number]["type"];
+  column: string | undefined;
+}> {
+  const columnOf = new Map(found.map(({ output, input }) => [output, input]));
+  return linkageFields.flatMap(({ name, type }) =>
+    columnOf.has(name) ? [{ type, column: columnOf.get(name) }] : [],
+  );
+}
 
 /**
  * The notice of the fields this run matches on with no cleaning, because its
@@ -332,15 +348,9 @@ export function foundColumnsWithNoMatchNotice(
   result: ResultDelivery,
 ): string | undefined {
   if (!knownToMatchNothing(result)) return undefined;
-  const columnOf = new Map(
-    prepared.foundColumns?.standardization.map(({ output, input }) => [
-      output,
-      input,
-    ]),
-  );
-  const fields = prepared.linkageTerms.linkageFields.flatMap(
-    ({ name, type }) =>
-      columnOf.has(name) ? [{ type, column: columnOf.get(name) }] : [],
+  const fields = foundFields(
+    prepared.linkageTerms,
+    prepared.foundColumns?.standardization ?? [],
   );
   if (fields.length === 0) return undefined;
   const [these, columns, them] =

@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L135 are sites added after the first sweep.
+L110 to L136 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 L59 was removed: `alcove accept` refuses the case it warned of ([Applied](#applied)).
 L118 and L119 were removed: no run moves a pin to a partner's new certificate, so there is no move to report.
@@ -27,18 +27,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 | --- | --- |
 | keep | 58 |
 | shorten or reword, stays a warning | 12 |
-| information | 46 |
+| information | 47 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 130 |
+| Total | 131 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 130 for 129 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 131 for 130 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
 - 70 still raise a warning after the dispositions: the 58 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
-- **Rows the console relays.** A console run raises 31 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L33, L116, L120, L121, L124, L125, L126, and L130 to L134.
-  Of these, 17 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L33, L116, L120, L121, L124, and L126) and 14 are information (L1, L3, L5, L6, L8, L10, L14, L30, L125, and L130 to L134).
+- **Rows the console relays.** A console run raises 32 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L33, L116, L120, L121, L124, L125, L126, L130 to L134, and L136.
+  Of these, 17 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L33, L116, L120, L121, L124, and L126) and 15 are information (L1, L3, L5, L6, L8, L10, L14, L30, L125, L130 to L134, and L136).
   The console shows one of the 17, L22, as information all the same: it rebuilds that text as the list of columns the partner sent, and a run that finished asks nothing of the operator over it. The CLI's own line is unchanged.
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
@@ -78,7 +78,7 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L60, L61, L62, L76 and L109.
-- L110 to L135, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L136, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L30 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
@@ -363,6 +363,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L133 | `protocol.ts`; `run/notices.ts` | `foundColumnsWithNoMatchNotice`: "This run matched nobody, and read this field from a column it found by name, because your configuration lists none for it: ..." | A run matched nobody and found a field's column by its name | List the right column in the configuration | The next run reads the same column | both (`foundColumnsWithNoMatch`) | information, as the line on no match it follows: it does not say that the column is wrong |
 | L134 | `runColumns.ts` | "the cleaning is not saved: ..." and why | A completed run could not tell a date layout, saved columns its cleaning does not cover, or matched nobody in a quick exchange with `--save` | Set the layout, where the one it names is wrong | Later runs clean by the defaults | both (`cleaningNotSaved`) | information: nothing is lost |
 | L135 | `commands/update.ts`; `configuredCleaning.ts` | `cleanedAsAnotherTypeWarning`: "The standardization block of ... cleans linkage field "ssn", whose type is SSN (last 4), with the built-in cleaning for SSN. If you changed a field's type, give its entry the steps for the new type before your next exchange. ..." | `alcove terms update` where an entry of `standardization` has the built-in steps of another type than its field's | Give the entry the steps for the new type, or remove the block | The field is cleaned as its old type and matches fewer records or none | terminal; also the console's terms update notice | keep: the step is the operator's, in a file no command changes for them |
+| L136 | `runColumns.ts` | "this run found a column by its name and did not save it: ..." and why | A completed run found a column by its name, and adding it to the configuration would change how the next run reads the same file, would save a date layout its dates do not show, or would leave a field agreed later uncleaned | Add the lines to the configuration, where the message names them | Later runs read the same column | both (`cleaningNotSaved`) | information: nothing is lost |
 
 ## The console's relayed-warning frame (row E5a)
 
@@ -399,7 +400,7 @@ Neither is row E5a:
 
 ### The split, as applied
 
-- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the fourteen sources whose rows are information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming`, `invitationRelayEnrollment`, `networkProxy`, `slowerMatching`, `sessionPerPoll`, `fieldsReadAsTyped`, `datesNotRead`, `foundColumnsWithNoMatch` and `cleaningNotSaved`, rows L1, L3, L5, L6, L8, L10, L14, L125, L30 and L130 to L134) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
+- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the fourteen sources whose rows are information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming`, `invitationRelayEnrollment`, `networkProxy`, `slowerMatching`, `sessionPerPoll`, `fieldsReadAsTyped`, `datesNotRead`, `foundColumnsWithNoMatch` and `cleaningNotSaved`, rows L1, L3, L5, L6, L8, L10, L14, L125, L30, L130 to L134 and L136) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
   The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
 - No copy is added: the information notice has no title, so it is shorter than the warning frame's, which keeps its title, and its lines do not count toward the warnings the polite region announces.
 - The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

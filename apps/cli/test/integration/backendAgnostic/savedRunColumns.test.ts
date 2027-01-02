@@ -256,6 +256,57 @@ test.each<{
   90_000,
 );
 
+const LISTED = inferMetadata(["client_id", "last_name"], []);
+const LISTED_CLEANING = getDefaultStandardization(LISTED, {
+  ...termsNaming("ours"),
+  linkageFields: [{ name: "last", type: "last_name" }],
+});
+
+test.each<{ stated: string; spec: Partial<ExchangeSpec> }>([
+  {
+    stated: "both blocks",
+    spec: { metadata: LISTED, standardization: LISTED_CLEANING },
+  },
+  { stated: "the columns", spec: { metadata: LISTED } },
+])(
+  "a date of birth column found by its name, beside $stated, is the one a later run reads where the file has gained another ahead of it",
+  async ({ spec }) => {
+    provision("ours", spec);
+    provision("theirs");
+    const unsaved = configText("ours");
+    writeInput("ours", COLUMNS, OURS);
+    writeInput("theirs", COLUMNS, THEIRS);
+
+    expect((await runBoth()).ours).toEqual([
+      expect.stringContaining("the column this run found by its name"),
+    ]);
+    expectMatched();
+    expect(blocks("ours").metadata?.map(({ name }) => name)).toEqual([
+      "client_id",
+      "last_name",
+      "dob",
+    ]);
+    expect(blocks("ours").standardization?.map(({ input }) => input)).toEqual([
+      "last_name",
+      "dob",
+    ]);
+
+    const saved = configText("ours");
+    writeInput("ours", COLUMNS_ADDED, withColumnsAdded(OURS));
+    expect((await runBoth()).ours).toEqual([]);
+    expectMatched();
+    expect(configText("ours")).toBe(saved);
+
+    // Without the entries the same file reads the column ahead, and matches
+    // nobody, which saves nothing.
+    fs.writeFileSync(at("ours.yaml"), unsaved);
+    expect((await runBoth()).ours).toEqual([]);
+    expect(resultOf("ours").labels).toEqual([]);
+    expect(blocks("ours").metadata).toHaveLength(LISTED.length);
+  },
+  90_000,
+);
+
 test("a file whose dates do not settle their layout saves the columns, and a later one the cleaning", async () => {
   const early = (rows: Rows): Rows => rows.filter((_, row) => row === 1);
   provision("ours");

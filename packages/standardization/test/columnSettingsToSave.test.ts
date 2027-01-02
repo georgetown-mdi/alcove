@@ -7,7 +7,10 @@ import type {
 
 import { getDefaultStandardization } from "../src/builtInStandardization.ts";
 import { columnSettingsForInput } from "../src/columnSettings.ts";
-import { columnSettingsToSave } from "../src/columnSettingsToSave.ts";
+import {
+  columnSettingsToSave,
+  withAdded,
+} from "../src/columnSettingsToSave.ts";
 import { columnValues, inferDateFormat } from "../src/date.ts";
 import type { StatedColumnSettings } from "../src/columnSettings.ts";
 
@@ -33,7 +36,8 @@ const termsOf = (linkageFields: LinkageField[]): LinkageTerms => ({
   })),
 });
 
-/** What a run under a key on each of `fields` saves over `stated`. */
+/** What a run under a key on each of `fields` saves over `stated`, where the
+ * terms declare `unread` beside them. */
 function saved(
   fields: LinkageField[],
   stated: StatedColumnSettings,
@@ -41,9 +45,18 @@ function saved(
   {
     rows = [],
     all = false,
-  }: { rows?: Record<string, string>[]; all?: boolean } = {},
+    unread = [],
+  }: {
+    rows?: Record<string, string>[];
+    all?: boolean;
+    unread?: LinkageField[];
+  } = {},
 ) {
-  const terms = termsOf(fields);
+  const keyed = termsOf(fields);
+  const terms = {
+    ...keyed,
+    linkageFields: [...keyed.linkageFields, ...unread],
+  };
   const read = columnSettingsForInput(terms, stated, columnNames, rows);
   const metadata = read.metadata ?? inferMetadata(columnNames, []);
   const dates = metadata.find(({ type }) => type === "date_of_birth");
@@ -141,53 +154,212 @@ describe("the blocks a run adds to a configuration", () => {
       saved([BORN], stated, ["dob"], { rows: [{ dob: "01/02/1990" }] }),
     ).toMatchObject({ add: {}, unsettledDates: [] });
   });
+});
 
-  test("leave out a field found by name, in the cleaning of stated columns", () => {
-    const { add, columnByField } = saved(
+describe("a column found by name", () => {
+  const SSN_STATED: StatedColumnSettings = {
+    standardization: getDefaultStandardization(
+      inferMetadata(["ssn"], []),
+      termsOf([SSN]),
+    ),
+  };
+
+  test("is added to stated columns, and its cleaning to the block the run adds", () => {
+    const saves = saved(
       [SSN, EMAIL],
       { metadata: inferMetadata(["ssn"], []) },
       ["ssn", "email"],
     );
-    expect(add).not.toHaveProperty("metadata");
-    expect(outputs(add.standardization)).toEqual(["ssn"]);
-    expect([...columnByField.keys()]).toEqual(["ssn"]);
+    expect(saves.entries).toEqual({ metadata: inferMetadata(["email"], []) });
+    expect(saves.add).not.toHaveProperty("metadata");
+    expect(outputs(saves.add.standardization)).toEqual(["ssn", "email"]);
+    expect([...saves.columnByField]).toEqual([
+      ["ssn", "ssn"],
+      ["email", "email"],
+    ]);
+    expect(saves).not.toHaveProperty("foundNotAdded");
   });
 
-  test("leave out a field found by name, in the columns of a stated cleaning", () => {
+  test("is in the columns the run adds, and its cleaning beside the stated cleaning", () => {
     const columns = ["client_id", "ssn"];
+    const saves = saved([SSN, SSN4], SSN_STATED, columns);
+    expect(saves.add).toEqual({ metadata: inferMetadata(columns, []) });
+    expect(Object.keys(saves.entries)).toEqual(["standardization"]);
+    expect(outputs(saves.entries.standardization)).toEqual(["last4"]);
+    expect([...saves.columnByField]).toEqual([
+      ["ssn", "ssn"],
+      ["last4", "ssn"],
+    ]);
+  });
+
+  test("has an entry in each of two stated blocks, after the ones there", () => {
+    const stated = { metadata: inferMetadata(["ssn"], []), ...SSN_STATED };
+    const saves = saved([SSN, EMAIL], stated, ["email", "ssn"]);
+    expect(saves.add).toEqual({});
+    expect(names(saves.entries.metadata)).toEqual(["email"]);
+    expect(outputs(saves.entries.standardization)).toEqual(["email"]);
+    const next = withAdded(stated, saves);
+    expect(names(next.metadata)).toEqual(["ssn", "email"]);
+    expect(outputs(next.standardization)).toEqual(["ssn", "email"]);
+    expect(next.metadata?.[0]).toEqual(stated.metadata[0]);
+  });
+
+  test("is added where every field was found by name", () => {
+    const saves = saved([SSN], { metadata: inferMetadata(["client_id"], []) }, [
+      "client_id",
+      "ssn",
+    ]);
+    expect(names(saves.entries.metadata)).toEqual(["ssn"]);
+    expect(outputs(saves.add.standardization)).toEqual(["ssn"]);
+  });
+
+  test("is added beside a field a stated cleaning leaves uncleaned, which stays so", () => {
+    const saves = saved([SSN, SSN4], { standardization: [] }, [
+      "client_id",
+      "ssn",
+    ]);
+    expect(names(saves.add.metadata)).toEqual(["client_id", "ssn"]);
+    expect(outputs(saves.entries.standardization)).toEqual(["last4"]);
+  });
+
+  describe("whose values the run screens by a column its configuration does not list", () => {
     const stated = {
+      metadata: inferMetadata(["email"], []),
       standardization: getDefaultStandardization(
-        inferMetadata(columns, []),
-        termsOf([SSN]),
+        inferMetadata(["email"], []),
+        termsOf([EMAIL]),
       ),
     };
-    const { add, columnByField } = saved([SSN, SSN4], stated, columns);
-    expect(add).not.toHaveProperty("standardization");
-    expect(names(add.metadata)).toEqual(["client_id"]);
-    expect([...columnByField]).toEqual([["ssn", "ssn"]]);
-  });
+    const columns = ["email", "first_name", "ssn"];
+    const twoPeople = (first: string, second: string) => [
+      { email: "a@example.org", first_name: first, ssn: "531247869" },
+      { email: "b@example.org", first_name: second, ssn: "531247869" },
+    ];
 
-  test("are none where every field was found by name", () => {
-    expect(
-      saved([SSN], { metadata: inferMetadata(["client_id"], []) }, [
-        "client_id",
-        "ssn",
-      ]),
-    ).toEqual({
-      add: {},
-      columnByField: new Map(),
-      unsettledDates: [],
-      uncleanedColumns: [],
+    test("is added where the next run reads the same values", () => {
+      const saves = saved([EMAIL, SSN], stated, columns, {
+        rows: twoPeople("Ann", "Ann"),
+      });
+      expect(names(saves.entries.metadata)).toEqual(["ssn"]);
+      expect(saves).not.toHaveProperty("foundNotAdded");
     });
-    expect(saved([SSN4], { standardization: [] }, ["ssn"]).add).toEqual({});
+
+    test("is not added where the next run would read other values", () => {
+      const saves = saved([EMAIL, SSN], stated, columns, {
+        rows: twoPeople("Ann", "Bob"),
+      });
+      expect([saves.add, saves.entries]).toEqual([{}, {}]);
+      expect([...saves.columnByField.keys()]).toEqual(["email"]);
+      expect(saves.foundNotAdded?.why).toEqual({ kind: "readsOtherwise" });
+      expect(saves.foundNotAdded?.add).toEqual({});
+      expect(names(saves.foundNotAdded?.entries.metadata)).toEqual(["ssn"]);
+      expect(outputs(saves.foundNotAdded?.entries.standardization)).toEqual([
+        "ssn",
+      ]);
+    });
   });
 
-  test("hold no columns where leaving out a found one would change what another field reads", () => {
-    // The SSN itself is matched on uncleaned, and would be cleaned once found.
-    expect(
-      saved([SSN, SSN4], { standardization: [] }, ["client_id", "ssn"]).add,
-    ).toEqual({});
+  test.each([
+    { adds: true, dob: "12/25/1980" },
+    { adds: false, dob: "01/02/1980" },
+  ])(
+    "holding dates such as $dob is added beside a stated cleaning: $adds",
+    ({ adds, dob }) => {
+      const stated = { metadata: inferMetadata(["ssn"], []), ...SSN_STATED };
+      const saves = saved([SSN, BORN], stated, ["ssn", "dob"], {
+        rows: [{ ssn: "531247869", dob }],
+      });
+      expect(outputs(saves.entries.standardization)).toEqual(
+        adds ? ["born"] : undefined,
+      );
+      expect(saves.foundNotAdded?.why).toEqual(
+        adds
+          ? undefined
+          : {
+              kind: "unsettledDates",
+              dates: [{ column: "dob", readAs: "MM/DD/YYYY" }],
+            },
+      );
+    },
+  );
+
+  test("holding dates of no settled layout is added to stated columns, and no cleaning is", () => {
+    const saves = saved(
+      [SSN, BORN],
+      { metadata: inferMetadata(["ssn"], []) },
+      ["ssn", "dob"],
+      { rows: [{ ssn: "531247869", dob: "01/02/1980" }] },
+    );
+    expect(names(saves.entries.metadata)).toEqual(["dob"]);
+    expect(saves.add).toEqual({});
+    expect(saves.unsettledDates).toHaveLength(1);
+    expect(saves).not.toHaveProperty("foundNotAdded");
   });
+
+  test("is not added where a field agreed later would be read from it uncleaned", () => {
+    const metadata = inferMetadata(["email"], []);
+    const stated = {
+      metadata,
+      standardization: getDefaultStandardization(metadata, termsOf([EMAIL])),
+    };
+    const saves = saved([EMAIL, SSN4], stated, ["email", "ssn"]);
+    expect([saves.add, saves.entries]).toEqual([{}, {}]);
+    expect(saves.foundNotAdded?.why).toEqual({
+      kind: "uncleanedLater",
+      column: "ssn",
+    });
+    expect(names(saves.foundNotAdded?.entries.metadata)).toEqual(["ssn"]);
+    expect(outputs(saves.foundNotAdded?.entries.standardization)).toEqual([
+      "last4",
+    ]);
+  });
+
+  test("is not added where its type's only field is one no key reads", () => {
+    const metadata = inferMetadata(["email"], []);
+    const stated = {
+      metadata,
+      standardization: getDefaultStandardization(metadata, termsOf([EMAIL])),
+    };
+    const saves = saved([EMAIL, SSN4], stated, ["email", "ssn"], {
+      unread: [SSN],
+    });
+    expect([saves.add, saves.entries]).toEqual([{}, {}]);
+    expect(saves.foundNotAdded?.why).toEqual({
+      kind: "uncleanedLater",
+      column: "ssn",
+    });
+  });
+
+  test.each([
+    {
+      dob: "01/02/1980",
+      unsettled: [{ column: "dob", readAs: "MM/DD/YYYY" }],
+    },
+    { dob: "12/25/1980", unsettled: [] },
+  ])(
+    "holding dates such as $dob, not added for reading otherwise beside stated columns alone, has unsettled dates $unsettled",
+    ({ dob, unsettled }) => {
+      const saves = saved(
+        [EMAIL, SSN, BORN],
+        { metadata: inferMetadata(["email"], []) },
+        ["email", "first_name", "ssn", "dob"],
+        {
+          rows: ["Ann", "Bob"].map((first_name) => ({
+            email: `${first_name}@example.org`,
+            first_name,
+            ssn: "531247869",
+            dob,
+          })),
+        },
+      );
+      expect(saves.foundNotAdded?.why).toEqual({ kind: "readsOtherwise" });
+      expect(outputs(saves.foundNotAdded?.entries.standardization)).toEqual([
+        "ssn",
+        "born",
+      ]);
+      expect(saves.foundNotAdded?.unsettledDates).toEqual(unsettled);
+    },
+  );
 });
 
 describe("a column to match on that no field is cleaned from", () => {

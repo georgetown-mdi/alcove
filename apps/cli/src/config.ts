@@ -71,7 +71,10 @@ export type {
   AcceptedPinRefresh,
   PartnerPinReplacement,
 } from "./config/acceptedPin";
-export { persistColumnSettings } from "./config/columnSettings";
+export {
+  ConfigChangedError,
+  persistColumnSettings,
+} from "./config/columnSettings";
 export {
   persistTermsUpdate,
   termsUpdateInvalidTerm,

@@ -10,6 +10,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { refuseLocalWriteFault } from "../../src/commands/provision";
 import {
@@ -150,10 +151,19 @@ const WRITERS: readonly Writer[] = [
     name: "alcove exchange: the columns and cleaning a run used",
     source: FILEDROP,
     write: (configPath) =>
-      persistColumnSettings(configPath, {
-        metadata: inferMetadata(["ssn"], []),
-        standardization: [{ output: "ssn", input: "ssn" }],
-      }),
+      persistColumnSettings(
+        configPath,
+        {
+          add: {
+            metadata: inferMetadata(["ssn"], []),
+            standardization: [{ output: "ssn", input: "ssn" }],
+          },
+          entries: {},
+        },
+        {},
+        parseExchangeSpec(YAML.parse(fs.readFileSync(configPath, "utf8")))
+          .linkageTerms,
+      ),
   },
 ];
 

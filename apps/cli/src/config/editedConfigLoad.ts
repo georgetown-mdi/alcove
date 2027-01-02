@@ -1,8 +1,24 @@
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { configFileLabel } from "@alcove/party-files/configInPlaceEdit";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { parseSensitiveYaml } from "../sensitiveFile";
+
+/**
+ * `serialized`, the configuration at `configPath` as an edit leaves it, as
+ * `alcove exchange` loads it.
+ *
+ * @throws where it would not load.
+ */
+export function loadEditedConfig(
+  configPath: string,
+  serialized: string,
+): ExchangeSpec {
+  const document = parseSensitiveYaml(serialized, configFileLabel(configPath));
+  takeInjectedAuth(document);
+  return parseExchangeSpec(document);
+}
 
 /**
  * Why `serialized`, the configuration at `configPath` as an edit leaves it,
@@ -13,12 +29,7 @@ export function editedConfigLoadError(
   serialized: string,
 ): unknown {
   try {
-    const document = parseSensitiveYaml(
-      serialized,
-      configFileLabel(configPath),
-    );
-    takeInjectedAuth(document);
-    parseExchangeSpec(document);
+    loadEditedConfig(configPath, serialized);
     return undefined;
   } catch (err) {
     return err;

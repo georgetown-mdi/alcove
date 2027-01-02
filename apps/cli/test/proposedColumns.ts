@@ -10,9 +10,7 @@ export function withProposalPasted(config: string, proposal: string): string {
   let text = config.trimEnd();
   for (let i = 0; i < parts.length; i += 2) {
     const entries = parts[i + 1].trimEnd();
-    if (
-      /^# Add this at the end of [^ ]+, as its metadata block:$/.test(parts[i])
-    )
+    if (/^# Add this at the end of [^ ]+, as its \w+ block:$/.test(parts[i]))
       text += `\n${entries}`;
     else {
       const block = /^# Add this at the end of the (\w+) block of /.exec(

@@ -2537,7 +2537,13 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const SAVED_COLUMNS_LINE =
       "  metadata: the columns the exchange matches on, added if it finds " +
       "matches, so later runs use the same ones";
-    test.each([
+    test.each<{
+      states: string;
+      listed: boolean | string[];
+      cleaned: boolean;
+      send?: string[];
+      lines: string[];
+    }>([
       {
         states: "neither block",
         listed: false,
@@ -2565,19 +2571,57 @@ describe("alcove accept over a kept configuration and its key file", () => {
         lines: [SAVED_COLUMNS_LINE],
       },
       { states: "both blocks", listed: true, cleaned: true, lines: [] },
+      {
+        states: "both blocks without a column it finds by name",
+        listed: ["first_name", "last_name", "dob"],
+        cleaned: true,
+        lines: [
+          "  metadata: each column the exchange finds by its name, usually " +
+            "added if it finds matches, so later runs use the same ones",
+          "  standardization: how it cleans each column it finds by its name, " +
+            "usually added at the same time",
+        ],
+      },
+      {
+        states: "the columns without one it finds by name",
+        listed: ["first_name", "last_name", "dob"],
+        cleaned: false,
+        lines: [
+          "  metadata: each column the exchange finds by its name, usually " +
+            "added if it finds matches, so later runs use the same ones",
+          "  standardization: how the exchange cleans the columns it matches " +
+            "on, usually added if it finds matches, so later runs clean " +
+            "them the same way",
+        ],
+      },
+      {
+        states: "neither block, and a column to send that it does not send",
+        listed: false,
+        cleaned: false,
+        send: ["first_name"],
+        lines: [],
+      },
     ])(
       "an online run names the blocks it saves before the question, with a stored key and without: $states stated",
-      async ({ listed, cleaned, lines }) => {
+      async ({ listed, cleaned, send, lines }) => {
         const metadata = inferMetadata(
-          ["first_name", "last_name", "dob", "ssn"],
+          Array.isArray(listed)
+            ? listed
+            : ["first_name", "last_name", "dob", "ssn"],
           [],
         );
-        const linkageTerms = sampleTerms("Agency B");
+        const linkageTerms: LinkageTerms = {
+          ...sampleTerms("Agency B"),
+          ...(send !== undefined && {
+            payload: { send: send.map((name) => ({ name })), receive: [] },
+          }),
+        };
         for (const keyFile of [true, false]) {
           const files = keptFiles({
             keyFile,
             extra: {
-              ...(listed && { metadata }),
+              linkageTerms,
+              ...(listed !== false && { metadata }),
               ...(cleaned && {
                 standardization: getDefaultStandardization(
                   metadata,
@@ -2589,7 +2633,16 @@ describe("alcove accept over a kept configuration and its key file", () => {
           });
           const { exitCalls, stderr } = await accept(
             files,
-            takeToken(),
+            takeToken(
+              send === undefined
+                ? {}
+                : {
+                    linkageTerms: {
+                      ...sampleTerms("Inviter Org"),
+                      payload: { send: [], receive: [] },
+                    },
+                  },
+            ),
             "no",
             online(inputFile()),
           );
@@ -2600,7 +2653,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
               .split("\n")
               .filter((line) => /^ {2}(metadata|standardization): /.test(line)),
           ).toEqual(lines);
-          if (!keyFile)
+          if (!keyFile && send === undefined)
             expect(stderr).toContain(
               `The exchange this acceptance runs writes into the configuration at ${files.configFile}:`,
             );

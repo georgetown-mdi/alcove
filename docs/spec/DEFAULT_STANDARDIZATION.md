@@ -2671,9 +2671,9 @@ the one field this rule adds is an `ssn4` read from an `ssn` column.
 The rule is local.
 It decides which of this party's columns is read, and changes neither the terms
 nor what is sent, so the partner's version need not have it.
-The column found is not written to the specification, nor into a block a
-successful run saves there
-([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves)).
+A successful run adds the column found and its cleaning to the specification,
+under the conditions in [Columns a run saves](#columns-a-run-saves); until they
+are there, each run looks again.
 The web application's runs do not apply it: a field with no column that a key
 matches on stops the run, and where only a key's condition reads the field, the
 run counts every record as having no valid value for it
@@ -2689,6 +2689,23 @@ identity transformation, so a run that saves the blocks a specification lacks
 ([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
 treats it as follows:
 
+- A column found by name ([A field no stated column
+  serves](#a-field-no-stated-column-serves)) is added as a `metadata` entry,
+  and its cleaning as a `standardization` entry: at the end of an authored
+  block, or in the one the run saves. No authored entry is changed or moved. It
+  is added only where the next run over the same input would read each field a
+  key matches on from the same column, of the same type, with the same cleaning
+  and to the same values, and would label the rows alike; where, beside an
+  authored `standardization`, its dates show their layout
+  ([Saving the cleaning of dates](#saving-the-cleaning-of-dates)); and, where no
+  key reads a field of the column's own type yet, where such a field, agreed
+  later, would be read as it is without the entry. The last excludes an `ssn`
+  column read for an `ssn4` field beside an authored `standardization`, where no
+  key reads an `ssn` field and one agreed later would be matched on uncleaned.
+  It does not cover a second field of a type a key already reads: that limit is
+  stated after this list, in the paragraph that begins "A second field of a type
+  that a saved transformation already covers". The run adds all the columns it
+  found or none.
 - A saved `metadata` leaves out every such column, or, under
   `include_own_columns: all`, lists it with `role: payload` and
   `is_payload: false`. It does so only where the next run over the same input
@@ -2700,8 +2717,16 @@ treats it as follows:
   a transformation counts them, so the first `date_of_birth` column never gets
   `role: payload`, under which a key agreed later whose condition alone reads
   the date of birth would count every record as having none.
+- Where the run does not add the columns it found by name, a saved `metadata`
+  also leaves out every other `role: linkage` column of their types, which
+  would serve the field uncleaned. Where the next run would then not read the
+  same, no `metadata` is saved.
 - A `standardization` is saved only where the `metadata` beside it, authored or
   saved, lists no such column. Otherwise a later run cleans by the defaults.
+
+Where the file system reports a failure after the configuration has been
+replaced, the run says that the columns could not be saved although they are in
+the file.
 
 A quick exchange under `--save` applies these rules as under
 `include_own_columns: all`, so the `metadata` it writes lists every column of
