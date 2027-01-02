@@ -100,6 +100,7 @@ const TRANSPORT_NOTES: Record<DirectTransport, string> = {
 export function DirectExchangeScreen() {
   const [step, setStep] = useState<DirectStep>("file");
   const [file, setFile] = useState(DIRECT_NO_FILE);
+  const [readingFile, setReadingFile] = useState(false);
   const consoleSource = file.source;
   // What the step states over the committed file is read back from that file, so
   // a voided commit takes its refusal and its advisory off the screen with it.
@@ -242,22 +243,18 @@ export function DirectExchangeScreen() {
     setStep(next);
   }
 
-  // The step stores the read and advances only on one it will run: a read it
-  // refuses stays on screen under the refusal derived from it, which the
-  // delimiter control above answers. A fresh file drops the trust affirmation,
-  // so the operator re-affirms for the new context. The delimiter gate keeps a
-  // read by a character nobody chose out of the step's state.
+  // A read the step refuses stays on screen under the refusal derived from it,
+  // which the delimiter control above answers. A fresh file drops the trust
+  // affirmation, so the operator re-affirms for the new context.
   function commitFile(profile: ProfiledJobInput) {
-    if (!delimiterResolution.ok) return;
     setFile(directFileCommit(profile));
     setAllowedBlankColumns(undefined);
     setAffirmed(false);
-    if (directFileRefusal(profile) === undefined) goTo("server");
   }
 
-  // The delimiter moved under the committed file: its columns are this party's
-  // linkage terms and the run reads the file by the new choice, so the commit
-  // goes and the operator confirms the file the new choice reads.
+  // The delimiter moved under the committed file, whose columns are this party's
+  // linkage terms, and the run reads the file by the new choice; or the file
+  // selected after it cannot be read.
   function voidCommittedFile() {
     setFile(DIRECT_NO_FILE);
     setAllowedBlankColumns(undefined);
@@ -366,18 +363,15 @@ export function DirectExchangeScreen() {
               note={CSV_DELIMITER_LOCAL_NOTICE}
             />
             <ServerFilePicker
-              committed={
-                consoleSource !== undefined
-                  ? { name: consoleSource.name }
-                  : undefined
-              }
+              committed={consoleSource}
               delimiter={delimiterResolution}
-              commitWithheld={!delimiterResolution.ok}
               onUse={commitFile}
               onInvalidate={voidCommittedFile}
+              onReading={setReadingFile}
             />
             {consoleSource !== undefined &&
               fileRefusal === undefined &&
+              !readingFile &&
               delimiterResolution.ok && (
                 <div className={styles.workFoot}>
                   <Button onClick={() => goTo("server")}>

@@ -157,9 +157,8 @@ async function inviteToColumns(open = false): Promise<void> {
   }
   await typeInto(control("textbox", "Your name or agency"), "Dana Okafor");
   await activate(control("button", "Select clients.csv"));
-  await activate(control("button", "Use this file"));
   await expect
-    .element(page.getByText("Selected", { exact: true }))
+    .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
     .toBeInTheDocument();
   await activate(control("button", "Continue to matching & sharing"));
   await expectHeadingFocused("Matching & sharing");
@@ -320,7 +319,6 @@ test("console accept: the blank column holds Start until it may be blank", async
   await toggle(control("checkbox", /./));
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await activate(control("button", "Select cohort.csv"));
-  await activate(control("button", "Use this file"));
   await activate(control("button", "Accept and continue"));
   await expectHeadingFocused("Confirm your columns");
   await activate(control("button", "Set up connection"));
@@ -363,7 +361,7 @@ test("console quick exchange: a run stopped over a blank column offers its check
     .element(page.getByText("Choose a file from your folder"))
     .toBeInTheDocument();
   await activate(control("button", "Select clients.csv"));
-  await activate(control("button", "Use this file"));
+  await activate(control("button", "Continue to the agreed server"));
   await expectHeadingFocused("The agreed server");
   await activate(control("button", "Continue to confirm and start"));
   await expectHeadingFocused("Confirm and start");

@@ -564,7 +564,6 @@ describe("console acceptor of a webrtc invitation", () => {
       .click();
     await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
     await page.getByRole("button", { name: "Select cohort.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await page.getByRole("checkbox").click();
     await expect
       .element(page.getByRole("button", { name: "Accept and continue" }))
@@ -1617,7 +1616,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
 }
 
 // From an already-mounted acceptor screen with a rendezvous mount: consent to the
-// terms, then pick and confirm the mounted file, landing on the confirm-columns
+// terms, then select the mounted file, landing on the confirm-columns
 // step that holds the launch action.
 async function reachAcceptColumns() {
   await page
@@ -1626,7 +1625,6 @@ async function reachAcceptColumns() {
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
   await page.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Select cohort.csv" }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))
@@ -1688,7 +1686,6 @@ describe("console acceptor unnamed-column refusal", () => {
     await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
     await page.getByRole("checkbox").click();
     await page.getByRole("button", { name: "Select cohort.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
 
     await expect
       .element(page.getByText("This file has an unnamed column"))
@@ -2871,7 +2868,6 @@ describe("console acceptor server-job keep-open callout", () => {
     await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
     await page.getByRole("checkbox").click();
     await page.getByRole("button", { name: "Select cohort.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await page.getByRole("button", { name: "Accept and continue" }).click();
 
     // Confirm columns -> start: the mounted file's columns satisfy the terms, so the
@@ -4035,7 +4031,6 @@ describe("console acceptor's own delimiter", () => {
     expect(delimiterControl.query()).toBeNull();
     await page.getByRole("button", { name: "Select cohort.csv" }).click();
     await userEvent.selectOptions(delimiterControl, "\t");
-    await page.getByRole("button", { name: "Use this file" }).click();
     await page.getByRole("button", { name: "Accept and continue" }).click();
     await expect
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
@@ -4069,7 +4064,7 @@ describe("console acceptor's own delimiter", () => {
     );
   });
 
-  /** The accept screen at its file step, with `cohort.csv` open. */
+  /** The accept screen at its file step, with `cohort.csv` chosen. */
   async function openCohortFile() {
     stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
@@ -4079,21 +4074,20 @@ describe("console acceptor's own delimiter", () => {
       .click();
     await page.getByRole("button", { name: "Select cohort.csv" }).click();
     await expect
-      .element(page.getByRole("heading", { name: "Confirm this file" }))
+      .element(page.getByRole("heading", { name: "Selected file" }))
       .toBeInTheDocument();
     return page.getByRole("combobox", {
       name: "How your file separates fields",
     });
   }
 
-  test("the separator sits between the open file's details and its buttons, and keeps the focus while the file is read again", async () => {
+  test("the separator sits between the chosen file's details and its button, and keeps the focus while the file is read again", async () => {
     const separator = await openCohortFile();
     const select = separator.element() as HTMLSelectElement;
     const follows = (earlier: Element, later: Element) =>
       (earlier.compareDocumentPosition(later) &
         Node.DOCUMENT_POSITION_FOLLOWING) !==
       0;
-    const use = page.getByRole("button", { name: "Use this file" });
     const another = page.getByRole("button", { name: "Choose another file" });
     expect(
       follows(
@@ -4101,28 +4095,25 @@ describe("console acceptor's own delimiter", () => {
         select,
       ),
     ).toBe(true);
-    expect(follows(select, use.element())).toBe(true);
-    expect(follows(use.element(), another.element())).toBe(true);
+    expect(follows(select, another.element())).toBe(true);
     select.focus();
-    await userEvent.tab();
-    await expect.element(use).toHaveFocus();
     await userEvent.tab();
     await expect.element(another).toHaveFocus();
 
     select.focus();
     await separator.selectOptions(";");
-    await expect.element(use).toBeVisible();
+    await expect.element(another).toBeVisible();
     expect(separator.element()).toBe(select);
     expect(document.activeElement).toBe(select);
   });
 
-  test("the separator changed back to the comma with no file chosen stays, with the focus", async () => {
+  test("the separator changed back to the comma with the list showing stays, with the focus", async () => {
     const separator = await openCohortFile();
     const select = separator.element() as HTMLSelectElement;
     await separator.selectOptions("\t");
     await page.getByRole("button", { name: "Choose another file" }).click();
     await expect
-      .element(page.getByRole("button", { name: "Select cohort.csv" }))
+      .element(page.getByRole("button", { name: "Read again cohort.csv" }))
       .toBeInTheDocument();
     select.focus();
 

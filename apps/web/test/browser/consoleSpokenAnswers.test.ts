@@ -69,7 +69,7 @@ const focusedText = () => document.activeElement?.textContent.trim();
 async function reachAgreedServer(): Promise<void> {
   app.render(createElement(DirectExchangeScreen));
   await button("Select clients.csv").click();
-  await button("Use this file").click();
+  await button("Continue to the agreed server").click();
   await expect
     .element(page.getByRole("heading", { level: 1, name: "The agreed server" }))
     .toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("the working folder's file picker", () => {
     stubConsoleJobApi();
     app.render(createElement(DirectExchangeScreen));
     await button("Select clients.csv").click();
-    await expect.poll(focusedText).toBe("Confirm this file");
+    await expect.poll(focusedText).toBe("Selected file");
     expect(document.activeElement?.tagName).toBe("H2");
     await button("Choose another file").click();
     await expect.poll(focusedText).toBe("Choose a file from your folder");

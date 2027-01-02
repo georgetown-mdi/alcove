@@ -24,6 +24,7 @@ import {
 
 import { sftpSignInStep } from "./sftpSignIn";
 
+import type { HeldReason } from "@psi/heldReason";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { PastedSftpAddress } from "@psi/sftpServerFields";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
@@ -203,26 +204,31 @@ export function hostedSftpCreateHeld(
   values: HostedSftpConnectionValues,
   signIn: SftpSignIn,
   relaySet: boolean,
-): string | undefined {
-  if (!relaySet) return "Set the SFTP relay above to create the invitation.";
+): HeldReason | undefined {
+  const toFillIn = (step: string): HeldReason => ({
+    line: `${step} above to create the invitation.`,
+    kind: "waiting",
+  });
+  const correct: HeldReason = {
+    line: "Correct the SFTP connection above to create the invitation.",
+    kind: "refused",
+  };
+  if (!relaySet) return toFillIn("Set the SFTP relay");
   const errors = hostedSftpConnectionErrors(values);
-  const correct = "Correct the SFTP connection above to create the invitation.";
   if (values.host.trim() === "")
-    return "Enter the SFTP server address above to create the invitation.";
+    return toFillIn("Enter the SFTP server address");
   if (errors.host !== undefined || errors.port !== undefined) return correct;
   if (values.outboundPath !== undefined) {
     if (values.path.trim() === "")
-      return "Enter the folder your partner writes to above to create the invitation.";
+      return toFillIn("Enter the folder your partner writes to");
     if (values.outboundPath.trim() === "")
-      return "Enter the folder you write to above to create the invitation.";
+      return toFillIn("Enter the folder you write to");
   }
   if (errors.path !== undefined || errors.outboundPath !== undefined)
     return correct;
-  if (errors.username !== undefined)
-    return "Enter the username above to create the invitation.";
+  if (errors.username !== undefined) return toFillIn("Enter the username");
   const signInStep = sftpSignInStep(signIn);
-  if (signInStep !== undefined)
-    return `${signInStep} above to create the invitation.`;
+  if (signInStep !== undefined) return toFillIn(signInStep);
   if (errors.hostKeyFingerprint !== undefined) return correct;
   return undefined;
 }

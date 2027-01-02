@@ -42,6 +42,7 @@ import type {
 } from "@exchange/ReviewCreateSection";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
+import type { HeldReason } from "@psi/heldReason";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SftpSignIn } from "@exchange/sftpSignIn";
@@ -100,7 +101,7 @@ export function WebReviewCreateSection({
     signIn: SftpSignIn;
     /** Why Create holds the run, naming the relay or the first field to
      * fill in or correct; undefined once all are set. */
-    held: string | undefined;
+    held: HeldReason | undefined;
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
     onSignInChange: (signIn: SftpSignIn) => void;

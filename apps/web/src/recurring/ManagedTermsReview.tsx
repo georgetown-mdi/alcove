@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { FileButton } from "@mantine/core";
 
 import { BusyButton } from "@components/BusyButton";
+import { DATA_FILE_ACCEPT } from "@components/csvIntake";
 import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
@@ -104,7 +105,7 @@ export function TermsInputFile({
     <div className={styles.termsInputFile}>
       {header === undefined && <p className={styles.small}>{text}</p>}
       <FileButton
-        accept="text/csv,.csv"
+        accept={DATA_FILE_ACCEPT}
         resetRef={resetFileChoice}
         disabled={reading}
         onChange={(file) => {

@@ -1,11 +1,15 @@
 import {
+  CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
+  INITIAL_CSV_DELIMITER_CHOICE,
+} from "@components/csvDelimiterChoice";
+import {
   editorWithIdentity,
   sealEditor,
   unsealEditor,
 } from "@psi/inviterEditor";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
-import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { commonIdFields } from "@psi/authoring/advancedInvite";
+import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 import { restorableSection } from "./stepRestore";
@@ -18,6 +22,7 @@ import type { InviterRunBasis } from "@psi/invitation";
 
 import type { AcceptKitExchange } from "./acceptKit";
 import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { HeldReason } from "@psi/heldReason";
 import type { Section } from "./stepRestore";
 
 /**
@@ -346,12 +351,94 @@ export function readFileAnnouncement(
     .join(" ");
 }
 
-/** A function, not a constant, because the focus effect that shows a refusal
- * keys on the alert's identity. */
-export function unmatchableFileAlert(): AlertContent {
+/** The refusal of a read file whose `columns` build no matching key and hold no
+ * common ID. A function, not a constant, because the focus effect that shows a
+ * refusal keys on the alert's identity. */
+export function unmatchableFileAlert(
+  columns: ReadonlyArray<string>,
+): AlertContent {
   return {
     title: "This file cannot be matched",
     message:
-      "None of the matching keys can be built from this file's columns. Matching needs columns like name, date of birth, Social Security number, ZIP code, phone, or email.",
+      columns.length === 1
+        ? CSV_DELIMITER_SINGLE_COLUMN_REMEDY
+        : "None of the matching keys can be built from this file's columns. Matching needs columns like name, date of birth, Social Security number, ZIP code, phone, or email.",
   };
+}
+
+/** What the file step shows of a file read into `draft`: why it cannot be
+ * matched, and the names the read changed. One that read as a single column
+ * which cannot be matched shows the first alone: the characters taken out of
+ * its name are often the separators of a file read by another one. */
+export function readFileAlerts(
+  draft: AdvancedInviteDraft,
+  columns: ReadonlyArray<string>,
+  sanitizedPositions: ReadonlyArray<number>,
+): { alert: AlertContent | undefined; notice: AlertContent | undefined } {
+  const alert = draftCanBeMatched(draft)
+    ? undefined
+    : unmatchableFileAlert(columns);
+  return {
+    alert,
+    notice:
+      sanitizedPositions.length === 0 ||
+      (alert !== undefined && columns.length === 1)
+        ? undefined
+        : sanitizedColumnsAlert(sanitizedPositions, columns),
+  };
+}
+
+/** Why the file step holds its Continue, and whether that waits on something
+ * not done yet or on a value or file that was refused. Undefined where it holds
+ * nothing. */
+export function fileStepHeld({
+  name,
+  separator,
+  reading,
+  file,
+  refused,
+}: {
+  name: string;
+  /** How the file's separator stands: typed in and not taken, or left blank. */
+  separator: "usable" | "blank" | "refused";
+  reading: boolean;
+  /** The file the step holds: none, one no key can be built from, one every key
+   * was removed over, or one the step can be left with. */
+  file: "none" | "unmatchable" | "keyless" | "usable";
+  /** Whether the last file was refused and is not held. */
+  refused: boolean;
+}): HeldReason | undefined {
+  if (separator !== "usable")
+    return {
+      line: "Enter a field separator your file uses to proceed.",
+      kind: separator === "blank" ? "waiting" : "refused",
+    };
+  if (reading)
+    return { line: "Wait until the file has been read.", kind: "waiting" };
+  if (file === "unmatchable")
+    return {
+      line: "Choose a file that can be matched to proceed.",
+      kind: "refused",
+    };
+  if (file === "keyless")
+    return {
+      line: "Resolve the problem at the top of this page to proceed.",
+      kind: "refused",
+    };
+  if (file === "none" && refused)
+    return {
+      line: "Choose a file that can be used to proceed.",
+      kind: "refused",
+    };
+  const unnamed = name.trim().length === 0;
+  if (file === "none")
+    return {
+      line: unnamed
+        ? "A name and a file are needed to proceed."
+        : "A file is needed to proceed.",
+      kind: "waiting",
+    };
+  return unnamed
+    ? { line: "A name is needed to proceed.", kind: "waiting" }
+    : undefined;
 }

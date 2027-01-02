@@ -163,7 +163,7 @@ The console keyboard-only journeys reach the states that need input, and run the
 
 | Card or screen | Empty | Error | Running and other states | Reached by |
 | --- | --- | --- | --- | --- |
-| Working folder file picker (`ServerFilePicker`) | no usable files; no input folder configured; console started without a folder | folder cannot be read; listing failed | one file listed; a file's confirm stage; a file selected | console states, invite, quick exchange and accept journeys |
+| Working folder file picker (`ServerFilePicker`) | no usable files; no input folder configured; console started without a folder | folder cannot be read; listing failed | one file listed; a file selected, with its details | console states, invite, quick exchange and accept journeys |
 | Sample files (`ConsoleSampleData`, the start page) | not applicable | the console could not write them, on the file step and the start page | added, on the file step | invite journey |
 | An exchange from an earlier visit (`RecoveredExchangePanel`) | nothing to recover | stopped | still running; finished | console states |
 | Configuration in the working folder (`MountedConfigurationCard`) | not yet opened | refused by the console | opened, with its notices | console states, invite journey |

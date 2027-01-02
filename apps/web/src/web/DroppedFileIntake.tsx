@@ -4,10 +4,10 @@ import { Anchor } from "@mantine/core";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import { DATA_FILE_TYPES, fileRejectionMessage } from "@components/csvIntake";
 import { ChosenFileDelimiterField } from "@components/CsvDelimiterField";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
-import { fileRejectionMessage } from "@components/csvIntake";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { fileCardMeta } from "@psi/formatting";
@@ -86,7 +86,7 @@ export function DroppedFileIntake({
         }}
         refusal={refusal}
         onReject={handleReject}
-        accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
+        accept={DATA_FILE_TYPES}
         maxSize={MAX_CSV_FILE_BYTES}
         loading={reading}
         mt="md"

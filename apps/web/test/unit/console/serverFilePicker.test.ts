@@ -3,11 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ServerFilePicker } from "@console/ServerFilePicker";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
-import type {
-  JobInputProfileResult,
-  WorkInputReference,
-} from "@psi/jobClient/workInputClient";
 import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
+import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
 /**
  * A render harness for a component whose subject is its effects. The unit project
@@ -131,7 +128,7 @@ const LISTING = {
 
 // The mounted files are tab-separated, so a read by the comma the picker starts on
 // yields the whole header as one column and a read by the tab yields the columns
-// the run would see. That difference is what makes a stale confirm panel visible.
+// the run would see. That difference is what makes a stale read visible.
 const COMMA_COLUMNS = ["ssn\tlast_name"];
 const TAB_COLUMNS = ["ssn", "last_name"];
 
@@ -140,6 +137,8 @@ const TAB = resolveCsvDelimiter({ option: "\t", other: "" });
 // What the control resolves to while the operator is part-way through typing one
 // of their own: no delimiter at all, so nothing is profiled by it.
 const REFUSED = resolveCsvDelimiter({ option: "other", other: "" });
+
+const UNREADABLE = "unreadable.csv";
 
 const profileRequests: Array<{ name: string; delimiter: string | null }> = [];
 
@@ -187,30 +186,67 @@ function findProp<T>(node: unknown, name: string): T | undefined {
   return findProp<T>(props.children, name);
 }
 
-/** A stable callback for the renders whose subject is not the invalidation, so a
- * re-render does not change the effect's dependencies. */
-const NO_INVALIDATE = () => {};
-
-function renderPicker(options: {
-  committed?: WorkInputReference;
-  delimiter: CsvDelimiterResolution;
-  onInvalidate?: () => void;
-}): unknown {
-  return reactHarness.render(() =>
-    ServerFilePicker({
-      committed: options.committed,
-      delimiter: options.delimiter,
-      onUse: () => {},
-      onInvalidate: options.onInvalidate ?? NO_INVALIDATE,
-    }),
-  );
+/** The props of the first element in the tree that `matches`. */
+function findElement(
+  node: unknown,
+  matches: (props: Record<string, unknown>) => boolean,
+): Record<string, unknown> | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, matches);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  if (typeof node !== "object" || node === null) return undefined;
+  const props = (node as { props?: Record<string, unknown> }).props;
+  if (props === undefined) return undefined;
+  return matches(props) ? props : findElement(props.children, matches);
 }
 
-/** The columns the confirm stage is showing, from the profile it holds. */
-function confirmedColumns(tree: unknown): Array<string> | undefined {
-  const profile = findProp<JobInputProfileResult | "loading">(tree, "profile");
-  if (profile === undefined || profile === "loading") return undefined;
-  return profile.kind === "profile" ? profile.profile.columns : undefined;
+/** Press the button under a chosen file's details. */
+function pressChooseAnother(tree: unknown): void {
+  const button = findElement(
+    tree,
+    ({ children }) => children === "Choose another file",
+  );
+  (button?.onClick as (() => void) | undefined)?.();
+}
+
+/** The screen around the picker: it holds the file the picker commits and drops it
+ * when the picker says so. `onInvalidate` and `onReading` are stable, so a
+ * render does not change the picker's effects. */
+function mountPicker(delimiter: CsvDelimiterResolution) {
+  const screen = {
+    committed: undefined as ProfiledJobInput | undefined,
+    delimiter,
+    onUse: vi.fn((profile: ProfiledJobInput) => {
+      screen.committed = profile;
+    }),
+    onInvalidate: vi.fn(() => {
+      screen.committed = undefined;
+    }),
+    onReading: vi.fn(),
+  };
+  const render = (): unknown =>
+    reactHarness.render(() => ServerFilePicker({ ...screen }));
+  const settled = async (): Promise<unknown> => {
+    render();
+    await settle();
+    return render();
+  };
+  return {
+    screen,
+    render,
+    settled,
+    press: (name: string, ...given: Array<string>) =>
+      findProp<(...values: Array<string>) => void>(render(), name)?.(...given),
+  };
+}
+
+/** The columns in the file details on screen. */
+function shownColumns(tree: unknown): Array<string> | undefined {
+  return findProp<Partial<ProfiledJobInput>>(tree, "profile")?.columns;
 }
 
 beforeEach(() => {
@@ -224,6 +260,8 @@ beforeEach(() => {
       const name = url.searchParams.get("name") ?? "";
       const delimiter = url.searchParams.get("delimiter");
       profileRequests.push({ name, delimiter });
+      if (name === UNREADABLE)
+        return Promise.resolve(new Response("{}", { status: 500 }));
       return Promise.resolve(
         jsonResponse(
           profileWire(name, delimiter === "\t" ? TAB_COLUMNS : COMMA_COLUMNS),
@@ -238,206 +276,143 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the delimiter change re-profiles the file on screen", () => {
-  test("the open selection, with nothing committed yet", async () => {
-    renderPicker({ delimiter: COMMA });
-    await settle();
-    const listing = renderPicker({ delimiter: COMMA });
-    findProp<(name: string) => void>(listing, "onSelect")?.("b.csv");
-    await settle();
-    expect(confirmedColumns(renderPicker({ delimiter: COMMA }))).toEqual(
-      COMMA_COLUMNS,
-    );
-
-    renderPicker({ delimiter: TAB });
-    await settle();
-    // The columns the operator confirms are the columns the new choice reads: a
-    // panel left on the previous read would commit terms the run cannot reproduce.
-    expect(profileRequests.at(-1)).toEqual({ name: "b.csv", delimiter: "\t" });
-    expect(confirmedColumns(renderPicker({ delimiter: TAB }))).toEqual(
-      TAB_COLUMNS,
-    );
+describe("selecting a file commits it", () => {
+  test("its columns are held and shown once it has been read", async () => {
+    const { screen, press, settled } = mountPicker(TAB);
+    await settled();
+    press("onSelect", "b.csv");
+    expect(screen.onUse).not.toHaveBeenCalled();
+    const tree = await settled();
+    expect(screen.committed?.name).toBe("b.csv");
+    expect(screen.committed?.columns).toEqual(TAB_COLUMNS);
+    expect(shownColumns(tree)).toEqual(TAB_COLUMNS);
   });
 
-  test("the open selection, not the file committed before it", async () => {
-    const committed: WorkInputReference = { name: "a.csv" };
-    renderPicker({ committed, delimiter: COMMA });
-    await settle();
-    const listing = renderPicker({ committed, delimiter: COMMA });
-    findProp<(name: string) => void>(listing, "onSelect")?.("b.csv");
-    await settle();
-
-    renderPicker({ committed, delimiter: TAB });
-    await settle();
-    // Reverting to the committed file here would hand "Use this file" a panel for
-    // a file the operator had already moved off.
-    expect(profileRequests.at(-1)).toEqual({ name: "b.csv", delimiter: "\t" });
-    expect(profileRequests.map((request) => request.name)).not.toContain(
-      "a.csv",
-    );
-  });
-
-  test("the committed file, while the listing is showing", async () => {
-    const committed: WorkInputReference = { name: "a.csv" };
-    renderPicker({ committed, delimiter: COMMA });
-    await settle();
-
-    renderPicker({ committed, delimiter: TAB });
-    await settle();
-    expect(profileRequests).toEqual([{ name: "a.csv", delimiter: "\t" }]);
-    expect(
-      confirmedColumns(renderPicker({ committed, delimiter: TAB })),
-    ).toEqual(TAB_COLUMNS);
-  });
-
-  test("nothing at all, with no file committed and none open", async () => {
-    renderPicker({ delimiter: COMMA });
-    await settle();
-
-    renderPicker({ delimiter: TAB });
-    await settle();
-    expect(profileRequests).toEqual([]);
-  });
-});
-
-describe("the delimiter change voids the commit it was not read by", () => {
-  test("the parent is told the committed file is no longer usable", async () => {
-    const committed: WorkInputReference = { name: "a.csv" };
-    const onInvalidate = vi.fn();
-    renderPicker({ committed, delimiter: COMMA, onInvalidate });
-    await settle();
-    expect(onInvalidate).not.toHaveBeenCalled();
-
-    renderPicker({ committed, delimiter: TAB, onInvalidate });
-    await settle();
-    // The committed columns are this party's linkage terms, and the run reads
-    // the file by the new choice: the second confirmation is the whole point of
-    // re-profiling, so the commit cannot outlive the delimiter that made it.
-    expect(onInvalidate).toHaveBeenCalledTimes(1);
-  });
-
-  test("a file open at the confirm stage voids the commit behind it", async () => {
-    const committed: WorkInputReference = { name: "a.csv" };
-    const onInvalidate = vi.fn();
-    renderPicker({ committed, delimiter: COMMA, onInvalidate });
-    await settle();
-    const listing = renderPicker({ committed, delimiter: COMMA, onInvalidate });
-    findProp<(name: string) => void>(listing, "onSelect")?.("b.csv");
-    await settle();
-
-    renderPicker({ committed, delimiter: TAB, onInvalidate });
-    await settle();
-    expect(onInvalidate).toHaveBeenCalledTimes(1);
-  });
-
-  test("nothing is voided with no file committed", async () => {
-    const onInvalidate = vi.fn();
-    renderPicker({ delimiter: COMMA, onInvalidate });
-    await settle();
-
-    renderPicker({ delimiter: TAB, onInvalidate });
-    await settle();
-    expect(onInvalidate).not.toHaveBeenCalled();
-  });
-
-  test("a refused choice profiles nothing and voids nothing", async () => {
-    const committed: WorkInputReference = { name: "a.csv" };
-    const onInvalidate = vi.fn();
-    renderPicker({ committed, delimiter: COMMA, onInvalidate });
-    await settle();
-
-    renderPicker({ committed, delimiter: REFUSED, onInvalidate });
-    await settle();
-    // Half a typed delimiter is refused on the way to the one the operator
-    // means: the parent's own gate is closed on the refusal meanwhile, and the
-    // commit is voided when the choice resolves into a delimiter to read by.
-    expect(profileRequests).toEqual([]);
-    expect(onInvalidate).not.toHaveBeenCalled();
-
-    renderPicker({ committed, delimiter: TAB, onInvalidate });
-    await settle();
-    expect(onInvalidate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("a cancel after the void commits nothing", () => {
-  test("the confirm stage the re-profile opened is left without a commit", async () => {
-    const committed: WorkInputReference = { name: "a.csv" };
-    const onInvalidate = vi.fn();
-    const onUse = vi.fn();
-    const render = (options: {
-      committed?: WorkInputReference;
-      delimiter: CsvDelimiterResolution;
-    }): unknown =>
-      reactHarness.render(() =>
-        ServerFilePicker({
-          committed: options.committed,
-          delimiter: options.delimiter,
-          onUse,
-          onInvalidate,
-        }),
-      );
-
-    render({ committed, delimiter: COMMA });
-    await settle();
-    render({ committed, delimiter: TAB });
-    await settle();
-    expect(onInvalidate).toHaveBeenCalledTimes(1);
-
-    // The parent has dropped the commit the comma read made, so the operator is
-    // at the confirm stage with nothing committed behind it.
-    const confirming = render({ delimiter: TAB });
-    expect(confirmedColumns(confirming)).toEqual(TAB_COLUMNS);
-
-    const cancel = findProp<() => void>(confirming, "onCancel");
-    expect(cancel).toBeDefined();
-    cancel?.();
-    const listing = render({ delimiter: TAB });
-    await settle();
-    // Cancel commits nothing, so the columns the previous delimiter read reach no
-    // run: the operator is back at the listing with the void standing.
-    expect(onUse).not.toHaveBeenCalled();
-    expect(onInvalidate).toHaveBeenCalledTimes(1);
-    expect(confirmedColumns(listing)).toBeUndefined();
-    expect(findProp<(name: string) => void>(listing, "onSelect")).toBeDefined();
-    expect(profileRequests).toEqual([{ name: "a.csv", delimiter: "\t" }]);
-  });
-});
-
-describe("the confirm stage's commit is the parent's to withhold", () => {
-  /** Open the confirm stage on "b.csv" under `commitWithheld`, and report what the
-   * stage was handed: the confirm panel renders the commit control, so this is
-   * where the withholding lands (`directExchange.test.ts` pins the disabled
-   * button itself, which needs a DOM). */
-  async function stagedWithholding(
-    commitWithheld: boolean,
-  ): Promise<boolean | undefined> {
-    const render = (): unknown =>
-      reactHarness.render(() =>
-        ServerFilePicker({
-          committed: undefined,
-          delimiter: COMMA,
-          commitWithheld,
-          onUse: () => {},
-          onInvalidate: NO_INVALIDATE,
-        }),
-      );
+  test("another file replaces it, which stays held until the other is read", async () => {
+    const { screen, press, render, settled } = mountPicker(TAB);
+    await settled();
+    press("onSelect", "a.csv");
+    await settled();
+    pressChooseAnother(render());
+    press("onSelect", "b.csv");
     render();
-    await settle();
-    findProp<(name: string) => void>(render(), "onSelect")?.("b.csv");
-    await settle();
-    const confirming = render();
-    expect(confirmedColumns(confirming)).toEqual(COMMA_COLUMNS);
-    return findProp<boolean>(confirming, "commitWithheld");
-  }
-
-  test("a parent that will not take a commit has the control withheld", async () => {
-    // Offering a click that stores nothing is what the withholding replaces: the
-    // parent's own gate is closed, and it states beside its control why.
-    expect(await stagedWithholding(true)).toBe(true);
+    expect(screen.committed?.name).toBe("a.csv");
+    expect(screen.onReading).toHaveBeenLastCalledWith(true);
+    await settled();
+    expect(screen.committed?.name).toBe("b.csv");
+    expect(screen.onReading).toHaveBeenLastCalledWith(false);
+    expect(screen.onInvalidate).not.toHaveBeenCalled();
   });
 
-  test("a parent that will take one has it offered", async () => {
-    expect(await stagedWithholding(false)).toBe(false);
+  test("a file that cannot be read drops the one held before it", async () => {
+    const { screen, press, render, settled } = mountPicker(TAB);
+    await settled();
+    press("onSelect", "a.csv");
+    await settled();
+    pressChooseAnother(render());
+    press("onSelect", UNREADABLE);
+    await settled();
+    expect(screen.onInvalidate).toHaveBeenCalledTimes(1);
+    expect(screen.committed).toBeUndefined();
+  });
+
+  test("a cancelled read commits nothing and leaves the file held before it", async () => {
+    const { screen, press, render, settled } = mountPicker(TAB);
+    await settled();
+    press("onSelect", "a.csv");
+    await settled();
+    pressChooseAnother(render());
+    press("onSelect", "b.csv");
+    press("onCancel");
+    await settled();
+    expect(screen.onUse).toHaveBeenCalledTimes(1);
+    expect(screen.committed?.name).toBe("a.csv");
+    expect(screen.onInvalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a separator change reads the file again", () => {
+  test("a file still being read is committed by the new separator alone", async () => {
+    const { screen, press, settled } = mountPicker(COMMA);
+    await settled();
+    press("onSelect", "b.csv");
+    screen.delimiter = TAB;
+    await settled();
+    expect(profileRequests.at(-1)).toEqual({ name: "b.csv", delimiter: "\t" });
+    expect(screen.onUse).toHaveBeenCalledTimes(1);
+    expect(screen.committed?.columns).toEqual(TAB_COLUMNS);
+  });
+
+  test("the committed file is dropped, read, and committed again", async () => {
+    const { screen, press, render, settled } = mountPicker(COMMA);
+    await settled();
+    press("onSelect", "a.csv");
+    await settled();
+    expect(screen.committed?.columns).toEqual(COMMA_COLUMNS);
+
+    // The committed columns are this party's linkage terms, and the run reads
+    // the file by the new choice, so the commit cannot outlive the separator
+    // that made it.
+    screen.delimiter = TAB;
+    render();
+    expect(screen.onInvalidate).toHaveBeenCalledTimes(1);
+    expect(screen.committed).toBeUndefined();
+    await settled();
+    expect(profileRequests.at(-1)).toEqual({ name: "a.csv", delimiter: "\t" });
+    expect(screen.committed?.columns).toEqual(TAB_COLUMNS);
+  });
+
+  test("so is a committed file while the listing is showing", async () => {
+    const { screen, press, render, settled } = mountPicker(COMMA);
+    await settled();
+    press("onSelect", "a.csv");
+    await settled();
+    pressChooseAnother(render());
+    screen.delimiter = TAB;
+    const tree = await settled();
+    expect(screen.committed?.columns).toEqual(TAB_COLUMNS);
+    expect(shownColumns(tree)).toEqual(TAB_COLUMNS);
+  });
+
+  test("nothing is read or dropped with no file selected", async () => {
+    const { screen, settled } = mountPicker(COMMA);
+    await settled();
+    screen.delimiter = TAB;
+    await settled();
+    expect(profileRequests).toEqual([]);
+    expect(screen.onInvalidate).not.toHaveBeenCalled();
+  });
+
+  test("a refused separator reads and drops nothing until it is corrected", async () => {
+    const { screen, press, settled } = mountPicker(COMMA);
+    await settled();
+    press("onSelect", "a.csv");
+    await settled();
+
+    // Half a typed separator is refused on the way to the one the operator
+    // means: the parent's own gate is closed on the refusal meanwhile.
+    screen.delimiter = REFUSED;
+    await settled();
+    expect(profileRequests).toHaveLength(1);
+    expect(screen.onInvalidate).not.toHaveBeenCalled();
+
+    screen.delimiter = TAB;
+    await settled();
+    expect(screen.onInvalidate).toHaveBeenCalledTimes(1);
+    expect(screen.committed?.columns).toEqual(TAB_COLUMNS);
+  });
+
+  test("a read that ends while the separator is refused commits nothing", async () => {
+    const { screen, press, settled } = mountPicker(COMMA);
+    await settled();
+    press("onSelect", "b.csv");
+    screen.delimiter = REFUSED;
+    await settled();
+    expect(screen.onUse).not.toHaveBeenCalled();
+
+    screen.delimiter = TAB;
+    await settled();
+    expect(screen.onUse).toHaveBeenCalledTimes(1);
+    expect(screen.committed?.columns).toEqual(TAB_COLUMNS);
   });
 });

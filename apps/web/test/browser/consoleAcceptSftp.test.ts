@@ -291,7 +291,6 @@ async function reachColumnsStep() {
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
   await page.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Select cohort.csv" }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))

@@ -1380,7 +1380,7 @@ describe("what a voided commit can still compose", () => {
     const voided = consoleAcceptorScreenReducer(gatePassed, {
       type: "console-file-voided",
     });
-    // Cancelling the confirm stage the delimiter change opened leaves the void
+    // Cancelling the read the delimiter change started leaves the void
     // standing, so the columns the comma read seeded reach no config at all.
     expect(serverJobConfigFor(voided, "\t")).toBeUndefined();
 

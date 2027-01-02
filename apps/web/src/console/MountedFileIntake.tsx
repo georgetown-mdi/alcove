@@ -6,19 +6,15 @@ import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import { ConsoleSampleData } from "./ConsoleSampleData";
 import { ServerFilePicker } from "./ServerFilePicker";
 
-import type {
-  ProfiledJobInput,
-  WorkInputReference,
-} from "@psi/jobClient/workInputClient";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
 /**
  * The console's file intake on the create screen's file step. The browser never
  * reads the file: {@link ServerFilePicker} offers the working folder's files,
  * and the console profiles the chosen one by the delimiter given here, which
  * the run it composes then reads it by. Changing the delimiter voids a file
- * already committed, so Continue is withheld until the operator confirms the
- * file the new choice reads.
+ * already committed and reads it again by the new choice.
  */
 export function MountedFileIntake({
   delimiter,
@@ -26,17 +22,21 @@ export function MountedFileIntake({
   committed,
   onCommit,
   onInvalidate,
+  onReading,
 }: {
   /** How the file separates its fields. */
   delimiter: CsvDelimiterChoice;
   onDelimiterChange: (choice: CsvDelimiterChoice) => void;
-  /** The file the screen holds, whose row the picker marks. */
-  committed: WorkInputReference | undefined;
-  /** Take a profiled file (the picker's "Use this file"). */
+  /** The file the screen holds. */
+  committed: ProfiledJobInput | undefined;
+  /** Take the file selected, once read. */
   onCommit: (profile: ProfiledJobInput) => void;
   /** Drop the committed file and the terms derived from it: the delimiter
-   * moved, so its columns are not the ones the run reads. */
+   * moved, so its columns are not the ones the run reads, or the file selected
+   * after it cannot be read. */
   onInvalidate: () => void;
+  /** Whether a selected file is being read. */
+  onReading: (reading: boolean) => void;
 }) {
   const [samplesAdded, setSamplesAdded] = useState(0);
   return (
@@ -54,6 +54,7 @@ export function MountedFileIntake({
         refreshKey={samplesAdded}
         onUse={onCommit}
         onInvalidate={onInvalidate}
+        onReading={onReading}
       />
       {committed === undefined && (
         <ConsoleSampleData

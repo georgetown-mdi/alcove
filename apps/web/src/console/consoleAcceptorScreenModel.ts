@@ -38,7 +38,7 @@ import type { SignalingServerProjection } from "@alcove/console-job-api/signalin
 export interface ConsoleAcceptorScreenState extends AcceptorScreenState {
   /** The console profile behind the acquired shape: the console reads the file, so
    * the browser holds only the profile (name, size, mtime, columns, samples, date
-   * format), committed via the picker's "Use this file" before consent. It backs the
+   * format), committed via the picker before consent. It backs the
    * columns seed, the run's mounted-file reference, the coverage sweep, and the preview
    * samples. */
   consoleSource: ProfiledJobInput | undefined;
@@ -105,13 +105,13 @@ export type ConsoleAcceptorScreenAction =
     }
   /** The console's CLI reviewed the invitation on the page again. */
   | { type: "invitation-reviewed-again"; invitation: AcceptableInvitation }
-  /** The console committed a mounted file (the picker's "Use this file"). The
+  /** The console committed the mounted file selected in the picker. The
    * columns reseed unless this is a re-profile of the same file with the same
    * columns, which keeps the operator's remaps and cleaning edits. */
   | { type: "console-file-committed"; source: ProfiledJobInput }
-  /** The delimiter moved under the file the console holds: the commit, the
-   * columns seeded from it, and an acquired shape built from it all go, since
-   * those columns were read by the previous choice. */
+  /** The file the console holds no longer applies, its columns read by a
+   * delimiter since changed or a later choice refused: the commit, the columns
+   * seeded from it, and an acquired shape built from it all go. */
   | { type: "console-file-voided" }
   /** The consent gate passed, over a file already profiled: the
    * acquired shape is built from that profile (no rows, no parse), and the name

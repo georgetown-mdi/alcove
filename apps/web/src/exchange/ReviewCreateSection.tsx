@@ -19,6 +19,7 @@ import {
   INVITER_RESET_STATEMENT,
   ResetToDefaultsButton,
 } from "./ResetToDefaultsButton";
+import { HeldReasonLine } from "./HeldReasonLine";
 import { StepNotice } from "./StepNotice";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
@@ -51,7 +52,7 @@ export interface ReviewCreateStep {
 /** The create gates each app states for itself. */
 export type ReviewCreateGates = Omit<
   InviterCreateGates,
-  "offlineBlocked" | "problemCount" | "firstProblem"
+  "offlineBlocked" | "problemCount" | "firstProblem" | "problemsNotFilledIn"
 >;
 
 /**
@@ -164,6 +165,9 @@ export function ReviewCreateSection({
       offlineBlocked,
       problemCount: problems.length,
       firstProblem: problems[0]?.message,
+      problemsNotFilledIn: problems.every(
+        ({ notFilledIn }) => notFilledIn === true,
+      ),
     },
     continuesOpenedExchange ? "start" : "create",
   );
@@ -367,9 +371,9 @@ export function ReviewCreateSection({
           onReset={onReset}
         />
         {!createStatus.ready && (
-          <p className={`${styles.statusLine} ${styles.statusLineDanger}`}>
-            {createStatus.statusLine}
-          </p>
+          <HeldReasonLine
+            reason={{ line: createStatus.statusLine, kind: createStatus.kind }}
+          />
         )}
       </div>
     </>

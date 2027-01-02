@@ -61,8 +61,8 @@ import {
 } from "@exchange/manageOfferModel";
 import {
   draftCanBeMatched,
+  readFileAlerts,
   readFileAnnouncement,
-  unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import {
   endpointRequestFor,
@@ -138,7 +138,6 @@ import type {
   ConnectionEndpointRequest,
   GeneratedInvitation,
 } from "@psi/invitation";
-import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "@exchange/saveExchangeModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { FileChoice } from "@components/FileDropzone";
@@ -162,14 +161,6 @@ interface CommittedConnectionSettings {
   values: ConnectionSettingsText;
   read: Extract<ExchangeConnectionRead, { ok: true }>;
   allowedRelays: ReadonlyArray<string> | undefined;
-}
-
-/** The notice for a browser read whose column-name sanitation changed any
- * header position; undefined when it changed none. */
-function sanitizedNoticeFor(
-  positions: ReadonlyArray<number>,
-): AlertContent | undefined {
-  return positions.length > 0 ? sanitizedColumnsAlert(positions) : undefined;
 }
 
 /** The SFTP connection fields' errors, for the fields typed in so far: an
@@ -644,10 +635,7 @@ export function WebInviterScreen() {
         acquired: csv,
         file,
         editor: seeded,
-        notice: sanitizedNoticeFor(read.sanitizedPositions),
-        alert: draftCanBeMatched(seeded.draft)
-          ? undefined
-          : unmatchableFileAlert(),
+        ...readFileAlerts(seeded.draft, read.columns, read.sanitizedPositions),
         announcement: readFileAnnouncement(seeded.draft),
       });
     });
@@ -662,7 +650,10 @@ export function WebInviterScreen() {
           outcome.emptyPositions,
           outcome.sanitizedPositions,
         ),
-        notice: sanitizedNoticeFor(outcome.sanitizedPositions),
+        notice:
+          outcome.sanitizedPositions.length > 0
+            ? sanitizedColumnsAlert(outcome.sanitizedPositions, [])
+            : undefined,
       });
     else if (outcome.kind === "failed")
       dispatch({

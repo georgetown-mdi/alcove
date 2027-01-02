@@ -402,12 +402,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Reach the confirm step: pick and commit the mounted file (which auto-advances to
- * the server step), then continue past the agreed-server step (SFTP is configured
+/** Reach the confirm step: select the mounted file, then continue past the agreed-server step (SFTP is configured
  * and selected by default). */
 async function reachConfirm() {
   await page.getByRole("button", { name: "Select clients.csv" }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
+  await page
+    .getByRole("button", { name: "Continue to the agreed server" })
+    .click();
   await expect
     .element(page.getByRole("heading", { level: 1, name: "The agreed server" }))
     .toBeInTheDocument();
@@ -582,7 +583,6 @@ describe("direct exchange confirm and start", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
 
     await expect
       .element(page.getByText("This file has an unnamed column").first())
@@ -646,12 +646,20 @@ describe("direct exchange confirm and start", () => {
 
   test("changing the delimiter under a committed file voids that commit", async () => {
     // Those columns were read by the previous choice, so the commit taken from
-    // them goes: the operator confirms the file the new choice reads rather than
-    // running on terms drawn from a reading the run does not repeat.
-    stubJobApi({ sftp: CONFIGURED_SFTP });
+    // them goes, and the one the new choice reads is refused as it would be on
+    // its first read.
+    const api = stubJobApi({
+      sftp: CONFIGURED_SFTP,
+      profileByDelimiter: (read) =>
+        read === "|"
+          ? { ...CLIENTS_PROFILE, ...CONTROLS_ONLY_HEADER_PROFILE }
+          : CLIENTS_PROFILE,
+    });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -664,18 +672,27 @@ describe("direct exchange confirm and start", () => {
       "|",
     );
 
-    // The step asks for the file again on the columns the new choice read, and
-    // nothing downstream holds the voided commit.
+    await vi.waitFor(() =>
+      expect(
+        api.captured
+          .map(({ url }) => url)
+          .filter((url) => url.startsWith("/api/jobs/inputs/profile"))
+          .at(-1),
+      ).toContain("delimiter=%7C"),
+    );
     await expect
-      .element(page.getByRole("button", { name: "Use this file" }))
+      .element(page.getByText("This file has an unnamed column").first())
       .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain("Selected");
+    expect(
+      page
+        .getByRole("button", { name: "Continue to the agreed server" })
+        .query(),
+    ).toBeNull();
   });
 
-  test("a delimiter the rule refuses withholds the commit", async () => {
-    // A choice the rule refuses reads nothing, so there is no file for the step
-    // to take: the commit is withheld rather than offered as a click that
-    // stores nothing, and the step holds no file until the choice resolves.
+  test("a delimiter the rule refuses holds the step", async () => {
+    // A choice the rule refuses reads nothing, so the step cannot go on with
+    // the file a previous choice read.
     stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
@@ -688,9 +705,11 @@ describe("direct exchange confirm and start", () => {
       "||",
     );
 
-    await expect
-      .element(page.getByRole("button", { name: "Use this file" }))
-      .toBeDisabled();
+    expect(
+      page
+        .getByRole("button", { name: "Continue to the agreed server" })
+        .query(),
+    ).toBeNull();
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Your file" }))
       .toBeInTheDocument();
@@ -698,19 +717,17 @@ describe("direct exchange confirm and start", () => {
       page.getByRole("button", { name: "Show the first rows" }).query(),
     ).toBeNull();
 
-    // Nothing stands behind that stage either: the listing marks no file, and
-    // its own actions are closed while the choice is refused.
+    // The listing's own actions are closed while the choice is refused.
     await page.getByRole("button", { name: "Choose another file" }).click();
     await expect
-      .element(page.getByRole("button", { name: "Select clients.csv" }))
+      .element(page.getByRole("button", { name: "Read again clients.csv" }))
       .toBeDisabled();
-    expect(app.container.textContent).not.toContain("Selected");
 
-    // A delimiter the rule takes opens both again, and the commit the step was
-    // withholding goes through.
+    // A delimiter the rule takes reads the file again, and the step goes on.
     await userEvent.fill(page.getByLabelText("Field separator character"), "|");
-    await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -730,7 +747,6 @@ describe("direct exchange confirm and start", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
 
     await expect
       .element(
@@ -761,7 +777,9 @@ describe("direct exchange confirm and start", () => {
       CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
     );
 
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -801,7 +819,6 @@ describe("direct exchange confirm and start", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
 
     await expect
       .element(
@@ -827,7 +844,9 @@ describe("direct exchange confirm and start", () => {
         page.getByText("client_id, first_name, last_name, dob, program_code"),
       )
       .toBeInTheDocument();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -857,7 +876,6 @@ describe("direct exchange confirm and start", () => {
       CSV_DELIMITER_DETECT,
     );
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
         page
@@ -881,7 +899,9 @@ describe("direct exchange confirm and start", () => {
       CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
     );
 
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -1054,8 +1074,11 @@ describe("direct exchange confirm and start", () => {
     const postsBefore = api.captured.filter(
       (r) => r.url === "/api/jobs" && r.method === "POST",
     ).length;
+    await page.getByRole("button", { name: "Choose another file" }).click();
     await page.getByRole("button", { name: "Read again clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page
       .getByRole("button", { name: "Continue to confirm and start" })
       .click();
@@ -1166,8 +1189,9 @@ describe("direct exchange confirm and start", () => {
       .element(page.getByRole("button", { name: "Start over" }))
       .not.toHaveAttribute("data-asks-first");
     await page.getByRole("button", { name: "Start over" }).click();
-    await page.getByRole("button", { name: "Read again clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page.getByRole("button", { name: "Edit connection" }).click();
     await expect
       .element(page.getByLabelText("Username"))
@@ -1647,7 +1671,9 @@ describe("direct exchange transport step", () => {
     stubJobApi({ sftp: CONFIGURED_SFTP, rendezvous: { configured: false } });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -1672,7 +1698,9 @@ describe("direct exchange transport step", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
@@ -1694,7 +1722,9 @@ describe("direct exchange transport step", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
@@ -1717,7 +1747,9 @@ describe("direct exchange transport step", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
@@ -1742,7 +1774,9 @@ describe("direct exchange transport step", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
@@ -1769,7 +1803,9 @@ describe("direct exchange transport step", () => {
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await page
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
@@ -1804,7 +1840,9 @@ describe("direct exchange file-handling gate", () => {
    * the file-handling card the way an operator does. */
   async function openExchangeFiles() {
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),
@@ -1903,7 +1941,9 @@ describe("direct exchange file-handling gate", () => {
  * form and fill host + username so the probe can run. */
 async function openDirectServerForm() {
   await page.getByRole("button", { name: "Select clients.csv" }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
+  await page
+    .getByRole("button", { name: "Continue to the agreed server" })
+    .click();
   await expect
     .element(page.getByRole("heading", { level: 1, name: "The agreed server" }))
     .toBeInTheDocument();
@@ -1967,10 +2007,12 @@ test("a quick exchange's separate folders are not saved until the folder to writ
 });
 
 describe("direct exchange saved connection a quick exchange refuses", () => {
-  /** Commit the mounted file, which advances to the agreed-server step. */
+  /** Select the mounted file and go on to the agreed-server step. */
   async function reachServerStep() {
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to the agreed server" })
+      .click();
     await expect
       .element(
         page.getByRole("heading", { level: 1, name: "The agreed server" }),

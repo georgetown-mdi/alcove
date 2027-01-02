@@ -74,9 +74,9 @@ async function reachAgreedServerByKeyboard(
     .toBeInTheDocument();
   await activate(control("button", "Select clients.csv"));
   await expect
-    .element(page.getByRole("heading", { level: 2, name: "Confirm this file" }))
+    .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
     .toBeInTheDocument();
-  await activate(control("button", "Use this file"));
+  await activate(control("button", "Continue to the agreed server"));
   await expectHeadingFocused("The agreed server");
 }
 

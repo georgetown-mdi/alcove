@@ -34,6 +34,7 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
+import { DATA_FILE_ACCEPT } from "@components/csvIntake";
 import { triggerBlobDownload } from "@components/blobDownload";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -356,7 +357,7 @@ function NewColumnsFile({
   return (
     <div>
       <FileButton
-        accept="text/csv,.csv"
+        accept={DATA_FILE_ACCEPT}
         resetRef={resetFileChoice}
         disabled={reading}
         onChange={(file) => {

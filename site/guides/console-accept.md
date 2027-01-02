@@ -61,7 +61,7 @@ Screen: Step 2 of 3 - Consent & your file
 
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. Under them, leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons. **Show the first rows** shows how the file was read. Then choose **Use this file**. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns under **Selected file**. Under them, leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons. **Show the first rows** shows how the file was read. To use a different file, choose **Choose another file**. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 For a shared folder, the screen names the folder under **Confirm the shared folder**: check with your partner that you both use it.
 Choose **Accept and continue**.
 

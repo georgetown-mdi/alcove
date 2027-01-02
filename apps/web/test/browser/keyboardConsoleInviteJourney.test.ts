@@ -309,13 +309,9 @@ async function reachReviewByKeyboard({
   await typeInto(control("textbox", "Your name or agency"), "Dana Okafor");
   await activate(control("button", "Select clients.csv"));
   await expect
-    .element(page.getByRole("heading", { level: 2, name: "Confirm this file" }))
+    .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
-  await activate(control("button", "Use this file"));
-  await expect
-    .element(page.getByText("Selected", { exact: true }))
-    .toBeInTheDocument();
   await activate(control("button", "Continue to matching & sharing"));
 
   await expectHeadingFocused("Matching & sharing");

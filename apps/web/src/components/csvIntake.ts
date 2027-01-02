@@ -5,6 +5,20 @@ import {
 
 import type { FileRejection } from "@mantine/dropzone";
 
+/** The types, each with its file names' endings, that every control taking a
+ * person's data file accepts. A browser on Windows with Excel reports a CSV as
+ * Excel's own type. */
+export const DATA_FILE_TYPES = {
+  "text/csv": [".csv"],
+  "text/plain": [".txt"],
+  "application/vnd.ms-excel": [],
+};
+
+/** {@link DATA_FILE_TYPES} as a file input's `accept` attribute. */
+export const DATA_FILE_ACCEPT = Object.entries(DATA_FILE_TYPES)
+  .flat(2)
+  .join(",");
+
 const REJECTED_FILE_KINDS = {
   csv: { wrongType: "not a supported file type", choose: "a CSV file" },
   json: { wrongType: "not a JSON file", choose: "a .json file" },

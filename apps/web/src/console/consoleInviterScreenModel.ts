@@ -1,9 +1,8 @@
 import {
   INVITER_SCREEN_INITIAL,
   NO_FILE,
-  draftCanBeMatched,
   inviterScreenReducer,
-  unmatchableFileAlert,
+  readFileAlerts,
 } from "@exchange/inviterScreenModel";
 import {
   RUN_DIAGNOSTICS_DEFAULT,
@@ -20,7 +19,6 @@ import { isJobChannel } from "@alcove/console-job-api/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { normalizeLinkageTermsText } from "@psi/linkageTermsText";
 import { ownColumnsField } from "@psi/ownColumnsModel";
-import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -256,7 +254,6 @@ export function consoleFileSeeded({
   profile: ProfiledJobInput;
   delimiter: string | undefined;
 }): Extract<ConsoleInviterScreenAction, { type: "console-file-seeded" }> {
-  const stripped = profile.sanitizedColumnPositions;
   const acquired = profiledCsv(profile);
   const editor = editorFromCsv(name, acquired);
   return {
@@ -265,8 +262,11 @@ export function consoleFileSeeded({
     delimiter,
     acquired,
     editor,
-    notice: stripped.length > 0 ? sanitizedColumnsAlert(stripped) : undefined,
-    alert: draftCanBeMatched(editor.draft) ? undefined : unmatchableFileAlert(),
+    ...readFileAlerts(
+      editor.draft,
+      profile.columns,
+      profile.sanitizedColumnPositions,
+    ),
   };
 }
 

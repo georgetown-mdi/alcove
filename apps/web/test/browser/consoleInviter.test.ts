@@ -829,17 +829,21 @@ describe("console inviter file picker states", () => {
   });
 });
 
-describe("console inviter two-stage pick", () => {
-  test("selecting a file shows a pre-commit confirm panel with columns, rows, and the first rows on request", async () => {
+describe("console inviter file selection", () => {
+  test("selecting a file uses it, with its details and the first rows on request", async () => {
     const { captured } = stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
 
-    // The confirm panel appears BEFORE the file becomes the screen's acquired file.
     await expect
-      .element(page.getByText("Confirm this file"))
+      .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
       .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeEnabled();
     // No value from the file shows, or is asked for, until the operator opens it.
     const firstRows = page.getByRole("button", { name: "Show the first rows" });
     await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
@@ -856,15 +860,6 @@ describe("console inviter two-stage pick", () => {
     expect(asked()).toEqual([
       "/api/jobs/inputs/first-rows?name=clients.csv&delimiter=%2C",
     ]);
-
-    // Committing seeds the screen: the row is marked Selected and Continue enables.
-    await page.getByRole("button", { name: "Use this file" }).click();
-    await expect.element(page.getByText("Selected")).toBeInTheDocument();
-    await expect
-      .element(
-        page.getByRole("button", { name: "Continue to matching & sharing" }),
-      )
-      .toBeEnabled();
   });
 });
 
@@ -2519,7 +2514,6 @@ describe("console inviter mint and run", () => {
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     // The screen's coverage provider posts to the console sweep with the file's
@@ -3133,9 +3127,7 @@ describe("console inviter picker accessibility", () => {
       .toBeInTheDocument();
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await expect
-      .element(
-        page.getByRole("heading", { level: 2, name: "Confirm this file" }),
-      )
+      .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
       .toBeInTheDocument();
   });
 
@@ -3154,16 +3146,14 @@ describe("console inviter picker accessibility", () => {
     });
   });
 
-  test("selecting a file moves focus to the confirm stage", async () => {
+  test("selecting a file moves focus to its details", async () => {
     stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    // The stage swap sends focus to the confirm panel so a screen-reader user is not
-    // stranded on the row button that just unmounted.
+    // A screen-reader user is not stranded on the row button that just
+    // unmounted.
     await vi.waitFor(() => {
-      expect(document.activeElement?.textContent).toContain(
-        "Confirm this file",
-      );
+      expect(document.activeElement?.textContent).toBe("Selected file");
     });
   });
 
@@ -3199,12 +3189,11 @@ describe("console inviter picker re-profile", () => {
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     // Re-profile the same file with the same columns: the draft is preserved.
+    await page.getByRole("button", { name: "Choose another file" }).click();
     await page.getByRole("button", { name: "Read again clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
         page.getByText("Your changes to the terms are kept.", { exact: false }),
@@ -3221,8 +3210,8 @@ describe("console inviter picker re-profile", () => {
         { column: "email", values: ["a@x.gov", "b@x.gov"] },
       ],
     });
+    await page.getByRole("button", { name: "Choose another file" }).click();
     await page.getByRole("button", { name: "Read again clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
         page.getByText("your customizations were reset", { exact: false }),
@@ -3237,7 +3226,6 @@ describe("console inviter picker re-profile", () => {
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     // The shared unnameable-column alert, not a screen crash from @alcove/linkage-terms's throwing
     // inferMetadata: the name field is still on screen.
     await expect
@@ -3265,7 +3253,6 @@ describe("console inviter picker re-profile", () => {
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
         page.getByText(
@@ -3294,7 +3281,6 @@ describe("console inviter picker re-profile", () => {
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(page.getByText("This file has an unnamed column"))
       .toBeInTheDocument();
@@ -4373,7 +4359,6 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -4469,7 +4454,6 @@ describe("console inviter reads the working folder's alcove.yaml again on return
   async function reachRunOverUncoveredInput() {
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -4483,7 +4467,6 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(page.getByText("This file cannot be matched"))
       .toBeInTheDocument();
@@ -4509,7 +4492,6 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).first())
       .toBeInTheDocument();

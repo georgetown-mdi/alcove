@@ -14,6 +14,8 @@ import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
 
+import { HeldReasonLine } from "./HeldReasonLine";
+import { fileStepHeld } from "./inviterScreenModel";
 import { useNarrowViewport } from "./narrowViewport";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
@@ -62,7 +64,7 @@ export function YourFileSection({
   acquired,
   linkable,
   usesDefaults,
-  alert,
+  alert: readAlert,
   fileChoice,
   fileReadAt,
   notice,
@@ -97,6 +99,8 @@ export function YourFileSection({
   notice: AlertContent | undefined;
   onContinue: () => void;
 }) {
+  // A file whose keys were written since it was read can be matched after all.
+  const alert = acquired !== undefined && linkable ? undefined : readAlert;
   const narrow = useNarrowViewport();
   const nameRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
@@ -126,13 +130,25 @@ export function YourFileSection({
 
   // A delimiter the rule refuses reads nothing: the intake closes and Continue
   // is withheld, rather than a file being read by a delimiter nobody chose.
-  const delimiterUsable = resolveCsvDelimiter(delimiter).ok;
-  const ready =
-    name.trim().length > 0 &&
-    acquired !== undefined &&
-    linkable &&
-    delimiterUsable &&
-    !reading;
+  const held = fileStepHeld({
+    name,
+    separator: resolveCsvDelimiter(delimiter).ok
+      ? "usable"
+      : delimiter.other === ""
+        ? "blank"
+        : "refused",
+    reading,
+    file:
+      acquired === undefined
+        ? "none"
+        : linkable
+          ? "usable"
+          : alert !== undefined
+            ? "unmatchable"
+            : "keyless",
+    refused: alert !== undefined,
+  });
+  const ready = held === undefined;
   return (
     <>
       <p className={styles.eyebrow}>Step 1 of 3</p>
@@ -188,13 +204,7 @@ export function YourFileSection({
           Continue to matching &amp; sharing
         </Button>
         <SpokenReadyLine line={ready ? READY_LINE : undefined} />
-        {!ready && (
-          <p className={styles.statusLine}>
-            {!delimiterUsable
-              ? "Enter a field separator your file uses to proceed."
-              : "A name and a file are needed to proceed."}
-          </p>
-        )}
+        {held !== undefined && <HeldReasonLine reason={held} />}
       </div>
     </>
   );

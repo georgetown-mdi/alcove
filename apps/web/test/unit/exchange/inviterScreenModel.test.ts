@@ -10,6 +10,7 @@ import {
   editorWithTransport,
 } from "@psi/inviterEditor";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
+import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { reviewValidation } from "@psi/inviterModel";
 
 import {
@@ -33,6 +34,8 @@ import {
 } from "@web/webInviterScreenModel";
 import {
   draftCanBeMatched,
+  fileStepHeld,
+  readFileAlerts,
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
@@ -592,14 +595,16 @@ describe("the console's mounted-file commit", () => {
   });
 
   test("two consecutive refusals do not share an alert reference", () => {
-    expect(unmatchableFileAlert()).not.toBe(unmatchableFileAlert());
+    expect(unmatchableFileAlert(csv.columns)).not.toBe(
+      unmatchableFileAlert(csv.columns),
+    );
     const first = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
       type: "console-file-seeded",
       source: PROFILE,
       delimiter: ",",
       acquired: csv,
       editor: editorFromCsv("Dana Okafor", csv),
-      alert: unmatchableFileAlert(),
+      alert: unmatchableFileAlert(csv.columns),
     });
     const second = consoleInviterScreenReducer(first, {
       type: "console-file-seeded",
@@ -607,7 +612,7 @@ describe("the console's mounted-file commit", () => {
       delimiter: ",",
       acquired: csv,
       editor: editorFromCsv("Dana Okafor", csv),
-      alert: unmatchableFileAlert(),
+      alert: unmatchableFileAlert(csv.columns),
     });
     expect(first.intakeAlert).toEqual(second.intakeAlert);
     expect(first.intakeAlert).not.toBe(second.intakeAlert);
@@ -638,6 +643,105 @@ describe("whether a read file can go past step 1", () => {
     const draft = seededFrom(["last_name", "notes"]);
     expect(draft.keys).toEqual([]);
     expect(draftCanBeMatched(draft)).toBe(false);
+  });
+
+  test("a file with neither names the columns matching needs", () => {
+    const columns = ["last_name", "notes"];
+    const { alert, notice } = readFileAlerts(seededFrom(columns), columns, [2]);
+    expect(alert?.title).toBe("This file cannot be matched");
+    expect(alert?.message).toContain("Matching needs columns like name");
+    expect(notice?.message).toContain("Column 2 in your CSV");
+  });
+
+  test("a file read as one column names the separator and nothing else", () => {
+    // A tab-separated file read by commas: its tabs are the characters the
+    // notice would say were taken out of a name.
+    const columns = ["first_namelast_namedob"];
+    expect(readFileAlerts(seededFrom(columns), columns, [1])).toEqual({
+      alert: {
+        title: "This file cannot be matched",
+        message: CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
+      },
+      notice: undefined,
+    });
+  });
+
+  test("a file that can be matched gives only the notice of its names", () => {
+    const columns = ["first_name", "last_name", "dob"];
+    const draft = seededFrom(columns);
+    expect(readFileAlerts(draft, columns, [])).toEqual({
+      alert: undefined,
+      notice: undefined,
+    });
+    const changed = readFileAlerts(draft, columns, [1]);
+    expect(changed.alert).toBeUndefined();
+    expect(changed.notice?.message).toContain("Column 1 in your CSV");
+    // One column can be enough, and its changed name is then worth saying.
+    const only = ["Medicaid ID"];
+    const commonId = readFileAlerts(seededFrom(only), only, [1]);
+    expect(commonId.alert).toBeUndefined();
+    expect(commonId.notice).toBeDefined();
+  });
+
+  const READY = {
+    name: "Dana Okafor",
+    separator: "usable",
+    reading: false,
+    file: "usable",
+    refused: false,
+  } as const;
+
+  test.each([
+    [
+      "a blank separator",
+      { separator: "blank" },
+      "Enter a field separator your file uses to proceed.",
+      "waiting",
+    ],
+    [
+      "a separator it cannot take",
+      { separator: "refused", file: "none", name: "" },
+      "Enter a field separator your file uses to proceed.",
+      "refused",
+    ],
+    [
+      "a file being read over the one held",
+      { reading: true, file: "unmatchable" },
+      "Wait until the file has been read.",
+      "waiting",
+    ],
+    [
+      "a file that cannot be matched, named or not",
+      { file: "unmatchable", name: "" },
+      "Choose a file that can be matched to proceed.",
+      "refused",
+    ],
+    [
+      "every matching key removed",
+      { file: "keyless" },
+      "Resolve the problem at the top of this page to proceed.",
+      "refused",
+    ],
+    [
+      "a refused file, named or not",
+      { file: "none", refused: true, name: "" },
+      "Choose a file that can be used to proceed.",
+      "refused",
+    ],
+    [
+      "neither a name nor a file",
+      { file: "none", name: " " },
+      "A name and a file are needed to proceed.",
+      "waiting",
+    ],
+    ["no file", { file: "none" }, "A file is needed to proceed.", "waiting"],
+    ["no name", { name: "" }, "A name is needed to proceed.", "waiting"],
+  ] as const)("the step names %s", (_, state, line, kind) => {
+    expect(fileStepHeld({ ...READY, ...state })).toEqual({ line, kind });
+  });
+
+  test("the step holds nothing with a name and a file that can be matched", () => {
+    expect(fileStepHeld(READY)).toBeUndefined();
   });
 
   test("only a file that needs a key for its Common ID is announced as one", () => {
@@ -770,7 +874,7 @@ describe("what a voided commit can still compose", () => {
     const voided = consoleInviterScreenReducer(committed, {
       type: "console-file-voided",
     });
-    // Cancelling the confirm stage the delimiter change opened leaves the void
+    // Cancelling the read the delimiter change started leaves the void
     // standing, so the commit the previous delimiter read reaches no config.
     expect(serverJobConfigFor(voided, "\t")).toBeUndefined();
 

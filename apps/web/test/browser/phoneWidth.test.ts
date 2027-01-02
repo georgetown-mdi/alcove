@@ -98,7 +98,7 @@ describe.each([
     });
     app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
+    await page.getByRole("button", { name: "Choose another file" }).click();
     const table = page.getByRole("table", { name: "Files in your folder" });
     const badge = table.getByText("Selected", { exact: true });
     await expect.element(badge).toBeVisible();

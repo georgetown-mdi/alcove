@@ -37,9 +37,11 @@ export interface RailFact {
 }
 
 /** One entry in the work column's Problems block. `key` is the render key when
- * labels may repeat; absent, the label is the key. */
+ * labels may repeat; absent, the label is the key. `notFilledIn` marks a value
+ * still to be filled in, in place of one that was refused. */
 export interface RailProblem {
   label: string;
   key?: string;
+  notFilledIn?: boolean;
   onSelect?: () => void;
 }

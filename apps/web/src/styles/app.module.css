@@ -271,6 +271,15 @@
   color: var(--app-danger);
 }
 
+.problemsNotFilledIn {
+  border-color: var(--app-field-border);
+  background: none;
+}
+
+.problemsNotFilledIn h2 {
+  color: var(--app-secondary);
+}
+
 .problems ul {
   margin: 0;
   padding: 0 0 0 1.1em;

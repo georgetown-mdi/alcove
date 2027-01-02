@@ -4,7 +4,8 @@ import type { RailProblem } from "@psi/rail";
 
 /**
  * The work column's error summary: it appears only when something needs
- * attention, and each entry links to the surface that can fix it.
+ * attention, and each entry links to the surface that can fix it. It is gray
+ * while every entry is a value not filled in yet.
  */
 export function Problems({
   problems,
@@ -13,7 +14,14 @@ export function Problems({
 }) {
   if (problems.length === 0) return null;
   return (
-    <section className={styles.problems} aria-label="Problems">
+    <section
+      className={
+        problems.every(({ notFilledIn }) => notFilledIn === true)
+          ? `${styles.problems} ${styles.problemsNotFilledIn}`
+          : styles.problems
+      }
+      aria-label="Problems"
+    >
       <h2>Problems</h2>
       <ul>
         {problems.map((problem) => (

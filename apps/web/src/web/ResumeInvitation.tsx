@@ -41,6 +41,7 @@ import {
   focusNotMovedFrom,
 } from "@components/focusWhenGone";
 import { BusyButton } from "@components/BusyButton";
+import { DATA_FILE_ACCEPT } from "@components/csvIntake";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { SpokenAlert } from "@components/SpokenAlert";
 import { dateTimeLabel } from "@psi/formatting";
@@ -383,7 +384,7 @@ export function ResumeInvitationOffer({
           </FileButton>
         ) : (
           <FileButton
-            accept=".csv,text/csv"
+            accept={DATA_FILE_ACCEPT}
             onChange={(file) => void readChosenFile(file)}
             disabled={signing === undefined || secretMissing}
             inputProps={{ "aria-label": `Choose ${fileName} again` }}

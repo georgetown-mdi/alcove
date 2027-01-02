@@ -15,7 +15,6 @@ import { isAdmissiblePeerId } from "@alcove/console-job-api/intentSchemas";
 import { safeParseFileSyncOptions } from "@alcove/connection-settings/connection";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
-import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
@@ -796,20 +795,6 @@ describe("the file step's state", () => {
     expect(directFileSanitizedNotice(profile)?.title).toBeDefined();
   });
 
-  test("the removal notice names no declared column", () => {
-    // The quick exchange infers its terms from the header, so it has no name
-    // declared in linkage terms or a metadata block for the notice to be about.
-    const profile = controlsOnlyProfile();
-    expect(directFileSanitizedNotice(profile)).toEqual(
-      sanitizedColumnsAlert(profile.sanitizedColumnPositions, {
-        declaredNames: false,
-      }),
-    );
-    expect(directFileSanitizedNotice(profile)?.message).not.toContain(
-      "metadata block",
-    );
-  });
-
   test("a header that read as one column is refused beside the control", () => {
     // A file separated by something other than the delimiter it was read by
     // comes back this way, and the control that reads it is on this step -- so
@@ -818,6 +803,13 @@ describe("the file step's state", () => {
     expect(directFileRefusal(profileOf(ONE_COLUMN_HEADER))?.message).toContain(
       CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
     );
+  });
+
+  test("a separator taken out of a one-column header is not noticed beside the refusal", () => {
+    // A tab-separated file read by commas: its tabs are the characters removed.
+    expect(
+      directFileSanitizedNotice(profileOf(ONE_COLUMN_HEADER, [1])),
+    ).toBeUndefined();
   });
 
   test("the confirm step's own choices do not move this grading", () => {

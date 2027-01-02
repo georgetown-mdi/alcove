@@ -57,7 +57,11 @@ import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { mintedInvitation } from "@psi/invitation";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
-import { INVITER_SPINE_ORDER, isInviterSpineStep } from "./inviterScreenModel";
+import {
+  INVITER_SPINE_ORDER,
+  draftCanBeMatched,
+  isInviterSpineStep,
+} from "./inviterScreenModel";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { AgreementTab } from "./AgreementTab";
 import { CleaningTab } from "./CleaningTab";
@@ -366,9 +370,17 @@ export function InviterSteps({
     current: section === fact.target,
   }));
 
-  const problems = openProblems.map((problem) => ({
+  // The file step's own refusal of a file that cannot be matched says all that
+  // the problems its empty key list raises would.
+  const fileStepSaysWhy =
+    section === "file" &&
+    state.intakeAlert !== undefined &&
+    editor !== undefined &&
+    !draftCanBeMatched(editor.draft);
+  const problems = (fileStepSaysWhy ? [] : openProblems).map((problem) => ({
     label: problem.message,
     key: problem.key,
+    notFilledIn: problem.notFilledIn,
     onSelect: () => goTo(problem.target),
   }));
 

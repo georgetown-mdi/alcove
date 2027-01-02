@@ -27,6 +27,7 @@ import {
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
+  acceptorSanitizedNotice,
   acceptorUnsatisfiedFields,
   acceptorVerdict,
   acceptorWidenedMetadata,
@@ -495,6 +496,21 @@ describe("acceptor verdict (re-shown, not re-derived)", () => {
     const verdict = acceptorVerdict(mashed, nameTerms, editorState);
     expect(verdict.fullySatisfied).toBe(false);
     expect(verdict.delimiterRemedy).toBe(CSV_DELIMITER_SINGLE_COLUMN_REMEDY);
+    // The tabs of its header are the characters taken out of that one name.
+    for (const beside of [verdict, undefined])
+      expect(acceptorSanitizedNotice([1], mashed, beside)).toBeUndefined();
+  });
+
+  test("the names the read changed are noticed beside any other verdict", () => {
+    const columns = ["first_name", "last_name"];
+    const { editorState } = editorFor(columns, nameTerms);
+    const verdict = acceptorVerdict(columns, nameTerms, editorState);
+    for (const beside of [verdict, undefined]) {
+      expect(acceptorSanitizedNotice([2], columns, beside)?.message).toContain(
+        "Column 2 in your CSV",
+      );
+      expect(acceptorSanitizedNotice([], columns, beside)).toBeUndefined();
+    }
   });
 
   test("a shortfall over several columns states no delimiter remedy", () => {

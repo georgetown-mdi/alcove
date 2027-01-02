@@ -887,10 +887,9 @@ async function openConfiguration(): Promise<void> {
     .toBeInTheDocument();
 }
 
-/** Commit the mounted file the console lists, the two-stage pick. */
+/** Select the mounted file the console lists. */
 async function commitFile(): Promise<void> {
   await page.getByRole("button", { name: /clients\.csv/ }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
   await expect.element(page.getByText("Selected")).toBeInTheDocument();
 }
 
@@ -1428,12 +1427,11 @@ describe("the open configuration over the files it is derived across", () => {
     await commitFile();
 
     // A delimiter change re-reads the file, so the commit made under the old
-    // one is voided and the re-profiled file is committed again.
+    // one is voided and the file is committed again once read.
     await userEvent.selectOptions(
       page.getByLabelText("How your file separates fields"),
       "Semicolon",
     );
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     await page

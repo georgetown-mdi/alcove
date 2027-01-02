@@ -16,6 +16,7 @@ The shared exchange screens' rows, the components only they render, and C15 ship
 E15: a dead key closes the acceptor's launch (`acceptorLaunchBlockedReason`, `exchange/acceptorColumnsModel.ts`), so it stays a warning, shortened, as ruled on 2026-12-09.
 E16: the browser build reads the file on "Accept and continue", which moves on to the columns step, so E19 shows on the intake step only when a refusal holds it there (`file-accepted`, `web/webAcceptorScreenModel.ts`, and `unnameable-columns-refused`, `exchange/acceptorScreenModel.ts`); merged, the notice would leave the browser's normal path, so E16 stays information, as ruled on 2026-12-09.
 K3, the last components row to change, and the 2026-12-09 rulings on E4 and E15 shipped in #3035; K4, K7 and K10 stay warnings, as ruled.
+The shared notice behind E3, E4, E16, E19 and E21 no longer has the sentence about declared names anywhere, so E4's `declaredNames` is gone. A file read as one column that cannot be matched shows its refusal without that notice.
 Ruled on 2026-12-13: the sentence beside E15's disabled Start button keeps the notice's remedy and states the count of keys, as E15's row gives.
 The recurring rows shipped in #3036, R14 earlier in #2958, except R9's pair-import variant, held for an owner call.
 The CLI's own warnings, and the console's display of the lines it relays, are in [cli-warning-inventory.md](cli-warning-inventory.md).

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Checkbox, Text, TextInput } from "@mantine/core";
+import { Alert, Checkbox, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
 import { BusyButton } from "@components/BusyButton";
@@ -9,6 +9,7 @@ import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import styles from "@styles/app.module.css";
 
+import { HeldReasonLine } from "./HeldReasonLine";
 import { LegalAgreementFieldset } from "./LegalAgreementFieldset";
 import { acceptorLegalAgreementDisplay } from "./acceptorModel";
 
@@ -95,6 +96,13 @@ export function AcceptorConsentStep({
         : statedName === undefined && name.trim() === ""
           ? "Enter your name or agency above to continue."
           : (nameError ?? (delimiter.ok ? undefined : delimiter.refusal));
+  // A box not ticked and a name not typed are still to be done; what is left
+  // was refused.
+  const heldKind =
+    !pairRefused &&
+    (!consented || (statedName === undefined && name.trim() === ""))
+      ? "waiting"
+      : "refused";
   const heldReasonId = useId();
   // The refusal of a press takes the focus, a second one the same as the first.
   const [presses, setPresses] = useState(0);
@@ -191,9 +199,10 @@ export function AcceptorConsentStep({
             restore this step past the review step's own disabled
             Continue: the control that clears it is back on the terms. */}
         {heldReason !== undefined && (
-          <Text id={heldReasonId} size="sm" c="dimmed" mt="xs">
-            {heldReason}
-          </Text>
+          <HeldReasonLine
+            id={heldReasonId}
+            reason={{ line: heldReason, kind: heldKind }}
+          />
         )}
       </div>
     </>

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { Text } from "@mantine/core";
 
 import {
@@ -44,10 +46,11 @@ export function ConsoleAcceptorConsentStep({
   foldersMismatch,
   ...step
 }: AcceptorConsentStepProps & {
-  /** The name of the working-folder file the picker committed. */
-  committedFile: string | undefined;
+  /** The working-folder file the picker committed. */
+  committedFile: ProfiledJobInput | undefined;
   onUseFile: (profile: ProfiledJobInput) => void;
-  /** The delimiter moved under the committed file. */
+  /** The delimiter moved under the committed file, or the file selected after
+   * it cannot be read. */
   onFileVoided: () => void;
   delimiter: CsvDelimiterResolution;
   onDelimiterChoice: (choice: CsvDelimiterChoice) => void;
@@ -59,10 +62,12 @@ export function ConsoleAcceptorConsentStep({
   foldersMismatch: { title: string; message: string } | undefined;
 }) {
   const { invitation } = step;
+  const [reading, setReading] = useState(false);
   const identityLine = keptIdentityLine(keptFileSettings);
   return (
     <AcceptorConsentStep
       {...step}
+      parsing={reading}
       runNote="This console runs the exchange from your working folder."
       {...(keptConfigurationOf(invitation) !== undefined
         ? { consentLabel: KEPT_CONFIGURATION_CONSENT }
@@ -85,9 +90,7 @@ export function ConsoleAcceptorConsentStep({
       fileMissingText="A file is needed before the exchange can be set up. Choose one from your folder above."
       intake={
         <ServerFilePicker
-          committed={
-            committedFile !== undefined ? { name: committedFile } : undefined
-          }
+          committed={committedFile}
           delimiter={delimiter}
           delimiterControl={(fileChosen) => (
             <ChosenFileDelimiterField
@@ -98,6 +101,7 @@ export function ConsoleAcceptorConsentStep({
           )}
           onUse={onUseFile}
           onInvalidate={onFileVoided}
+          onReading={setReading}
         />
       }
       sharedFolder={

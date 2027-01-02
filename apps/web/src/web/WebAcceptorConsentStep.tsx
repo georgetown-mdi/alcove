@@ -6,6 +6,7 @@ import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 
 import { ChosenFileDelimiterField } from "@components/CsvDelimiterField";
+import { DATA_FILE_TYPES } from "@components/csvIntake";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { byteSizeLabel } from "@psi/formatting";
@@ -76,7 +77,7 @@ export function WebAcceptorConsentStep({
             onFile={onFile}
             refusal={rejectionMessage}
             onReject={onReject}
-            accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
+            accept={DATA_FILE_TYPES}
             maxSize={MAX_CSV_FILE_BYTES}
             loading={parsing}
             mt="md"

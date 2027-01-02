@@ -19,6 +19,10 @@ import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 
 import {
+  MAKING_SIGNING_KEY,
+  NO_SIGNING_IDENTITY_PROBLEM,
+} from "@psi/browserSigning";
+import {
   addElement,
   addKey,
   buildAdvancedTerms,
@@ -121,6 +125,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
+import type { HeldReason } from "@psi/heldReason";
 import type { InviterCreateGates } from "@psi/inviterModel";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -601,6 +606,24 @@ describe("review and create", () => {
     expect(spineProblems(emptied)).toContainEqual({ message, target: "keys" });
   });
 
+  test("an agreement whose reference is blank is listed as not filled in yet", () => {
+    const agreement = (reference: string, expirationDate: string) =>
+      spineProblems(
+        editorWithLegalAgreement(editorFromCsv("Dana", csv), {
+          reference,
+          purpose: "",
+          expirationDate,
+          expirationDateIncomplete: false,
+        }),
+      );
+    expect(agreement(" ", "")).toMatchObject([
+      { target: "agreement", notFilledIn: true },
+    ]);
+    const expired = agreement("MOU-2025-0042", "2000-01-01");
+    expect(expired).toHaveLength(1);
+    expect(expired[0].notFilledIn).toBeUndefined();
+  });
+
   test("authored keys all turned off still ask for one turned on", () => {
     const seeded = editorFromCsv("Dana", csv);
     const allOff = editorWithAuthoredDraft(seeded, {
@@ -937,7 +960,10 @@ describe("the create gate and the two sentences that state it", () => {
     {},
     "sftp",
   ).filedropDescription;
-  const HOSTED_SFTP_HELD = "Set the SFTP relay above to create the invitation.";
+  const HOSTED_SFTP_HELD: HeldReason = {
+    line: "Set the SFTP relay above to create the invitation.",
+    kind: "waiting",
+  };
   const CONFIGURATION_BUSY = "Wait until the console is done.";
   const clearGates: InviterCreateGates = {
     runWithheld: undefined,
@@ -1002,8 +1028,8 @@ describe("the create gate and the two sentences that state it", () => {
     {
       gate: "hostedSftpHeld",
       gates: { ...clearGates, hostedSftpHeld: HOSTED_SFTP_HELD },
-      statusLine: HOSTED_SFTP_HELD,
-      announcement: HOSTED_SFTP_HELD,
+      statusLine: HOSTED_SFTP_HELD.line,
+      announcement: HOSTED_SFTP_HELD.line,
     },
     {
       gate: "coordinationServerHeld",
@@ -1108,6 +1134,46 @@ describe("the create gate and the two sentences that state it", () => {
       expect(status.announcement).toBe(announcement);
     },
   );
+
+  const heldKind = (gates: Partial<InviterCreateGates>) => {
+    const status = inviterCreateStatus({ ...clearGates, ...gates });
+    return status.ready ? undefined : status.kind;
+  };
+
+  test.each<[string, Partial<InviterCreateGates>]>([
+    ["the SFTP relay or a field", { hostedSftpHeld: HOSTED_SFTP_HELD }],
+    ["the SFTP connection", { connectionIncomplete: true }],
+    [
+      "the coordination server",
+      { coordinationServerHeld: COORDINATION_SERVER_MISSING },
+    ],
+    ["the internet", { offlineBlocked: true }],
+    ["the configuration file", { configurationBusy: CONFIGURATION_BUSY }],
+    ["the signing key", { receiptsProblems: [NO_SIGNING_IDENTITY_PROBLEM] }],
+    [
+      "the signing key being made",
+      { signingIdentityDivergence: MAKING_SIGNING_KEY },
+    ],
+    ["a value not filled in", { problemCount: 1, problemsNotFilledIn: true }],
+  ])("waits for %s", (_, gates) => {
+    expect(heldKind(gates)).toBe("waiting");
+  });
+
+  test.each<[string, Partial<InviterCreateGates>]>([
+    [
+      "a connection value",
+      { hostedSftpHeld: { ...HOSTED_SFTP_HELD, kind: "refused" } },
+    ],
+    ["a problem", { problemCount: 1 }],
+    [
+      "one refused card beside one not filled in",
+      { receiptsProblems: [NO_SIGNING_IDENTITY_PROBLEM, "Say why."] },
+    ],
+    ["the signing key", { signingIdentityDivergence: DIVERGENCE_STATEMENT }],
+    ["the relay settings", { openedRelayBlocked: true }],
+  ])("says %s was refused", (_, gates) => {
+    expect(heldKind(gates)).toBe("refused");
+  });
 
   test("every gate the step holds is covered above", () => {
     expect(new Set(cases.map((one) => one.gate))).toEqual(

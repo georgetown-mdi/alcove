@@ -181,6 +181,7 @@ import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
  */
 export function ConsoleInviterScreen() {
   const [editedRun] = useState(handedOverRun);
+  const [readingFile, setReadingFile] = useState(false);
   const [screenState, dispatch] = useReducer(
     consoleInviterScreenReducer,
     editedRun,
@@ -540,8 +541,7 @@ export function ConsoleInviterScreen() {
     goTo("review");
   }
 
-  // Commit a profiled mounted file (the console picker's "Use this file") as
-  // the acquired file. A blank header cell is refused early with the shared
+  // Commit a mounted file the console picker read as the acquired file. A blank header cell is refused early with the shared
   // unnameable alert, or @alcove/linkage-terms's inferMetadata would throw at
   // seed time and unmount the console. Re-profiling the same committed file
   // keeps the authored draft when its columns are unchanged and only refreshes
@@ -550,7 +550,9 @@ export function ConsoleInviterScreen() {
     const stripped = profile.sanitizedColumnPositions;
     const emptyPositions = emptyColumnPositions(profile.columns);
     const notice =
-      stripped.length > 0 ? sanitizedColumnsAlert(stripped) : undefined;
+      stripped.length > 0
+        ? sanitizedColumnsAlert(stripped, profile.columns)
+        : undefined;
     if (emptyPositions.length > 0) {
       dispatch({
         type: "read-discarded",
@@ -962,18 +964,15 @@ export function ConsoleInviterScreen() {
               <MountedFileIntake
                 delimiter={delimiterChoice}
                 onDelimiterChange={changeDelimiter}
-                committed={
-                  consoleSource !== undefined
-                    ? { name: consoleSource.name }
-                    : undefined
-                }
+                committed={consoleSource}
                 onCommit={commitConsoleFile}
                 onInvalidate={() => dispatch({ type: "console-file-voided" })}
+                onReading={setReadingFile}
               />
             }
             assuranceLine={APPLIANCE_FILE_ASSURANCE}
             delimiter={delimiterChoice}
-            reading={false}
+            reading={readingFile}
             acquired={acquired}
             linkable={linkable}
             usesDefaults={
@@ -981,11 +980,7 @@ export function ConsoleInviterScreen() {
               editor !== undefined &&
               editor.draft.keys.length > 0
             }
-            // Beside an acquired file the one alert is that its columns cannot
-            // be matched.
-            alert={
-              overKeptFile && acquired !== undefined ? undefined : intakeAlert
-            }
+            alert={intakeAlert}
             notice={sanitizedNotice}
             onContinue={() => {
               if (fileReady) goTo("columns");
