@@ -14,7 +14,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";
 
 import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
-import type { Document, Node, Pair } from "yaml";
+import type { Document, Node, Pair, Scalar } from "yaml";
 
 import { writeFileInPlace } from "./fileUtils.ts";
 import {
@@ -190,6 +190,23 @@ function linkTarget(configPath: string): string | undefined {
   }
 }
 
+/** The values of `doc` the file leaves empty, as in `key:`. The parser holds
+ * the comment lines below such a value as the value's own. */
+function emptyValues(doc: Document): Scalar[] {
+  const empty: Scalar[] = [];
+  visit(doc, {
+    Scalar(key, node) {
+      if (
+        key !== "key" &&
+        node.value === null &&
+        node.range?.[0] === node.range?.[1]
+      )
+        empty.push(node);
+    },
+  });
+  return empty;
+}
+
 /**
  * Read the configuration file at `configPath`, apply `edit` to its YAML
  * document, and write the result back in place: the operator's comments, key
@@ -217,6 +234,11 @@ function linkTarget(configPath: string): string | undefined {
  * leaves a path out of `writes` checks it with {@link refuseAnchoredWrite}
  * once its own read has decided a write happens.
  *
+ * With `keepBelowEmpty`, comment lines below an empty value that `edit` fills
+ * or removes are kept, as they are below any other value. `edit` then runs
+ * twice where there is such a value, the second time on the file's text with
+ * `null` written for it, so it must start afresh each time.
+ *
  * Throws if the file cannot be read ({@link ConfigReadError}) or parsed, or a
  * write is refused: every caller edits a file it has just loaded, and a silent
  * failure would leave the operator believing the change was recorded.
@@ -228,13 +250,13 @@ export function editConfigInPlace(
     writes: readonly ConfigWrite[];
     write?: boolean;
     anchorRefusal?: string;
+    keepBelowEmpty?: boolean;
   },
 ): string {
-  const source = readConfigText(configPath);
-  const serialized = editSensitiveYamlDocument(
-    source,
-    configFileLabel(configPath),
-    (doc) => {
+  let changedEmpty: number[] = [];
+  const edited = (source: string): string =>
+    editSensitiveYamlDocument(source, configFileLabel(configPath), (doc) => {
+      const empty = emptyValues(doc);
       for (const write of options.writes)
         refuseAnchoredWrite(
           configPath,
@@ -244,8 +266,22 @@ export function editConfigInPlace(
           options.anchorRefusal,
         );
       edit(doc, source);
-    },
-  );
+      const left = new Set(emptyValues(doc));
+      changedEmpty = empty.flatMap((node) =>
+        left.has(node) || node.range == null ? [] : [node.range[0]],
+      );
+    });
+  const source = readConfigText(configPath);
+  let serialized = edited(source);
+  if (options.keepBelowEmpty === true && changedEmpty.length > 0)
+    serialized = edited(
+      changedEmpty
+        .sort((a, b) => b - a)
+        .reduce(
+          (text, at) => `${text.slice(0, at)} null ${text.slice(at)}`,
+          source,
+        ),
+    );
   if (options.write !== false) writeConfigInPlace(configPath, serialized);
   return serialized;
 }

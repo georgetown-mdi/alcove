@@ -219,6 +219,7 @@ function requestsOf(argv: Arguments): OwnSettingRequest[] {
 
 function shownValue(value: unknown): string {
   if (value === undefined) return "(not set)";
+  if (value === null) return "(no value)";
   return typeof value === "string" || Array.isArray(value)
     ? JSON.stringify(value)
     : String(value);

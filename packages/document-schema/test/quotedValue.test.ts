@@ -25,6 +25,20 @@ test.each([
   );
 });
 
+test("a list that holds itself is searched once", () => {
+  const list: unknown[] = ["pasted"];
+  list.unshift(list, { list });
+  expect(repeatsValue("it says pasted here", list)).toBe(true);
+  expect(repeatsValue("it says nothing", list)).toBe(false);
+});
+
+test("a long chain of nested lists is searched to its end", () => {
+  let chain: unknown = "pasted";
+  for (let depth = 0; depth < 100_000; depth++) chain = [chain];
+  expect(repeatsValue("it says pasted here", chain)).toBe(true);
+  expect(repeatsValue("it says nothing", chain)).toBe(false);
+});
+
 test("a version below what a field needs is refused without naming it", () => {
   const [issue] = formatVersionBelowNeededIssues(
     "The exchange file",

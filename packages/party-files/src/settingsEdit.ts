@@ -84,7 +84,8 @@ export interface SettingEdit {
 /** A setting {@link persistOwnSettings} changed, with its values either side. */
 export interface SettingChange {
   keyPath: readonly string[];
-  /** `undefined` where the file did not state the setting. */
+  /** `undefined` where the file did not state the setting, and `null` where
+   * the key removed had no value. */
   before: unknown;
   /** `undefined` where the setting was removed. */
   after: SettingValue | undefined;
@@ -258,12 +259,15 @@ export function persistOwnSettings(
   const edits = editsFor(before);
   const changedBlocks =
     loaded === undefined ? [] : changedTermsBlocks(raw, loaded, blocks);
-  const changes: SettingChange[] = [];
-  const blockChanges: TermsBlockChange[] = [];
-  const nonPortable: NonPortableSavedPath[] = [];
+  let changes: SettingChange[] = [];
+  let blockChanges: TermsBlockChange[] = [];
+  let nonPortable: NonPortableSavedPath[] = [];
   const serialized = editConfigInPlace(
     configPath,
     (doc, source) => {
+      changes = [];
+      blockChanges = [];
+      nonPortable = [];
       for (const name of changedBlocks) {
         const value = blocks[name];
         refuseAnchoredWrite(configPath, doc, source, [name], anchorRefusal);
@@ -330,7 +334,7 @@ export function persistOwnSettings(
         }
     },
     // Each edit is checked where applyEdit makes it, in the order given.
-    { writes: [], write: false },
+    { writes: [], write: false, keepBelowEmpty: true },
   );
   const unusableIn = (after: ExchangeSpec, document: unknown): string[] =>
     options.refuseUnusable === true
@@ -693,8 +697,11 @@ function applyEdit(
   const node: unknown = doc.getIn(keyPath);
   const before: unknown = isCollection(node) ? node.toJSON() : node;
   const stated = before !== undefined && before !== null;
-  if (isDeepStrictEqual(before, value) || (value === undefined && !stated))
-    return { removed };
+  const unchanged =
+    value === undefined
+      ? !doc.hasIn(keyPath)
+      : isDeepStrictEqual(before, value);
+  if (unchanged) return { removed };
   if (stated && edit.namesStatedValue?.(before) === true) return { removed };
   try {
     if (value === undefined) {
@@ -714,8 +721,9 @@ function applyEdit(
         `${keyPath.slice(0, -1).join(".")} must be a mapping.`,
     );
   }
+  const withoutValue = value === undefined ? null : undefined;
   return {
-    change: { keyPath, before: stated ? before : undefined, after: value },
+    change: { keyPath, before: stated ? before : withoutValue, after: value },
     removed,
   };
 }

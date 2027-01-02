@@ -21,14 +21,24 @@ const SHORTEST_VALUE_SOUGHT = 4;
  * {@link quotesValue}.
  */
 export function repeatsValue(text: string, value: unknown): boolean {
-  if (value === undefined || value === null || typeof value === "boolean")
-    return false;
-  if (Array.isArray(value))
-    return value.some((entry) => repeatsValue(text, entry));
-  if (typeof value === "object")
-    return Object.entries(value).some((entry) => repeatsValue(text, entry));
-  const sought = String(value).trim();
-  return sought.length >= SHORTEST_VALUE_SOUGHT && text.includes(sought);
+  // A Set's loop reaches what is added during it, and each member once, so a
+  // list that holds itself ends and no nesting overflows the stack.
+  const parts = new Set<unknown>([value]);
+  for (const part of parts) {
+    if (part === undefined || part === null || typeof part === "boolean")
+      continue;
+    if (typeof part === "object") {
+      const inside: unknown[] = Array.isArray(part)
+        ? part
+        : Object.entries(part).flat();
+      for (const each of inside) parts.add(each);
+      continue;
+    }
+    const sought = String(part).trim();
+    if (sought.length >= SHORTEST_VALUE_SOUGHT && text.includes(sought))
+      return true;
+  }
+  return false;
 }
 
 /** The message of `issue` that leaves the refused value out, where its own

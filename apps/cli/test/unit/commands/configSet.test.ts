@@ -932,6 +932,66 @@ describe("a file that does not load", () => {
     expect(stderr).toContain("connection.server.host");
   });
 
+  test.each([
+    ["a setting", "csv_delimiter:\n", "csv_delimiter"],
+    ["a setting stated as null", "csv_delimiter: null\n", "csv_delimiter"],
+    ["a setting beside a comment", "csv_delimiter: # own\n", "csv_delimiter"],
+    ["a block", "signing:\n", "signing"],
+    ["a block with an empty setting", "signing:\n  mode:\n", "signing"],
+    [
+      "the last setting of a block",
+      "signing:\n  identity_file:\n",
+      "signing.identity_file",
+    ],
+  ])(
+    "is corrected by removing what has no value: %s",
+    async (_label, lines, name) => {
+      const rest = `# Kept as written\nretention_disposition:   'Filed'  # both\n`;
+      for (const [before, after] of [
+        ["", rest + FILEDROP],
+        [rest, FILEDROP],
+        [FILEDROP + rest, ""],
+      ]) {
+        seed(before + lines + after);
+        const { exit, stderr } = await runSet(["--unset", name]);
+        expect(exit, stderr).toBe("");
+        expect(fs.readFileSync(configFile, "utf8")).toBe(before + after);
+        expect(stderr).toContain(
+          `Changed config file ${configFile}:\n  ${name}: ` +
+            (lines.includes("mode")
+              ? "removed\n"
+              : "(no value) -> (not set; the default applies)\n"),
+        );
+      }
+    },
+  );
+
+  test("is corrected by removing a key written with no colon", async () => {
+    seed(`${FILEDROP}? csv_delimiter\n`);
+    const { exit, stderr } = await runSet(["--unset", "csv_delimiter"]);
+    expect(exit, stderr).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("is corrected by giving a value to a setting that has none", async () => {
+    seed(`csv_delimiter:\n${FILEDROP}`);
+    const { exit, stderr } = await runSet(["csv_delimiter=;"]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain('csv_delimiter: (not set) -> ";"');
+    expect(fs.readFileSync(configFile, "utf8")).toBe(
+      `csv_delimiter: ;\n${FILEDROP}`,
+    );
+  });
+
+  test("is refused where the setting to remove is not in it", async () => {
+    expect(
+      await runRefused(`signing:\n${FILEDROP}`, [
+        "--unset",
+        "signing.identity_file",
+      ]),
+    ).toContain("still would not load (signing: ");
+  });
+
   test("keeps the signing key it names", async () => {
     const key = path.join(dir, "signing.json");
     await saveSigningIdentity(key, await generateSigningIdentity("Test Party"));
@@ -1072,6 +1132,18 @@ test.each([
   expect(await runRefused(text, [setting])).toContain(reason);
 });
 
+test.each([
+  ["holds itself", "[&a [*a, mk7pasted]]"],
+  ["nests too deep", `${"[".repeat(400)}mk7pasted${"]".repeat(400)}`],
+])("a list that %s is refused for its nesting", async (_label, list) => {
+  const stderr = await runRefused(WEBRTC, [
+    `connection.allowed_relays=${list}`,
+  ]);
+  expect(stderr).toContain(`config file ${configFile} was left unchanged`);
+  expect(stderr).toContain("input nesting exceeds the maximum depth of 256");
+  expect(stderr).not.toContain("mk7pasted");
+});
+
 test("a problem above a refused list is still named", async () => {
   const stderr = await runRefused(`${WEBRTC}unknown_setting: 1\n`, [
     "connection.allowed_relays=[{a: 1}]",
@@ -1202,6 +1274,42 @@ describe("a file with one key in two spellings", () => {
     expect(stderr).toContain(`a different signing key from the one at ${one}`);
     expect(stderr).toContain(`a different signing key from the one at ${two}`);
   });
+
+  test.each([
+    ["identity_file", "identityFile"],
+    ["identityFile", "identity_file"],
+  ])(
+    "removing a signing key removes both, where %s has no value",
+    async (empty, stating) => {
+      const key = path.join(dir, "one.json");
+      await saveSigningIdentity(
+        key,
+        await generateSigningIdentity("Test Party"),
+      );
+      seed(
+        `${FILEDROP}signing:\n  ${stating}: '${key}'\n  ${empty}:\n  # both sign\n  mode: certificate\n`,
+      );
+      const { exit, stderr } = await runSet([
+        "--unset",
+        "signing.identity_file",
+      ]);
+      expect(exit, stderr).toBe("");
+      expect(fs.readFileSync(configFile, "utf8")).toBe(
+        `${FILEDROP}signing:\n  # both sign\n  mode: certificate\n`,
+      );
+      const shown = (name: string) =>
+        name === empty ? "(no value)" : JSON.stringify(key);
+      expect(stderr).toContain(
+        `signing.identityFile: ${shown("identityFile")} -> (removed, another ` +
+          "spelling of signing.identity_file)",
+      );
+      expect(stderr).toContain(
+        `signing.identity_file: ${shown("identity_file")} -> (not set; the ` +
+          "default applies)",
+      );
+      expect(stderr).toContain("the configuration names no signing key file");
+    },
+  );
 
   test("a setting of another channel is refused by the channel the file names", async () => {
     const stderr = await runRefused(TWO_DELIMITERS, [
