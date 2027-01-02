@@ -628,7 +628,7 @@ describe("the suspected-compromise answer", () => {
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
     await page
-      .getByRole("button", { name: "Re-invite with the same terms" })
+      .getByRole("button", { name: "Create a fresh invitation" })
       .click();
     await expect
       .element(page.getByText("Send this fresh invitation"))
@@ -979,9 +979,7 @@ describe("the suspected-compromise answer", () => {
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
     await expect
-      .element(
-        page.getByRole("button", { name: "Re-invite with the same terms" }),
-      )
+      .element(page.getByRole("button", { name: "Create a fresh invitation" }))
       .toBeEnabled();
   });
 });
@@ -1188,15 +1186,13 @@ describe("a re-invite control while a run is in flight", () => {
     const recovery = page.getByRole("button", {
       name: "Create a fresh invitation",
     });
-    const terms = page.getByRole("button", {
-      name: "Re-invite with the same terms",
-    });
-    await expect.element(recovery).toBeEnabled();
+    const terms = recovery.nth(1);
+    await expect.element(recovery.first()).toBeEnabled();
     await expect.element(terms).toBeEnabled();
 
     const runButton = page.getByRole("button", { name: "Run exchange" });
     await runButton.click();
-    await expect.element(recovery).toBeDisabled();
+    await expect.element(recovery.first()).toBeDisabled();
     await expect.element(terms).toBeDisabled();
     // This page's own run, with no stop on offer once it is past waiting.
     expect(app.container.textContent).toContain(
@@ -1212,7 +1208,7 @@ describe("a re-invite control while a run is in flight", () => {
     await expect.element(runButton).toBeEnabled();
     await flushPendingUpdates();
 
-    await expect.element(recovery).toBeEnabled();
+    await expect.element(recovery.first()).toBeEnabled();
     await expect.element(terms).toBeEnabled();
     expect(app.container.textContent).not.toContain(
       REINVITE_HELD_BY_RUN_TEXT["here-exchanging"],
@@ -1372,10 +1368,8 @@ describe("a re-invite control while a run is in flight", () => {
       const recovery = page.getByRole("button", {
         name: "Create a fresh invitation",
       });
-      const terms = page.getByRole("button", {
-        name: "Re-invite with the same terms",
-      });
-      await expect.element(recovery).toBeDisabled();
+      const terms = recovery.nth(1);
+      await expect.element(recovery.first()).toBeDisabled();
       await expect.element(terms).toBeDisabled();
       // Both re-invite controls say so and offer the stop.
       await expect

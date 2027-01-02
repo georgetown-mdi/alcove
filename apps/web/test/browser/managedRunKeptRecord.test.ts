@@ -274,7 +274,7 @@ async function takeDownloads(
   const downloads = captureDownloads();
   try {
     for (const name of names)
-      await page.getByRole("button", { name, exact: true }).click();
+      await page.getByRole("button", { name: `${name}: ` }).click();
     await downloads.settled();
     return downloads.captured;
   } finally {

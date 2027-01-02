@@ -10,17 +10,29 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
+import {
+  KEPT_FILES_ABOVE_NOTE,
+  PARKED_RESULTS_RETENTION_NOTE,
+} from "@recurring/parkedResultsModel";
 import { PARKED_RESULTS_VERSION, runResultsFileName } from "@psi/parkedResults";
+import { beginAttendedRun, resetAttendedRuns } from "@recurring/attendedRuns";
 import {
   clearManagedExchanges,
   createManagedExchange,
+  getManagedExchange,
+  putManagedExchange,
+  recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { STANDING_CONDITION_CLEAR_LABEL } from "@recurring/managedStandingConditionModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { dateTimeLabel } from "@psi/formatting";
+import { failedRun } from "@psi/managed/managedRunRotate";
 import { readParkedResults } from "@psi/parkedResultsStore";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { captureDownloads } from "./captureDownloads";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { ParkedResultsRead } from "@psi/parkedResultsStore";
@@ -172,5 +184,227 @@ describe("a re-read of the parked results", () => {
       .element(page.getByText("1 matched record", { exact: false }))
       .toBeInTheDocument();
     expect(reads).toHaveBeenCalled();
+  });
+});
+
+describe("what needs action, at the top of the page", () => {
+  const DAY_MS = 86_400_000;
+  const EXPIRED_TITLE = "This exchange needs a fresh invitation";
+  const files = () => page.getByRole("heading", { name: FILES_HEADING });
+  const FILES_HEADING = "Files from your runs";
+  const runButton = () => page.getByRole("button", { name: "Run exchange" });
+  const mint = () =>
+    page.getByRole("button", { name: "Create a fresh invitation" });
+  const expiry = (fromNow: number) =>
+    new Date(Date.now() + fromNow).toISOString();
+
+  /** Assert that each of `parts` stands on the page before the next. */
+  function expectInOrder(...parts: ReadonlyArray<Element>): void {
+    parts.slice(1).forEach((part, index) => {
+      expect(
+        parts[index].compareDocumentPosition(part) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  }
+
+  function holdFiles(id: string): void {
+    const run = beginAttendedRun(id);
+    run.hold({
+      runAt: expiry(-DAY_MS),
+      stopped: false,
+      toFolder: [],
+      onScreen: false,
+      files: [
+        {
+          kind: "result",
+          fileName: "held.csv",
+          url: URL.createObjectURL(new Blob(["x"])),
+        },
+      ],
+    });
+    run.end();
+  }
+
+  afterEach(resetAttendedRuns);
+
+  test("offers the files a run left here above the run control, and leaves the rest below", async () => {
+    const read = parked();
+    if (read.kind !== "parked") throw new Error("nothing parked");
+    reads.mockResolvedValue({
+      kind: "parked",
+      results: {
+        ...read.results,
+        entries: [
+          { kind: "storage-refused", runAt: "2026-02-22T09:00:00.000Z" },
+          ...read.results.entries,
+        ],
+      },
+    });
+    const { id } = await createRunnableExchange(newExchange());
+    app.render(createElement(ManagedRunSurface, { id }));
+
+    await expect.element(files()).toBeInTheDocument();
+    const earlier = page
+      .getByRole("heading", { name: "Results from earlier runs" })
+      .element();
+    const download = page.getByRole("button", {
+      name: `Download result: ${runResultsFileName(RESULTS_LABEL, RUN_AT)}`,
+    });
+    const refused = page.getByText("would not store", { exact: false });
+    expectInOrder(
+      files().element(),
+      download.element(),
+      page.getByText(/^Kept until /).element(),
+      runButton().element(),
+      earlier,
+      page.getByText(PARKED_RESULTS_RETENTION_NOTE).element(),
+      page.getByText(KEPT_FILES_ABOVE_NOTE).element(),
+      refused.element(),
+      page.getByRole("button", { name: "Clear what is kept here" }).element(),
+    );
+
+    const downloads = captureDownloads();
+    try {
+      await download.click();
+      await downloads.settled();
+      expect(downloads.captured).toEqual([
+        {
+          fileName: runResultsFileName(RESULTS_LABEL, RUN_AT),
+          text: RESULTS_CSV,
+        },
+      ]);
+    } finally {
+      downloads.restore();
+    }
+  });
+
+  test.each([
+    ["inviter", "Re-invite your partner.", 1],
+    ["acceptor", "Ask your partner to re-invite.", 0],
+  ] as const)(
+    "tells the %s that the secret expired in place of the run control",
+    async (side, lead, mints) => {
+      const expires = expiry(-DAY_MS);
+      const { id } = await createRunnableExchange(
+        newExchange({ side, expires }),
+      );
+      app.render(createElement(ManagedRunSurface, { id }));
+
+      const notice = page.getByLabelText(EXPIRED_TITLE);
+      await expect
+        .element(notice)
+        .toMatchTextContent(
+          `The shared secret expired ${dateTimeLabel(new Date(expires))}.`,
+        );
+      await expect.element(notice).toHaveAttribute("role", "status");
+      await expect.element(page.getByText(lead)).toBeInTheDocument();
+      expect(mint().elements()).toHaveLength(mints);
+      expect(runButton().query()).toBeNull();
+      expect(
+        page.getByText("Choose this exchange's folder.").query(),
+      ).toBeNull();
+      expect(
+        page.getByText("without a new invitation", { exact: false }).query(),
+      ).toBeNull();
+    },
+  );
+
+  test("brings the run control back once a fresh invitation is made", async () => {
+    const { id } = await createRunnableExchange(
+      newExchange({ expires: expiry(-DAY_MS), tokenMaxAgeDays: 30 }),
+    );
+    app.render(createElement(ManagedRunSurface, { id }));
+    await mint().click();
+    await expect
+      .element(page.getByText("Send this fresh invitation."))
+      .toHaveFocus();
+    await expect.element(runButton()).toBeInTheDocument();
+    expect(page.getByLabelText(EXPIRED_TITLE).query()).toBeNull();
+  });
+
+  test("offers one re-invite beside a standing condition that has its own", async () => {
+    const { id } = await createRunnableExchange(
+      newExchange({ expires: expiry(DAY_MS) }),
+    );
+    const at = Date.now() - 60_000;
+    await recordManagedExchangeLastRun(
+      id,
+      failedRun(at, "failed", "storage"),
+      at,
+    );
+    const stored = await getManagedExchange(id);
+    if (stored === undefined) throw new Error("the exchange is not stored");
+    await putManagedExchange({ ...stored, expires: expiry(-DAY_MS) });
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByLabelText(EXPIRED_TITLE))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: STANDING_CONDITION_CLEAR_LABEL }),
+      )
+      .toBeInTheDocument();
+    expect(mint().elements()).toHaveLength(1);
+  });
+
+  test("leaves the page as it is when the secret expires while it is open", async () => {
+    const expires = expiry(1_500);
+    const { id } = await createRunnableExchange(newExchange({ expires }));
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect.element(runButton()).toBeInTheDocument();
+    // The schedule section reads the clock at each render, so its past tense
+    // shows that the page was rendered again after the secret expired.
+    await expect
+      .poll(
+        () => {
+          window.dispatchEvent(new Event("focus"));
+          return app.container.textContent;
+        },
+        { timeout: 10_000 },
+      )
+      .toContain("The shared secret expired ");
+    expect(page.getByLabelText(EXPIRED_TITLE).query()).toBeNull();
+    await expect.element(runButton()).toBeInTheDocument();
+  });
+
+  test("puts the expired secret, the kept results and the held files in that order under one heading", async () => {
+    reads.mockResolvedValue(parked());
+    const { id } = await createRunnableExchange(
+      newExchange({ expires: expiry(-DAY_MS) }),
+    );
+    holdFiles(id);
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByLabelText(EXPIRED_TITLE))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(/^Kept until /)).toBeInTheDocument();
+    expectInOrder(
+      page.getByRole("heading", { level: 1 }).element(),
+      page.getByLabelText(EXPIRED_TITLE).element(),
+      mint().first().element(),
+      files().element(),
+      page.getByText(/^Kept until /).element(),
+      page
+        .getByText(
+          "The files below are only in this window. Download them before you " +
+            "close or reload it.",
+        )
+        .element(),
+      page.getByRole("link", { name: "Download result: held.csv" }).element(),
+      page.getByText("Back up this exchange.").element(),
+    );
+    expect(files().elements()).toHaveLength(1);
+    expect(app.container.querySelector("h2")).toBe(files().element());
+  });
+
+  test("draws nothing with none of them", async () => {
+    const { id } = await createRunnableExchange(
+      newExchange({ expires: expiry(DAY_MS) }),
+    );
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect.element(runButton()).toBeInTheDocument();
+    expect(files().query()).toBeNull();
+    expect(page.getByLabelText(EXPIRED_TITLE).query()).toBeNull();
   });
 });

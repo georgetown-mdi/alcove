@@ -209,7 +209,7 @@ export const TERMS_UPDATE_NOT_MADE_TEXT =
 export const TERMS_UPDATE_WITHHELD_TEXT = {
   lapsed:
     "This exchange's shared secret has expired, so it cannot make or apply a " +
-    "terms update. Re-invite your partner to run again.",
+    "terms update. It needs a fresh invitation first.",
   "no-identity":
     "This exchange's terms name no identity for you, so it cannot make or " +
     "apply a terms update. Start a new exchange that names your agency.",

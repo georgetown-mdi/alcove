@@ -1323,6 +1323,15 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   ],
 };
 
+/** What the page shows over the re-invite recovery where `record`'s secret had
+ * already expired when it was opened. */
+export function expiredSecretNotice(
+  record: ManagedExchangeRecord,
+): Pick<ManagedRunFailure, "title" | "message"> {
+  const text = expiredText(record.expires);
+  return { title: failureState("expired", text).title, message: text.cause };
+}
+
 /**
  * The re-invite recovery copy for a record, chosen from the record's OWN `side`
  * through {@link canReinviteFromRecord} -- never an ambient flag, so a surface

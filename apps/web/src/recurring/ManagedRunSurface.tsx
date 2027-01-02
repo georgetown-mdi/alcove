@@ -35,6 +35,7 @@ import {
 import { SCHEDULE_STILL_ON_REASON } from "@psi/managed/managedFailureConfirmation";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
@@ -68,6 +69,7 @@ import styles from "@styles/app.module.css";
 import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
+  expiredSecretNotice,
   managedRunRetryable,
   recordedRunFailure,
   settingsStopFailure,
@@ -94,6 +96,7 @@ import {
   FailureRecovery,
   PartnerCertificateTrustPanel,
   ReinvitePanel,
+  ReinviteRecovery,
   StandingConditionSection,
 } from "./ManagedRunRecovery";
 import { HeldRunFiles, anyNotDownloaded } from "./HeldRunFiles";
@@ -128,10 +131,10 @@ import {
   managedReinviteFailureAt,
   managedStandingConditionShown,
 } from "./managedRunRecoveryModel";
+import { parkedRowPlaces, withoutNotesOfRuns } from "./parkedResultsModel";
 import { backupMissingDisclosureNote } from "./disclosureAccountingModel";
 import { managedSurfaceView } from "./managedRunSurfaceModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
-import { withoutNotesOfRuns } from "./parkedResultsModel";
 
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
 
@@ -320,6 +323,23 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // its clear control and adds no button of its own -- neither a second copy of the
   // offer, whose failed mint would alert twice, nor a way around the gate.
   const failureHoldsReinvite = managedFailureHoldsReinvite(failure);
+
+  // Read once for each secret, so one that expires while the page is open leaves
+  // the page as it is, and the run says so.
+  const expires = record?.expires;
+  const openedExpired = useMemo(
+    () => managedExchangeLapsed({ expires }, Date.now()),
+    [id, expires],
+  );
+  const expiredNotice =
+    openedExpired &&
+    record !== undefined &&
+    reinvite === undefined &&
+    !running &&
+    !preparingRun &&
+    failure?.kind !== "expired"
+      ? expiredSecretNotice(record)
+      : undefined;
 
   // What a scheduled run left for its operator to do is shown from the record,
   // where no live failure speaks for a run.
@@ -560,10 +580,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 {PARTNER_NAME_NOTE}
               </p>
             )}
-            <p className={styles.sub}>
-              Run this exchange again with the same partner, without a new
-              invitation. Your partner must run their side at the same time.
-            </p>
+            {expiredNotice === undefined && (
+              <p className={styles.sub}>
+                Run this exchange again with the same partner, without a new
+                invitation. Your partner must run their side at the same time.
+              </p>
+            )}
             <StatusRegion>
               {otherRunText !== undefined && <p>{otherRunText}</p>}
             </StatusRegion>
@@ -687,21 +709,45 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 runInFlight={runInFlight}
                 runHolder={runHolder}
                 reinviteFailure={managedReinviteFailureAt(recovery, "recovery")}
-                reinviteHeldByFailure={failureHoldsReinvite}
+                reinviteHeldAbove={
+                  failureHoldsReinvite || expiredNotice !== undefined
+                }
                 onReinvite={() => reinviteNow("recovery")}
                 onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
                 onClear={clearStanding}
                 onResolve={resolveStanding}
               />
             )}
+            {expiredNotice !== undefined && (
+              <>
+                <Alert color="warn" title={expiredNotice.title} mb="md">
+                  {expiredNotice.message}
+                </Alert>
+                {!failureHoldsReinvite && (
+                  <ReinviteRecovery
+                    record={load.record}
+                    reinviting={reinviting}
+                    runInFlight={runInFlight}
+                    runHolder={runHolder}
+                    reinviteFailure={managedReinviteFailureAt(
+                      recovery,
+                      "recovery",
+                    )}
+                    onReinvite={() => reinviteNow("recovery")}
+                    onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
+                  />
+                )}
+              </>
+            )}
             <HeldRunFiles
+              kept={parkedRowPlaces(parkedResultsRead).kept}
               runs={held}
               onClear={clearsElsewhere ? undefined : clearParked}
             />
-            {!hasFolder && folderGrantable && (
+            {expiredNotice === undefined && !hasFolder && folderGrantable && (
               <WorkingFolderPrompt onGrant={grantWorkingFolder} />
             )}
-            {!hasFolder && !folderGrantable && (
+            {expiredNotice === undefined && !hasFolder && !folderGrantable && (
               <div className={styles.callout}>
                 <h2 className={styles.calloutLead}>Choose your input file.</h2>
                 <p className={styles.small}>
@@ -752,33 +798,35 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 running={running || preparingRun}
               />
             )}
-            <p>
-              {/* One element for both, so the focus stays on it. */}
-              <BusyButton
-                variant={stoppable ? "default" : undefined}
-                onClick={(event) => {
-                  // The second click of a double click, under either label.
-                  if (event.detail >= 2) return;
-                  if (stoppable) stopRun();
-                  else if (sftpSignIn.ready()) startRun();
-                }}
-                onKeyDown={(event) => {
-                  // A held Enter would press the button again and again.
-                  if (event.repeat && event.key === "Enter")
-                    event.preventDefault();
-                }}
-                busy={!stoppable && (running || preparingRun)}
-                disabled={
-                  !stoppable &&
-                  (!startable ||
-                    host.checkingSftpServerKey ||
-                    sftpSignIn.reading)
-                }
-              >
-                {stoppable ? STOP_RUN_LABEL : "Run exchange"}
-              </BusyButton>
-            </p>
-            {!online && (
+            {expiredNotice === undefined && (
+              <p>
+                {/* One element for both, so the focus stays on it. */}
+                <BusyButton
+                  variant={stoppable ? "default" : undefined}
+                  onClick={(event) => {
+                    // The second click of a double click, under either label.
+                    if (event.detail >= 2) return;
+                    if (stoppable) stopRun();
+                    else if (sftpSignIn.ready()) startRun();
+                  }}
+                  onKeyDown={(event) => {
+                    // A held Enter would press the button again and again.
+                    if (event.repeat && event.key === "Enter")
+                      event.preventDefault();
+                  }}
+                  busy={!stoppable && (running || preparingRun)}
+                  disabled={
+                    !stoppable &&
+                    (!startable ||
+                      host.checkingSftpServerKey ||
+                      sftpSignIn.reading)
+                  }
+                >
+                  {stoppable ? STOP_RUN_LABEL : "Run exchange"}
+                </BusyButton>
+              </p>
+            )}
+            {expiredNotice === undefined && !online && (
               <p className={styles.sub}>
                 {OFFLINE_EXCHANGE_REASON} Everything else here is available.
               </p>

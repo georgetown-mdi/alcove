@@ -197,10 +197,11 @@ interface StandingConditionSectionProps {
   runInFlight: boolean;
   runHolder: ManagedRunHolder | undefined;
   reinviteFailure: ManagedReinviteFailureAlert | undefined;
-  /** Whether the live failure above holds the re-invite: it offers the mint itself,
-   * or it holds the gate deciding whether one happens. Either way this section shows
-   * its status and its clearance and no control of its own. */
-  reinviteHeldByFailure: boolean;
+  /** Whether the live failure holds the re-invite, offering the mint itself or the
+   * gate deciding whether one happens, or the notice of an expired secret offers
+   * it. Either way this section shows its status and its clearance and no control
+   * of its own. */
+  reinviteHeldAbove: boolean;
   onReinvite: () => void;
   onStopRunAndReinvite: () => void;
   onClear: () => void;
@@ -238,13 +239,13 @@ export function StandingConditionSection({
   runInFlight,
   runHolder,
   reinviteFailure,
-  reinviteHeldByFailure,
+  reinviteHeldAbove,
   onReinvite,
   onStopRunAndReinvite,
   onClear,
   onResolve,
 }: StandingConditionSectionProps) {
-  const offersReinvite = !reinviteHeldByFailure;
+  const offersReinvite = !reinviteHeldAbove;
   const clearFailure = clearFailed ? <ClearFailureAlert /> : null;
   if (settled)
     return offersReinvite ? (
@@ -433,7 +434,7 @@ interface ReinviteRecoveryProps {
  * accept it, and delete the record that accept supersedes. Both readings are the pure
  * model's, composed from the record's own `side` ({@link managedReinviteRecoveryCopy});
  * this renders them. */
-function ReinviteRecovery({
+export function ReinviteRecovery({
   record,
   ifRunsKeepFailing = false,
   reinviting,

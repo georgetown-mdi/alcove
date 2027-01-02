@@ -1355,6 +1355,11 @@
   flex: 1 1 100%;
 }
 
+/* One run's files, apart from the next run's. */
+.runFiles {
+  margin-bottom: 14px;
+}
+
 .keepPrivate {
   color: var(--app-danger);
   font-weight: 700;

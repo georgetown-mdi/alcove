@@ -16,8 +16,8 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { alertRoleFor } from "@theme";
 
-import { downloadBlob, triggerBlobDownload } from "@components/blobDownload";
 import { BusyButton } from "@components/BusyButton";
+import { triggerBlobDownload } from "@components/blobDownload";
 
 import {
   MAX_RECENT_RUNS,
@@ -51,12 +51,6 @@ import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { dateTimeLabel } from "@psi/formatting";
 
-import {
-  KEYS_DOWNLOAD_CAVEAT,
-  KEYS_DOWNLOAD_LABEL,
-  RECORD_DOWNLOAD_LABEL,
-  RecordPurposeNote,
-} from "@exchange/RunSurface";
 import { maxAgeCadenceNote } from "@exchange/manageOfferModel";
 import styles from "@styles/app.module.css";
 
@@ -113,17 +107,14 @@ import {
 import {
   CLEAR_HELD_FILES_NOTE,
   CLEAR_PARKED_RESULTS_NOTE,
-  KEPT_EARLIER_RECORD_LABEL,
-  KEPT_TERMS_FILE_LABEL,
-  KEPT_TERMS_FILE_NOTE,
+  KEPT_FILES_ABOVE_NOTE,
   NO_PARKED_RESULTS_NOTE,
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
   PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
-  keptRecordFiles,
-  parkedResultsRows,
+  parkedRowPlaces,
   projectedResultSizeWarning,
 } from "./parkedResultsModel";
 import {
@@ -176,7 +167,6 @@ import type { ConfigRow } from "@components/ConfigRowList";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
 import type { FormatMigrationError } from "@alcove/document-schema/formatMigration";
-import type { KeptRecordFiles } from "@psi/parkedResults";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinviteFailureAlert } from "./managedRunRecoveryModel";
@@ -526,7 +516,7 @@ function ConfigurationView({
               busy={reinviting}
               disabled={runInFlight}
             >
-              Re-invite with the same terms
+              Create a fresh invitation
             </BusyButton>
             <ManagedRunHolderNote
               holder={runHolder}
@@ -1321,12 +1311,10 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
 }
 
 /**
- * The results a run nobody was present for left behind, and the one section that
- * collects them. A scheduled run builds the same results file an attended run
- * does, with nobody there to take it, so it keeps the file in this browser and
- * this section hands it over at the next visit.
- *
- * It renders under the detail sections of the exchange's page.
+ * What earlier runs left here beside their files: where results were written,
+ * that they were refused or too large, how long what is kept stays, and the
+ * control that clears it. The files themselves are offered at the top of the
+ * page ({@link ./HeldRunFiles.tsx}).
  *
  * Every state a read can be in renders as itself: a store that did not answer
  * says so, a stored value this build cannot read says so, and only a read that
@@ -1339,11 +1327,11 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
  * the read lands on nothing. Once the section has shown something real, it holds
  * its ground rather than vanishing under a retry the operator just asked for.
  */
-export function ParkedResultsView({
+function ParkedResultsView({
   read,
   onRetryRead,
   onClear,
-  holdsFiles = false,
+  holdsFiles,
 }: {
   read: ParkedResultsRead | undefined;
   onRetryRead: () => void;
@@ -1351,14 +1339,13 @@ export function ParkedResultsView({
    * store failure, which the confirm shows while staying open. */
   onClear: () => Promise<void>;
   /** Whether this window holds a file the clear would drop undownloaded. */
-  holdsFiles?: boolean;
+  holdsFiles: boolean;
 }) {
-  const rows = read?.kind === "parked" ? parkedResultsRows(read.results) : [];
+  const { kept, earlier } = parkedRowPlaces(read);
   const shownBefore = useRef(false);
   const emptyForNow = read === undefined || read.kind === "none";
   if (emptyForNow && !shownBefore.current) return null;
   shownBefore.current = true;
-  const keptRecords = rows.flatMap((row) => keptRecordFiles(row.entry) ?? []);
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Results from earlier runs</h2>
@@ -1390,65 +1377,25 @@ export function ParkedResultsView({
         <Alert color="warn" title="These results cannot be read" mt="sm">
           {UNREADABLE_PARKED_RESULTS_NOTE}
         </Alert>
-      ) : rows.length === 0 ? (
+      ) : kept.length + earlier.length === 0 ? (
         <p className={`${styles.small} ${styles.sub}`}>
           {NO_PARKED_RESULTS_NOTE}
         </p>
       ) : (
-        rows.map((row) => {
-          const parked = row.entry.kind === "results" ? row.entry : undefined;
-          const recordFiles = keptRecordFiles(row.entry);
-          const receipt =
-            "receipt" in row.entry && row.entry.receipt?.kind === "kept"
-              ? row.entry.receipt
-              : undefined;
-          return (
+        <>
+          {kept.length > 0 && (
+            <p className={styles.small}>{KEPT_FILES_ABOVE_NOTE}</p>
+          )}
+          {earlier.map((row) => (
             <div key={row.runAt} className={styles.dlRow}>
               <p className={styles.dlLabel}>{row.when}</p>
               <p>{row.summary}</p>
-              {parked !== undefined && (
-                <Button
-                  variant="light"
-                  mt="xs"
-                  onClick={() => downloadBlob(parked.fileName, parked.csv)}
-                >
-                  Download result
-                </Button>
-              )}
-              {recordFiles !== undefined && (
-                <KeptRecordDownloads files={recordFiles} />
-              )}
-              {receipt !== undefined && (
-                <Button
-                  variant="light"
-                  mt="xs"
-                  onClick={() =>
-                    downloadBlob(receipt.fileName, receipt.receipt)
-                  }
-                >
-                  Download signed receipt
-                </Button>
-              )}
               <p className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
-                {parked !== undefined ||
-                recordFiles !== undefined ||
-                receipt !== undefined
-                  ? `Kept until ${row.until}.`
-                  : `Recorded here until ${row.until}.`}
+                Recorded here until {row.until}.
               </p>
             </div>
-          );
-        })
-      )}
-      {keptRecords.length > 0 && (
-        <RecordPurposeNote
-          describeContents={keptRecords.some(
-            (files) => files.terms === undefined,
-          )}
-        />
-      )}
-      {keptRecords.some((files) => files.terms !== undefined) && (
-        <p className={styles.small}>{KEPT_TERMS_FILE_NOTE}</p>
+          ))}
+        </>
       )}
       {/* Offered for anything this exchange has here, including a value this
           build cannot read -- the delete needs no parse, and it is the only way
@@ -1460,39 +1407,6 @@ export function ParkedResultsView({
       )}
     </div>
   );
-}
-
-/** The files of a run's record kept in this browser, under the labels a
- * completed run offers them by. */
-function KeptRecordDownloads({ files }: { files: KeptRecordFiles }) {
-  return [
-    {
-      label:
-        files.terms === undefined
-          ? RECORD_DOWNLOAD_LABEL
-          : KEPT_EARLIER_RECORD_LABEL,
-      file: files.record,
-    },
-    {
-      label: `${KEYS_DOWNLOAD_LABEL} (${KEYS_DOWNLOAD_CAVEAT})`,
-      file: files.keys,
-    },
-    ...(files.terms === undefined
-      ? []
-      : [{ label: KEPT_TERMS_FILE_LABEL, file: files.terms }]),
-  ].map(({ label, file }) => (
-    <Button
-      key={file.fileName}
-      className={styles.wrapLabel}
-      variant="light"
-      mt="xs"
-      onClick={() =>
-        triggerBlobDownload(file.fileName, file.content, "application/json")
-      }
-    >
-      {label}
-    </Button>
-  ));
 }
 
 /**

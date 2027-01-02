@@ -525,6 +525,42 @@ export const CLEAR_PARKED_RESULTS_NOTE =
  * downloaded. */
 export const CLEAR_HELD_FILES_NOTE = "Files not yet downloaded go too.";
 
+/** The signed receipt this entry holds, where it holds one. */
+export function keptReceipt(
+  entry: ParkedResultsEntry,
+): Extract<RunReceiptDelivery, { kind: "kept" }> | undefined {
+  return "receipt" in entry && entry.receipt?.kind === "kept"
+    ? entry.receipt
+    : undefined;
+}
+
+/** Whether the entry holds a file to download. */
+function holdsFile(entry: ParkedResultsEntry): boolean {
+  return (
+    entry.kind === "results" ||
+    keptRecordFiles(entry) !== undefined ||
+    keptReceipt(entry) !== undefined
+  );
+}
+
+/** The rows of `read` by where the exchange's page shows them: those with a file
+ * to download at its top, the rest in the section of earlier runs. */
+export function parkedRowPlaces(read: ParkedResultsRead | undefined): {
+  kept: ReadonlyArray<ParkedResultsRow>;
+  earlier: ReadonlyArray<ParkedResultsRow>;
+} {
+  const rows = read?.kind === "parked" ? parkedResultsRows(read.results) : [];
+  return {
+    kept: rows.filter(({ entry }) => holdsFile(entry)),
+    earlier: rows.filter(({ entry }) => !holdsFile(entry)),
+  };
+}
+
+/** What the section of earlier runs says of the runs shown at the top. */
+export const KEPT_FILES_ABOVE_NOTE =
+  'Download the files kept here under "Files from your runs" at the top of ' +
+  "this page.";
+
 /**
  * The parked runs as rows, newest run first -- the order a returning operator
  * reads, where the most recent run is the one they came for.

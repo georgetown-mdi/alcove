@@ -50,8 +50,22 @@ then save the settings.
 
 ### The exchange's page
 
-The page opens on **Run exchange**, the run schedule, the run history, and any
-results kept from earlier runs. The settings below them stay closed until you
+What needs you comes first on the page, below what it says of the last run:
+
+1. **The shared secret has expired.** The page says so when you open it, in place
+   of **Run exchange** and the choice of a folder or file. If you sent the
+   invitation, it offers **Create a fresh invitation**. If you accepted it, it
+   says what to ask your partner for. A secret that expires while the page is
+   open is reported when you press **Run exchange**.
+2. **Files from your runs.** The files that [a scheduled run kept in this
+   browser](#where-a-scheduled-runs-results-go), then those that only this window
+   holds.
+
+Your list of recurring exchanges also says when a run left results or other
+files here to download.
+
+**Run exchange**, the run schedule, the run history, and what else earlier runs
+left come next. The settings below them stay closed until you
 choose their title, which shows their state beside it: **Configuration**,
 **Change terms**, **Connection settings**, **Local settings**, and **Accounting
 of disclosures**. So does the schedule's form, under **Set up a schedule** or
@@ -745,8 +759,8 @@ Results kept in the browser:
   site and by anyone who can read the machine's disk
   ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#results-of-a-scheduled-run-at-rest)).
 - **Stay at least 30 days from the run**, and are removed the next time the app
-  reads or writes the store: opening the exchange's page, or a later run that
-  keeps results. There is no timer, so an exchange nobody opens and that never
+  reads or writes the store: opening your list of recurring exchanges or the
+  exchange's page, or a later run that keeps results. There is no timer, so an exchange nobody opens and that never
   runs again keeps them past 30 days.
 - **Are removed at once** by removing the exchange, or by the page's clear
   control, which removes the kept results, any kept record files, and
@@ -803,8 +817,8 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
 - **Where this browser keeps the two files.** Where the folder did not take both
   files of a completed scheduled run, this browser keeps both, whether the results
   are in the folder or here. The exchange's page says where the results are and
-  offers each of the two files to download, for the same 30 days and under the
-  same clear control as kept results. They are in no backup. Protect the keys here
+  offers each of the two files to download under **Files from your runs**, for the
+  same 30 days and under the same clear control as kept results. They are in no backup. Protect the keys here
   too: with your input, they can show which rows matched. The keys are written to
   the folder first, so a folder that refused only the record holds a copy of them
   too.
@@ -2031,8 +2045,8 @@ waiting in this window, it says to turn off the schedule to stop it.
 ### Expiry is its own state, never routed through attack framing
 
 An expired shared secret (`expires` in the past) is detected **before** any
-connection or handshake, so it shows as its own benign state with a plain
-re-invite message, like the command line's expired-token error, and never as a
+connection or handshake, and when you open the exchange's page, so it shows as
+its own benign state with a plain re-invite message, like the command line's expired-token error, and never as a
 possible attack.
 
 The inactivity limit, which expires the shared secret after a number of days

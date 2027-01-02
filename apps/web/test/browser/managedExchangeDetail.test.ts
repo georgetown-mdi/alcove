@@ -48,6 +48,7 @@ import {
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
+import { HeldRunFiles } from "@recurring/HeldRunFiles";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
@@ -102,6 +103,7 @@ import {
   PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
+  parkedRowPlaces,
 } from "@recurring/parkedResultsModel";
 import { PARKED_RESULTS_VERSION, runResultsFileName } from "@psi/parkedResults";
 import {
@@ -212,7 +214,10 @@ function managedDetail({
   host,
   ...props
 }: Partial<Omit<DetailProps, "host">> &
-  Pick<DetailProps, "record"> & { host?: Partial<DetailProps["host"]> }) {
+  Pick<DetailProps, "record"> & {
+    key?: string;
+    host?: Partial<DetailProps["host"]>;
+  }) {
   return createElement(ManagedExchangeDetail, {
     accountingRead: { kind: "none" },
     unfiledDisclosureRead: { kind: "none" },
@@ -300,9 +305,7 @@ describe("managed exchange detail configuration", () => {
     // The terms have a fast re-invite affordance (same terms, new secret), not an
     // edit control over them, and the button is labeled to what it does.
     await expect
-      .element(
-        page.getByRole("button", { name: "Re-invite with the same terms" }),
-      )
+      .element(page.getByRole("button", { name: "Create a fresh invitation" }))
       .toBeInTheDocument();
     // The inviter is told which coordination server the fresh invitation names.
     await expect
@@ -347,9 +350,7 @@ describe("managed exchange detail configuration", () => {
       )
       .toBeInTheDocument();
     expect(
-      page
-        .getByRole("button", { name: "Re-invite with the same terms" })
-        .query(),
+      page.getByRole("button", { name: "Create a fresh invitation" }).query(),
     ).toBeNull();
     expect(
       page
@@ -459,7 +460,7 @@ describe("managed exchange detail configuration", () => {
     render();
 
     const button = page.getByRole("button", {
-      name: "Re-invite with the same terms",
+      name: "Create a fresh invitation",
     });
     await button.click();
 
@@ -3737,8 +3738,9 @@ describe("the results a scheduled run left for this visit", () => {
     };
   };
 
-  /** Render the detail sections over one parked-results read, for an exchange
-   * that has a schedule unless the caller takes it away. */
+  /** Render the files kept of earlier runs and the detail sections over one
+   * parked-results read, as the exchange's page does, for an exchange that has a
+   * schedule unless the caller takes it away. */
   function renderParked(
     parkedResultsRead: ParkedResultsRead | undefined,
     {
@@ -3753,8 +3755,14 @@ describe("the results a scheduled run left for this visit", () => {
       onClearParkedResults?: () => Promise<void>;
     } = {},
   ) {
-    app.render(
+    app.render([
+      createElement(HeldRunFiles, {
+        key: "files",
+        runs: [],
+        kept: parkedRowPlaces(parkedResultsRead).kept,
+      }),
       managedDetail({
+        key: "detail",
         record: record("inviter", {
           ...(schedule ? { schedule: scheduled() } : {}),
           ...(folder !== undefined ? { workingDirectoryHandle: folder } : {}),
@@ -3765,7 +3773,7 @@ describe("the results a scheduled run left for this visit", () => {
           clearParked: onClearParkedResults,
         },
       }),
-    );
+    ]);
   }
 
   function parkedRead(): ParkedResultsRead {
@@ -3838,7 +3846,7 @@ describe("the results a scheduled run left for this visit", () => {
       renderParked(read);
 
       await expect
-        .element(page.getByRole("button", { name: label, exact: true }))
+        .element(page.getByRole("button", { name: `${label}: alcove-record` }))
         .toBeInTheDocument();
       expect(
         document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
