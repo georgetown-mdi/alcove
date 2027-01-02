@@ -1482,7 +1482,13 @@ export function RunWarningsAlert({
           data-testid="run-notices"
         >
           {notices.map((message, index) => (
-            <p key={index} style={{ whiteSpace: "pre-line", margin: 0 }}>
+            <p
+              key={index}
+              style={{
+                whiteSpace: "pre-line",
+                margin: index === 0 ? 0 : "0.5rem 0 0",
+              }}
+            >
               {message}
             </p>
           ))}

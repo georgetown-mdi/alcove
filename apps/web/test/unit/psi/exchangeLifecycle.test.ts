@@ -189,6 +189,12 @@ const STUB_PREPARED = {
   rowCount: 0,
 } satisfies PreparedExchange;
 
+/** What the library raises where the two parties' terms state different dates
+ * (`validateCompatibility`). */
+const DATE_MISMATCH =
+  "date mismatch: yours is 2027-01-02, your partner's is 2026-12-01; one of " +
+  "you may have a stale copy of the linkage terms";
+
 /** What a mocked runExchange resolves with. The withheld-table shape (no
  * association table, no count) is the inert one: the lifecycle hands the result
  * to `generateOutput`, which every test here replaces. */
@@ -683,6 +689,29 @@ describe("runExchangeLifecycle", () => {
 
     expect(onNotice.mock.calls).toEqual(offersNotice ? [["the path"]] : []);
     expect(s.onWarning.mock.calls).toEqual(offersNotice ? [] : [["the path"]]);
+  });
+
+  test("terms with different dates are told once, as information", async () => {
+    mockedRunExchange.mockImplementation((_mc, _role, _p, options) => {
+      options.onWarning?.(DATE_MISMATCH);
+      return Promise.resolve(STUB_EXCHANGE_RESULT);
+    });
+    const { mc } = makeFakeMc();
+    mockedOpen.mockResolvedValue(mc);
+    const s = seams();
+    const onNotice = vi.fn();
+
+    await runExchangeLifecycle({
+      acquire: makeResources().acquire,
+      exchangeRole: "initiator",
+      signal: new AbortController().signal,
+      ...s,
+      onNotice,
+    });
+
+    expect(s.onResult).toHaveBeenCalledTimes(1);
+    expect(onNotice.mock.calls).toEqual([[DATE_MISMATCH]]);
+    expect(s.onWarning).not.toHaveBeenCalled();
   });
 
   test("a notice acquire raises after the run is cancelled is dropped", async () => {

@@ -22,6 +22,7 @@ import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   finalMessageUnconfirmedRunNotice,
   partnerCertificateFirstContactRunNotice,
+  termsDifferenceSlot,
 } from "./runWarnings";
 import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
@@ -445,9 +446,10 @@ interface RunExchangeLifecycleOptions<
    * longer describes the run, such as a wait it has come out of. Optional. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange, that the page is connecting again to an SFTP server, or that
+   * the exchange, that the page is connecting again to an SFTP server, that
    * a first signed run took the partner's certificate
-   * ({@link partnerCertificateFirstContactRunNotice}).
+   * ({@link partnerCertificateFirstContactRunNotice}), or that the two
+   * parties' terms have different dates.
    * Optional: an owner that omits it gets the line through {@link onWarning},
    * so it is never dropped. */
   onNotice?: (message: string) => void;
@@ -768,6 +770,7 @@ export async function runExchangeLifecycle<
       // loads its own.
       psiEngineFactory: browserPsiEngineFactory(),
       onStage: emitStage,
+      ...termsDifferenceSlot(emitRunInformation),
       // What the agreed terms resolved to, named for the operator after the
       // terms exchange and before the first round, the earliest point that can
       // name it. The resolved pair goes to the status slot, since it states the

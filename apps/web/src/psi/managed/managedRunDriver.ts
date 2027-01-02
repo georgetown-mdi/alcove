@@ -63,6 +63,7 @@ import {
   partnerCertificatePinnedRunNotice,
   payloadReceiveTakenRunNotice,
   runMayHaveSentNotice,
+  termsDifferenceSlot,
   undeclaredColumnsRunNotice,
 } from "../runWarnings";
 import { buildRunOutputs } from "../runOutputs";
@@ -287,8 +288,9 @@ export interface ManagedRunDriverConfig {
   /** A line about the run that asks nothing of the operator: which path carries
    * the exchange, that the run is connecting again to an SFTP server, the
    * receive list the run filled from the partner's declared columns
-   * ({@link payloadReceiveTakenRunNotice}), or the partner's certificate a first
-   * signed run pinned ({@link partnerCertificatePinnedRunNotice}).
+   * ({@link payloadReceiveTakenRunNotice}), the partner's certificate a first
+   * signed run pinned ({@link partnerCertificatePinnedRunNotice}), or that the
+   * two parties' terms have different dates.
    * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
   /** The partner is online over WebRTC and no connection to it has opened
@@ -751,6 +753,7 @@ export function runManagedExchangeInBrowser(
                 onPartnerMlDsa87NotChecked: () =>
                   emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),
               }),
+              ...termsDifferenceSlot(emitRunInformation),
               // What the agreed terms resolved to, reported here as for every
               // other seat: a re-run is where an unnoticed widening of the match
               // matters most, since the terms are a standing record. The

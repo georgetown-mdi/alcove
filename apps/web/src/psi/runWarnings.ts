@@ -56,6 +56,18 @@ export function withdrawRunWarning<TWarning extends string>(
   return current.filter((warning) => warning !== shown);
 }
 
+/**
+ * The `runExchange` slot for what the two parties' terms differ in without
+ * stopping the run, their dates, forwarded to `onWarning`: a driver passes the
+ * sink its run states information through. Forwarded raw, since the seat behind
+ * that sink escapes the line ({@link appendSanitizedRunWarning}).
+ */
+export function termsDifferenceSlot(onWarning: (message: string) => void): {
+  onWarning: (message: string) => void;
+} {
+  return { onWarning };
+}
+
 /** The notice a browser SFTP run raises as it starts to wait, where it ignored
  * a file of the partner's for its age. The end of that wait has copy of its
  * own (`partnerFileTooOldCopy`, ./managed/managedFailureCopy.ts). */

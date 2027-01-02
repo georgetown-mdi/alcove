@@ -523,6 +523,12 @@ const runExchangeWithFailedRemoval =
     return outcome();
   };
 
+/** What the library raises where the two parties' terms state different dates
+ * (`validateCompatibility`). */
+const DATE_MISMATCH =
+  "date mismatch: yours is 2027-01-02, your partner's is 2026-12-01; one of " +
+  "you may have a stale copy of the linkage terms";
+
 /** The per-run input source; its contents never reach anything unmocked. */
 const SOURCE = {} as unknown as ManagedInputSource;
 
@@ -1461,6 +1467,33 @@ describe("runManagedExchangeInBrowser", () => {
       payloadReceiveTakenRunNotice(["program", "back\\slash"], "finished"),
     ]);
     expect(notices[0]).toContain('"back\\slash"');
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  test("terms with different dates are told once, as information", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedRunExchange.mockImplementationOnce((...args) => {
+      args[3].onWarning?.(DATE_MISMATCH);
+      return Promise.resolve(
+        minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+        }),
+      );
+    });
+    const onWarning = vi.fn();
+    const onNotice = vi.fn();
+
+    await runDriver(
+      new AbortController().signal,
+      onWarning,
+      undefined,
+      undefined,
+      onNotice,
+    );
+
+    expect(onNotice.mock.calls).toEqual([[DATE_MISMATCH]]);
     expect(onWarning).not.toHaveBeenCalled();
   });
 

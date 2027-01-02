@@ -43,7 +43,7 @@ Only the fields marked "`@`-file recommended" in their descriptions, together wi
 
 ## Linkage terms
 
-Linkage terms are verified by both parties at the start of every exchange. After authentication, both parties swap their terms; if any fields are inconsistent, the exchange is cancelled. Fields marked as "soft" (only `date`) produce a warning rather than an error, and the exchange continues: neither party's `date` is rewritten and no updated terms are written. Each exchange record holds both parties' terms as each sent them, so it records both dates.
+Linkage terms are verified by both parties at the start of every exchange. After authentication, both parties swap their terms; if any fields are inconsistent, the exchange is cancelled. A difference in a field marked as "soft" (only `date`) is stated as information rather than refused, and the exchange continues: neither party's `date` is rewritten and no updated terms are written. Each exchange record holds both parties' terms as each sent them, so it records both dates.
 
 The document's four free-text fields - [`identity`](#linkage_termsidentity), the legal agreement's [`purpose`](#linkage_termslegal_agreement), a payload column's [`description`](#linkage_termspayload), and each [constraint `exclude`](#constraints) value - are single-line values capped at 1024 characters, and none may contain a control character: a NUL, an ESC, a tab, or a line break is refused when the terms are read, whichever side authored them. Letters outside ASCII are untouched.
 
@@ -148,7 +148,7 @@ linkage_terms:
 *Required:* yes  
 *Consistency:* soft
 
-Date these linkage terms were last modified. A mismatch produces a warning indicating that one party may have a stale copy.
+Date these linkage terms were last modified. A mismatch does not stop a run. Every run until the dates agree says that one party may have a stale copy: the command line in its log, the web app and the console as information on the run's page, and a scheduled web run in the diagnostic log.
 
 ### `linkage_terms.algorithm`
 
@@ -2565,7 +2565,7 @@ Each field of the example, and where its reference entry is:
 | `connection.role` | `inviter`: this party's side, written by the export. The partner's configuration has `acceptor`. | [`connection.role`](#connectionrole) |
 | `connection.options` (commented out) | The two timeouts at their WebRTC defaults, for you to uncomment and change. | [`connection.options`](#connectionoptions) |
 | `linkage_terms.identity` | This party's self-asserted name, shown to the partner and written into both exchange records. | [`linkage_terms.identity`](#linkage_termsidentity) |
-| `linkage_terms.date` | The day the terms were made. A different date on the partner's side only warns. | [`linkage_terms.date`](#linkage_termsdate) |
+| `linkage_terms.date` | The day the terms were made. A different date on the partner's side does not stop a run; the run states both. | [`linkage_terms.date`](#linkage_termsdate) |
 | `linkage_terms.algorithm` | `psi`: the matched records are revealed, not only how many there are. | [`linkage_terms.algorithm`](#linkage_termsalgorithm) |
 | `linkage_terms.linkage_strategy` | `cascade`: the keys run one at a time, in the order listed. | [`linkage_terms.linkage_strategy`](#linkage_termslinkage_strategy) |
 | `linkage_terms.output` | Both parties receive the result. | [`linkage_terms.output`](#linkage_termsoutput) |
