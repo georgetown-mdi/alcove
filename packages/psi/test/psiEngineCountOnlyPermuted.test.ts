@@ -32,6 +32,12 @@ import {
   fixedKeyPsiLibrary,
   psiTestKey,
 } from "../src/testing/fixedKeyPsiLibrary.ts";
+import {
+  engineError,
+  failingPsiLibrary,
+  LOCAL_ENGINE_FAULTS,
+  stoppedEncryptionMessage,
+} from "./failingPsiLibrary.ts";
 import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
   curveRightHandSide,
@@ -833,6 +839,67 @@ describe("the count-only-permuted engine refuses", () => {
         sender.dispose();
         probe.dispose();
       }
+    },
+  );
+
+  describe.each(refusingEngines)(
+    "a count, or a later round, after the engine failed on this computer, %s",
+    (_name, create) => {
+      test.for(
+        LOCAL_ENGINE_FAULTS.flatMap(([name, code, engineStopped]) =>
+          (["addSetupPiece", "matchResponsePiece"] as const).map(
+            (step) => [step, name, code, engineStopped] as const,
+          ),
+        ),
+      )(
+        "in %s with %s, as this party's own fault",
+        async ([step, , code, engineStopped]) => {
+          const sender = create(wasm, "starter");
+          const probe = create(wasm, "joiner");
+          const failure = engineError(code, engineStopped);
+          const receiver = create(
+            failingPsiLibrary(wasm, step, failure),
+            "joiner",
+          );
+          try {
+            const frames = await runRound(sender, probe, 0);
+            const round = async (): Promise<void> => {
+              await receiver.receiveServerSetup(frames.setup);
+              await receiver.receiveIndexTable(frames.indexTable);
+              await receiver.createClientRequest(frames.receiverValues);
+              await receiver.matchPermutedRound(frames.response);
+            };
+            await expect(round()).rejects.toMatchObject({
+              message: stoppedEncryptionMessage(failure.message),
+              cause: failure,
+            });
+            for (const later of [
+              () => receiver.receiveServerSetupPiece(frames.setup),
+              () => receiver.finishPermutedCount(),
+            ]) {
+              const refused = later();
+              await expect(refused).rejects.toBeInstanceOf(
+                InternalConsistencyError,
+              );
+              await expect(refused).rejects.toThrow(
+                /after a count-only round failed/,
+              );
+            }
+          } finally {
+            sender.dispose();
+            probe.dispose();
+            // An engine that stopped refuses its cleanup with the same fault.
+            try {
+              receiver.dispose();
+            } catch (error) {
+              expect(engineStopped).toBe(true);
+              expect(error).toMatchObject({
+                message: stoppedEncryptionMessage(failure.message),
+              });
+            }
+          }
+        },
+      );
     },
   );
 

@@ -37,6 +37,12 @@ import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import { fanOutFreeBounds } from "../src/testing/singlePassBounds.ts";
 import { classifyFailure } from "@alcove/connection/failureClass";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  engineError,
+  failingPsiLibrary,
+  LOCAL_ENGINE_FAULTS,
+  stoppedEncryptionMessage,
+} from "./failingPsiLibrary.ts";
 import { repeatedSetupElement } from "./psiChunkIdentity.ts";
 
 const psiLibrary = await PSI();
@@ -298,6 +304,65 @@ test("a library failure stays recognizable after the worker round trip", async (
     "response element 0 is not a canonical compressed P-384 point",
   );
 });
+
+test.each(LOCAL_ENGINE_FAULTS)(
+  "%s in the worker ends the run as a fault on this computer, not as the partner's frame failing to decode",
+  async (_name, code, engineStopped) => {
+    const failure = engineError(
+      code,
+      engineStopped,
+      "could not allocate the setup",
+    );
+    const participant = joinerOver(
+      inProcessWorkerEngine(
+        "joiner",
+        "receiver",
+        {},
+        failingPsiLibrary(psiLibrary, "sealSetup", failure),
+      ),
+    );
+    const [setup, response] = joinerMatchFrames();
+    await participant.createClientRequest([]);
+
+    const raised = await rejection(
+      participant.computeValueMatches(setup, response),
+    );
+
+    const sentence = stoppedEncryptionMessage("could not allocate the setup");
+    expect(raised?.message).toBe(sentence);
+    expect(raised).not.toBeInstanceOf(ConnectionError);
+    expect(isPsiLibraryFailure(raised)).toBe(false);
+    expect(classifyFailure(raised)).toBe("unavailable");
+    expect(sanitizeErrorForDisplay(raised)).toBe(sentence);
+  },
+);
+
+test.each(
+  (["allocateBytes", "maskValues", "sortPoints"] as const).flatMap((call) =>
+    LOCAL_ENGINE_FAULTS.map(
+      ([name, code, engineStopped]) =>
+        [name, call, code, engineStopped] as const,
+    ),
+  ),
+)(
+  "%s in the worker's %s over this party's own values reaches the host as the one sentence",
+  async (_name, call, code, engineStopped) => {
+    const failure = engineError(code, engineStopped);
+    const engine = inProcessWorkerEngine(
+      "starter",
+      "sender",
+      {},
+      failingPsiLibrary(psiLibrary, call, failure),
+    );
+
+    const raised = await rejection(engine.createServerSetup(["a", "b"]));
+
+    const sentence = stoppedEncryptionMessage(failure.message);
+    expect(raised?.message).toBe(sentence);
+    expect(isPsiLibraryFailure(raised)).toBe(false);
+    expect(sanitizeErrorForDisplay(raised)).toBe(sentence);
+  },
+);
 
 describe("an engine failure keeps the engine's own status message", () => {
   // A request element that is no curve point passes every check this side runs
