@@ -860,6 +860,7 @@ export async function linkViaSinglePassPSI(
           stackedDistinctValueIndices,
           numLinkageKeys,
           numSenderRecords,
+          senderSlotBound,
         );
 
   // Collect the request-masking transients before the match masking.
@@ -877,9 +878,9 @@ export async function linkViaSinglePassPSI(
     );
   // Keyed by the SENDER's value id, because the resolution sweep walks the
   // sender's rows in ascending order (see replaySinglePassCascade). The pairing is
-  // a bijection over the matched values -- each party's values are distinct, and
-  // two of them pair only when their plaintexts are equal -- so either direction
-  // gives the same information.
+  // one to one when the sender follows the protocol -- each party's values are
+  // distinct, and two of them pair only when their plaintexts are equal -- so
+  // either direction gives the same information. Nothing here checks that.
   const senderToReceiverDistinctValue = MatchedValues.of(
     senderDistinctValueIds,
     receiverDistinctValueIds,
