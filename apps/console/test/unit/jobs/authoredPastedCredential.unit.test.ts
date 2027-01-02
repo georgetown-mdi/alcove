@@ -6,15 +6,34 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { AuthoredResources } from "@jobs/authoredResources";
+import { JobManager } from "@jobs/jobManager";
 import { setupSftpCredentialScratchDir } from "@jobs/sftpScratch";
 
-import { TEST_HOST_KEY_FINGERPRINT } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  TEST_HOST_KEY_FINGERPRINT,
+  inviteInputDir,
+  inviteStubEnv,
+  sftpInvitationRequest,
+} from "../../utils/jobFixtures";
 
 const { scratchDir, cleanup } = trackScratchDirs();
 
 let dataRoot: string;
 let scratch: string;
 let resources: AuthoredResources;
+
+/** Resources over `dataRoot` whose pasted credentials are in `folder`. */
+function resourcesOver(folder: string): AuthoredResources {
+  return new AuthoredResources(
+    { dataRoot, jobSecretsDir: undefined, credentialScratchDir: folder },
+    {
+      rendezvousLegs: () => [],
+      openedDocument: () => undefined,
+      shutdownCompleted: () => false,
+    },
+  );
+}
 
 beforeEach(() => {
   const base = scratchDir("authored-pasted");
@@ -25,28 +44,26 @@ beforeEach(() => {
     dataRoot,
     [],
   );
-  resources = new AuthoredResources(
-    { dataRoot, jobSecretsDir: undefined, credentialScratchDir: scratch },
-    {
-      rendezvousLegs: () => [],
-      openedDocument: () => undefined,
-      shutdownCompleted: () => false,
-    },
-  );
+  resources = resourcesOver(scratch);
 });
 
 afterEach(cleanup);
 
-/** Save a connection signing in with `credential`. */
-function save(credential: Record<string, unknown>, rest = {}): void {
-  resources.authorSftpServer({
+/** The body of a connection signing in with `credential`. */
+function connection(credential: Record<string, unknown>, rest = {}) {
+  return {
     host: "sftp.example.org",
     username: "linkage",
     path: "/exchange",
     hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
     credential: { credType: "password", ...credential },
     ...rest,
-  });
+  };
+}
+
+/** Save a connection signing in with `credential`. */
+function save(credential: Record<string, unknown>, rest = {}): void {
+  resources.authorSftpServer(connection(credential, rest));
 }
 
 /** Save a connection with a pasted password, and answer the file it is in. */
@@ -85,6 +102,82 @@ describe("a connection naming a credential pasted earlier by its path", () => {
     save({ kind: "ref", ref: `@${path.join(link, path.basename(pasted))}` });
     expect(fs.existsSync(pasted)).toBe(true);
     expect(resources.authoredMaterializedCredentialPaths).toEqual([pasted]);
+  });
+
+  test.each([
+    [
+      "a file link",
+      (pasted: string) => {
+        const link = path.join(scratch, "linked");
+        fs.symlinkSync(pasted, link);
+        return link;
+      },
+    ],
+    [
+      "a directory link",
+      (pasted: string) => {
+        const link = path.join(scratch, "linked");
+        fs.symlinkSync(scratch, link);
+        return path.join(link, path.basename(pasted));
+      },
+    ],
+  ])(
+    "keeps the file where %s inside the scratch folder leads to it",
+    (_label, through) => {
+      const pasted = paste();
+      save({ kind: "ref", ref: `@${through(pasted)}` });
+      expect(fs.readFileSync(pasted, "utf8")).toBe("pasted-secret");
+      expect(fs.readdirSync(scratch)).toEqual([path.basename(pasted)]);
+      expect(resources.authoredMaterializedCredentialPaths).toEqual([pasted]);
+    },
+  );
+
+  test("a mint writes nothing beside a file outside that a directory link inside the scratch folder leads to", async () => {
+    const outside = scratchDir("outside");
+    fs.writeFileSync(path.join(outside, "key"), "operator-secret\n");
+    // In a directory no console made, which a sweep leaves alone.
+    fs.mkdirSync(path.join(scratch, "keys"));
+    const link = path.join(scratch, "keys", "link");
+    fs.symlinkSync(outside, link);
+    const manager = new JobManager({
+      dataRoot,
+      jobInputDir: inviteInputDir(scratchDir),
+      binaryPath: STUB_CLI_PATH,
+      childEnv: await inviteStubEnv(),
+      credentialScratchDir: scratch,
+    });
+    try {
+      manager.authorSftpServer(
+        connection({ kind: "ref", ref: `@${path.join(link, "key")}` }),
+      );
+      await manager.mintInvitation(sftpInvitationRequest());
+      expect(fs.readdirSync(outside)).toEqual(["key"]);
+    } finally {
+      await manager.shutdown();
+    }
+  });
+
+  test.each([
+    ["a file that is not there", () => {}],
+    [
+      "a link to nothing",
+      (file: string) => {
+        fs.symlinkSync(path.join(dataRoot, "nowhere"), file);
+      },
+    ],
+  ])("takes %s in the scratch folder as written", (_label, make) => {
+    // The scratch folder reached through a link, so the written path is not
+    // under the folder's real path.
+    const linked = path.join(path.dirname(scratch), "linked");
+    fs.symlinkSync(scratch, linked);
+    make(path.join(scratch, "gone"));
+    const written = path.join(linked, "gone");
+    expect(
+      resourcesOver(linked).namedPastedCredentials(
+        { password: `@${written}` },
+        dataRoot,
+      ),
+    ).toEqual([written]);
   });
 
   test("a refused save deletes neither the file nor the hold on it", () => {

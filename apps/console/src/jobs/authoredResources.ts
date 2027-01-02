@@ -473,8 +473,10 @@ export class AuthoredResources {
 
   /** The files that the credential `@path`s among `credentials` name, opened
    * from `referenceBase` ({@link credentialReferencePath}), that are in the
-   * pasted-credential scratch directory, links followed, each under its field
-   * and by its path there, which is the one the sweep compares. */
+   * pasted-credential scratch directory, each under its field. A file counts
+   * by where it really is, links followed, and is given by the path there that
+   * the sweep compares. A path written under the directory that leads to no
+   * file is given as written. */
   pastedCredentialFiles(
     credentials: Partial<Record<CredentialFileField, string>>,
     referenceBase: string,
@@ -488,10 +490,6 @@ export class AuthoredResources {
         referenceBase,
       );
       if (filePath === undefined) continue;
-      if (isPathWithin(scratchDir, filePath, "strictly-under")) {
-        files[field] = filePath;
-        continue;
-      }
       const realScratchDir = realpathOrResolved(scratchDir);
       const realPath = realpathOrResolved(filePath);
       if (isPathWithin(realScratchDir, realPath, "strictly-under"))
@@ -499,6 +497,11 @@ export class AuthoredResources {
           scratchDir,
           path.relative(realScratchDir, realPath),
         );
+      else if (
+        !fs.existsSync(filePath) &&
+        isPathWithin(scratchDir, filePath, "strictly-under")
+      )
+        files[field] = filePath;
     }
     return files;
   }
