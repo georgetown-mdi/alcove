@@ -76,8 +76,27 @@ export interface StaticHostOptions {
   /** The `_headers` file in force in place of the output's, read on each
    * request, so a test can redeploy by returning another. */
   readonly headersFile?: () => string;
+  /** The output served in place of the one the host was started with, read on
+   * each request, so a test can redeploy by returning another. Its `_headers`
+   * is not read: pass `headersFile` beside it. */
+  readonly directory?: () => string;
   /** Called with the path of each request the host answers with a file. */
   readonly onRequest?: (pathname: string) => void;
+  /** Refuse a request whose headers are larger than the edge takes. */
+  readonly oversizedRequests?: OversizedRequests;
+}
+
+/** The largest request headers, in bytes, a host with `oversizedRequests`
+ * answers: Cloudflare's documented limit. */
+export const REQUEST_HEADERS_LIMIT = 128 * 1024;
+
+/** What a host does with a request over {@link REQUEST_HEADERS_LIMIT}. */
+export interface OversizedRequests {
+  /** `close` ends the connection with no answer, as the deployed edge does;
+   * `431` answers with that status. Read on each request. */
+  readonly refusal: () => "close" | "431";
+  /** Called with the path of each request refused. */
+  readonly onRefused: (pathname: string) => void;
 }
 
 /** A served text with headers of its own, over those the host would send. */
@@ -175,18 +194,18 @@ export async function startStaticHost(
   outputDirectory: string,
   options: StaticHostOptions = {},
 ): Promise<StaticHost> {
-  const root = resolve(outputDirectory);
-  if (!isFile(join(root, "index.html")))
-    throw new Error(`${root} has no index.html to serve`);
+  const startedWith = resolve(outputDirectory);
+  if (!isFile(join(startedWith, "index.html")))
+    throw new Error(`${startedWith} has no index.html to serve`);
   const catchAll = CATCH_ALL_FILES.filter((name) =>
-    existsSync(join(root, name)),
+    existsSync(join(startedWith, name)),
   );
   if (catchAll.length > 0)
     throw new Error(
-      `${root} holds ${catchAll.join(" and ")}, which make Cloudflare Pages ` +
+      `${startedWith} holds ${catchAll.join(" and ")}, which make Cloudflare Pages ` +
         "rewrite unmatched paths instead of serving index.html",
     );
-  const headersPath = join(root, "_headers");
+  const headersPath = join(startedWith, "_headers");
   const rules: Array<HeaderRule> = existsSync(headersPath)
     ? parseHeadersFile(readFileSync(headersPath, "utf8"))
     : [];
@@ -194,9 +213,26 @@ export async function startStaticHost(
   const cspReports: Array<string> = [];
   const collectCspReports = options.collectCspReports === true;
 
-  const server = createServer((request, response) => {
+  const { oversizedRequests } = options;
+  // Node's own limit, 16 KiB, would otherwise answer first.
+  const serverOptions =
+    oversizedRequests === undefined ? {} : { maxHeaderSize: 4 * 1024 * 1024 };
+  const server = createServer(serverOptions, (request, response) => {
+    const root =
+      options.directory === undefined
+        ? startedWith
+        : resolve(options.directory());
     const pathname = new URL(request.url ?? "/", "http://static.invalid")
       .pathname;
+    if (
+      oversizedRequests !== undefined &&
+      request.rawHeaders.join("").length > REQUEST_HEADERS_LIMIT
+    ) {
+      oversizedRequests.onRefused(pathname);
+      if (oversizedRequests.refusal() === "close") request.socket.destroy();
+      else response.writeHead(431, { Connection: "close" }).end();
+      return;
+    }
     if (
       collectCspReports &&
       request.method === "POST" &&

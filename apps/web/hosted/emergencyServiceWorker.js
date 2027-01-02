@@ -48,7 +48,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   if (new URL(request.url).origin !== self.location.origin) return;
   // Without this the browser's HTTP cache could answer with what a harmful
-  // deploy served: a build file, or a page it gave a long lifetime.
+  // deploy served: a page it gave a long lifetime, or a build file whose name
+  // the deployed build also uses.
   event.respondWith(fetch(request, { cache: "reload" }));
 });
 

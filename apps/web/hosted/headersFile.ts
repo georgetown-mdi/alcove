@@ -9,12 +9,12 @@ export const HASHED_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 /** The `Clear-Site-Data` the host sends while the emergency worker is deployed.
  * `"storage"`, or `"*"` which includes it, would delete saved exchanges. */
-const EMERGENCY_CLEAR_SITE_DATA = '"cache"';
+const EMERGENCY_CLEAR_SITE_DATA = '"cache", "cookies"';
 
 /** The rules of the static host's `_headers` file: the security headers on
  * every path, and a long-lived cache on the hashed assets. With any
  * `emergencyWorkerFiles` (deployedServiceWorker.ts), every path also asks the
- * browser to clear its HTTP cache. */
+ * browser to clear its HTTP cache and its cookies. */
 function hostedHeaderRules(
   emergencyWorkerFiles: ReadonlyArray<string>,
 ): ReadonlyArray<{

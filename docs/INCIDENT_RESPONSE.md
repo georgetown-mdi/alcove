@@ -1,7 +1,7 @@
 ---
 title: "Security Incident Response Runbook"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-30"
+last_reviewed: "2027-01-01"
 ---
 
 # Security incident response runbook
@@ -213,9 +213,12 @@ Do this when a build the pages served may have run a harmful script in users' br
 
 **Put it in place**, after [the pages are rolled back](#stop-or-roll-back-the-pages):
 
-1. In `apps/web/hosted/deployedServiceWorker.ts`, set `EMERGENCY_WORKER_FILES` to `["serviceWorker.js"]`. The build then writes the emergency file as `/serviceWorker.js`, on the site and the demo site alike, and its `_headers` file sends `Clear-Site-Data: "cache"` on every response, which asks a browser to drop its HTTP cache of the site.
+1. In `apps/web/hosted/deployedServiceWorker.ts`, set `EMERGENCY_WORKER_FILES` to `["serviceWorker.js"]`, and `BUILD_FILE_ID` to the output of `openssl rand -hex 8`, made for this deploy. The build then does three things, on the site and the demo site alike, and fails while `BUILD_FILE_ID` is empty:
+   - It writes the emergency file as `/serviceWorker.js`.
+   - It puts the id in the name of every script and style file, so no file a browser stored from another build is used in place of one.
+   - Its `_headers` file sends `Clear-Site-Data: "cache", "cookies"` on every response, which asks a browser to drop its HTTP cache of the site, and its cookies for the site's whole registered domain. The application uses no cookies.
 2. Look in every directory of the harmful build for any other file a page could register as a service worker. The emergency file reaches a browser only at the address its worker was registered from, so add each one's path from the site's root to the same list, such as `"saved/w.js"`.
-3. Merge the change into `staging` in the same pull request as the fix or the revert, and promote `main`. Until the normal service worker is to return, deploy nothing built from a commit without this change: a re-run of an older `pages_deploy.yaml` run puts the normal service worker back.
+3. Merge the change into `staging` in the same pull request as the fix or the revert, and promote `main` without delay: the id is public once the pull request is open, and a script that learns it before the deploy can store files under the new names. Until the normal service worker is to return, deploy nothing built from a commit without this change: a re-run of an older `pages_deploy.yaml` run puts the normal service worker back.
 
 **Confirm it is live**, from a checkout of the deployed commit, for each address the pages answer at. The command prints nothing when the site serves the emergency file. Run it for each file in the list:
 
@@ -223,7 +226,7 @@ Do this when a build the pages served may have run a harmful script in users' br
 curl -fsS https://<site>/serviceWorker.js | diff - apps/web/hosted/emergencyServiceWorker.js
 ```
 
-The site must also send the header. This prints `clear-site-data: "cache"`:
+The site must also send the header. This prints `clear-site-data: "cache", "cookies"`:
 
 ```sh
 curl -fsSI https://<site>/ | grep -i '^clear-site-data'
@@ -231,27 +234,32 @@ curl -fsSI https://<site>/ | grep -i '^clear-site-data'
 
 Then load the site in a browser that has used it before, wait for the page to reload by itself, and check in the developer tools that the site's cache storage is empty.
 
-**Leave it in place for as long as a browser holding the script may stay away.** A browser is cleared only when it loads the application from the site while the emergency service worker is deployed. One that first comes back after the normal service worker has returned runs the script again, and the script copies itself into the new storage. A schedule can be up to 366 days long, so a year covers every scheduled exchange. Until the return, the application works as usual online but does not open without a network, and each load downloads its files again.
+**Leave it in place for as long as a browser holding the script may stay away.** A browser is cleared only when it loads the application from the site while the emergency service worker is deployed. One that first comes back after the normal service worker has returned can still run the script: from its stored files while the site does not answer, in a tab left open, or from a page the harmful deploy gave a lifetime. In a tab left open, the script can also copy itself into the new storage. A schedule can be up to 366 days long, so a year covers every scheduled exchange. Until the return, the application works as usual online but does not open without a network, and each load downloads its files again.
 
 **Return to the normal service worker** in one pull request into `staging`, then promote `main`:
 
 1. Take `"serviceWorker.js"` out of `EMERGENCY_WORKER_FILES`. Leave any other file in it, for browsers that have not come back yet. The site goes on sending the header while the list has any file.
-2. In `apps/web/public/serviceWorker.js`, change `CACHE_VERSION` to a value that has never been used and cannot be guessed, such as `v3-` followed by the output of `openssl rand -hex 8`. Storage names are built from it. A copy of the script written under the old names could otherwise be served again, and one written ahead of time under a name like `v3` could be too.
-3. Change `PINNED_CACHE_VERSION` in `apps/web/test/unit/serviceWorkerCacheVersionPin.test.ts` to the same value. The spec paragraph that test points at already covers this change. In a browser that never ran the emergency service worker, the returned one deletes the old build's stored files when it takes over, and a window still open on that build may fail to load a screen it has not opened yet until it is reloaded.
-4. After the deploy, compare the served file with `apps/web/public/serviceWorker.js` as above. Once the list is empty, check that the header command above prints nothing. Load the site twice, closing every tab of it in between, then check that it opens with the network off.
+2. Give `BUILD_FILE_ID` a new value, made the same way. Do not reuse the emergency build's, which a script in a tab left open can have read, and do not set it to `""`: a browser can keep a harmful file for a year under the name an earlier build gave it, and a build that uses the name again would run it. The value is public once the pull request is open, so promote without delay here too. Then leave it in place, also when the list is emptied later. The build's files have it in their names until the next incident gives another.
+3. In `apps/web/public/serviceWorker.js`, change `CACHE_VERSION` to a value that has never been used and cannot be guessed, such as `v3-` followed by the output of `openssl rand -hex 8`. Storage names are built from it. A copy of the script written under the old names could otherwise be served again, and one written ahead of time under a name like `v3` could be too.
+4. Change `PINNED_CACHE_VERSION` in `apps/web/test/unit/serviceWorkerCacheVersionPin.test.ts` to the same value. The spec paragraph that test points at already covers this change. In a browser that never ran the emergency service worker, the returned one deletes the old build's stored files when it takes over, and a window still open on that build may fail to load a screen it has not opened yet until it is reloaded.
+5. After the deploy, compare the served file with `apps/web/public/serviceWorker.js` as above. Once the list is empty, check that the header command above prints nothing. Load the site twice, closing every tab of it in between, then check that it opens with the network off.
 
-**What it does not end**, for the advisory and for anyone who reports the script again:
+**What it does not end**, for the advisory and for anyone who reports the script again. Ask users to close every tab and window of the site, unfamiliar ones included, before they open it again:
 
+- A script in a tab that is still open when the emergency build is deployed. It can read the new page and store itself under the new file names, and it then runs in tabs opened later too, also after that tab is closed. If the script is reported again, put a new `BUILD_FILE_ID` in place and deploy again. In a browser with every tab closed by then, that ended it in Chromium.
+- A script in a browser that gets no answer from the site. The application then opens from the files the browser stored, and the script runs from them, until the site answers a request.
+  - An offline browser gets an answer once its network is back.
+  - A browser's requests can also fail because of how the harmful script left it. That lasts for as long as the browser is left that way, not only until the network is back, and no redeploy reaches it. What ends it is the user closing every tab and window of the site and then clearing the browser's data for the site and its whole domain. In Chromium that ended it, and clearing the data with a tab still open did not always. It also deletes the user's saved exchanges, so ask it only of a user who reports the script again after the emergency build is live and every tab was closed, and not of everyone.
 - A page that does not reload, because its user chose to stay at the browser's leave-page prompt or because the script registered the service worker again for that page's address. The script runs there until the page is closed.
 - A window the script opened on a blank page or on content of its own (an `about:blank` or `blob:` address). The emergency service worker cannot reach it, and a script file running there goes on, and can write to storage, until the window is closed.
 - For about five minutes, a script that keeps the old service worker busy or that runs in a shared worker. Rarely, on a busy computer, the browser itself holds the emergency service worker back for half a minute or longer.
-- A page the user goes back to, in some browsers. With the emergency service worker and the header, Firefox 162 brought the harmful page back in 1 of 3 runs that went back at once, and in none of 3 that went back once the new page had loaded. The script runs in such a page until its tab is closed. Safari 27.2 and Chromium did not bring the page back; without the header, Safari did. Other browsers and versions, and phones and tablets, are not measured.
+- A page the user goes back to, in some browsers. With the emergency service worker and the header, Firefox 162 brought the harmful page back in 1 of 3 runs that went back at once, and in none of 3 that went back once the new page had loaded. The script runs in such a page until its tab is closed. Safari 27.2 and Chromium did not bring the page back; without the header, Safari did. Firefox and Safari were measured with `"cache"` alone in the header. Other browsers and versions, and phones and tablets, are not measured.
 - A page that loads just as the emergency service worker arrives may not open, and has to be loaded again.
 - A service worker the script registered from another path. It goes on answering that path's pages, also after they are closed, until the emergency file is served there too (step 2).
-- A page or build file the harmful deploy let the browser keep, at an address the fixed build also uses, where the browser did not load it again while the emergency service worker was deployed. It stays in the browser's HTTP cache for as long as that deploy set: a year for a build file, and any time a forged upload chose for a page. Compare the harmful build with the fixed build. Chromium and Firefox 162 dropped such files once a response with the header arrived; Safari 27.2 did not in a test over `http://localhost` (HTTPS is not measured). Other browsers and versions, and phones and tablets, are not measured. When a build file has the same name and different content, or the harmful build's `_headers` file gave pages a lifetime, also ask users of every browser to clear its cached images and files before they open Alcove again, and not its site data, which holds their saved exchanges.
+- A page the harmful deploy gave a lifetime, where the browser did not load it again while the emergency service worker was deployed. It stays in the browser's HTTP cache for as long as that deploy set, any time a forged upload chose, and can run after the return with the build files it names. A build file kept there is not used by the emergency build or the one that follows it, which ask for other names. Chromium and Firefox 162 dropped kept pages and files once a response with the header arrived; Safari 27.2 did not in a test over `http://localhost` (HTTPS is not measured). Other browsers and versions, and phones and tablets, are not measured. When the harmful build's `_headers` file gave pages a lifetime, also ask users of every browser to clear its cached images and files before they open Alcove again, and not its site data, which holds their saved exchanges.
 - A page the harmful deploy gave a lifetime, where the script also removed the service worker. The browser, Chromium included, can open it from its HTTP cache without asking the site, so neither the emergency service worker nor the header arrives, and the script runs at each load until that lifetime ends or the user clears the cached images and files as above.
 
-What each limit was measured with: [app-shell-service-worker.md](notes/app-shell-service-worker.md#the-emergency-worker).
+The file names and the `"cookies"` part of the header are measured in Chromium, and not in Firefox or Safari. What each limit was measured with: [app-shell-service-worker.md](notes/app-shell-service-worker.md#the-emergency-worker).
 
 ### Stop or roll back the relay host
 
@@ -285,7 +293,7 @@ When a harmful script may have run in users' browsers, each of the three asks us
 2. Check each saved exchange: its partner, its connection, and its settings. The script could have changed them.
 3. Set up a new invitation with each partner, and stop using the old one. The script could have read the secret the two of you share.
 
-Do not ask users to clear the site's data: that deletes their saved exchanges.
+Do not ask users to clear the site's data: that deletes their saved exchanges. The one exception is a user whose browser the site cannot reach, as [What it does not end](#clear-stored-files-from-users-browsers) describes.
 
 ### The access each step needs
 

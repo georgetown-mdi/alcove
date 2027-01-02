@@ -8,6 +8,7 @@ import {
   CSP_REPORT_PATH,
   DEFAULT_CACHE_CONTROL,
   NOT_FOUND_CACHE_CONTROL,
+  REQUEST_HEADERS_LIMIT,
   resolveStaticFile,
   startStaticHost,
 } from "../staticHost/server";
@@ -201,6 +202,38 @@ test("serves the _headers file headersFile returns at each request", async () =>
   expect((await get("/")).headers.get("x-test")).toBe("first");
   headers = "/*\n  X-Test: second\n";
   expect((await get("/")).headers.get("x-test")).toBe("second");
+});
+
+test("serves the output directory returns at each request", async () => {
+  write("index.html", "root");
+  write("next/index.html", "next root");
+  let directory = root;
+  host = await startStaticHost(root, { directory: () => directory });
+  expect((await get("/")).body).toBe("root");
+  directory = join(root, "next");
+  expect((await get("/")).body).toBe("next root");
+});
+
+test("refuses a request with headers over the limit, as it is told to", async () => {
+  write("index.html", "root");
+  const refused: Array<string> = [];
+  let refusal: "close" | "431" = "close";
+  host = await startStaticHost(root, {
+    oversizedRequests: {
+      refusal: () => refusal,
+      onRefused: (pathname) => refused.push(pathname),
+    },
+  });
+  const send = (path: string, bytes: number) =>
+    fetch(`${host!.origin}${path}`, { headers: { Cookie: "x".repeat(bytes) } });
+
+  expect((await send("/within", REQUEST_HEADERS_LIMIT - 1024)).status).toBe(
+    200,
+  );
+  await expect(send("/closed", REQUEST_HEADERS_LIMIT)).rejects.toThrow();
+  refusal = "431";
+  expect((await send("/answered", REQUEST_HEADERS_LIMIT)).status).toBe(431);
+  expect(new Set(refused)).toEqual(new Set(["/closed", "/answered"]));
 });
 
 describe("the static host's refusals", () => {

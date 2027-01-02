@@ -26,7 +26,7 @@ The build writes `_headers` (`hosted/headersFile.ts`), the file Cloudflare Pages
 
 - `/*` gets the four security headers, taken from `securityResponseHeaders` in `packages/page-serving/src/securityHeaders.ts`, the value the console server applies in code. The reason for each header: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security).
 - `/assets/*` gets `Cache-Control: public, max-age=31536000, immutable`. Every file a page loads from `/assets/` has a content hash in its name. The rule matches by path, but Pages does not apply its `Cache-Control` to a 404 ([measured on the emulator](#static-host-harness)).
-- While the emergency worker is deployed, `/*` also gets `Clear-Site-Data: "cache"` ([app-shell-service-worker.md](app-shell-service-worker.md#the-clear-site-data-cache-header)).
+- While the emergency worker is deployed, `/*` also gets `Clear-Site-Data: "cache", "cookies"` ([app-shell-service-worker.md](app-shell-service-worker.md#the-clear-site-data-header)).
 
 The service worker neither stores nor serves from its store a response whose content type is not the asset's, and [asks the host again](app-shell-service-worker.md#caching-strategy) when it gets one, whether that is the 404 or a root document a cache has under the file's address.
 
@@ -38,7 +38,7 @@ With `_headers`, the headers reach every response, assets included. `/api/*` on 
 
 ## Which service worker it writes
 
-The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). The integration suites that load the built app are served the normal worker and `_headers` either way, so the deploy gate passes with the emergency ones in the build.
+The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). When `BUILD_FILE_ID` beside it is not empty, every script and style file is named `<name>-<BUILD_FILE_ID>-<hash>`, the worker bundles included. It is empty until a first incident and has a value from then on, and the build fails when it is empty while the list has a file. The integration suites that load the built app are served the normal worker and `_headers` either way, so the deploy gate passes with the emergency ones in the build.
 
 ## Server-only modules
 
@@ -53,6 +53,7 @@ The integration suites serve the build through `test/staticHost/`, which emulate
 - adds the `_headers` rules matching the request path to every response, over Pages' default revalidating `Cache-Control` but not over a 404's `no-store`;
 - sends an `ETag` with every file but a document, and answers 304 to a request naming the current one, as the deployed edge does;
 - refuses to start on an output holding `_redirects` or `404.html` at its root, which change that fallback on Pages, and on `_headers` syntax outside the subset it reads;
+- when a suite asks it to, refuses a request whose headers are too large, by closing the connection with no answer or with status 431;
 - when a suite asks it to collect policy violation reports, which Pages does not do, adds a `report-uri` naming its own report endpoint to each `Content-Security-Policy` it sends and keeps what the browser posts there.
 
 Measured on the Pages emulator (wrangler 4.147.0):
