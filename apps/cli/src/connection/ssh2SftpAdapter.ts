@@ -3309,14 +3309,14 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const { maxBytes } = options;
 
     // Stream into the shared counting sink rather than letting ssh2-sftp-client
-    // buffer the whole transfer. The sink retains only the under-cap prefix
+    // buffer the whole transfer. The sink copies each chunk into one buffer
     // and, the instant the running total crosses the cap, settles its own
     // `result` with the typed terminal error AND fails the write callback so
     // the library aborts and destroys the read stream at the server. A server
     // that under-reports the file's size in its directory listing (and thus
     // slips past the poll loop's pre-get() check) still cannot drive an
-    // unbounded allocation here -- allocation stays bounded to roughly maxBytes
-    // however the transfer ends.
+    // unbounded allocation here -- that buffer is never longer than maxBytes,
+    // whatever the size of the replies and however the transfer ends.
     //
     // The over-cap outcome is owned by the sink, decided at the point of
     // detection; this get()'s own settle only feeds the non-over-cap cases via

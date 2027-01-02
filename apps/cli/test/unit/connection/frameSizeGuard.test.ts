@@ -1,4 +1,6 @@
 import { Readable } from "node:stream";
+import * as v8 from "node:v8";
+import * as vm from "node:vm";
 
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -26,6 +28,15 @@ const CAUSE_SEPARATOR = sanitizeErrorForDisplay(
 
 const linksOf = (err: unknown): string[] =>
   sanitizeErrorForDisplay(err).split(CAUSE_SEPARATOR);
+
+/** What the process holds after repeated full collections. */
+function memoryHeld(): { heap: number; buffers: number } {
+  v8.setFlagsFromString("--expose-gc");
+  const collect = vm.runInNewContext("gc") as () => void;
+  for (let pass = 0; pass < 5; pass++) collect();
+  const { heapUsed, arrayBuffers } = process.memoryUsage();
+  return { heap: heapUsed, buffers: arrayBuffers };
+}
 
 describe("frameSizeExceededError", () => {
   test("is a typed, terminal (UsageError) error", () => {
@@ -148,6 +159,45 @@ describe("createCappedSink", () => {
     expect(message.byteOffset).toBe(0);
     expect(message.buffer.byteLength).toBe(bytes);
     expect(message.buffer).not.toBe(chunk.buffer);
+  });
+
+  test("holds under twice the bytes received, in chunks of one byte each", async () => {
+    const received = 100_000;
+    const maxBytes = 1 << 30;
+    const { sink, result, complete } = createCappedSink("/p/ok.bin", maxBytes);
+    const before = memoryHeld();
+    for (let index = 0; index < received; index++) {
+      // A view of its packet, as the chunks of an SFTP read are.
+      const packet = new Uint8Array(64);
+      packet[9] = index % 251;
+      sink.write(Buffer.from(packet.buffer, 9, 1));
+      // The stream ends each write in a later tick.
+      if (index % 10_000 === 0) await new Promise(setImmediate);
+    }
+    await new Promise(setImmediate);
+    const after = memoryHeld();
+    expect(after.buffers - before.buffers).toBeLessThan(2 * received);
+    expect(after.heap - before.heap).toBeLessThan(2 * received);
+    complete();
+    const message = await result;
+    expect(message.length).toBe(received);
+    expect(message.every((byte, index) => byte === index % 251)).toBe(true);
+    // The cap was not reached, so the bytes move to a buffer of their size.
+    expect(message.buffer.byteLength).toBe(received);
+  });
+
+  test("keeps nothing of a transfer that has failed", async () => {
+    const bytes = 1 << 24;
+    const before = memoryHeld();
+    const { sink, result, fail } = createCappedSink("/p/x.bin", 2 * bytes);
+    sink.write(Buffer.alloc(bytes));
+    const reason = new Error("connection reset");
+    fail(reason);
+    await expect(result).rejects.toBe(reason);
+    sink.write(Buffer.alloc(bytes));
+    await new Promise(setImmediate);
+    expect(memoryHeld().buffers - before.buffers).toBeLessThan(bytes / 2);
+    sink.destroy();
   });
 
   test("rejects with FrameSizeExceededError the instant the cap is crossed", async () => {
