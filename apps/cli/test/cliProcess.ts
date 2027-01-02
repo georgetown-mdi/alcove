@@ -32,6 +32,15 @@ export function slowRecordBuild(delayMs: number): Record<string, string> {
   };
 }
 
+/** The environment of a run whose result file stops taking rows after `bytes`. */
+export function heldResultWrite(bytes: number): Record<string, string> {
+  const preload = pathToFileURL(path.join(here, "heldResultWrite.mjs")).href;
+  return {
+    NODE_OPTIONS: `--import ${preload}`,
+    ALCOVE_TEST_HOLD_RESULT_WRITE_AFTER: String(bytes),
+  };
+}
+
 /** How a run ended, with everything it wrote. */
 export interface FinishedCli {
   exitCode: number | null;
@@ -90,6 +99,9 @@ export interface RunningCli {
  * `eventStream` wires fd 3 to a pipe and reports what the run wrote there.
  * The run then loads tsx in its own process rather than through `tsx/cli`,
  * which runs the entry point in a second process that does not inherit fd 3.
+ *
+ * `stopReadingStdout` reads the first part of stdout and nothing after it, as
+ * a pipe's reader that has stopped does.
  */
 export function startCli(params: {
   args: string[];
@@ -98,8 +110,10 @@ export function startCli(params: {
   stdin?: string;
   timeoutMs: number;
   eventStream?: boolean;
+  stopReadingStdout?: boolean;
 }): RunningCli {
   const { args, cwd, env, stdin, timeoutMs, eventStream = false } = params;
+  const { stopReadingStdout = false } = params;
   const child = spawn(
     process.execPath,
     eventStream
@@ -133,6 +147,7 @@ export function startCli(params: {
 
   child.stdout?.on("data", (data: Buffer) => {
     stdout += data.toString();
+    if (stopReadingStdout) child.stdout?.pause();
     for (const notify of stdoutWaiters.splice(0)) notify();
   });
   child.stderr?.on("data", (data: Buffer) => {

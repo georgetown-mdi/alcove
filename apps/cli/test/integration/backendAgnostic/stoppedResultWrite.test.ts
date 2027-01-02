@@ -1,0 +1,271 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
+import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
+
+import { saveConfig } from "../../../src/config";
+import { saveKeyFile } from "../../../src/keyFile";
+import { describeCliRun, heldResultWrite, startCli } from "../../cliProcess";
+import { waitFor } from "../../support";
+import type { FinishedCli, RunningCli } from "../../cliProcess";
+
+/**
+ * Two real `alcove` processes complete an exchange, and one of them gets a real
+ * signal while it writes its result: to a folder that stops taking rows
+ * part-way, or to a pipe whose reader stops.
+ */
+
+const RUN_BUDGET_MS = 60_000;
+const CASE_TIMEOUT_MS = 120_000;
+/** A stopped run exits by then, whatever its result is waiting for. */
+const STOPPED_WITHIN_MS = 15_000;
+const SECRET = "A".repeat(43);
+const FIELDS = ["ssn", "last_name", "first_name", "date_of_birth", "note"];
+// The result is about 2 MB, past what a pipe and a stream hold between them.
+const NOTE = "n".repeat(1_000);
+const ROWS = Array.from({ length: 1_000 }, (_, index) => ({
+  ssn: String(223_450_000 + index),
+  last_name: "SMITH",
+  first_name: "JOHN",
+  date_of_birth: "19900115",
+  note: NOTE,
+}));
+const INPUT_CSV =
+  [FIELDS, ...ROWS.map((row) => Object.values(row))]
+    .map((cells) => cells.join(","))
+    .join("\n") + "\n";
+const COMPLETED = "The exchange completed, but ";
+const AGREE_FIRST = "Do not run it again before you agree that with your";
+
+type Party = "stopped" | "partner";
+type Destination = "folder" | "pipe";
+
+let work: string;
+const running: RunningCli[] = [];
+
+beforeEach(() => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-stopped-result-"));
+  fs.mkdirSync(path.join(work, "drop"));
+});
+
+afterEach(async () => {
+  await Promise.all(running.splice(0).map((run) => run.kill()));
+  fs.rmSync(work, { recursive: true, force: true });
+});
+
+const home = (party: Party): string => path.join(work, party);
+
+async function saveRecurring(party: Party): Promise<void> {
+  const { linkageTerms, metadata } = prepareForExchange(
+    {},
+    party,
+    ROWS,
+    FIELDS,
+  );
+  const identityFile = path.join(home(party), "signing.json");
+  saveSigningIdentity(identityFile, await generateSigningIdentity(party));
+  saveConfig(path.join(home(party), "alcove.yaml"), {
+    connection: {
+      channel: "filedrop",
+      path: path.join(work, "drop"),
+      options: { pollIntervalMs: 20 },
+    },
+    linkageTerms,
+    metadata: [
+      ...metadata.filter(({ name }) => name !== "note"),
+      { name: "note", type: "other", role: "payload", isPayload: true },
+    ],
+    signing: { mode: "certificate", identityFile },
+  });
+  saveKeyFile(path.join(home(party), ".alcove.key"), { sharedSecret: SECRET });
+}
+
+const RECURRING = ["exchange", "in.csv"];
+const quick = (party: Party): string[] => [
+  pathToFileURL(path.join(work, "drop")).href,
+  "in.csv",
+  `--identity=${party}`,
+  "--polling-frequency=20ms",
+  "--save",
+];
+
+/** Start both parties, and return once the partner has finished and the other
+ * is part-way through writing its result. */
+async function stopPoint(
+  args: (party: Party) => string[],
+  destination: Destination,
+): Promise<RunningCli> {
+  const start = (party: Party): RunningCli => {
+    const toFolder = party === "partner" || destination === "folder";
+    const run = startCli({
+      args: [
+        ...args(party),
+        ...(toFolder ? ["out"] : []),
+        "--event-stream",
+        "--peer-timeout=40s",
+      ],
+      cwd: home(party),
+      timeoutMs: RUN_BUDGET_MS,
+      // The spawned process is then the CLI itself, which the signals reach.
+      eventStream: true,
+      ...(party === "stopped" &&
+        (toFolder
+          ? { env: heldResultWrite(50_000) }
+          : { stopReadingStdout: true })),
+    });
+    running.push(run);
+    return run;
+  };
+  const partner = start("partner");
+  const stopped = start("stopped");
+  const ended = await partner.finished;
+  expect(ended.exitCode, describeCliRun("partner", ended)).toBe(0);
+  if (destination === "pipe") await stopped.firstStdoutLine(20_000);
+  else
+    await waitFor(
+      () =>
+        filesIn("out").some(
+          (name) =>
+            name.includes(".csv.tmp") &&
+            fs.statSync(path.join(home("stopped"), "out", name)).size > 50_000,
+        ),
+      { timeoutMs: 20_000, what: "the part-written result" },
+    );
+  return stopped;
+}
+
+/** The stopped run's files in `folder` of its own. */
+const filesIn = (folder: string): string[] => {
+  const at = path.join(home("stopped"), folder);
+  return fs.existsSync(at) ? fs.readdirSync(at) : [];
+};
+
+const artifacts = (folder: string): string[] =>
+  filesIn(folder)
+    .filter((name) => /^alcove-(record|receipt|results)-/.test(name))
+    .map((name) => name.replace(/-\d{4}.*?Z/, ""))
+    .sort();
+
+const WITH_RECEIPT = [
+  "alcove-receipt.json",
+  "alcove-record.json",
+  "alcove-record.keys.json",
+];
+
+async function endOf(run: RunningCli, code: RegExp): Promise<FinishedCli> {
+  const deadline = new Promise<undefined>((resolve) =>
+    setTimeout(resolve, STOPPED_WITHIN_MS).unref(),
+  );
+  const ended = await Promise.race([run.finished, deadline]);
+  if (ended === undefined)
+    throw new Error(`the run did not stop:\n${run.stderrSoFar()}`);
+  expect(String(ended.exitCode), describeCliRun("stopped", ended)).toMatch(
+    code,
+  );
+  return ended;
+}
+
+const inputs = (): void => {
+  for (const party of ["stopped", "partner"] as const) {
+    fs.mkdirSync(home(party));
+    fs.writeFileSync(path.join(home(party), "in.csv"), INPUT_CSV);
+  }
+};
+
+async function recurringStopPoint(
+  destination: Destination,
+  ...flags: string[]
+): Promise<RunningCli> {
+  inputs();
+  await saveRecurring("stopped");
+  await saveRecurring("partner");
+  return stopPoint(
+    (party) => [...RECURRING, ...(party === "stopped" ? flags : [])],
+    destination,
+  );
+}
+
+test.each([
+  ["SIGINT", "folder", /^130$/],
+  ["SIGTERM", "folder", /^143$/],
+  ["SIGINT", "pipe", /^130$/],
+  ["SIGTERM", "pipe", /^143$/],
+] as const)(
+  "a run stopped by %s as it writes its result to a %s leaves its record, keys and receipt, and no rows",
+  async (signal, destination, code) => {
+    const run = await recurringStopPoint(destination);
+    const folder = destination === "folder" ? "out" : ".";
+    expect(artifacts(folder).filter((name) => !name.includes(".tmp."))).toEqual(
+      WITH_RECEIPT,
+    );
+    run.signal(signal);
+    const ended = await endOf(run, code);
+    expect(artifacts(folder)).toEqual(WITH_RECEIPT);
+    expect(filesIn(folder).filter((name) => name.includes(".tmp."))).toEqual(
+      [],
+    );
+    const record = filesIn(folder).find((name) =>
+      /^alcove-record-[^.]+\.json$/.test(name),
+    );
+    expect(
+      parseExchangeRecord(
+        JSON.parse(
+          fs.readFileSync(path.join(home("stopped"), folder, record!), "utf8"),
+        ),
+      ).outcome,
+    ).toBe("completed");
+    expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
+    expect(ended.stderr).toContain(AGREE_FIRST);
+    expect(ended.stderr).not.toContain("--save");
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "a second signal at once leaves the same",
+  async () => {
+    const run = await recurringStopPoint("folder");
+    run.signal("SIGINT");
+    run.signal("SIGTERM");
+    await endOf(run, /^(130|143)$/);
+    expect(artifacts("out")).toEqual(WITH_RECEIPT);
+    expect(filesIn("out")).toHaveLength(WITH_RECEIPT.length);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "a stopped run that writes no record leaves its receipt and no rows",
+  async () => {
+    const run = await recurringStopPoint("folder", "--no-record");
+    run.signal("SIGINT");
+    await endOf(run, /^130$/);
+    expect(filesIn("out")).toHaveLength(1);
+    expect(artifacts("out")).toEqual(["alcove-receipt.json"]);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test.each(["folder", "pipe"] as const)(
+  "a stopped quick exchange with --save says that it saved no configuration or key (result to a %s)",
+  async (destination) => {
+    inputs();
+    const run = await stopPoint(quick, destination);
+    run.signal("SIGINT");
+    const ended = await endOf(run, /^130$/);
+    expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
+    expect(ended.stderr).toContain(AGREE_FIRST);
+    expect(ended.stderr).toContain("your partner may have saved theirs");
+    for (const name of ["alcove.yaml", ".alcove.key"]) {
+      expect(fs.existsSync(path.join(home("stopped"), name))).toBe(false);
+      expect(fs.existsSync(path.join(home("partner"), name))).toBe(true);
+    }
+  },
+  CASE_TIMEOUT_MS,
+);
