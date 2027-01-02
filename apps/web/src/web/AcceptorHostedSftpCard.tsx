@@ -10,16 +10,13 @@ import styles from "@styles/app.module.css";
 import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
 import { SftpRelaySetting } from "./SftpRelaySetting";
 
-import type {
-  SftpRelayForExchange,
-  SftpRelayRead,
-} from "@psi/transport/sftpRelaySetting";
 import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 
 import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
 } from "@exchange/hostedSftpConnection";
+import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /** What the relay is for, on the accepting side. */
@@ -104,7 +101,7 @@ export function AcceptorHostedSftpCard({
   endpoint,
   account,
   signIn,
-  relay,
+  ownRelay,
   onAccountChange,
   onSignInChange,
   onRelayChange,
@@ -112,7 +109,8 @@ export function AcceptorHostedSftpCard({
   endpoint: SFTPEndpoint;
   account: HostedSftpAccount;
   signIn: SftpSignIn;
-  relay: SftpRelayForExchange;
+  /** This browser's own relay, as the run reads it. */
+  ownRelay: SftpRelayRead;
   onAccountChange: (change: Partial<HostedSftpAccount>) => void;
   onSignInChange: (signIn: SftpSignIn) => void;
   onRelayChange: (setting: SftpRelayRead) => void;
@@ -133,11 +131,12 @@ export function AcceptorHostedSftpCard({
     <Stack gap="md">
       <Stack gap="xs">
         <SftpRelaySetting
+          setting={ownRelay}
           intro={ACCEPTOR_SFTP_RELAY_INTRO}
           invitationRelayUrl={endpoint.relayUrl}
           onChange={onRelayChange}
         />
-        {relay.kind === "own" && endpoint.relayUrl !== undefined && (
+        {ownRelay.kind === "set" && endpoint.relayUrl !== undefined && (
           <Text size="sm" c="dimmed">
             {OWN_RELAY_REPLACES_INVITATIONS}
           </Text>

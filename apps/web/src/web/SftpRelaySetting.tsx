@@ -6,7 +6,6 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   parseSftpRelayUrl,
-  readSftpRelaySetting,
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
@@ -65,27 +64,27 @@ function summaryOf(
  * this site: one line until the user opens it, then the url field with Save.
  * Save refuses a blank url; Remove is the one way to clear the setting.
  * Where none is set and the invitation names a relay, the line names that one.
- * `onChange` gets the setting as it stands after each save or removal.
+ * `setting` is the one the run dials by, held by the caller and never read from
+ * storage here: another tab can change what is stored, and the line names the
+ * relay the run uses. `onChange` gets each save or removal once it is stored.
  */
 export function SftpRelaySetting({
+  setting,
   onChange,
   intro = SFTP_RELAY_INTRO,
   invitationRelayUrl,
-  read = readSftpRelaySetting,
   write = writeSftpRelaySetting,
 }: {
-  onChange?: (setting: SftpRelayRead) => void;
+  setting: SftpRelayRead;
+  onChange: (setting: SftpRelayRead) => void;
   /** What the relay is for, where the SFTP server is not the user's own. */
   intro?: string;
   /** The relay an accepted invitation names, which this setting replaces for
    * this party alone. */
   invitationRelayUrl?: string | undefined;
   /** @internal */
-  read?: () => SftpRelayRead;
-  /** @internal */
   write?: (url: string | undefined) => void;
 }) {
-  const [setting, setSetting] = useState(read);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
@@ -106,9 +105,7 @@ export function SftpRelaySetting({
       );
       return false;
     }
-    const stored = read();
-    setSetting(stored);
-    onChange?.(stored);
+    onChange(url === undefined ? { kind: "none" } : { kind: "set", url });
     return true;
   };
 

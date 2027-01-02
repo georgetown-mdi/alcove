@@ -513,7 +513,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
                     endpoint: hostedSftpEndpoint,
                     account: hostedSftpAccount,
                     signIn: hostedSftp.signIn,
-                    relay: sftpRelay,
+                    ownRelay: hostedSftp.ownRelay,
                     onAccountChange: (change) =>
                       setHostedSftpAccount((account) => ({
                         ...account,

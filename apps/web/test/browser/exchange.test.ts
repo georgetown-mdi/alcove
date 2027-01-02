@@ -5205,6 +5205,11 @@ describe("a hosted SFTP invite run in this tab", () => {
   async function fillHostedSftpCard() {
     writeSftpRelaySetting(RELAY_URL);
     await reachReviewCreate();
+    await fillHostedSftpFields();
+    await openDisclosure(/How files are handled/);
+  }
+
+  async function fillHostedSftpFields() {
     await page.getByLabelText("Over SFTP, in this browser").click();
     await userEvent.fill(
       page.getByLabelText("SFTP server address"),
@@ -5219,8 +5224,41 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
-    await openDisclosure(/How files are handled/);
   }
+
+  test("names in the invitation the relay the page names, where another tab has changed this browser's own since", async () => {
+    writeSftpRelaySetting(RELAY_URL);
+    await reachReviewCreate();
+    writeSftpRelaySetting("wss://relay.lakeside.example.org/sftp");
+    await fillHostedSftpFields();
+    await expect
+      .element(page.getByText(/^SFTP relay: /))
+      .toHaveTextContent(`SFTP relay: ${RELAY_URL}`);
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await page.getByRole("button", { name: "Show full invitation" }).click();
+    const token = await decodeInvitation(
+      (document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement)
+        .value,
+    );
+    expect(token.connectionEndpoint).toMatchObject({ relayUrl: RELAY_URL });
+    expect(await acquireUpToTheOpen(0)).toMatchObject({ relayUrl: RELAY_URL });
+  });
+
+  test("names no relay and creates nothing where another tab has set one since the page opened", async () => {
+    await reachReviewCreate();
+    writeSftpRelaySetting(RELAY_URL);
+    await fillHostedSftpFields();
+    await expect
+      .element(page.getByText("No SFTP relay set."))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Create invitation" }))
+      .toBeDisabled();
+  });
 
   const keep = () => page.getByLabelText("Keep every exchange file");
 

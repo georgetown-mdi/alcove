@@ -103,6 +103,8 @@ export function WebReviewCreateSection({
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
     onSignInChange: (signIn: SftpSignIn) => void;
+    /** This browser's own relay, as Create and the run read it. */
+    ownRelay: SftpRelayRead;
     onRelayChange: (setting: SftpRelayRead) => void;
   };
   /** The browser exchange's Allowed relays, shown in the browser transport
@@ -241,7 +243,10 @@ export function WebReviewCreateSection({
             ) : (
               <Stack gap="md" mt="xs">
                 {!hostedSftp.fixed && (
-                  <SftpRelaySetting onChange={hostedSftp.onRelayChange} />
+                  <SftpRelaySetting
+                    setting={hostedSftp.ownRelay}
+                    onChange={hostedSftp.onRelayChange}
+                  />
                 )}
                 <HostedSftpConnectionFields
                   values={hostedSftp.values}

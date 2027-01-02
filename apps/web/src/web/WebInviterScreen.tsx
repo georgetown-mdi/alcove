@@ -1027,6 +1027,7 @@ export function WebInviterScreen() {
                         ...change,
                       })),
                     onSignInChange: setSftpSignIn,
+                    ownRelay: ownSftpRelay,
                     onRelayChange: setOwnSftpRelay,
                   },
                 }

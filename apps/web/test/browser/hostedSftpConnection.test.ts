@@ -234,12 +234,17 @@ describe("an address pasted into the server field", () => {
 
 describe("this browser's own SFTP relay", () => {
   function renderSetting(onChange?: (setting: SftpRelayRead) => void) {
-    app.render(
-      createElement(
-        SftpRelaySetting,
-        onChange === undefined ? {} : { onChange },
-      ),
-    );
+    function Setting() {
+      const [setting, setSetting] = useState(readSftpRelaySetting);
+      return createElement(SftpRelaySetting, {
+        setting,
+        onChange: (changed) => {
+          setSetting(changed);
+          onChange?.(changed);
+        },
+      });
+    }
+    app.render(createElement(Setting));
   }
 
   test("saves a wss url to this browser, and removes it", async () => {
@@ -320,8 +325,8 @@ describe("this browser's own SFTP relay", () => {
     const changes: Array<SftpRelayRead> = [];
     app.render(
       createElement(SftpRelaySetting, {
+        setting: own,
         onChange: (setting) => changes.push(setting),
-        read: () => own,
         write: () => {
           throw new Error("The operation is insecure.");
         },
