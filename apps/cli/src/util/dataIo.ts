@@ -98,7 +98,7 @@ export function openInputSource(
 
 /**
  * Whether `input` may be a URL, which can hold a password, or a pasted
- * invitation: 200 characters of base64url on end, which no file name has.
+ * invitation: 200 characters of base64url on end, unlikely in a file name.
  */
 function mayHoldSecret(input: string): boolean {
   return (

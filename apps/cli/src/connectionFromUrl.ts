@@ -115,13 +115,12 @@ export function looksLikeUrl(value: string): boolean {
 
 /**
  * True when `value` begins with a scheme {@link looksLikeUrl} takes and does
- * not parse as a URL. False for one holding a `#`, as an accept link does.
+ * not parse as a URL.
  */
 export function isUnreadableServerAddress(value: string | undefined): boolean {
   return (
     value !== undefined &&
     /^(sftp|ssh|ws|wss|file):\//i.test(value) &&
-    !value.includes("#") &&
     !URL.canParse(value)
   );
 }

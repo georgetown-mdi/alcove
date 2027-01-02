@@ -373,7 +373,7 @@ function readExchangeConfig(
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError
-  // naming the reference (exit 64), propagated unwrapped rather than relabeled as
+  // naming the setting (exit 64), propagated unwrapped rather than relabeled as
   // an invalid exchange spec. The literal @path strings validate cleanly as plain
   // string values, so resolving after the parse loses no validation. Scoped to
   // the documented @-file fields under `connection`; a free-text field such as

@@ -204,7 +204,7 @@ export function resolveAtSignArgument(value: string): string {
  *
  * A missing or unreadable referenced file is a {@link UsageError} (exit 64); the
  * caller runs this outside the schema-parse try/catch so the error propagates
- * naming the reference rather than being re-wrapped as an invalid-spec error. The
+ * naming the setting rather than being re-wrapped as an invalid-spec error. The
  * input is not mutated.
  *
  * An SFTP credential field in `replaced` is left unread: a `--server-*` flag
@@ -212,7 +212,7 @@ export function resolveAtSignArgument(value: string): string {
  * it. So is the auth of a `server.provision` block, where `provisionUnread`
  * says the run does not read it.
  * `asWritten` holds each reference as the configuration file writes it, for a
- * refusal to name.
+ * refusal to name where something is at the path.
  */
 export function resolveExchangeSpecRefs(
   spec: ExchangeSpec,
@@ -424,7 +424,7 @@ function resolveHostKeyFingerprintRefs(
  * re-validated against {@link HOST_KEY_FINGERPRINT_REGEX}, because the literal
  * `@path` could not match the SHA256: format so no earlier check saw the real
  * value. A malformed or missing secrets file fails here as a clear
- * {@link UsageError} (exit 64) naming the reference rather than later as a
+ * {@link UsageError} (exit 64) naming the setting rather than later as a
  * confusing host-key "mismatch" at connect time. Shared by the config-load
  * resolver above and the `--server-host-key-fingerprint` flag parser
  * (`hostKeyFingerprintFlag` in optionDefinitions.ts), so the @-file read and

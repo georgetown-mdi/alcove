@@ -19,6 +19,7 @@ import { captureStdio } from "../../loggingTestSupport";
 
 const SECRET = "S3cretPw";
 const UNREADABLE_ADDRESS = `sftp://user:${SECRET}@host:99999999/x`;
+const UNREADABLE_WITH_HASH = `sftp://user:S3#${SECRET}@host/x`;
 const NOT_AN_ADDRESS = "The first argument is not an address Alcove can read.";
 
 let dir: string;
@@ -159,6 +160,12 @@ test.each<[string, string[], number, string]>([
     NOT_AN_ADDRESS,
   ],
   [
+    "invite's address whose password holds a #",
+    ["invite", UNREADABLE_WITH_HASH, "in.csv", "--identity", "Test Party"],
+    64,
+    NOT_AN_ADDRESS,
+  ],
+  [
     "invite's input that is an address",
     ["invite", UNREADABLE_ADDRESS, "--identity", "Test Party"],
     66,
@@ -167,6 +174,12 @@ test.each<[string, string[], number, string]>([
   [
     "accept's address",
     ["accept", UNREADABLE_ADDRESS, "INVITATION", "in.csv", "--event-stream"],
+    64,
+    NOT_AN_ADDRESS,
+  ],
+  [
+    "accept's address whose password holds a #",
+    ["accept", UNREADABLE_WITH_HASH, "INVITATION", "in.csv", "--event-stream"],
     64,
     NOT_AN_ADDRESS,
   ],
