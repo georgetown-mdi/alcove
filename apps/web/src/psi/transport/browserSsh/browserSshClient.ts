@@ -346,8 +346,9 @@ function signInRefusal(
  * refused, the server refuses the connection in place of identifying itself,
  * the server sends too much, or the relay closes, and with the
  * signal's reason when `options.signal` aborts first. One that does so
- * later closes the returned channel with that error. Every channel the server
- * opens is refused.
+ * later closes the returned channel with that error. A channel the server
+ * opens is refused, and one it opens before the sign-in starts ends the
+ * connection.
  */
 export async function connectBrowserSsh(
   options: BrowserSshConnectOptions,

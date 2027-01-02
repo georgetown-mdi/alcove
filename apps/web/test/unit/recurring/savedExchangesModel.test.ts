@@ -307,7 +307,7 @@ describe("savedExchangeRow", () => {
       },
     });
     expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
-      `Last run stopped: the SFTP server sent far more data than this browser asked for (${dateTimeLabel(new Date(at))}); ` +
+      `Last run stopped: the SFTP server made this browser hold more data at once than the browser allows (${dateTimeLabel(new Date(at))}); ` +
         "run it again, and if this keeps happening, tell the server's administrator",
     );
   });

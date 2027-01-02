@@ -1844,9 +1844,9 @@ describe("classifyManagedRunFailure: an SFTP server that sent too much", () => {
       expect(live).toMatchObject({
         kind: "sftp-server-sent-too-much",
         message:
-          "The SFTP server sent far more data than this browser asked for, so the " +
-          "run was stopped. Run the exchange again. If this keeps happening, tell " +
-          "the SFTP server's administrator.",
+          "The SFTP server made this browser hold more data at once than the " +
+          "browser allows, so the run was stopped. Run the exchange again. If " +
+          "this keeps happening, tell the SFTP server's administrator.",
         recovery: "retry",
       });
       const lastRun = rerunFailureLastRun(

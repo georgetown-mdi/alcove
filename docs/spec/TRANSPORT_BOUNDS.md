@@ -271,14 +271,16 @@ Three bounds cover the SSH session beneath it, from the connect on: the client k
 
 ### Channels the server opens
 
-The client refuses every channel the server opens, with the reason "administratively prohibited" (RFC 4254, section 5.1), before and after the sign-in, and keeps none (`connectBrowserSsh`, `apps/web/src/psi/transport/browserSsh/browserSshClient.ts`).
+The client keeps no channel the server opens (`connectBrowserSsh`, `apps/web/src/psi/transport/browserSsh/browserSshClient.ts`).
 An SFTP client has no use for one.
-The run goes on: the one channel of the session is the one the client opened for SFTP.
+From the start of the sign-in on, it refuses each with the reason "administratively prohibited" (RFC 4254, section 5.1), and the run goes on: the one channel of the session is the one the client opened for SFTP.
+Before the sign-in starts, such a message ends the connection, and the connect fails.
 
 ### Browser SSH unread bound
 
 The client counts the bytes that arrived from the relay and that the SSH library has not read (`SshRelayStream`, `apps/web/src/psi/transport/browserSsh/sshRelayStream.ts`).
-Over **355,467,264 bytes** (339 MiB, `sshUnreadLimitBytes`) it closes the relay socket, drops what it held, and ends the run with a `BrowserSshUnreadLimitError`, a `UsageError`.
+Over **355,467,264 bytes** (339 MiB, `sshUnreadLimitBytes`) it closes the relay socket, takes in nothing more, and ends the run with a `BrowserSshUnreadLimitError`, a `UsageError`.
+What it held can stay in memory until the run has ended its SFTP session.
 The run does not connect again, and a schedule does not try again in the same window.
 
 **The figure is a sum.**
@@ -303,7 +305,7 @@ Measured on 2027-01-02: 100,000,000 bytes written and read back five times at ea
 | The server's `RekeyLimit` | Most unread in a write, about | Most unread in a read |
 | --- | --- | --- |
 | Not set | 3 KB | One relay message, 64 KiB |
-| `1M`, 229 key exchanges in each write and read | 3 KB | One relay message, 64 KiB |
+| `1M`, about 229 key exchanges in a write and a read together | 3 KB | One relay message, 64 KiB |
 | `16M` | 4 KB | One relay message, 64 KiB |
 | `default 1`, every second | 4 KB | One relay message, 64 KiB |
 
@@ -337,7 +339,8 @@ The count starts again when the server's `SSH_MSG_NEWKEYS` ends the exchange.
 | **The bound** | **4,096** | |
 
 **What an OpenSSH server reaches.**
-Measured on 2027-01-02, in three writes and three reads of 100,000,000 bytes at each setting, as above: the most messages kept in one exchange were 45 at `RekeyLimit 1M` and 34 at `default 1`, both in a write, and the most in a read was 3.
+Measured on 2027-01-02, in three writes and three reads of 100,000,000 bytes at each setting, as above: the most messages kept in one exchange were 45, in a write at `RekeyLimit 1M`, and the most in a read was 3.
+The count in a write varies from run to run with where the key exchange falls.
 
 **Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the 96 messages of a write, an exchange that either side started and the server does not end, a count that starts again, and the sign-in).
 

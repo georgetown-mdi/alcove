@@ -318,11 +318,11 @@ test("a server that sent too much is named, with the step and a retry", () => {
   );
   expect(failure).toEqual({
     category: "exchange",
-    title: "The SFTP server sent too much data",
+    title: "The SFTP server made this browser hold too much data",
     message:
-      "The SFTP server sent far more data than this browser asked for, so the " +
-      "run was stopped. Run the exchange again. If this keeps happening, tell " +
-      "the SFTP server's administrator.",
+      "The SFTP server made this browser hold more data at once than the " +
+      "browser allows, so the run was stopped. Run the exchange again. If " +
+      "this keeps happening, tell the SFTP server's administrator.",
     retry: "offered",
   });
 });

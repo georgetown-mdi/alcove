@@ -721,7 +721,8 @@ const FAILURE_KIND_LABELS: Record<
     "the SFTP server kept ending the connection; ask whoever runs it about " +
     "its limit on how long a connection may last",
   "sftp-server-sent-too-much":
-    "the SFTP server sent far more data than this browser asked for",
+    "the SFTP server made this browser hold more data at once than the " +
+    "browser allows",
   "sftp-sign-in":
     "the sign-in to the SFTP server did not succeed; check the key or " +
     "password, and if it is wrong or this keeps happening, replace it under " +

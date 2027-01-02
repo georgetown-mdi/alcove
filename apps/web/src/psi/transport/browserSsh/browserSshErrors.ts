@@ -322,10 +322,12 @@ export class BrowserSshRelayClosedError extends Error {
   }
 }
 
-/** What happened when the server sent too much, with no step. */
+/** What happened when the server went over one of the limits on what the
+ * client holds, with no step. True of bytes that arrived and of messages kept
+ * back alike. */
 export const SERVER_SENT_TOO_MUCH_TEXT =
-  "The SFTP server sent far more data than this browser asked for, so the " +
-  "run was stopped.";
+  "The SFTP server made this browser hold more data at once than the " +
+  "browser allows, so the run was stopped.";
 
 /** The step after {@link SERVER_SENT_TOO_MUCH_TEXT}. */
 export const SERVER_SENT_TOO_MUCH_STEP =
