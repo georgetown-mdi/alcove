@@ -1210,8 +1210,8 @@ function noKeyInferredMessage(
           "rename your columns",
         ]
       : [
-          "Your file has too few columns to match on",
-          `add more, such as ${examples}`,
+          "Your file has too few columns that Alcove can match on",
+          `add or rename columns, such as ${examples}`,
         ];
   const opening =
     clause === ""

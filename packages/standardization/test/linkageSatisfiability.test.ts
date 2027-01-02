@@ -3647,10 +3647,11 @@ describe("assertLinkageTermsSatisfiable", () => {
           "Rename your columns, then run again.",
       ],
       [
-        "too few columns to match on",
+        "too few columns Alcove can match on",
         ["first_name", "program"],
-        "Your file has too few columns to match on. Nothing was sent. Add " +
-          "more, such as last_name, date_of_birth, or ssn, then run again.",
+        "Your file has too few columns that Alcove can match on. Nothing was " +
+          "sent. Add or rename columns, such as last_name, date_of_birth, or " +
+          "ssn, then run again.",
       ],
       [
         "the wrong separator",
@@ -3669,8 +3670,9 @@ describe("assertLinkageTermsSatisfiable", () => {
       [
         "one column to match on and no separator shown",
         ["first_name"],
-        "Your file has too few columns to match on. Nothing was sent. " +
-          `${DELIMITER}Otherwise, add more, such as last_name, ` +
+        "Your file has too few columns that Alcove can match on. Nothing was " +
+          "sent. " +
+          `${DELIMITER}Otherwise, add or rename columns, such as last_name, ` +
           "date_of_birth, or ssn, then run again.",
       ],
     ])("speak of the file alone: %s", (_name, columns, message) => {
