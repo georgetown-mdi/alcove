@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { Alert, Button, TextInput } from "@mantine/core";
+import { Alert, Button, TextInput, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
 import {
@@ -174,33 +174,27 @@ export function YourFileSection({
         </Alert>
       )}
       {acquired !== undefined && usesDefaults && (
-        <div className={styles.callout}>
-          <p className={styles.calloutLead}>Using defaults</p>
-          <p className={styles.small}>
+        <VisuallyHidden component="div">
+          <p>Using defaults</p>
+          <p>
             To change the data cleaning steps or matching keys, or to attach an
             agreement, {narrow ? CUSTOMIZE_NARROW : CUSTOMIZE_WIDE} before you
             create the invitation.
           </p>
-        </div>
+        </VisuallyHidden>
       )}
       <div className={styles.workFoot}>
         <Button disabled={!ready} onClick={onContinue}>
           Continue to matching &amp; sharing
         </Button>
         <SpokenReadyLine line={ready ? READY_LINE : undefined} />
-        <p
-          className={
-            ready
-              ? `${styles.statusLine} ${styles.statusLineOk}`
-              : styles.statusLine
-          }
-        >
-          {ready
-            ? READY_LINE
-            : !delimiterUsable
+        {!ready && (
+          <p className={styles.statusLine}>
+            {!delimiterUsable
               ? "Enter a field separator your file uses to proceed."
               : "A name and a file are needed to proceed."}
-        </p>
+          </p>
+        )}
       </div>
     </>
   );

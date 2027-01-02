@@ -46,7 +46,7 @@ Screen: Step 1 of 3 - Invitation from (your partner's name)
 Alcove does not verify the name shown: your partner typed it.
 Read each section against what you agreed on:
 
-- **What you will send to your partner**: confirmed in step 4, from your own file.
+- **What you disclose**: confirmed in step 4, from your own file.
 - **Matching method**: a list of matched records, or a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)).
 - **Result sharing**: "You will receive the matched result" and "Your partner (the inviter) will receive the result", each Yes or No ([Who receives the result](./agree-on-terms.md#who-receives-the-result)).
 - **Matching strategies**: the fields you match on. Keys marked less certain are listed there ([What you match on](./agree-on-terms.md#what-you-match-on)).
@@ -61,8 +61,7 @@ Screen: Step 2 of 3 - Consent & your file
 
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
-Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. Under them, leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons. **Show the first rows** shows how the file was read. Then choose **Use this file**. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 For a shared folder, the screen names the folder under **Confirm the shared folder**: check with your partner that you both use it.
 Choose **Accept and continue**.
 

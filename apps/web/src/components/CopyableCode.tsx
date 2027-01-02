@@ -4,7 +4,8 @@ import styles from "@styles/app.module.css";
 
 /**
  * A preformatted, copyable block: the configuration or command shown whole (with
- * horizontal scroll for long lines) beside a copy button. Every handoff surface
+ * horizontal scroll for long lines, or wrapping them where `wrap` asks for it)
+ * beside a copy button. Every handoff surface
  * that gives an operator something to paste at a command line uses this one.
  *
  * The clipboard check covers a non-secure origin, where the block is still
@@ -13,16 +14,22 @@ import styles from "@styles/app.module.css";
 export function CopyableCode({
   code,
   ariaLabel,
+  wrap = false,
 }: {
   code: string;
   /** What the block holds, named for the copy button's accessible label. */
   ariaLabel: string;
+  /** For prose, whose line breaks mean nothing to what reads it. */
+  wrap?: boolean;
 }) {
   return (
     <div className={styles.handoffCodeRow}>
       {/* A tab stop, so a keyboard user can scroll a line wider than the
           block (WCAG 2.1.1). */}
-      <pre className={`${styles.handoffCode} ${styles.mono}`} tabIndex={0}>
+      <pre
+        className={`${styles.handoffCode} ${styles.mono} ${wrap ? styles.handoffCodeWrapped : ""}`}
+        tabIndex={wrap ? undefined : 0}
+      >
         {code}
       </pre>
       {

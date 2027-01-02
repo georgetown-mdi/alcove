@@ -254,9 +254,7 @@ async function inviteOnHosted(
     await inviter
       .getByRole("heading", { name: "Your invitation is ready" })
       .waitFor({ timeout: LOAD_TIMEOUT_MS });
-    await inviter
-      .getByRole("button", { name: "Copy invitation as a link" })
-      .click();
+    await inviter.getByRole("button", { name: "Copy the link alone" }).click();
     link = await inviter.evaluate(() => navigator.clipboard.readText());
   });
   return link;

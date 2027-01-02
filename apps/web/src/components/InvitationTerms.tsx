@@ -36,6 +36,10 @@ import {
   summarizeInvitation,
 } from "@alcove/consent/invitationSummary";
 import {
+  LEGAL_AGREEMENT_LABELS,
+  OWN_DUPLICATE_MATCHES,
+} from "@alcove/consent/termsSettingLabels";
+import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
 } from "@alcove/consent/declaredNameBound";
@@ -43,7 +47,6 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { OWN_DUPLICATE_MATCHES } from "@alcove/consent/termsSettingLabels";
 import { oneFieldTermsMark } from "@alcove/consent/oneFieldKey";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
@@ -63,8 +66,10 @@ import {
 } from "@psi/deduplicateChoice";
 import { SINGLE_PASS_TERMS_STATEMENT } from "@psi/linkageStrategyChoice";
 import { acceptorMaySetDeduplicate } from "@psi/acceptInvitation";
+import { dateTimeLabel } from "@psi/formatting";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { keyFieldsLine } from "@psi/keyFieldsLine";
+import styles from "@styles/app.module.css";
 
 import type { ReactNode, Ref } from "react";
 
@@ -84,8 +89,11 @@ function yesNo(value: boolean): string {
 /** The line under the matched fields, outside the collapsed key list, where
  * any key is marked less certain. */
 export const LESS_CERTAIN_TERMS_LINE =
-  "Some of the matching keys are marked less certain. Open Matching " +
-  "strategies to see which.";
+  "Some of the matching keys are marked less certain.";
+
+/** What follows {@link LESS_CERTAIN_TERMS_LINE} while the key list is
+ * closed. */
+export const LESS_CERTAIN_OPEN_LINE = "Open Matching strategies to see which.";
 
 /** The mark under each one-field key in the opened key list. The consequence is
  * stated once, by @alcove/consent's `ONE_FIELD_KEY_COPY.termsLine` outside the list, so
@@ -180,7 +188,8 @@ function allowedRelaysMark(
     : ` (${LEFT_OUT_BY_ALLOWED_RELAYS})`;
 }
 
-/** A labelled block: a bold caption above its value(s). When `captionId` is set it
+/** A labelled block: a bold caption above its value(s), or the value(s) alone
+ * where the tier's heading already names them. When `captionId` is set it
  * is put on the caption, so a child that is itself a labelled region (a
  * {@link ColumnChips} list) can name itself from the visible caption via
  * aria-labelledby rather than a second, separately-authored aria-label that
@@ -190,15 +199,17 @@ function Term({
   captionId,
   children,
 }: {
-  label: string;
+  label: string | undefined;
   captionId?: string;
   children: ReactNode;
 }) {
   return (
     <Stack gap={2}>
-      <Text size="sm" fw={600} id={captionId}>
-        {label}
-      </Text>
+      {label !== undefined && (
+        <Text size="sm" fw={600} id={captionId}>
+          {label}
+        </Text>
+      )}
       {children}
     </Stack>
   );
@@ -741,11 +752,14 @@ export function InvitationTerms({
   // Every block that can occupy the outbound-send slot has the same caption, the
   // one naming the viewer's own send: the inviter's declared send under "proposing",
   // the acceptor's own otherwise. The caption follows the VIEWER, never the direction
-  // fact, so the slot does not rename itself when the gate above answers it.
+  // fact, so the slot does not rename itself when the gate above answers it. On a
+  // review where the slot is the group's one fact, the group's heading names it.
   const outboundSendSlotLabel =
     perspective === "proposing"
       ? "Columns sent to your partner"
-      : "What you will send to your partner";
+      : egressNotice !== undefined
+        ? "What you will send to your partner"
+        : undefined;
   // The "what you disclose" group renders when this viewer discloses anything: its
   // outbound-send slot (which holds one block under either perspective) and/or the
   // egress request.
@@ -842,8 +856,13 @@ export function InvitationTerms({
   const oneFieldTerms = oneFieldTermsMark(
     summary.linkageKeys.map((key) => key.oneField),
   );
+  const expiry =
+    summary.expires === undefined ? undefined : new Date(summary.expires);
   return (
-    <Stack gap="xs">
+    <Stack
+      gap="xs"
+      className={perspective === "review" ? styles.termsReview : undefined}
+    >
       <Title
         order={headingOrder}
         size="h2"
@@ -1236,12 +1255,18 @@ export function InvitationTerms({
               still learns the terms include a key marked less certain. */}
           {summary.linkageKeys.some((key) => key.lessCertain) && (
             <LessCertainInfo remedy={lessCertainRemedy}>
-              <Text size="sm">{LESS_CERTAIN_TERMS_LINE}</Text>
+              <Text size="sm">
+                {LESS_CERTAIN_TERMS_LINE}
+                {!matchingOpen && ` ${LESS_CERTAIN_OPEN_LINE}`}
+              </Text>
             </LessCertainInfo>
           )}
           {oneFieldTerms !== undefined && (
             <Text size="sm" c="warn">
-              {`${ONE_FIELD_KEY_COPY.termsLine[oneFieldTerms]} ${lessCertainRemedy}`}
+              {ONE_FIELD_KEY_COPY.termsLine[oneFieldTerms]}
+              {!matchingOpen &&
+                ` ${ONE_FIELD_KEY_COPY.openKeysLine[oneFieldTerms]}`}
+              {` ${lessCertainRemedy}`}
             </Text>
           )}
           {/* Outside the collapse as well: what a match through a key with a
@@ -1343,7 +1368,10 @@ export function InvitationTerms({
           {/* The agreement's three fields display as one block, tighter than the
                 spacing between a tier's heading and its content. */}
           <Stack gap={2}>
-            <Text size="sm">Reference: {summary.legalAgreement.reference}</Text>
+            <Text size="sm">
+              {LEGAL_AGREEMENT_LABELS.reference}:{" "}
+              {summary.legalAgreement.reference}
+            </Text>
             {/* "Stated purpose", not "Purpose": the value is partner-authored free
                 text, sanitized but never vetted by Alcove (only byte-compared
                 against the partner's own copy at exchange time), so the label marks
@@ -1351,7 +1379,7 @@ export function InvitationTerms({
                 -- the same provenance-marking the allowed-character constraint
                 uses. */}
             <Text size="sm">
-              Stated purpose:{" "}
+              {LEGAL_AGREEMENT_LABELS.purpose}:{" "}
               {summary.legalAgreement.purpose ??
                 LEGAL_AGREEMENT_FIELD_NOT_STATED}
             </Text>
@@ -1360,7 +1388,7 @@ export function InvitationTerms({
                 invitation-expiry line below, and at a glance the two same-weight
                 dates are otherwise easy to conflate. */}
             <Text size="xs" c="dimmed">
-              Agreement valid through:{" "}
+              {LEGAL_AGREEMENT_LABELS.expirationDate}:{" "}
               {summary.legalAgreement.expirationDate ??
                 LEGAL_AGREEMENT_FIELD_NOT_STATED}
             </Text>
@@ -1660,15 +1688,16 @@ export function InvitationTerms({
         </Collapse>
       </div>
 
-      {summary.expires !== undefined && (
+      {expiry !== undefined && (
         <Text size="xs" c="dimmed">
-          {/* Label the time zone: the expiry is one instant, but inviter and
-              acceptor may be in different zones, so a bare local wall-clock time
-              would display as a different deadline on each end. */}
+          {/* The label names the time zone: inviter and acceptor may be in
+              different zones, where a bare local time would display as a
+              different deadline on each end. A value that is no date shows as
+              it was sent, escaped. */}
           This invitation expires{" "}
-          {new Date(summary.expires).toLocaleString(undefined, {
-            timeZoneName: "short",
-          })}
+          {Number.isNaN(expiry.getTime())
+            ? summary.expires
+            : dateTimeLabel(expiry)}
         </Text>
       )}
     </Stack>

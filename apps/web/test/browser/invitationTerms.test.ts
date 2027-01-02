@@ -38,13 +38,14 @@ import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
 
 import {
   InvitationTerms,
-  LESS_CERTAIN_TERMS_LINE,
   ONE_FIELD_KEY_MARK,
 } from "@components/InvitationTerms";
 import { DIRECT_LESS_CERTAIN_REMEDY } from "@console/directExchangeModel";
+import { dateTimeLabel } from "@psi/formatting";
 import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 
 import {
@@ -683,12 +684,11 @@ describe("InvitationTerms: a key on a name and a date of birth alone is marked l
       await expect
         .element(toggle("Matching strategies"))
         .toHaveAttribute("aria-expanded", "false");
-      expect(LESS_CERTAIN_TERMS_LINE).toBe(
+      const closedLine =
         "Some of the matching keys are marked less certain. Open Matching " +
-          "strategies to see which.",
-      );
+        "strategies to see which.";
       await expect
-        .element(page.getByText(LESS_CERTAIN_TERMS_LINE))
+        .element(page.getByText(closedLine, { exact: true }))
         .toBeVisible();
 
       const name = lessCertainInfoLabel();
@@ -701,6 +701,18 @@ describe("InvitationTerms: a key on a name and a date of birth alone is marked l
       await activate(namedControl("button", name));
       await expect.element(info).toHaveAttribute("aria-expanded", "true");
       await expect.element(explanation).toBeVisible();
+
+      await userEvent.click(toggle("Matching strategies"));
+      await expect
+        .element(
+          page.getByText("Some of the matching keys are marked less certain.", {
+            exact: true,
+          }),
+        )
+        .toBeVisible();
+      expect(app.container.textContent).not.toContain(
+        "Open Matching strategies",
+      );
     },
   );
 
@@ -742,7 +754,7 @@ describe("InvitationTerms: a key on one field", () => {
     await expect
       .element(
         page.getByText(
-          `${ONE_FIELD_KEY_COPY.termsLine.uses} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
+          `${ONE_FIELD_KEY_COPY.termsLine.uses} ${ONE_FIELD_KEY_COPY.openKeysLine.uses} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
           { exact: true },
         ),
       )
@@ -750,6 +762,14 @@ describe("InvitationTerms: a key on one field", () => {
 
     await userEvent.click(toggle("Matching strategies"));
     await expect.element(toggle("SSN alone")).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          `${ONE_FIELD_KEY_COPY.termsLine.uses} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
     const lineIn = (name: string) =>
       Array.from(keyRow(name).querySelectorAll("p")).some(
         (el) => el.textContent === ONE_FIELD_KEY_MARK.uses,
@@ -809,7 +829,7 @@ describe("InvitationTerms: a key on one field", () => {
     await expect
       .element(
         page.getByText(
-          `${ONE_FIELD_KEY_COPY.termsLine.mayUse} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
+          `${ONE_FIELD_KEY_COPY.termsLine.mayUse} ${ONE_FIELD_KEY_COPY.openKeysLine.mayUse} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
           { exact: true },
         ),
       )
@@ -1430,9 +1450,15 @@ describe("InvitationTerms: always-visible egress and legal-agreement facts, tier
     expect(el.textContent).toContain(
       "This invitation attaches a legal agreement.",
     );
-    expect(el.textContent).toContain("Reference: MOU-2025-0042");
-    expect(el.textContent).toContain("Stated purpose: Audit and evaluation");
-    expect(el.textContent).toContain("Agreement valid through: 2027-12-31");
+    expect(el.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.reference}: MOU-2025-0042`,
+    );
+    expect(el.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.purpose}: Audit and evaluation`,
+    );
+    expect(el.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.expirationDate}: 2027-12-31`,
+    );
 
     // The promoted block IS the whole of the agreement: it is not also duplicated
     // inside the "Other details" disclosure (structure, not styling).
@@ -1445,10 +1471,36 @@ describe("InvitationTerms: always-visible egress and legal-agreement facts, tier
   test("an agreement stating no purpose or expiry says so on each line", async () => {
     await render({ ...terms, legalAgreement: { reference: "MOU-2025-0042" } });
     const el = group("Legal agreement").element();
-    expect(el.textContent).toContain("Reference: MOU-2025-0042");
-    expect(el.textContent).toContain("Stated purpose: Not stated");
-    expect(el.textContent).toContain("Agreement valid through: Not stated");
+    expect(el.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.reference}: MOU-2025-0042`,
+    );
+    expect(el.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.purpose}: Not stated`,
+    );
+    expect(el.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.expirationDate}: Not stated`,
+    );
     expect(el.textContent).not.toContain("undefined");
+  });
+
+  test("the review writes the invitation's expiry as every other date is written", async () => {
+    const expires = "2026-12-31T15:45:00.000Z";
+    app.render(
+      createElement(InvitationTerms, {
+        linkageTerms: terms,
+        allowedRelays: undefined,
+        perspective: "review",
+        expires,
+      }),
+    );
+    await expect
+      .element(
+        page.getByText(
+          `This invitation expires ${dateTimeLabel(new Date(expires))}`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
   });
 
   test("no legal-agreement block when the invitation attaches none", async () => {
@@ -1805,14 +1857,14 @@ describe("InvitationTerms: the acceptor's outbound send is gated on the inviting
   test("wins over the pre-file forward-reference on the review screen", async () => {
     await render(oneSided, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    // In the acceptor's own disclosure tier, under the slot's own caption, so the
-    // fact occupies the slot rather than vanishing from the screen.
+    // In the acceptor's own disclosure tier, whose heading is the one heading
+    // over its one fact, so the fact occupies the slot rather than vanishing
+    // from the screen.
     const disclose = group("What you disclose");
     await expect.element(disclose).toBeInTheDocument();
-    expect(disclose.element().textContent).toContain(
-      "What you will send to your partner",
+    expect(disclose.element().textContent).toBe(
+      `What you disclose${NO_PAYLOAD_SENTENCE}`,
     );
-    expect(disclose.element().textContent).toContain(NO_PAYLOAD_SENTENCE);
     expect(app.container.textContent).not.toContain(forwardReference);
   });
 
@@ -1917,23 +1969,40 @@ describe("InvitationTerms: the inviter's own send is gated on the accepting part
 });
 
 describe("InvitationTerms: the outbound-send caption does not presuppose a non-empty send", () => {
-  // The caption above the acceptor's own outbound disclosure is a topic phrase
-  // ("What you will send to your partner"), not a declarative "Columns you will
-  // send ...": a declarative caption over-asserts a definite send on the pre-file
-  // review screen, where the set is not yet known.
-  const caption = "What you will send to your partner";
-  // The declarative phrasing. Asserted absent so a revert that reintroduces the
-  // presupposition fails, rather than passing on the "send to your partner" tail
-  // both phrasings share.
+  // A declarative "Columns you will send ..." over-asserts a definite send on the
+  // pre-file review screen, where the set is not yet known. The tier's heading is
+  // a topic phrase, and names its one fact with no caption between them.
   const presupposingCaption = "Columns you will send to your partner";
 
   test("stays truthful on the pre-file review screen, where the send set is not yet known", async () => {
-    // The forward-reference stands in for the not-yet-known send, and the caption
+    // The forward-reference stands in for the not-yet-known send, and what stands
     // above it must not assert a definite send at the consent decision point.
-    await renderTerms(terms, { perspective: "review" });
+    await renderTerms(
+      { ...terms, payload: undefined },
+      { perspective: "review" },
+    );
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(caption);
+    expect(group("What you disclose").element().textContent).toMatch(
+      /^What you discloseAfter you choose your file/,
+    );
     expect(app.container.textContent).not.toContain(presupposingCaption);
+  });
+});
+
+describe("InvitationTerms: two facts in the disclosure tier", () => {
+  test("a request for the acceptor's columns keeps the send's own caption apart from it", async () => {
+    await renderTerms(
+      { ...terms, payload: { receive: [{ name: "risk_score" }] } },
+      { perspective: "review" },
+    );
+    const disclose = group("What you disclose");
+    await expect.element(disclose).toBeInTheDocument();
+    expect(disclose.element().textContent).toContain(
+      "What you will send to your partner",
+    );
+    expect(disclose.element().textContent).toContain(
+      "Your partner requests 1 data column from you.",
+    );
   });
 });
 
@@ -2184,10 +2253,10 @@ describe("InvitationTerms: the always-visible facts are tiered into labelled dir
       "This invitation attaches a legal agreement.",
     );
     expect(agreement.element().textContent).toContain(
-      "Reference: MOU-2025-0042",
+      `${LEGAL_AGREEMENT_LABELS.reference}: MOU-2025-0042`,
     );
     expect(agreement.element().textContent).toContain(
-      "Stated purpose: Audit and evaluation",
+      `${LEGAL_AGREEMENT_LABELS.purpose}: Audit and evaluation`,
     );
     // The tiers are distinct groups: the ingress does not bleed into the disclose
     // tier, nor the egress into the receive tier.

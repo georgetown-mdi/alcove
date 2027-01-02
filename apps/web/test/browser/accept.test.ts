@@ -28,6 +28,7 @@ import {
   RoundSetLimitError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
 import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
@@ -1189,13 +1190,17 @@ describe("acceptor screen: consent-step legal-agreement display", () => {
     expect(fieldset?.textContent).toContain(
       "Check these values against your signed agreement",
     );
-    expect(fieldset?.textContent).toContain("MOU-2025-0042");
+    expect(fieldset?.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.reference}: MOU-2025-0042`,
+    );
     // The purpose keeps its provenance marker: partner-attested free text,
     // never presented as alcove-endorsed (the InvitationTerms convention).
     expect(fieldset?.textContent).toContain(
-      "Stated purpose of the disclosure: Program evaluation",
+      `${LEGAL_AGREEMENT_LABELS.purpose}: Program evaluation`,
     );
-    expect(fieldset?.textContent).toContain("2099-12-31");
+    expect(fieldset?.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.expirationDate}: 2099-12-31`,
+    );
     // Display only: nothing to type, so the fieldset holds no inputs.
     expect(fieldset?.querySelector("input")).toBeNull();
     // Plain-ASCII values read exactly as authored, so no escaping caveat.
@@ -1238,9 +1243,11 @@ describe("acceptor screen: consent-step legal-agreement display", () => {
     const fieldset = document.querySelector("fieldset");
     expect(fieldset).not.toBeNull();
     expect(fieldset?.textContent).toContain(
-      "Stated purpose of the disclosure: Not stated",
+      `${LEGAL_AGREEMENT_LABELS.purpose}: Not stated`,
     );
-    expect(fieldset?.textContent).toContain("Expiration date: Not stated");
+    expect(fieldset?.textContent).toContain(
+      `${LEGAL_AGREEMENT_LABELS.expirationDate}: Not stated`,
+    );
     expect(fieldset?.textContent).not.toContain("undefined");
     expect(fieldset?.textContent).not.toContain("shown as escape codes");
   });
@@ -1325,18 +1332,29 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .toMatchTextContent("Cover the remaining agreed linkage keys above");
   });
 
-  test("a fully-covered file is all-clear with the exact body copy and no mapper", async () => {
+  test("the pickers for missing columns come before the closed note to the partner", async () => {
+    await reachColumns("first_name,notes\nAlice,vip\n");
+    const mapper = page.getByText("Map a column to each missing field");
+    await expect.element(mapper).toBeVisible();
+    const note = page.getByRole("button", { name: "A note for your partner" });
+    await expect.element(note).toBeVisible();
+    await expect.element(note).toHaveAttribute("aria-expanded", "false");
+    expect(mapper.element().compareDocumentPosition(note.element())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    await note.click();
+    const text = page.getByText("About the Alcove invitation you sent me:");
+    await expect.element(text).toBeVisible();
+    expect(getComputedStyle(text.element()).whiteSpace).toBe("pre-wrap");
+  });
+
+  test("a fully-covered file says so once, with no mapper", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
     await expect
       .element(page.getByText("All 2 keys can match"))
       .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "Every key in the invitation is covered by your columns.",
-        ),
-      )
-      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("covered by your columns");
     // Nothing is missing, so the quick-fix mapper is absent.
     expect(
       page.getByText("Map a column to each missing field").query(),

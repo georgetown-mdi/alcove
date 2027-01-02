@@ -200,7 +200,6 @@ const byState: Array<[string, (working: boolean) => ReactElement]> = [
         nameError: undefined,
         onName: nothing,
         delimiterChoice: INITIAL_CSV_DELIMITER_CHOICE,
-        onDelimiterChoice: nothing,
         fileMissing: false,
         parseAlert: undefined,
         sanitizedNotice: undefined,

@@ -27,7 +27,7 @@ Choose **Create invitation**.
 
 ### 3. Accept it as your partner
 
-Choose **Copy** beside **Invitation as a link**, and leave this tab open: reloading it starts the practice over.
+Choose **Copy the link alone**, and leave this tab open: reloading it starts the practice over.
 
 Open the invitation link in another tab of this browser, or in a different browser. Choose **Continue: consent & your file**, tick the consent box, and enter any name. Then:
 
@@ -51,7 +51,7 @@ Screen: Step 1 of 3 - Your file
 Enter **Your name or agency**. Your partner sees it in the invitation.
 Drag your CSV onto the page, or select it to browse.
 If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
-Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
+Under the chosen file, leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 If the screen lists **Problems** saying a column "produces no" value "in any row", Alcove found no usable value in that column, so it cannot match on it. Check the column; made-up test values such as `123-45-6789` are rejected. If the column is meant to be empty, tick **May be blank** under it on the next screen.
 If it says the column "holds only the last four digits" of a Social Security number, choose a file with full numbers or, on the next screen, set its type to **Last 4 of Social Security number** to match on those digits, or tick **May be blank** to match without them.
@@ -104,7 +104,7 @@ Choose **Back to Review & create**.
 
 Screen: Step 3 of 3 - Review & create
 
-If you agreed to name your data sharing agreement in the invitation, choose **Legal agreement** under **Customize**, tick **Attach a legal agreement**, and enter its reference as the signed agreement states it. Add the purpose and expiration date if you have them, or leave them blank. Your partner sees these values before accepting and types nothing. Otherwise leave it: Review & create shows **None (optional)**.
+If you agreed to name your data sharing agreement in the invitation, choose **Legal agreement** under **Customize**, tick **Attach a legal agreement**, and enter its reference as the signed agreement states it. Fill in **Stated purpose** and **Agreement valid through** if you have them, or leave them blank. Your partner sees these values before accepting and types nothing. Otherwise leave it: Review & create shows **None (optional)**.
 
 **Invitation duration** sets how long your partner can accept:
 

@@ -23,6 +23,7 @@ import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { initialRun } from "@exchange/exchangeRun";
+import styles from "@styles/app.module.css";
 
 import {
   coordinationServerUnreachableMessage,
@@ -76,6 +77,13 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
     }),
   );
 }
+
+/** What a share screen offering a message says to do with it. */
+const SEND_THE_MESSAGE =
+  "Send this message to your partner over a trusted channel (for example, " +
+  "secure email). It contains a one-time secret, so treat it as " +
+  "confidential. If the link in it arrives broken, your partner can paste " +
+  "the whole link on Alcove's start page.";
 
 /** Expect each of `texts` on the page, after the one before it. */
 function expectInOrder(...texts: Array<string>): void {
@@ -153,15 +161,23 @@ describe("share screen reach warning", () => {
     expectInOrder("Invitation as a link", "Invitation as text");
   });
 
-  test("the web app's own run asks for the tab to stay open", async () => {
-    renderShareScreen("https://psi.alcoveproject.org");
-    await expect
-      .element(page.getByText("Keep this tab open.", { exact: true }))
-      .toBeVisible();
-    expect(app.container.textContent).toContain(
-      "Keep this tab open while your partner accepts.",
-    );
-  });
+  test.each([
+    ["browser", false],
+    ["command-line", true],
+  ])(
+    "the web app's own run asks a %s partner's inviter once to keep the tab open, beside the ways to send",
+    async (_partner, partnerAcceptsByCli) => {
+      renderShareScreen("https://psi.alcoveproject.org", partnerAcceptsByCli);
+      const warning = page.getByText("Keep this tab open.", { exact: true });
+      await expect.element(warning).toBeVisible();
+      expect(app.container.textContent.match(/keep this tab open/gi)).toEqual([
+        "Keep this tab open",
+      ]);
+      const sending = warning.element().closest(`.${styles.shareInvitation}`);
+      expect(sending?.textContent).toContain(INVITATION_FILE_DOWNLOAD_LABEL);
+      expect(sending?.textContent).not.toContain("This invitation expires");
+    },
+  );
 
   test("a shared link comes with one line on mail that rewrites links", async () => {
     renderShareScreen("https://psi.alcoveproject.org");
@@ -183,6 +199,24 @@ describe("share screen reach warning", () => {
 });
 
 describe("share screen message", () => {
+  test("the message comes first, then its link alone and the file in one row", async () => {
+    renderShareScreen("https://psi.alcoveproject.org");
+    const copyLink = page.getByRole("button", { name: "Copy the link alone" });
+    await expect.element(copyLink).toBeVisible();
+    expectInOrder(
+      "A message to send",
+      "Copy the link alone",
+      INVITATION_FILE_DOWNLOAD_LABEL,
+    );
+    expect(
+      page
+        .getByRole("button", { name: INVITATION_FILE_DOWNLOAD_LABEL })
+        .element().parentElement,
+    ).toBe(copyLink.element().parentElement);
+    expect(page.getByText("Invitation as a link").query()).toBeNull();
+    expect(app.container.textContent).toContain(SEND_THE_MESSAGE);
+  });
+
   test("a browser partner's invitation offers a message holding the link", async () => {
     renderShareScreen("https://psi.alcoveproject.org");
     await expect
@@ -217,6 +251,7 @@ describe("share screen message", () => {
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("A message to send");
+    expect(app.container.textContent).not.toContain("Send this message");
   });
 });
 
@@ -354,6 +389,9 @@ describe("an unanswered coordination server the invitation names", () => {
       )
       .toBeEnabled();
     expect(app.container.querySelector('a[href="/relay"]')).toBeNull();
+    // The invitation is still shown, with the message to send.
+    await expect.element(page.getByText("A message to send")).toBeVisible();
+    await expect.element(page.getByText(SEND_THE_MESSAGE)).toBeVisible();
   });
 });
 

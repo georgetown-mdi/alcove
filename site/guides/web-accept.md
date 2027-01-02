@@ -34,7 +34,7 @@ Screen: Step 1 of 3 - Invitation from (your partner's name)
 Alcove does not verify the name shown: your partner typed it. If the invitation names a legal agreement, check it against the one you signed.
 Read each section against what you agreed on:
 
-- **What you will send to your partner**: the columns that leave your file, for matched records only.
+- **What you disclose**: the columns that leave your file, for matched records only.
 - **Matching method**: a list of matched records, or "Alcove shows only how many records you have in common, never which ones." for a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)).
 - **Result sharing**: "You will receive the matched result" and "Your partner (the inviter) will receive the result", each Yes or No ([Who receives the result](./agree-on-terms.md#who-receives-the-result)).
 - **Matching strategies**: the fields you match on. If the screen says some keys are marked less certain, open **Matching strategies** to see which ([What you match on](./agree-on-terms.md#what-you-match-on)).
@@ -52,7 +52,7 @@ Screen: Step 2 of 3 - Consent & your file
 
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
-Drag your CSV onto the page, or select it to browse. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
+Drag your CSV onto the page, or select it to browse. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Under the chosen file, leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 Choose **Accept and continue**.
 

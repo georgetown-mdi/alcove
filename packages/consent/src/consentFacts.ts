@@ -871,7 +871,8 @@ export const LESS_CERTAIN_KEY_COPY = {
  * The copy every surface shows for a key `linkageKeyOneFieldMark` marks
  * (`oneFieldKey.ts`), indexed by the mark: `keyLine` with the key,
  * and `termsLine` once outside a collapsed key list, under
- * `oneFieldTermsMark` of the keys. The terms review and the CLI acceptance
+ * `oneFieldTermsMark` of the keys, with `openKeysLine` after it while the list
+ * is closed. The terms review and the CLI acceptance
  * display follow the warning with a remedy; the key editors and the CLI's
  * exchange and invite disclosures show it alone.
  */
@@ -887,15 +888,17 @@ export const ONE_FIELD_KEY_COPY = {
   termsLine: {
     uses:
       "Some of the matching keys use one field, so your partner could guess " +
-      "values and learn which are in your file. Open Matching strategies to " +
-      "see which keys use one field.",
+      "values and learn which are in your file.",
     mayUse:
       "Some of the matching keys may use one field, so your partner could " +
-      "guess values and learn which are in your file. Open Matching " +
-      "strategies to see which ones.",
+      "guess values and learn which are in your file.",
+  },
+  openKeysLine: {
+    uses: "Open Matching strategies to see which keys use one field.",
+    mayUse: "Open Matching strategies to see which ones.",
   },
 } as const satisfies Record<
-  "keyLine" | "termsLine",
+  "keyLine" | "termsLine" | "openKeysLine",
   Record<OneFieldKeyMark, string>
 >;
 

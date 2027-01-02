@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
   Alert,
@@ -30,6 +30,7 @@ import {
 } from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { CopyableCode } from "@components/CopyableCode";
+import { DisclosureSection } from "@components/DisclosureSection";
 import { MetadataGrid } from "@components/MetadataGrid";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
@@ -257,6 +258,7 @@ export function AcceptorColumnsStep({
     editorState,
     columnsState.mapperPicks,
   );
+  const [partnerNoteOpen, setPartnerNoteOpen] = useState(false);
   const fieldsMissing = mapperEntries.some(({ column }) => column === "");
   const partnerNote =
     verdict.kind === "allClear"
@@ -511,24 +513,9 @@ export function AcceptorColumnsStep({
               color="success"
               icon={<IconCircleCheck aria-hidden />}
               title={verdict.title}
-            >
-              Every key in the invitation is covered by your columns.
-            </Alert>
+            />
           )}
         </div>
-        {partnerNote !== undefined && (
-          <div>
-            <Text size="sm" mb="xs">
-              If your file cannot cover these keys, send your partner this note.
-              It names the keys by field type only, with no data or column
-              names.
-            </Text>
-            <CopyableCode
-              code={partnerNote}
-              ariaLabel="a note for your partner"
-            />
-          </div>
-        )}
         {/* The step's announcement channel: a stable polite region whose deferred
             text reaches assistive tech without fighting the heading focus on mount. */}
         <VisuallyHidden
@@ -596,6 +583,24 @@ export function AcceptorColumnsStep({
               ))}
             </Stack>
           </Paper>
+        )}
+        {partnerNote !== undefined && (
+          <DisclosureSection
+            label="A note for your partner"
+            open={partnerNoteOpen}
+            onToggle={setPartnerNoteOpen}
+          >
+            <Text size="sm" my="xs">
+              If your file cannot cover these keys, send your partner this note.
+              It names the keys by field type only, with no data or column
+              names.
+            </Text>
+            <CopyableCode
+              code={partnerNote}
+              ariaLabel="a note for your partner"
+              wrap
+            />
+          </DisclosureSection>
         )}
         {!fieldsMissing && (
           <Paper withBorder p="md">

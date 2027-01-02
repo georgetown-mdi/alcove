@@ -3,10 +3,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Alert, Checkbox, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
-import {
-  CSV_DELIMITER_LOCAL_NOTICE,
-  CsvDelimiterField,
-} from "@components/CsvDelimiterField";
 import { BusyButton } from "@components/BusyButton";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
@@ -30,7 +26,6 @@ export interface AcceptorConsentStepProps {
   nameError: string | undefined;
   onName: (name: string) => void;
   delimiterChoice: CsvDelimiterChoice;
-  onDelimiterChoice: (choice: CsvDelimiterChoice) => void;
   /** Whether a submit found no file chosen. */
   fileMissing: boolean;
   parseAlert: AlertContent | undefined;
@@ -57,7 +52,6 @@ export function AcceptorConsentStep({
   nameError,
   onName,
   delimiterChoice,
-  onDelimiterChoice,
   fileMissing,
   parseAlert,
   sanitizedNotice,
@@ -78,7 +72,7 @@ export function AcceptorConsentStep({
   consentLabel?: string;
   /** What stands in for the name field where the name is stated elsewhere. */
   statedName?: ReactNode;
-  /** How this app takes the file. */
+  /** How this app takes the file, with its delimiter control. */
   intake: ReactNode;
   /** Whether the chosen file is being read. */
   parsing?: boolean;
@@ -136,18 +130,13 @@ export function AcceptorConsentStep({
           withAsterisk
           required
           label="Your name or agency"
-          description="Shown to your partner so they can identify you in this exchange"
+          description="Your partner sees this name"
           value={name}
           maxLength={200}
           error={nameError}
           onChange={(event) => onName(event.currentTarget.value)}
         />
       )}
-      <CsvDelimiterField
-        choice={delimiterChoice}
-        onChange={onDelimiterChoice}
-        note={CSV_DELIMITER_LOCAL_NOTICE}
-      />
       {intake}
       {sharedFolder}
       <p className={`${styles.small} ${styles.sub}`}>{fileAssurance}</p>

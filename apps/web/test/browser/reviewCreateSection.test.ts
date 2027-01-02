@@ -598,7 +598,9 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     expect(app.container.textContent).toContain(
       "Check every term before you start the exchange.",
     );
-    expect(app.container.textContent).toContain("Ready to start.");
+    await expect
+      .element(page.getByText("Ready to start the exchange."))
+      .toBeInTheDocument();
   });
 
   test("a configuration saved back rather than run offers no duration", async () => {

@@ -5,6 +5,11 @@
  */
 
 import {
+  LEGAL_AGREEMENT_FIELD_NOT_STATED,
+  summarizeInvitation,
+} from "@alcove/consent/invitationSummary";
+import {
+  LEGAL_AGREEMENT_LABELS,
   LINKAGE_STRATEGY_OPTION_COPY,
   MATCHING_METHOD_LABELS,
   OWN_DUPLICATE_MATCHES,
@@ -23,7 +28,6 @@ import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -859,6 +863,40 @@ function answersDisclosures(terms: LinkageTerms): {
   };
 }
 
+/** Each value of the attached agreement, or one row saying none is attached. */
+function legalAgreementRows({
+  legalAgreement,
+}: LinkageTerms): Array<AnswersRow> {
+  if (legalAgreement === undefined)
+    return [
+      {
+        label: "Legal agreement",
+        value: NO_LEGAL_AGREEMENT,
+        changeTarget: "agreement",
+      },
+    ];
+  const { reference, purpose, expirationDate } = legalAgreement;
+  return [
+    {
+      label: LEGAL_AGREEMENT_LABELS.reference,
+      value: reference,
+      mono: true,
+      changeTarget: "agreement",
+    },
+    {
+      label: LEGAL_AGREEMENT_LABELS.purpose,
+      value: purpose ?? LEGAL_AGREEMENT_FIELD_NOT_STATED,
+      changeTarget: "agreement",
+    },
+    {
+      label: LEGAL_AGREEMENT_LABELS.expirationDate,
+      value: expirationDate ?? LEGAL_AGREEMENT_FIELD_NOT_STATED,
+      mono: expirationDate !== undefined,
+      changeTarget: "agreement",
+    },
+  ];
+}
+
 /** The check-your-answers table: the full proposal restated before the point
  * of no return, each row's Change link navigating to the spine step or
  * Customize tab that owns the term. Step 3's own settings are not restated,
@@ -944,12 +982,7 @@ export function answersRows(
         OWN_DUPLICATE_MATCHES[terms.deduplicate ? "allowed" : "notAllowed"],
       changeTarget: "keys",
     },
-    {
-      label: "Legal agreement",
-      value: terms.legalAgreement?.reference ?? NO_LEGAL_AGREEMENT,
-      mono: terms.legalAgreement?.reference !== undefined,
-      changeTarget: "agreement",
-    },
+    ...legalAgreementRows(terms),
     ...(signsReceipt
       ? [
           {

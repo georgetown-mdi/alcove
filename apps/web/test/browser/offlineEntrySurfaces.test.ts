@@ -191,7 +191,7 @@ describe("the inviter's create action", () => {
     setConnectivity(true);
 
     await expect.element(create).toBeEnabled();
-    expect(createStatusLine()).toBe("Ready to create.");
+    expect(createStatusLine()).toBe("");
   });
 
   test("stays open offline for a transport that saves a file, which connects to nothing", async () => {
@@ -208,7 +208,7 @@ describe("the inviter's create action", () => {
     await expect
       .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeEnabled();
-    expect(createStatusLine()).toBe("Ready to create.");
+    expect(createStatusLine()).toBe("");
   });
 });
 

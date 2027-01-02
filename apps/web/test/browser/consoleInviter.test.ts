@@ -1555,7 +1555,7 @@ describe("console inviter file-handling gate", () => {
       )
       .toBeEnabled();
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
   });
 });
@@ -1608,7 +1608,7 @@ describe("console inviter diagnostics gate", () => {
       )
       .toBeEnabled();
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
   });
 });
@@ -4440,7 +4440,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     await expect.element(run).toBeEnabled();
     expect(problems()).toBeNull();
     await expect
-      .element(page.getByText("Ready to create."))
+      .element(page.getByText("Ready to create the invitation."))
       .toBeInTheDocument();
 
     await run.click();

@@ -251,12 +251,14 @@ describe("ONE_FIELD_KEY_COPY", () => {
       termsLine: {
         uses:
           "Some of the matching keys use one field, so your partner could " +
-          "guess values and learn which are in your file. Open Matching " +
-          "strategies to see which keys use one field.",
+          "guess values and learn which are in your file.",
         mayUse:
           "Some of the matching keys may use one field, so your partner " +
-          "could guess values and learn which are in your file. Open " +
-          "Matching strategies to see which ones.",
+          "could guess values and learn which are in your file.",
+      },
+      openKeysLine: {
+        uses: "Open Matching strategies to see which keys use one field.",
+        mayUse: "Open Matching strategies to see which ones.",
       },
     });
   });

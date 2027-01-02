@@ -211,16 +211,16 @@ test("a file the operator names a delimiter for runs the same journey to a resul
   // A caret is outside the set the parse detects from, so this file reaches the
   // columns step as two columns only because the operator named its separator
   // at the intake -- and the run reaches Done on it.
-  await userEvent.selectOptions(
-    page.getByRole("combobox", { name: "How your file separates fields" }),
-    "other",
-  );
-  await userEvent.fill(page.getByLabelText("Field separator character"), "^");
   const fileInput = document.querySelector('input[type="file"]');
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     csvFile("first_name^last_name\nAlice^Smith\n"),
   );
+  await userEvent.selectOptions(
+    page.getByRole("combobox", { name: "How your file separates fields" }),
+    "other",
+  );
+  await userEvent.fill(page.getByLabelText("Field separator character"), "^");
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
   await userEvent.click(
@@ -252,10 +252,16 @@ test("a separator the rule refuses holds the accept and states the rule", async 
   await userEvent.click(
     page.getByRole("button", { name: "Continue: consent & your file" }),
   );
-  await userEvent.selectOptions(
-    page.getByRole("combobox", { name: "How your file separates fields" }),
-    "other",
+  const separator = page.getByRole("combobox", {
+    name: "How your file separates fields",
+  });
+  expect(separator.query()).toBeNull();
+  const fileInput = document.querySelector('input[type="file"]');
+  await userEvent.upload(
+    page.elementLocator(fileInput as HTMLElement),
+    csvFile("first_name,last_name\nAlice,Smith\n"),
   );
+  await userEvent.selectOptions(separator, "other");
   await userEvent.fill(page.getByLabelText("Field separator character"), '"');
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");

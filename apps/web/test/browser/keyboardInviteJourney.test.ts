@@ -103,7 +103,7 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
 
   await expectHeadingFocused("Your invitation is ready");
   await expectStepAccessible(app.container);
-  await tabTo(control("button", "Copy invitation as a link"));
+  await tabTo(control("button", "Copy the link alone"));
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
   return lifecycleCall(0);
 }

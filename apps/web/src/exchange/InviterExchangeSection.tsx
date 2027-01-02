@@ -17,11 +17,14 @@ import {
   START_PAGE_LABEL,
 } from "./RunSurface";
 import {
+  InvitationFileDownload,
+  InvitationLinkAndFile,
+} from "./InvitationFileDownload";
+import {
   RunHeading,
   RunSectionTail,
   useRunHeadingFocus,
 } from "./RunSectionTail";
-import { InvitationFileDownload } from "./InvitationFileDownload";
 import { awaitingPartner } from "./exchangeRun";
 import { invitationReach } from "./invitationReach";
 
@@ -61,7 +64,7 @@ export interface InviterExchangeSectionProps {
   /** Whether the partner accepts through the command-line tool (the CLI
    * transports' server-job runs), whose accept takes the bare code -- the
    * share screen then offers the code beside the link. A browser partner
-   * needs only the link: the accept form swallows a pasted deep link whole
+   * needs only the link: the start page takes a pasted deep link whole
    * (readInvitationText), so the bare code adds nothing but a second secret to
    * leave on screen. */
   partnerAcceptsByCli: boolean;
@@ -168,10 +171,10 @@ export function InviterExchangeSection({
     beforeInvitation?: ReactNode;
     /** Shown first under the invitation's own heading. */
     invitationNotice?: ReactNode;
-    /** The message offered to send with the link, under it. */
+    /** The message holding the link, offered first to a browser partner. */
     messageToSend?: ReactNode;
-    /** Whether the downloaded invitation file holds the link where one is
-     * shared, rather than the text. */
+    /** Whether the invitation file holds the link where one is shared, rather
+     * than the text. A file beside {@link messageToSend} always holds it. */
     invitationFileHoldsLink?: boolean;
     /** How the partner accepts, under the ways to send the invitation. */
     partnerNote?: ReactNode;
@@ -236,6 +239,23 @@ export function InviterExchangeSection({
     partnerAcceptsByCli &&
     minted !== undefined &&
     invitationReach(minted.deepLink) !== "anywhere";
+
+  // Dropped the moment any failure lands: the run it describes has torn down,
+  // so it outlives no failure, not even a retryable one.
+  const keepOpenBox = phase !== "done" &&
+    failure === undefined &&
+    !recovering && (
+      <div className={styles.callout}>
+        {!runOutlivesPage && (
+          <p className={styles.calloutLead}>Keep this tab open.</p>
+        )}
+        {keepOpen.map((paragraph, index) => (
+          <p key={index} className={styles.small}>
+            {paragraph}
+          </p>
+        ))}
+      </div>
+    );
 
   const title =
     failure !== undefined
@@ -324,36 +344,46 @@ export function InviterExchangeSection({
                 ? "Send one of these to your partner over a trusted channel (for example, secure email)."
                 : "Send this invitation to your partner over a trusted channel (for example, secure email)."}{" "}
               It contains a one-time secret, so treat it as confidential.
-              {!runOutlivesPage &&
-                " Keep this tab open while your partner accepts."}
             </p>
           ) : (
             <p>
-              Send this link to your partner over a trusted channel (for
+              Send this message to your partner over a trusted channel (for
               example, secure email). It contains a one-time secret, so treat it
-              as confidential. If the link arrives broken, your partner can
-              paste the whole link into the accept form. Keep this tab open
-              while your partner accepts.
+              as confidential. If the link in it arrives broken, your partner
+              can paste the whole link on Alcove&apos;s start page.
             </p>
           )}
-          {!linkLast && linkRow}
-          {messageToSend}
-          {partnerAcceptsByCli && (
-            <CopyRow
-              label="Invitation as text"
-              noun="invitation"
-              hint="Your partner accepts with this text"
-              value={minted.encoded}
-            />
-          )}
-          <InvitationFileDownload
-            invitation={
-              shareLink && invitationFileHoldsLink
-                ? minted.deepLink
-                : minted.encoded
-            }
-          />
-          {linkLast && linkRow}
+          <div className={styles.shareInvitation}>
+            <div>
+              {shareLink && messageToSend ? (
+                <>
+                  {messageToSend}
+                  <InvitationLinkAndFile link={minted.deepLink} />
+                </>
+              ) : (
+                <>
+                  {!linkLast && linkRow}
+                  {partnerAcceptsByCli && (
+                    <CopyRow
+                      label="Invitation as text"
+                      noun="invitation"
+                      hint="Your partner accepts with this text"
+                      value={minted.encoded}
+                    />
+                  )}
+                  <InvitationFileDownload
+                    invitation={
+                      shareLink && invitationFileHoldsLink
+                        ? minted.deepLink
+                        : minted.encoded
+                    }
+                  />
+                  {linkLast && linkRow}
+                </>
+              )}
+            </div>
+            {keepOpenBox}
+          </div>
           {shareLink && (
             <p className={styles.small}>{LINK_REWRITING_MAIL_NOTE}</p>
           )}
@@ -408,21 +438,7 @@ export function InviterExchangeSection({
           )}
         </>
       )}
-      {/* The keep-open callout drops the moment any failure lands: the run it
-          describes has torn down, so it outlives no failure, not even a retryable
-          one. */}
-      {phase !== "done" && failure === undefined && !recovering && (
-        <div className={styles.callout}>
-          {!runOutlivesPage && (
-            <p className={styles.calloutLead}>Keep this tab open.</p>
-          )}
-          {keepOpen.map((paragraph, index) => (
-            <p key={index} className={styles.small}>
-              {paragraph}
-            </p>
-          ))}
-        </div>
-      )}
+      {!invitationShown && keepOpenBox}
       <RunSectionTail
         run={run}
         outputs={outputs}

@@ -109,6 +109,6 @@ test("two missing-field condition blocks are each one group, set further apart t
   const gapBetweenBlocks =
     blocks[1].wrapper.getBoundingClientRect().top -
     blocks[0].wrapper.getBoundingClientRect().bottom;
-  expect(gapInsideBlock).toBeCloseTo(2, 0);
+  expect(gapInsideBlock).toBeCloseTo(1, 0);
   expect(gapBetweenBlocks).toBeGreaterThan(gapInsideBlock);
 });

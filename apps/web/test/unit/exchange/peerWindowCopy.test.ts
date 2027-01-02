@@ -23,7 +23,8 @@ describe("browserListeningBody", () => {
       "if you reload, choose your file again to keep waiting.",
     );
     expect(browserListeningBody(undefined, false)).toContain(
-      "reloading starts over.",
+      "Closing the tab cancels the invitation; reloading cancels it too, and " +
+        "you would create a new one.",
     );
   });
 });

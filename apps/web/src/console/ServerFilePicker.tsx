@@ -40,7 +40,11 @@ import {
   NoMountedFolderNotice,
   RefreshButton,
 } from "./mountListing";
-import { STAGE_HEADING, useStageFocus } from "./stageFocus";
+import {
+  OUTSIDE_STAGE_FOCUS,
+  STAGE_HEADING,
+  useStageFocus,
+} from "./stageFocus";
 import { useListing } from "./useListing";
 
 import type {
@@ -52,6 +56,7 @@ import type {
 } from "@psi/jobClient/workInputClient";
 import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
 import type { JobInputListing } from "@alcove/console-job-api/workInputResponses";
+import type { ReactNode } from "react";
 
 /** The picker's per-reason copy for a profile that could not be read: a title and a
  * body, so each distinct failure names what to fix instead of one generic "removed or
@@ -150,6 +155,7 @@ function profileLiveMessage(
 export function ServerFilePicker({
   committed,
   delimiter,
+  delimiterControl,
   commitWithheld,
   refreshKey,
   onUse,
@@ -165,6 +171,10 @@ export function ServerFilePicker({
    * resolved it. Omitted where the surface offers no control, which reads commas;
    * a refused choice selects no file, as the hosted build's dropzone closes. */
   delimiter?: CsvDelimiterResolution;
+  /** The control for {@link delimiter}, given whether a file is open or
+   * committed: under the list, or between an open file's details and its
+   * buttons. Omitted where the surface shows its own. */
+  delimiterControl?: (fileChosen: boolean) => ReactNode;
   /** Set while the parent will not take a commit -- its own gate is closed on
    * something it states itself -- so the confirm stage disables "Use this file"
    * rather than offering a click that stores nothing. */
@@ -272,17 +282,13 @@ export function ServerFilePicker({
       <VisuallyHidden role="status" aria-live="polite">
         {liveMessage}
       </VisuallyHidden>
-      <div {...stageFocus}>
+      <Stack gap="sm" {...stageFocus}>
         {selectedName !== undefined ? (
           <ConfirmPanel
             name={selectedName}
             profile={profile}
             csvDelimiter={csvDelimiter}
             delimiterRefused={delimiterRefused}
-            commitWithheld={commitWithheld === true}
-            onUse={useProfiled}
-            onCancel={cancelSelection}
-            onRetry={() => void selectFile(selectedName)}
           />
         ) : (
           <ListingView
@@ -294,7 +300,24 @@ export function ServerFilePicker({
             onSelect={(name) => void selectFile(name)}
           />
         )}
-      </div>
+        {/* Between the stage's body and buttons in every stage, so the
+            control stays mounted, and keeps the focus, as the stage changes.
+            No box of its own: a control showing nothing takes no gap. */}
+        {delimiterControl !== undefined && (
+          <div {...OUTSIDE_STAGE_FOCUS} style={{ display: "contents" }}>
+            {delimiterControl(displayedName !== undefined)}
+          </div>
+        )}
+        {selectedName !== undefined && (
+          <ConfirmActions
+            profile={profile}
+            commitWithheld={commitWithheld === true}
+            onUse={useProfiled}
+            onCancel={cancelSelection}
+            onRetry={() => void selectFile(selectedName)}
+          />
+        )}
+      </Stack>
     </Stack>
   );
 }
@@ -531,28 +554,18 @@ export function FileProfileSummary({
   );
 }
 
-/** The second-stage confirm panel: the profile with its explicit loading state, the
- * first rows on request, and the "Use this file" commit. */
+/** The body of the second-stage confirm panel: the profile with its explicit
+ * loading state and the first rows on request. */
 function ConfirmPanel({
   name,
   profile,
   csvDelimiter,
   delimiterRefused,
-  commitWithheld,
-  onUse,
-  onCancel,
-  onRetry,
 }: {
   name: string;
   profile: JobInputProfileResult | "loading" | undefined;
   csvDelimiter: string | undefined;
   delimiterRefused: boolean;
-  /** Set while the parent will not take a commit: the control is disabled with
-   * no second message, the parent stating the reason beside its own gate. */
-  commitWithheld: boolean;
-  onUse: (profile: ProfiledJobInput) => void;
-  onCancel: () => void;
-  onRetry: () => void;
 }) {
   if (profile === undefined || profile === "loading")
     return (
@@ -568,54 +581,81 @@ function ConfirmPanel({
           The console reads the whole file to count rows and sample columns. For
           a large file this can take several seconds.
         </Text>
-        <Group>
-          <Button variant="default" size="xs" onClick={onCancel}>
-            Cancel
-          </Button>
-        </Group>
       </Stack>
     );
 
   if (profile.kind !== "profile") {
     const copy = PROFILE_UNAVAILABLE_COPY[profile.reason];
     return (
-      <Stack gap="sm">
-        <SpokenAlert
-          color="error"
-          icon={<IconAlertCircle aria-hidden />}
-          title={<span {...STAGE_HEADING}>{copy.title}</span>}
-        >
-          {copy.body}
-        </SpokenAlert>
-        <Group>
-          <Button variant="light" size="xs" onClick={onRetry}>
-            Try again
-          </Button>
-          <Button variant="default" size="xs" onClick={onCancel}>
-            Back to file list
-          </Button>
-        </Group>
-      </Stack>
+      <SpokenAlert
+        color="error"
+        icon={<IconAlertCircle aria-hidden />}
+        title={<span {...STAGE_HEADING}>{copy.title}</span>}
+      >
+        {copy.body}
+      </SpokenAlert>
     );
   }
 
-  const profiled = profile.profile;
   return (
     <Stack gap="sm">
       <h2 style={{ margin: 0 }}>Confirm this file</h2>
       <FileProfileSummary
-        profile={profiled}
+        profile={profile.profile}
         csvDelimiter={csvDelimiter}
         delimiterRefused={delimiterRefused}
       />
+    </Stack>
+  );
+}
+
+/** The confirm stage's buttons: the "Use this file" commit once the file has been
+ * read, and the ways back before that. */
+function ConfirmActions({
+  profile,
+  commitWithheld,
+  onUse,
+  onCancel,
+  onRetry,
+}: {
+  profile: JobInputProfileResult | "loading" | undefined;
+  /** Set while the parent will not take a commit: the control is disabled with
+   * no second message, the parent stating the reason beside its own gate. */
+  commitWithheld: boolean;
+  onUse: (profile: ProfiledJobInput) => void;
+  onCancel: () => void;
+  onRetry: () => void;
+}) {
+  if (profile === undefined || profile === "loading")
+    return (
       <Group>
-        <Button disabled={commitWithheld} onClick={() => onUse(profiled)}>
-          Use this file
-        </Button>
-        <Button variant="default" onClick={onCancel}>
-          Choose another file
+        <Button variant="default" size="xs" onClick={onCancel}>
+          Cancel
         </Button>
       </Group>
-    </Stack>
+    );
+
+  if (profile.kind !== "profile")
+    return (
+      <Group>
+        <Button variant="light" size="xs" onClick={onRetry}>
+          Try again
+        </Button>
+        <Button variant="default" size="xs" onClick={onCancel}>
+          Back to file list
+        </Button>
+      </Group>
+    );
+
+  const profiled = profile.profile;
+  return (
+    <Group>
+      <Button disabled={commitWithheld} onClick={() => onUse(profiled)}>
+        Use this file
+      </Button>
+      <Button variant="default" onClick={onCancel}>
+        Choose another file
+      </Button>
+    </Group>
   );
 }

@@ -366,15 +366,11 @@ export function ReviewCreateSection({
           resets={INVITER_RESET_STATEMENT}
           onReset={onReset}
         />
-        <p
-          className={
-            canCreate
-              ? `${styles.statusLine} ${styles.statusLineOk}`
-              : `${styles.statusLine} ${styles.statusLineDanger}`
-          }
-        >
-          {createStatus.statusLine}
-        </p>
+        {!createStatus.ready && (
+          <p className={`${styles.statusLine} ${styles.statusLineDanger}`}>
+            {createStatus.statusLine}
+          </p>
+        )}
       </div>
     </>
   );

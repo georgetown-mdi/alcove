@@ -13,6 +13,7 @@ import {
   derivedFieldSteps,
   runPipeline,
 } from "@alcove/standardization/standardization";
+import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/consent/invitationSummary";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { importLinkageTerms } from "@psi/linkageTermsIO";
@@ -766,11 +767,11 @@ describe("review and create", () => {
     ).toBe(NOTHING_SENT_BUT_MATCHING);
   });
 
-  test("check-your-answers states no legal agreement as optional, and an attached one by its reference", () => {
+  test("check-your-answers states no legal agreement as optional, and the three values of an attached one", () => {
     const editor = editorFromCsv("Dana", csv);
     const none = rowOf(answersRows(editor, csv), "Legal agreement");
     expect(none.value).toBe(NO_LEGAL_AGREEMENT);
-    expect(none.mono).toBe(false);
+    expect(none.mono).toBeFalsy();
     expect(none.changeTarget).toBe("agreement");
 
     const attached = editorWithLegalAgreement(editor, {
@@ -779,9 +780,27 @@ describe("review and create", () => {
       expirationDate: "2027-01-01",
       expirationDateIncomplete: false,
     });
-    const row = rowOf(answersRows(attached, csv), "Legal agreement");
-    expect(row.value).toBe("MOU-2025-0042");
-    expect(row.mono).toBe(true);
+    const agreementRows = (edited: typeof editor) =>
+      answersRows(edited, csv)
+        .filter(({ changeTarget }) => changeTarget === "agreement")
+        .map(({ label, value }) => [label, value]);
+    expect(agreementRows(attached)).toEqual([
+      ["Agreement reference", "MOU-2025-0042"],
+      ["Stated purpose", "Program evaluation"],
+      ["Agreement valid through", "2027-01-01"],
+    ]);
+
+    const referenceAlone = editorWithLegalAgreement(editor, {
+      reference: "MOU-2025-0042",
+      purpose: "",
+      expirationDate: "",
+      expirationDateIncomplete: false,
+    });
+    expect(agreementRows(referenceAlone)).toEqual([
+      ["Agreement reference", "MOU-2025-0042"],
+      ["Stated purpose", LEGAL_AGREEMENT_FIELD_NOT_STATED],
+      ["Agreement valid through", LEGAL_AGREEMENT_FIELD_NOT_STATED],
+    ]);
   });
 
   test("check-your-answers restates a count-only method", () => {

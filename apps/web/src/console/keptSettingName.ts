@@ -1,3 +1,5 @@
+import { LEGAL_AGREEMENT_LABELS } from "@alcove/consent/termsSettingLabels";
+
 import {
   LOCKLESS_RENDEZVOUS_LABEL,
   PEER_ID_LABEL,
@@ -96,9 +98,10 @@ const PLAIN_NAMES: Readonly<Record<string, string>> = {
   "linkage_terms.linkage_fields": "Fields to match on",
   "linkage_terms.linkage_keys": "Matching keys, in order",
   "linkage_terms.linkage_strategy": LINKAGE_STRATEGY_LABEL,
-  "linkage_terms.legal_agreement.expiration_date": "Agreement expires",
-  "linkage_terms.legal_agreement.purpose": "Purpose of the agreement",
-  "linkage_terms.legal_agreement.reference": "Agreement reference",
+  "linkage_terms.legal_agreement.expiration_date":
+    LEGAL_AGREEMENT_LABELS.expirationDate,
+  "linkage_terms.legal_agreement.purpose": LEGAL_AGREEMENT_LABELS.purpose,
+  "linkage_terms.legal_agreement.reference": LEGAL_AGREEMENT_LABELS.reference,
   "linkage_terms.output.expects_output": "You receive the matched results",
   "linkage_terms.output.share_with_partner":
     "Your partner receives the matched results",

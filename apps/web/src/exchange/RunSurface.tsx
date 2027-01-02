@@ -41,6 +41,7 @@ import {
 import { matchingKeyCount, timeOfDayLabel } from "./exchangeRun";
 import { GENERIC_FAILURE_TITLE } from "./runFailure";
 import { RECORD_CONTENTS_NOTE } from "./recordContentsNote";
+import { useCopyStatus } from "./useCopyStatus";
 
 import type { NoResultFileOutputs, RunOutputs } from "@psi/runOutputs";
 import type { ReactNode, Ref } from "react";
@@ -126,7 +127,8 @@ export function browserListeningBody(
         ? "enter your SFTP password or choose your private key file, then " +
           "choose your CSV file again to keep waiting."
         : "choose your file again to keep waiting.")
-    : "Closing the tab cancels the invitation; reloading starts over.";
+    : "Closing the tab cancels the invitation; reloading cancels it too, and " +
+      "you would create a new one.";
   return `${wait} ${leave}`;
 }
 
@@ -182,7 +184,6 @@ export const KEPT_CONFIGURATION_PEER_WINDOW_BODY =
   "this side waits.";
 
 const PREVIEW_EDGE_CHARS = 8;
-const COPY_STATUS_CLEAR_MS = 2000;
 
 /**
  * The short preview of a copy-only artifact: the secret's first and last
@@ -231,18 +232,8 @@ export function CopyRow({
   /** What the reveal toggle names; the label's last word otherwise. */
   noun?: string;
 }) {
-  const [copyStatus, setCopyStatus] = useState("");
+  const { copyStatus, announceCopied } = useCopyStatus();
   const [revealed, setRevealed] = useState(false);
-  const statusTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(statusTimer.current), []);
-  function announceCopied() {
-    setCopyStatus("Copied to clipboard");
-    window.clearTimeout(statusTimer.current);
-    statusTimer.current = window.setTimeout(
-      () => setCopyStatus(""),
-      COPY_STATUS_CLEAR_MS,
-    );
-  }
   // The last word of the label ("link" or "text"), for the reveal toggle's name.
   const revealNoun = noun ?? label.split(" ").at(-1)?.toLowerCase() ?? "value";
   return (

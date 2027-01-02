@@ -7,6 +7,16 @@ export const STAGE_HEADING = { tabIndex: -1, "data-stage-heading": true };
 /** Marks the button that reads a listing again in place. */
 export const REFRESH_CONTROL = { "data-stage-refresh": true };
 
+/** Marks a part of the element around a stage that is not of the stage: a
+ * control in it keeps the focus as the stage changes. */
+export const OUTSIDE_STAGE_FOCUS = { "data-stage-outside": true };
+
+function isOutsideStage(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element && target.closest("[data-stage-outside]") !== null
+  );
+}
+
 /** Focus the heading of what `stage` shows. */
 function focusStageHeading(stage: HTMLElement | null): void {
   const heading = stage?.querySelector<HTMLElement>(
@@ -39,15 +49,15 @@ export function useStageFocus(stage: unknown) {
     if (nowhere || ref.current?.contains(focused) === true)
       focusStageHeading(ref.current);
   }, [stage]);
-  const hold = () => {
-    held.current = true;
-  };
   return {
     ref,
-    onFocus: hold,
+    onFocus: (event: React.FocusEvent) => {
+      held.current = !isOutsideStage(event.target);
+    },
     // Safari gives a clicked button no focus.
     onClickCapture: (event: React.MouseEvent) => {
-      hold();
+      if (isOutsideStage(event.target)) return;
+      held.current = true;
       pressed.current =
         event.target instanceof Element ? event.target.closest("button") : null;
     },

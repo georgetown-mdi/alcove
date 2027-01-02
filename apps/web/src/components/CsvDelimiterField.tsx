@@ -1,8 +1,11 @@
+import { useState } from "react";
+
 import { NativeSelect, TextInput } from "@mantine/core";
 
 import {
   CSV_DELIMITER_OPTIONS,
   CSV_DELIMITER_OTHER,
+  csvDelimiterShown,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
@@ -102,5 +105,37 @@ export function CsvDelimiterField({
         <p className={`${styles.small} ${styles.sub}`}>{note}</p>
       )}
     </>
+  );
+}
+
+/**
+ * {@link CsvDelimiterField} under this party's chosen data file, absent until
+ * {@link csvDelimiterShown} or a change made in it, so a change never removes
+ * the control in use. A caller keeps it in one place while the file is read
+ * again, since the focus is in it.
+ */
+export function ChosenFileDelimiterField({
+  choice,
+  onChange,
+  fileChosen,
+}: {
+  choice: CsvDelimiterChoice;
+  onChange: (choice: CsvDelimiterChoice) => void;
+  /** Whether a file is chosen, read or not. */
+  fileChosen: boolean;
+}) {
+  const [changed, setChanged] = useState(false);
+  if (!changed && !csvDelimiterShown(choice, fileChosen)) return null;
+  return (
+    <div>
+      <CsvDelimiterField
+        choice={choice}
+        onChange={(next) => {
+          setChanged(true);
+          onChange(next);
+        }}
+        note={CSV_DELIMITER_LOCAL_NOTICE}
+      />
+    </div>
   );
 }
