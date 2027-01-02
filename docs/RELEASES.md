@@ -211,7 +211,7 @@ An organisation that allows only one registry sets `ALCOVE_IMAGE_REGISTRY` to `d
 
 **What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet, with the [digest record](#the-digest-record) as its first notes. Two more jobs add to the same draft after it: `hosted-manifest-publish` attaches the [hosted web application's manifest](VERIFYING_A_RELEASE.md#hosted-web-application), and `windows-installer-publish` attaches the [Windows installer](#the-windows-installer) and says so in the notes. These three are the only jobs in the workflow holding `contents: write`.
 
-How an organisation verifies a copy is in [Verifying a release](VERIFYING_A_RELEASE.md#setup-scripts).
+The release signs neither setup script, nor `cmd_alcove-credcheck.sh`. How to verify the image a setup script runs, and what a copy of any of the three files can be compared with, is in [Verifying a release](VERIFYING_A_RELEASE.md#setup-scripts).
 
 ## Image vulnerability scan
 

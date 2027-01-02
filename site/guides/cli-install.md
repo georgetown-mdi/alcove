@@ -60,25 +60,44 @@ This form was tested with rootless Podman 4.9.3 on Linux. Podman on Windows or m
 
 The image is published to two registries with the same images, tags, and digests: Docker Hub, as `docker.io/gumdi/alcove`, and the GitHub Container Registry, as `ghcr.io/georgetown-mdi/alcove`. The two are equally secure. Start with Docker Hub, as these pages do. If a pull from Docker Hub is refused, pull `ghcr.io/georgetown-mdi/alcove:latest` instead and put that name in place of `docker.io/gumdi/alcove:latest` in each command: a network can block one registry and allow the other, and Docker Hub limits how often one network downloads from it.
 
-Each registry holds the release's signature. To check that an image is the one the release published, install Cosign (see the Cosign documentation for your platform) and run either command, putting the tag you pulled, such as `latest`, in place of `X.Y.Z`:
-
-```sh
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove:X.Y.Z
-
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/georgetown-mdi/alcove:X.Y.Z
-```
-
-Run the one for the registry you pulled from. The other registry's command verifies the same image only when you give it your image's digest in place of the tag (`docker.io/gumdi/alcove@sha256:...` or `ghcr.io/georgetown-mdi/alcove@sha256:...`), because the signature covers the digest, not the tag. What each argument pins, and how to verify by digest: [Verifying a Release](../../docs/VERIFYING_A_RELEASE.md#container-image).
-
 If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](../../docs/NETWORK_REQUIREMENTS.md).
 
 More detail: [Which account the image runs as, and what each engine needs](../../docs/RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as).
+
+### Check the image
+
+These steps show that the image on this computer is the one a named release published, and that Alcove's release workflow signed it. They need [Cosign](https://github.com/sigstore/cosign/releases) 2.6.3 or later. Repeat them each time you pull.
+
+1. Print the digests of the image you pulled. With Podman, write `podman` in place of `docker`:
+
+   ```sh
+   docker inspect --format '{{json .RepoDigests}}' docker.io/gumdi/alcove:latest
+   ```
+
+   The command prints a list. Each digest in it is `sha256:` and 64 characters.
+
+2. Find the release's digest. On the [releases page](https://github.com/georgetown-mdi/alcove/releases), open the release that `latest` names. Until Alcove's first final release, that is the newest one whose name begins with "Alcove v", such as "Alcove v0.9.0-beta.3". After that, it is the newest of them not marked "Pre-release".
+
+   In the release's notes, under the heading that begins "Container images", find the line that begins with the version alone, such as `0.9.0-beta.3`. The digest on that line must be in the list from step 1.
+
+   If it is not, you may have pulled the image before that release. Look for a digest from your list on the same line of the earlier releases' notes.
+
+3. Check the signature. Put the digest from the release notes in place of `sha256:...`:
+
+   ```sh
+   cosign verify \
+     --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+     docker.io/gumdi/alcove@sha256:...
+   ```
+
+   In PowerShell, put the command on one line, without the `\` marks. For an image from the GitHub Container Registry, write `ghcr.io/georgetown-mdi/alcove@sha256:...` on the last line.
+
+   The signature is good when the command prints `The cosign claims were validated`.
+
+If no release's notes have a digest from your list, or the signature check fails, do not run the image. Check that `cosign version` shows 2.6.3 or later, pull the image again, and repeat the steps. If the result is the same, report it as the [security policy](../../SECURITY.md) describes.
+
+What each argument pins, and how to check an image without internet access: [Verifying a Release](../../docs/VERIFYING_A_RELEASE.md#container-image).
 
 ## The command form
 

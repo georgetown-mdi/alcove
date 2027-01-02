@@ -9,27 +9,27 @@ It answers how to check each published artifact, and what the release's software
 
 ## Container image
 
-The digest of each container image of a release is recorded in the GitHub Release notes, on the line of its own tag ([The digest record](RELEASES.md#the-digest-record)). Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](RELEASES.md#the-docker-hub-copy)). Read the digest of the image you pulled with:
+The digest of each container image of a release is recorded in the GitHub Release notes, on the line of its own tag ([The digest record](RELEASES.md#the-digest-record)). Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](RELEASES.md#the-docker-hub-copy)). Print the digests of the image you pulled with:
 
 ```sh
 docker pull docker.io/gumdi/alcove:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' docker.io/gumdi/alcove:X.Y.Z
+docker inspect --format '{{json .RepoDigests}}' docker.io/gumdi/alcove:X.Y.Z
 ```
 
 or, for an image pulled from ghcr.io:
 
 ```sh
 docker pull ghcr.io/georgetown-mdi/alcove:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove:X.Y.Z
+docker inspect --format '{{json .RepoDigests}}' ghcr.io/georgetown-mdi/alcove:X.Y.Z
 ```
 
-Compare the digest against the value in the release notes. The FIPS variant is verified the same way, at `X.Y.Z-fips` on either registry. Every command in this section takes any of the four references, and each reads what it checks from the registry it names.
+The digest in the release notes must be in the list printed. `podman inspect` takes the same format. Podman's list also has the digest of the image for this computer's processor alone, which has no signature, so verify the digest from the release notes. The FIPS variant is verified the same way, at `X.Y.Z-fips` on either registry. Every command in this section takes any of the four references, and each reads what it checks from the registry it names.
 
 Each registry also holds the image's build provenance attestation beside its signature, and GitHub keeps a copy ([Build provenance](#build-provenance)).
 
 Each release image is also signed with Cosign, keylessly through Sigstore. The signature includes a short-lived certificate Fulcio issued against the release workflow's OIDC identity, and it is recorded in Rekor's public transparency log. There is no project-held signing key and no public key to fetch: what a verifier pins is the workflow that produced the signature ([cosign-keyless-signing.md](notes/cosign-keyless-signing.md)).
 
-This verifies by tag, the form to use when the reference comes from the release notes; a reference read out of a stamped setup script is verified by digest instead (see [Setup scripts](#setup-scripts)). To verify, run either command; they differ only in the registry they name:
+To verify the image you pulled, put its digest from the release notes in place of the tag, as in `docker.io/gumdi/alcove@sha256:...`: a tag names whatever image the registry has under it when the command runs. Run either command; they differ only in the registry they name:
 
 ```sh
 cosign verify \
@@ -43,7 +43,7 @@ cosign verify \
   ghcr.io/georgetown-mdi/alcove:X.Y.Z
 ```
 
-Either works for an image pulled from either registry, because the signature covers the digest and both registries serve the same digest under each tag. Run the one naming a registry your network reaches, and check that the digest it reports is the one you pulled. Both `--certificate-` arguments are required:
+Either works for an image pulled from either registry, because the signature covers the digest and both registries serve the same digest under each tag. Run the one naming a registry your network reaches. If you ran it with a tag, check that the digest it reports as `docker-manifest-digest` is the one you pulled. Both `--certificate-` arguments are required:
 
 - `--certificate-identity-regexp` pins the signer. The certificate's identity is the workflow file's path in this repository plus the ref it ran from, so an anchored pattern refuses a signature produced by a different workflow here, by a branch run of this one, or by a fork. It admits a release tag and the two [prerelease](RELEASES.md#prereleases) forms, so a prerelease image verifies with the same command under its own version, such as `docker.io/gumdi/alcove:0.9.0-beta.1`. The pattern, like the workflow's tag filters, also admits a zero counter or one with a leading zero, such as `-rc.0` or `-beta.01`; the version check refuses such a tag before anything is signed, so no signature carries one. It accepts a signature from any release or prerelease, though, so it does not bind a tag to its version: a registry tag moved to an older signed image still verifies. The digest comparison above is what binds the image you pulled to this release.
 - `--certificate-oidc-issuer` pins who vouched for that identity to GitHub Actions: verification compares the certificate's issuer for equality and refuses any mismatch.
@@ -52,13 +52,26 @@ Omitting either, or loosening the pattern to something unanchored, accepts signa
 
 **The release runs this command on itself.** Each published image is verified with these exact arguments, against the digest just signed, before any image is tagged, and again on Docker Hub once the copy is made and signed there, so a release that completes is one whose signatures verified under the command above on both registries. `npm run check:release-signing` holds the pattern published here, the copy the workflow runs, and the workflow's own path and tag trigger to each other on every pull request.
 
-Install Cosign before running this command (see the Cosign documentation for your platform). On a machine or network without internet access, follow [Verifying without internet access](#verifying-without-internet-access). Behind a signature that verifies there is also a public Rekor transparency-log entry, which anyone can inspect independently of this project.
+Install Cosign 2.6.3 or later before running this command (see the Cosign documentation for your platform). On a machine or network without internet access, follow [Verifying without internet access](#verifying-without-internet-access). Behind a signature that verifies there is also a public Rekor transparency-log entry, which anyone can inspect independently of this project.
+
+**What has been run.** On 2027-01-02, on v0.9.0-beta.3's default image from Docker Hub:
+
+- **Docker 29.10.2 on macOS:** the list printed for the version's tag and for `latest` had the release's digest, and `cosign verify` passed on it with Cosign 2.6.3 and 3.1.7.
+- **Podman 6.2.1 on Linux:** the list had the release's digest as its second entry, and `cosign verify` passed on it with Cosign 3.1.7. The first entry, the digest for the computer's processor, was refused with `no signatures found`.
 
 ## Setup scripts
 
-A release attaches two Windows file-drop setup scripts, `Setup-AlcoveFileDrop.ps1` for PowerShell and `cmd_Setup-AlcoveFileDrop.cmd` for Command Prompt, each stamped with the digest of the image it runs ([Stamped setup scripts](RELEASES.md#stamped-setup-scripts)).
+A release attaches three files for the Windows file-drop setup: `Setup-AlcoveFileDrop.ps1` for PowerShell, and `cmd_Setup-AlcoveFileDrop.cmd` for Command Prompt with `cmd_alcove-credcheck.sh`, which it runs in the image. The two setup scripts are each stamped with the digest of the image they run ([Stamped setup scripts](RELEASES.md#stamped-setup-scripts)).
 
-**How an organisation verifies a copy.** Read the digest out of the setup script (`ALCOVE_IMAGE_DIGEST` in the Command Prompt script, `$SetupImageDigest` in the PowerShell one) and verify the signature over that exact reference:
+**Where to get the files.** Take all three from the release's page on GitHub ([releases](https://github.com/georgetown-mdi/alcove/releases)). The release does not sign them. To check a copy from anywhere else, compare its SHA-256 with the one GitHub shows for the release's file:
+
+```sh
+gh release view vX.Y.Z --repo georgetown-mdi/alcove --json assets
+```
+
+That comparison rests on GitHub alone: whoever can edit the release can replace a file, and GitHub then shows the new file's SHA-256.
+
+**How to verify the image a setup script runs.** These steps verify the image, not the script: a script changed anywhere but its digest line still passes them. Read the digest out of the setup script (`ALCOVE_IMAGE_DIGEST` in the Command Prompt script, `$SetupImageDigest` in the PowerShell one) and verify the signature over that exact reference:
 
 ```sh
 grep '^\$SetupImageDigest' Setup-AlcoveFileDrop.ps1
@@ -68,7 +81,7 @@ cosign verify \
   docker.io/gumdi/alcove@sha256:...
 ```
 
-The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the signature held on ghcr.io. Either works whichever registry the script downloaded from, because the signature covers the digest and both registries serve the same one. A digest that verifies is the image the official release workflow published. Both `--certificate-` arguments are required; [Container image](#container-image) explains what they pin. Verify by digest when the reference comes from a setup script, as here; verify by tag when it comes from the release notes.
+The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the signature held on ghcr.io. Either works whichever registry the script downloaded from, because the signature covers the digest and both registries serve the same one. A digest that verifies is an image Alcove's release workflow published; the release whose notes list that digest is the one it belongs to. Both `--certificate-` arguments are required; [Container image](#container-image) explains what they pin.
 
 **The launchers of 0.9.0-beta.1 and 0.9.0-beta.2.** These two releases also attach `start-alcove.sh` and `Start-Alcove.ps1`, which later releases do not have. Each has a stamped digest, on its `ALCOVE_IMAGE_DIGEST` or `$AlcoveImageDigest` line, and the command above verifies it the same way.
 
@@ -232,7 +245,7 @@ gh attestation verify alcove-hosted-web-X.Y.Z.manifest.json \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-Both `--certificate-` arguments are required, for the reasons given under [Container image](#container-image). The release runs this `cosign verify-blob` command on the manifest it just signed, before it deploys; on v0.9.0-beta.1 it passed. The release does not run the `gh attestation verify` command, and it has not yet run against a release's manifest. The comparison below has not been run against the hosted site, and the release does not run it on the deployment it makes.
+Both `--certificate-` arguments are required, for the reasons given under [Container image](#container-image). The release runs this `cosign verify-blob` command on the manifest it just signed, before it deploys; on v0.9.0-beta.1 it passed. The release does not run the `gh attestation verify` command; run by hand on 2027-01-01 on v0.9.0-beta.3's manifest, it passed. The comparison below has not been run with a release's own manifest, and the release does not run it on the deployment it makes. It has passed with the manifest of a `main` deploy ([below](#the-manifest-of-a-main-deploy)).
 
 **Compare the served site against it.** Check the site's footer first: it must show `Version X.Y.Z`, or the prerelease's version, such as `Version 0.9.0-beta.1`. A footer showing `Commit` and a hash means a push to `main` has replaced the release's deployment: compare against the manifest of that `main` deploy instead, the one whose commit begins with that hash ([The manifest of a `main` deploy](#the-manifest-of-a-main-deploy)). Then, from a checkout of the signed tag ([Source integrity](#source-integrity)), with Node.js installed:
 
@@ -275,7 +288,7 @@ gh attestation verify "alcove-hosted-web-${commit}.manifest.json" \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/pages_deploy.yaml
 ```
 
-Both `--certificate-` arguments are required, as for a release. `--certificate-identity` names one workflow at one ref, so it takes the exact value rather than a pattern. `--certificate-github-workflow-sha` binds the signature to the run of that commit. `npm run check:release-signing` holds the identity and the `--signer-workflow` published here to that workflow on every pull request. The `cosign` command, with [`--trusted-root`](#verifying-without-internet-access) added, has run once against a `main` deploy's manifest, for commit `ee235166ce40c74b7f1b1342287b24ca47655420`, and passed. The `gh` command has not yet run against one.
+Both `--certificate-` arguments are required, as for a release. `--certificate-identity` names one workflow at one ref, so it takes the exact value rather than a pattern. `--certificate-github-workflow-sha` binds the signature to the run of that commit. `npm run check:release-signing` holds the identity and the `--signer-workflow` published here to that workflow on every pull request. The `cosign` command, with [`--trusted-root`](#verifying-without-internet-access) added, has run once against a `main` deploy's manifest, for commit `ee235166ce40c74b7f1b1342287b24ca47655420`, and passed. The `gh` command passed on 2027-01-01 on the manifest for commit `031e8ad014f4ec435e1beff65ec816a2dc096b9d`.
 
 Then compare the served site as above, from a checkout of that commit rather than of a tag:
 
@@ -283,6 +296,8 @@ Then compare the served site as above, from a checkout of that commit rather tha
 git checkout "${commit}"
 node scripts/hosted-site-manifest.mjs check-served "alcove-hosted-web-${commit}.manifest.json" site=https://psi.alcoveproject.org/
 ```
+
+On 2027-01-01 this comparison passed on both hosted sites, `psi.alcoveproject.org` and `demo.alcoveproject.org`, with the manifest for commit `031e8ad014f4ec435e1beff65ec816a2dc096b9d`.
 
 The signature and the attestation show that `pages_deploy.yaml` built these files from that commit on `main`. What else the comparison does and does not show is as for a release, above.
 
