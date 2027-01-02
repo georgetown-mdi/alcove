@@ -572,8 +572,7 @@ function renderKeptLines(
  *   {@link CAUSE_DEPTH_ELISION_MARKER}; a chain that ends on its own or on the
  *   cycle guard has no marker;
  * - suppresses a link whose raw message repeats the one before it (as
- *   `asConnectionError` makes a wrapper repeat its cause), and the first cause
- *   where the error's own message already ends with it after a colon;
+ *   `asConnectionError` makes a wrapper repeat its cause);
  * - never throws: an unreadable link renders as `[unreadable error]`.
  *
  * An unmarked error with no `cause` renders as `errorMessage(err)` escaped at
@@ -654,12 +653,6 @@ export function sanitizeErrorForDisplay(err: unknown): string {
             maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
           }),
   );
-  // Compared as rendered, so a cause is left out only where its whole text
-  // shows, and for the error's own message alone: a later link can hold text a
-  // partner chose, and the links a partner's reasons fill are counted
-  // (docs/spec/DISPLAY_ESCAPE.md).
-  if (links.length > 1 && links[0].endsWith(`: ${links[1]}`))
-    links.splice(1, 1);
   // Appended after the escape and the cap, so a link that spent its budget can
   // still say the chain went on.
   if (elided)

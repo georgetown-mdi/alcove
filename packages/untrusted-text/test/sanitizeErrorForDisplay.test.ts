@@ -151,55 +151,6 @@ describe("sanitizeErrorForDisplay", () => {
     expect(out).toBe(sanitizeForDisplay("EROFS: read-only file system"));
   });
 
-  test("leaves out a first cause the error's own message ends with", () => {
-    const root = new Error("socket closed");
-    const cause = new Error("the relay closed \x1b[31m", { cause: root });
-    expect(
-      sanitizeErrorForDisplay(
-        new Error(`could not read the key: ${cause.message}`, { cause }),
-      ),
-    ).toBe(
-      "could not read the key: the relay closed \\x1b[31m\n" +
-        "caused by: socket closed",
-    );
-  });
-
-  test.each([
-    ["holds it elsewhere", "refused: bad key, so stopped", "bad key"],
-    ["ends with it inside a word", "could not reconnect", "connect"],
-  ])("keeps a first cause where the message %s", (_shape, outer, inner) => {
-    expect(
-      sanitizeErrorForDisplay(new Error(outer, { cause: new Error(inner) })),
-    ).toBe(`${outer}\ncaused by: ${inner}`);
-  });
-
-  test("keeps a first cause the message's cut left out", () => {
-    const inner = `reason ${"x".repeat(2 * COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH)}end`;
-    const out = sanitizeErrorForDisplay(
-      new Error(`could not read the key: ${inner}`, {
-        cause: new Error(inner),
-      }),
-    );
-    expect(out).toContain("\ncaused by: reason ");
-  });
-
-  test("keeps a later cause the one before it ends with", () => {
-    const last = new Error("2: refused");
-    const first = new Error("1: refused 2: refused", { cause: last });
-    expect(
-      sanitizeErrorForDisplay(
-        new Error("the partner stopped", { cause: first }),
-      ),
-    ).toBe(
-      "the partner stopped\ncaused by: 1: refused 2: refused\n" +
-        "caused by: 2: refused",
-    );
-    const packed = new Error("1: no: 2: no", { cause: new Error("2: no") });
-    expect(
-      sanitizeErrorForDisplay(new Error("stopped", { cause: packed })),
-    ).toContain("\ncaused by: 2: no");
-  });
-
   test("renders multiple distinct links joined by 'caused by:'", () => {
     const out = sanitizeErrorForDisplay(
       new Error("outer", { cause: new Error("inner") }),

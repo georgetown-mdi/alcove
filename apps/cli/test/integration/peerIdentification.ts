@@ -28,16 +28,10 @@ export const displayLinks = (error: unknown): string[] =>
  * each diagnosis opens with. That link rather than the peer's excerpt: a chain
  * holding two diagnoses outruns the display boundary's cause-depth cap, which
  * drops the second excerpt while both sentences, ahead of it, still render.
- * The first link, a wrapper's message, may end with that sentence, and the
- * renderer then leaves the cause out. A later wrapper keeps its cause, so only
- * the first link is counted where the sentence follows a colon.
  */
 export const diagnosisCount = (links: string[]): number =>
-  links.filter((link, index) =>
-    (index === 0
-      ? /(?:^|: )The SFTP server (did not identify|never identified) itself:/
-      : /^The SFTP server (did not identify|never identified) itself:/
-    ).test(link),
+  links.filter((link) =>
+    /^The SFTP server (did not identify|never identified) itself:/.test(link),
   ).length;
 
 /**
