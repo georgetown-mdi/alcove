@@ -11,11 +11,10 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
+import { getLogger, setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { getLogger } from "@alcove/untrusted-text/logger";
-import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { verifyDualSignedRecord } from "@alcove/records/signedReceiptVerification";
 
 import {
@@ -43,6 +42,7 @@ import { CLOSE_OUTCOME_WARNINGS } from "../../../src/psi/exchangeLifecycle.js";
 import { exchangeRecordFiles } from "../../../src/psi/exchangeRecordFiles.js";
 import { getManagedLocalState } from "../../../src/psi/managed/managedLocalState.js";
 import { onScheduledRecordChange } from "../../../src/psi/managed/managedRecordChanges.js";
+import { payloadReceiveTakenRunNotice } from "../../../src/psi/runWarnings.js";
 
 import {
   parkRunResults,
@@ -1841,7 +1841,10 @@ describe("the notices an unattended run can raise", () => {
     const info = vi.spyOn(log, "info").mockImplementation(() => undefined);
     mockedRun.mockImplementation((config) => {
       config.onNotice?.(
-        payloadReceiveFilledNotice(["back\\slash", "bell\u0007", "zip\u202e"]),
+        payloadReceiveTakenRunNotice(
+          ["back\\slash", "bell\u0007", "zip\u202e"],
+          "finished",
+        ),
       );
       return Promise.resolve(completedRun());
     });
@@ -1859,6 +1862,44 @@ describe("the notices an unattended run can raise", () => {
     for (const raw of ["\u0007", "\u202e"]) expect(logged).not.toContain(raw);
     warn.mockRestore();
     info.mockRestore();
+  });
+});
+
+describe("the logged line of the columns a first run took", () => {
+  afterEach(() => setDiagnosticSink(undefined));
+
+  test.each([
+    [
+      'a name holding `", "` reads as one name',
+      ['program", "county', "zip"],
+      'Your partner sent: "program"", ""county", "zip". This exchange',
+    ],
+    [
+      "a private-key marker in one name leaves the names after it",
+      ["-----BEGIN PRIVATE KEY-----MIIEvQ", "program", "county"],
+      'Your partner sent: "[redacted private key]", "program", "county". ' +
+        "This exchange",
+    ],
+  ])("%s", async (_case, columns, expected) => {
+    const lines: Array<string> = [];
+    log.setLevel("info", false);
+    setDiagnosticSink((method, _prefix, args) => {
+      lines.push([method, ...args].join(" "));
+    });
+    mockedRun.mockImplementation((config) => {
+      config.onNotice?.(payloadReceiveTakenRunNotice(columns, "finished"));
+      return Promise.resolve(completedRun());
+    });
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+    const told = lines.filter((line) => line.includes("Your partner sent"));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatch(/^info /);
+    expect(told[0]).toContain(expected);
+    expect(told[0]).toMatch(/unless you accept the change\.$/);
   });
 });
 

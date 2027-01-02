@@ -19,6 +19,10 @@ import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/exchange/failureRecords";
+import {
+  markFailureCause,
+  partnerConnectionClosedError,
+} from "@alcove/failure-causes/failureCause";
 import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
@@ -29,8 +33,6 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
-import { markFailureCause } from "@alcove/failure-causes/failureCause";
-import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 
 import {
   AEAD_ENVELOPE_VERSION,
@@ -62,6 +64,7 @@ import {
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   partnerCertificatePinnedRunNotice,
+  payloadReceiveTakenRunNotice,
   runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
 } from "../../../src/psi/runWarnings.js";
@@ -1455,9 +1458,39 @@ describe("runManagedExchangeInBrowser", () => {
     expect(order).toEqual(["recorded", "noticed"]);
     // Raw: the seat's sink escapes the line once.
     expect(notices).toEqual([
-      payloadReceiveFilledNotice(["program", "back\\slash"]),
+      payloadReceiveTakenRunNotice(["program", "back\\slash"], "finished"),
     ]);
     expect(notices[0]).toContain('"back\\slash"');
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  test("a run that stops after filling its receive list says what the partner declares, never that it was sent", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    vi.mocked(persistManagedRunPayloadReceiveFill).mockResolvedValueOnce(
+      RECORD,
+    );
+    mockedRunExchange.mockImplementationOnce(async (...args) => {
+      await args[3].onPayloadReceiveFilled?.(["program"]);
+      throw partnerConnectionClosedError();
+    });
+    const onWarning = vi.fn();
+    const onNotice = vi.fn();
+
+    await expect(
+      runDriver(
+        new AbortController().signal,
+        onWarning,
+        undefined,
+        undefined,
+        onNotice,
+      ),
+    ).rejects.toThrow("The connection to your partner closed");
+
+    expect(onNotice.mock.calls).toEqual([
+      [payloadReceiveTakenRunNotice(["program"], "declared")],
+    ]);
     expect(onWarning).not.toHaveBeenCalled();
   });
 

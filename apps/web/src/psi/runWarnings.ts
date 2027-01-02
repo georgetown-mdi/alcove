@@ -7,6 +7,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
+import { partnerColumnsNotice } from "@alcove/linkage-terms/partnerColumnsNotice";
 import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
@@ -15,6 +16,7 @@ import { dateTimeLabel } from "./formatting";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { PartnerColumnsOutcome } from "@alcove/linkage-terms/partnerColumnsNotice";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
@@ -130,6 +132,38 @@ export function undeclaredColumnsRunNotice(
   remedy: string = ONE_OFF_UNDECLARED_COLUMNS_REMEDY,
 ): string | undefined {
   return describeUndeclaredColumns(prepared.undeclaredColumns ?? [], remedy);
+}
+
+/**
+ * The notice of a saved exchange's run that filled its unset receive list with
+ * `columns`, the ones the partner declares it sends, as the run stands at
+ * `outcome`. Composed raw, since the seat's `onNotice` sink escapes it
+ * ({@link appendSanitizedRunWarning}).
+ */
+export function payloadReceiveTakenRunNotice(
+  columns: ReadonlyArray<string>,
+  outcome: PartnerColumnsOutcome,
+): string {
+  const unsaid = "This exchange did not say which columns to receive, so ";
+  if (columns.length === 0)
+    return (
+      (outcome === "finished"
+        ? "Your partner sent no columns. "
+        : "Your partner declares no columns for you to receive. ") +
+      unsaid +
+      "this run saved that there are none. Later runs refuse a partner that " +
+      "sends any unless you accept the change."
+    );
+  const saved =
+    outcome === "finished"
+      ? "the run took what your partner sends and saved the names"
+      : "this run saved these names";
+  return partnerColumnsNotice(
+    columns,
+    outcome,
+    `${unsaid}${saved}. Later runs refuse a partner that sends a different ` +
+      "list unless you accept the change.",
+  );
 }
 
 /**

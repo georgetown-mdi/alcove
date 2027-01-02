@@ -51,7 +51,6 @@ import { columnValues } from "@alcove/standardization/date";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
-import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -62,6 +61,7 @@ import {
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   partnerCertificatePinnedRunNotice,
+  payloadReceiveTakenRunNotice,
   runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
 } from "../runWarnings";
@@ -140,6 +140,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { PartnerColumnsOutcome } from "@alcove/linkage-terms/partnerColumnsNotice";
 import type Peer from "peerjs";
 import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
@@ -286,7 +287,7 @@ export interface ManagedRunDriverConfig {
   /** A line about the run that asks nothing of the operator: which path carries
    * the exchange, that the run is connecting again to an SFTP server, the
    * receive list the run filled from the partner's declared columns
-   * ({@link payloadReceiveFilledNotice}), or the partner's certificate a first
+   * ({@link payloadReceiveTakenRunNotice}), or the partner's certificate a first
    * signed run pinned ({@link partnerCertificatePinnedRunNotice}).
    * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
@@ -686,6 +687,16 @@ export function runManagedExchangeInBrowser(
         // The instant of the entry this run leaves before it sends, until the
         // run's own record or outcome settles it.
         let mayHaveSentAt: string | undefined;
+        // The columns this run took from the partner, told once the run has
+        // ended and it is known whether they came. Told past the run's cancel
+        // too, since the stored list stands.
+        let takenColumns: ReadonlyArray<string> | undefined;
+        const tellTakenColumns = (outcome: PartnerColumnsOutcome): void => {
+          if (takenColumns === undefined) return;
+          const notice = payloadReceiveTakenRunNotice(takenColumns, outcome);
+          takenColumns = undefined;
+          (onNotice ?? onWarning)?.(notice);
+        };
         const takeMayHaveSentAt = (): string | undefined => {
           const at = mayHaveSentAt;
           mayHaveSentAt = undefined;
@@ -771,8 +782,8 @@ export function runManagedExchangeInBrowser(
               },
               // Record the receive list this run fills from the partner's
               // declared send set into the stored terms before any key or
-              // payload moves, and say which columns were taken; a failed
-              // write stops the run.
+              // payload moves, and keep which columns were taken for the
+              // notice at the run's end; a failed write stops the run.
               // Terms the operator wrote during the run are kept, and the run
               // goes on without the notice.
               onPayloadReceiveFilled: async (columns) => {
@@ -782,7 +793,7 @@ export function runManagedExchangeInBrowser(
                 );
                 if (written === undefined) return;
                 expected.linkageTerms = written.exchangeFile.linkageTerms;
-                emitRunInformation(payloadReceiveFilledNotice(columns));
+                takenColumns = columns;
               },
               // The partner's changed terms, met before any key or payload
               // moves: taken on or refused here, never left to the generic
@@ -806,6 +817,7 @@ export function runManagedExchangeInBrowser(
           exchangeCompleted = true;
           liveAbortMarker = undefined;
           onExchangeEnded?.();
+          tellTakenColumns("finished");
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
@@ -847,6 +859,7 @@ export function runManagedExchangeInBrowser(
         } catch (error) {
           runFailure = error;
           if (!exchangeCompleted) onExchangeEnded?.();
+          tellTakenColumns("declared");
           // A cancel told the partner in cutRunOnCancel, and the partner's own
           // abort is not echoed.
           if (

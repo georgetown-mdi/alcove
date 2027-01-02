@@ -4,7 +4,6 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 
 import {
   HELD_ID_RUN_NOTICE,
@@ -12,6 +11,7 @@ import {
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   appendSanitizedRunWarning,
+  payloadReceiveTakenRunNotice,
   runWarningsToShow,
   undeclaredColumnsRunNotice,
   withdrawRunWarning,
@@ -44,7 +44,10 @@ describe("appendSanitizedRunWarning", () => {
   test("escapes the partner's column names in the receive-list fill notice once", () => {
     const [rendered] = appendSanitizedRunWarning(
       [],
-      payloadReceiveFilledNotice(["back\\slash", "bell\u0007", "zip\u202e"]),
+      payloadReceiveTakenRunNotice(
+        ["back\\slash", "bell\u0007", "zip\u202e"],
+        "finished",
+      ),
     );
 
     expect(rendered).toContain('"back\\\\slash", "bell\\x07", "zip\\u202e"');
@@ -196,5 +199,92 @@ describe("withdrawRunWarning", () => {
     const message = "a \\ \u0007";
     const raised = appendSanitizedRunWarning([], message);
     expect(withdrawRunWarning(raised, message)).toEqual([]);
+  });
+});
+
+describe("the notice of the columns a saved exchange's first run took", () => {
+  const SAVED =
+    " Later runs refuse a partner that sends a different list unless you " +
+    "accept the change.";
+  const FINISHED_TAIL =
+    "This exchange did not say which columns to receive, so the run took " +
+    `what your partner sends and saved the names.${SAVED}`;
+  const DECLARED_TAIL =
+    "This exchange did not say which columns to receive, so this run saved " +
+    `these names.${SAVED}`;
+
+  /** The notice as a seat shows it. */
+  const shown = (
+    columns: ReadonlyArray<string>,
+    outcome: "finished" | "declared" = "finished",
+  ): string =>
+    appendSanitizedRunWarning(
+      [],
+      payloadReceiveTakenRunNotice(columns, outcome),
+    )[0];
+
+  test.each([
+    [
+      "finished",
+      ["program", "county"],
+      `Your partner sent: "program", "county". ${FINISHED_TAIL}`,
+    ],
+    [
+      "declared",
+      ["program", "county"],
+      "Your partner declares these columns for you to receive: " +
+        `"program", "county". ${DECLARED_TAIL}`,
+    ],
+    [
+      "finished",
+      [],
+      "Your partner sent no columns. This exchange did not say which columns " +
+        "to receive, so this run saved that there are none. Later runs refuse " +
+        "a partner that sends any unless you accept the change.",
+    ],
+    [
+      "declared",
+      [],
+      "Your partner declares no columns for you to receive. This exchange did " +
+        "not say which columns to receive, so this run saved that there are " +
+        "none. Later runs refuse a partner that sends any unless you accept " +
+        "the change.",
+    ],
+  ] as const)("on a run that %s, for %j", (outcome, columns, expected) => {
+    expect(shown(columns, outcome)).toBe(expected);
+  });
+
+  test('a name holding `", "` has its quotes doubled, so it reads as one name', () => {
+    expect(shown(['program", "county', "zip"])).toBe(
+      `Your partner sent: "program"", ""county", "zip". ${FINISHED_TAIL}`,
+    );
+  });
+
+  test("a name holding a private-key marker is redacted alone, and the names after it stand", () => {
+    expect(
+      shown(["-----BEGIN PRIVATE KEY-----MIIEvQ", "program", "county"]),
+    ).toBe(
+      'Your partner sent: "[redacted private key]", "program", "county". ' +
+        FINISHED_TAIL,
+    );
+  });
+
+  test("40 names of 200 characters end at a whole name, with the number left out", () => {
+    const names = Array.from({ length: 40 }, (_, index) =>
+      `c${String(index)}_`.padEnd(200, "x"),
+    );
+
+    const notice = shown(names);
+
+    expect(notice.length).toBeLessThanOrEqual(
+      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+    );
+    expect(notice).not.toContain(DISPLAY_TRUNCATION_MARKER);
+    const listed = names.filter((name) => notice.includes(`"${name}"`));
+    expect(listed.length).toBeGreaterThan(10);
+    expect(notice).toBe(
+      `Your partner sent: ${listed.map((name) => `"${name}"`).join(", ")}, ` +
+        `and ${String(40 - listed.length)} more. ${FINISHED_TAIL}`,
+    );
   });
 });

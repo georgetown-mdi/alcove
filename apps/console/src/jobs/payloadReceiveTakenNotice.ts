@@ -1,10 +1,9 @@
-import {
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { WARNING_FINISHED_MESSAGE_FIELD } from "@alcove/console-job-api/relayedNoticeSources";
+import { partnerColumnsNotice } from "@alcove/linkage-terms/partnerColumnsNotice";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { PartnerColumnsOutcome } from "@alcove/linkage-terms/partnerColumnsNotice";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 /** The CLI warning source an unattended fill rides (docs/spec/CLI_EVENTS.md). */
@@ -37,37 +36,17 @@ export function relayedTakenColumns(
   return { columns, columnCount };
 }
 
-/** Whether `message` fits the run view's warning budget once its sink
- * (`appendSanitizedRunWarning` in `@psi/runWarnings`) escapes it. */
-function fitsRunViewWarning(message: string): boolean {
-  return (
-    sanitizeForDisplay(message, { maxLength: Number.POSITIVE_INFINITY })
-      .length <= WARNING_MESSAGE_MAX_DISPLAY_LENGTH
-  );
-}
-
-/** Whether the run the notice is shown on finished, and so received the
- * columns, or only learned of them. */
-type TakenOutcome = "finished" | "declared";
-
-/** The notice's words before the column names, and its sentence where it has
- * no names to list. */
-const NOTICE_LEAD: Record<TakenOutcome, { names: string; none: string }> = {
-  finished: {
-    names: "Your partner sent:",
-    none: "Your partner sent columns of its own.",
-  },
-  declared: {
-    names: "Your partner declares these columns for you to receive:",
-    none: "Your partner declares columns for you to receive.",
-  },
+/** The notice's sentence where it has no names to list. */
+const NO_NAMES_LEAD: Record<PartnerColumnsOutcome, string> = {
+  finished: "Your partner sent columns of its own.",
+  declared: "Your partner declares columns for you to receive.",
 };
 
 /** The notice's sentences after the column names, `listed` where it has
  * names to list. */
 function noticeTail(
   mode: JobHandoff["mode"],
-  outcome: TakenOutcome,
+  outcome: PartnerColumnsOutcome,
   listed: boolean,
 ): string {
   if (mode === "zeroSetup")
@@ -90,37 +69,21 @@ function noticeTail(
 /**
  * The console's notice for a run of `mode`, which took `taken`, as the run
  * stands at `outcome`. Composed raw: the run view escapes the whole message
- * once. A double quote in a partner's column name is doubled, so a name cannot
- * fake the end of its quotes. Names past the view's length budget are counted.
+ * once. How the names are listed: {@link partnerColumnsNotice}.
  */
 export function payloadReceiveTakenConsoleNotice(
   mode: JobHandoff["mode"],
   taken: TakenColumns | undefined,
-  outcome: TakenOutcome,
+  outcome: PartnerColumnsOutcome,
 ): string {
-  const lead = NOTICE_LEAD[outcome];
-  if (taken === undefined || taken.columns.length === 0)
-    return `${lead.none} ${noticeTail(mode, outcome, false)}`;
-  const tail = noticeTail(mode, outcome, true);
-  const quoted = taken.columns.map((name) => `"${name.replaceAll('"', '""')}"`);
-  const noticeShowing = (shown: number): string => {
-    const more = taken.columnCount - shown;
-    const names = quoted.slice(0, shown).join(", ");
-    return `${lead.names} ${names}${more > 0 ? `, and ${String(more)} more` : ""}. ${tail}`;
-  };
-  if (fitsRunViewWarning(noticeShowing(quoted.length)))
-    return noticeShowing(quoted.length);
-  // Below the whole list each added name outgrows the count's lost digit, so
-  // the escaped length rises with `shown` and a bisection finds the most that
-  // fit.
-  let fewest = 1;
-  let most = quoted.length - 1;
-  while (fewest < most) {
-    const middle = Math.ceil((fewest + most) / 2);
-    if (fitsRunViewWarning(noticeShowing(middle))) fewest = middle;
-    else most = middle - 1;
-  }
-  return noticeShowing(fewest);
+  return taken === undefined || taken.columns.length === 0
+    ? `${NO_NAMES_LEAD[outcome]} ${noticeTail(mode, outcome, false)}`
+    : partnerColumnsNotice(
+        taken.columns,
+        outcome,
+        noticeTail(mode, outcome, true),
+        taken.columnCount,
+      );
 }
 
 /**

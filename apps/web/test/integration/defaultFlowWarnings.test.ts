@@ -545,7 +545,7 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
       }
       // The acceptor's exchange has its list from the invitation.
       expect(await inviter.getByTestId("run-notices").innerText()).toContain(
-        "payload.receive was not set",
+        "Your partner sent no columns.",
       );
     },
     2 * FLOW_TIMEOUT_MS,
