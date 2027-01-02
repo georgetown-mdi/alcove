@@ -340,6 +340,7 @@ describe("ExpertKeyEditor: a key element's split", () => {
       },
     );
 
+    await userEvent.click(page.getByRole("button", { name: /^Split on/ }));
     await userEvent.fill(
       page.getByRole("textbox", { name: "Delimiter pattern" }),
       "_",

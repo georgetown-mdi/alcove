@@ -340,9 +340,7 @@ describe("share screen for a console WebRTC invitation", () => {
     expect(page.getByText("Invitation as a link").query()).toBeNull();
     expect(app.container.textContent).not.toContain("127.0.0.1:3000");
     expect(app.container.textContent).not.toContain("only works on");
-    expect(app.container.textContent).toContain(
-      "Have an invitation? Paste it here",
-    );
+    expect(app.container.textContent).toContain("Have an invitation?");
   });
 });
 

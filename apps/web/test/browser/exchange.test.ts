@@ -457,10 +457,7 @@ describe("quick path", () => {
     const cardHeadings = Array.from(document.querySelectorAll("h3")).map(
       (heading) => heading.textContent,
     );
-    expect(cardHeadings).toEqual([
-      "Invite a partner",
-      "Have an invitation? Paste it here",
-    ]);
+    expect(cardHeadings).toEqual(["Invite a partner", "Have an invitation?"]);
 
     // How it works states what leaves the browser and in what form; assert the
     // exact copy so a rewording is an intentional change.
@@ -536,16 +533,9 @@ describe("quick path", () => {
         name: "See how it works with example data",
       });
       await expect.element(demoLink).toBeInTheDocument();
-      await expect
-        .element(demoLink.element().closest("p") as HTMLElement)
-        .toHaveTextContent(
-          "See how it works with example data. This opens the invite " +
-            "screen with sample data loaded. To run both sides, open the " +
-            "invitation in another tab of this browser, where accepting it " +
-            "offers the sample partner file. To accept it in a different " +
-            "browser, download the partner CSV from the invite screen " +
-            "and choose it there.",
-        );
+      expect(demoLink.element().closest("p")?.textContent).toBe(
+        "See how it works with example data",
+      );
 
       await demoLink.click();
       await vi.waitFor(() =>

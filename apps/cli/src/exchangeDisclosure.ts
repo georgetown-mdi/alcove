@@ -30,7 +30,7 @@ import {
 } from "@alcove/consent/invitationSummary";
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
-  precisionFloorSelectionStatement,
+  precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
   heldBackColumnNames,
@@ -318,7 +318,7 @@ export function renderExchangeDisclosure(
     emit(`  record identifier: ${inferredRecordIdentifierStatement(metadata)}`);
     emit(
       "  rules selected: " +
-        precisionFloorSelectionStatement(DEFAULT_PRECISION_FLOOR_SELECTION),
+        precisionFloorLabel(DEFAULT_PRECISION_FLOOR_SELECTION.floor),
     );
   }
   logLinkageKeyLines(emit, summary, LESS_CERTAIN_REMEDY[run]);

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   getDefaultLinkageTerms,
-  precisionFloorSelectionStatement,
+  precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
   inferMetadata,
@@ -344,12 +344,12 @@ describe("previewInferredTerms", () => {
 
   test("names the rule selection in the library's words, as the CLI display does", () => {
     expect(DIRECT_RULE_SELECTION_NOTICE).toBe(
-      `Rules selected: ${precisionFloorSelectionStatement(
-        DEFAULT_PRECISION_FLOOR_SELECTION,
+      `Rules selected: ${precisionFloorLabel(
+        DEFAULT_PRECISION_FLOOR_SELECTION.floor,
       )}.`,
     );
     expect(DIRECT_RULE_SELECTION_NOTICE).toBe(
-      "Rules selected: broader matching.",
+      "Rules selected: Broader matching.",
     );
   });
 

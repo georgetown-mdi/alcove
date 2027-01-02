@@ -196,6 +196,13 @@ export class ManagedConfigurationRefusedError extends Error {
   }
 }
 
+/** The sections every configuration has. A file with none of them is a file
+ * of another kind, with no line to fix. */
+const REQUIRED_SECTIONS = [
+  "connection",
+  "linkageTerms",
+] as const satisfies ReadonlyArray<keyof ExchangeSpec>;
+
 /**
  * What a schema refusal tells the operator: which lines of their own file to
  * fix. Only field names ({@link refusedDocumentFields}) and the schema's own
@@ -214,7 +221,12 @@ function schemaRefusal(
         "page. Reload this page and import it again.",
     );
   const fields = refusedDocumentFields(error, document);
-  if (fields.length === 0)
+  if (
+    fields.length === 0 ||
+    REQUIRED_SECTIONS.every(
+      (section) => documentValueAt(document, [section]) === undefined,
+    )
+  )
     return new ManagedConfigurationRefusedError(
       "This file is not an Alcove exchange configuration. Check that you " +
         "chose the alcove.yaml this exchange runs under, and import it again.",

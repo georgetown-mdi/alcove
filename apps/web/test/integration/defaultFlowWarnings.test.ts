@@ -522,7 +522,7 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
     await enter(recorder, ACCEPTOR, acceptor, "start page", async () => {
       await acceptor.goto(`${accepting.origin}/`);
       await acceptor
-        .getByRole("textbox", { name: "Have an invitation? Paste it here" })
+        .getByRole("textbox", { name: "Have an invitation?" })
         .fill(invitation, { timeout: LOAD_TIMEOUT_MS });
     });
     await enter(recorder, ACCEPTOR, acceptor, "invitation opened", async () => {

@@ -52,8 +52,7 @@ afterEach(() => {
   navigations.length = 0;
 });
 
-const field = () =>
-  page.getByRole("textbox", { name: "Have an invitation? Paste it here" });
+const field = () => page.getByRole("textbox", { name: "Have an invitation?" });
 
 async function review(pasted: string, build: DefaultRelayBuild) {
   relayBuild.current = build;

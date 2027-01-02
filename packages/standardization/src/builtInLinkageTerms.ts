@@ -397,16 +397,16 @@ const PRECISION_FLOOR_LABELS: Readonly<Record<PrecisionFloor, string>> =
     95: "Broader matching",
   });
 
-/** The label of the control choice that selects `floor`. */
+/**
+ * The label of `floor`, on the control choice that selects it and as the value
+ * after "Rules selected" on the console's confirm step, in the CLI's display
+ * before the run, and in the web invitation's review.
+ */
 export function precisionFloorLabel(floor: PrecisionFloor): string {
   return PRECISION_FLOOR_LABELS[floor];
 }
 
-/**
- * `selection`'s label as every screen that names a selection words it: the
- * console's confirm step, the CLI's display before the run, and the web
- * invitation's review. Starts lowercase, for use after a label.
- */
+/** `selection`'s label inside a sentence, starting lowercase. */
 export function precisionFloorSelectionStatement(
   selection: PrecisionFloorSelection,
 ): string {

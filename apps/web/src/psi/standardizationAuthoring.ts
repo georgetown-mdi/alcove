@@ -11,6 +11,7 @@
 
 import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
+  describeTransformParamValue,
   isAtLeastTwoCharactersFilter,
 } from "@alcove/linkage-terms/transformParamDisplay";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
@@ -25,14 +26,18 @@ import {
   stepCanEmptyRealizedValue,
 } from "@alcove/standardization/linkageSatisfiability";
 import {
+  describeParamFields,
   descriptorFor,
   isStepValid,
   validateParamValue,
 } from "@alcove/standardization/standardizationStepParams";
+import {
+  replaceControlsInResultCell,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { lastNameColumn } from "@alcove/standardization/personColumns";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type {
   FieldValue,
@@ -373,6 +378,69 @@ export function stepLabel(step: {
   return functionDisplay(step.function).label;
 }
 
+// --- What a closed step or rule says ------------------------------------------
+
+const INVISIBLE_CHARACTERS = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** One authored text on a closed line, its letters and backslashes as its input
+ * shows them, its controls and invisible characters marked, and in quotes where
+ * a reader could not otherwise tell where it starts and ends
+ * (docs/spec/DISPLAY_ESCAPE.md, Result cells on a terminal). */
+function shownText(text: string): string {
+  if (text === "") return "(empty)";
+  const shown = replaceControlsInResultCell(text).replace(
+    INVISIBLE_CHARACTERS,
+    (character) =>
+      `<${character.codePointAt(0)!.toString(16).padStart(4, "0")}>`,
+  );
+  return /^\s|\s$|[,;"]/.test(text)
+    ? `"${shown.replaceAll('"', '""')}"`
+    : shown;
+}
+
+/** A list of authored texts on a closed line. */
+export function shownTextList(texts: ReadonlyArray<string>): string {
+  return texts.map(shownText).join(", ");
+}
+
+function shownParamValue(value: unknown): string {
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (Array.isArray(value))
+    return value.length === 0
+      ? "none"
+      : shownTextList(value.map(describeTransformParamValue));
+  return shownText(describeTransformParamValue(value));
+}
+
+/**
+ * What a closed step says of its settings, as the run applies them: each one
+ * stated, or left to its default, after its name where the step has several.
+ * `undefined` where the step's label says all of it, or the step has no
+ * settings here.
+ */
+export function stepSettingsText(step: {
+  function: string;
+  params?: Record<string, unknown>;
+}): string | undefined {
+  const descriptor = descriptorFor(step.function);
+  if (descriptor === undefined || isAtLeastTwoCharactersFilter(step))
+    return undefined;
+  const fields = describeParamFields(descriptor);
+  const settings = fields.flatMap(({ key, label, defaultValue }) => {
+    const value = step.params?.[key] ?? defaultValue;
+    return value === undefined
+      ? []
+      : [{ label, shown: shownParamValue(value) }];
+  });
+  if (settings.length === 0)
+    return fields.length === 0 ? undefined : "Nothing entered";
+  // The single value and the list of a null_if are two forms of one setting.
+  const named = fields.length > 1 && step.function !== "null_if";
+  return settings
+    .map(({ label, shown }) => (named ? `${label}: ${shown}` : shown))
+    .join("; ");
+}
+
 // --- An emptied setting ------------------------------------------------------
 
 /**
@@ -514,6 +582,25 @@ export function isMaxPeoplePerValueValid(value: unknown): boolean {
  * refuses. */
 export const MAX_PEOPLE_PER_VALUE_REFUSAL =
   "Enter a whole number of 1 or more, or leave it empty to keep shared values.";
+
+/** What the closed shared-value limit says. */
+export function maxPeoplePerValueText(limit: number | undefined): string {
+  return limit === undefined ? "No limit" : String(limit);
+}
+
+/** What the closed last-name rule says. */
+export function nullIfLastNameText(
+  rule: NullIfLastNameRule | undefined,
+): string {
+  if (rule === undefined) return "Not set";
+  const values =
+    rule.values.length === 0 ? "no values" : shownTextList(rule.values);
+  const lastNames =
+    rule.lastNames.length === 0
+      ? "no last names"
+      : shownTextList(rule.lastNames);
+  return `${values} beside ${lastNames}`;
+}
 
 /** The last-name rule two lists state, or none when both are empty. */
 export function nullIfLastNameFromLists(

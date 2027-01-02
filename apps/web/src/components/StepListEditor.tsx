@@ -30,6 +30,7 @@ import {
   declaresBothNullIfValues,
   describeParamFields,
   descriptorFor,
+  isStepValid,
   validateParamValue,
 } from "@alcove/standardization/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -45,9 +46,12 @@ import {
   inertCoalesceCause,
   isFanOutFunction,
   stepLabel,
+  stepSettingsText,
 } from "@psi/standardizationAuthoring";
 
+import { DisclosureSection } from "@components/DisclosureSection";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { SpokenSpace } from "@components/SpokenSpace";
 
 import type { ParamField } from "@alcove/standardization/standardizationStepParams";
 import type { StandardizationFunctionDescriptor } from "@alcove/standardization/standardization";
@@ -194,9 +198,12 @@ function ParamInput({
   }
 }
 
-/** One step row: its plain-language function label, typed param inputs (or a
- * read-only note for the deferred raw-pattern tier), the advisory a step that
- * does nothing where it sits earns, and reorder/remove controls. */
+/** One step row, a line that opens to the step's typed param inputs: its
+ * plain-language function label, what its settings are while it is closed, and
+ * reorder/remove controls. A step with nothing to edit here does not open, and
+ * shows a raw pattern it holds under its label. Under the line, open or closed,
+ * are the faults of the step as a whole and the advisory a step that does
+ * nothing where it sits earns. */
 function StepRow({
   step,
   precedingSteps,
@@ -204,6 +211,7 @@ function StepRow({
   count,
   allowRawPatterns,
   offerFanOut,
+  startsOpen,
   onParam,
   onMove,
   onRemove,
@@ -220,6 +228,8 @@ function StepRow({
   allowRawPatterns: boolean;
   /** When set, a fan-out step is editable even without `allowRawPatterns`. */
   offerFanOut: boolean;
+  /** Whether the row mounts open, as one just added does. */
+  startsOpen: boolean;
   onParam: (key: string, value: unknown) => void;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
@@ -246,24 +256,83 @@ function StepRow({
       (offerFanOut && isFanOutFunction(step.function)))
       ? descriptor
       : undefined;
+  const editableFields =
+    editableDescriptor === undefined
+      ? []
+      : describeParamFields(editableDescriptor);
+  const valid = isStepValid(step);
+  // A step with an input to correct mounts open, so the mark on it shows.
+  const [open, setOpen] = useState(startsOpen || !valid);
+  const title = (
+    <>
+      <Text span size="sm" fw={500}>
+        {label}
+      </Text>
+      {/* The "advanced" badge marks a raw-pattern step as a risk surface even
+          when editable. An unrecognized step takes the alert below instead,
+          which says what the operator has to do about it. */}
+      {isRegexTier && (
+        <Badge
+          component="span"
+          size="xs"
+          variant="light"
+          color="secondary"
+          ml="xs"
+          style={{ verticalAlign: "middle" }}
+        >
+          advanced
+        </Badge>
+      )}
+    </>
+  );
 
   return (
-    <Paper withBorder p="xs" component="li">
+    <Paper withBorder px="xs" py={4} component="li">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Stack gap="xs" style={{ flex: 1, minWidth: 0 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {label}
+        {/* The padding centers the title's line on the 28px buttons beside it. */}
+        <Stack gap={4} py={4} style={{ flex: 1, minWidth: 0 }}>
+          {editableDescriptor !== undefined && editableFields.length > 0 ? (
+            <DisclosureSection
+              label={title}
+              open={open}
+              onToggle={setOpen}
+              summaryWraps
+              summary={
+                <>
+                  {stepSettingsText(step)}
+                  {!valid && !declaresBothNullIfValues(step) && (
+                    <>
+                      <SpokenSpace />
+                      <Text span inherit c="error" ml="xs">
+                        Open this step and correct what is marked.
+                      </Text>
+                    </>
+                  )}
+                </>
+              }
+            >
+              <Stack gap="xs" pt="xs">
+                {editableFields.map((paramField) => (
+                  <ParamInput
+                    key={paramField.key}
+                    descriptor={editableDescriptor}
+                    paramField={paramField}
+                    value={step.params?.[paramField.key]}
+                    onChange={(value) => onParam(paramField.key, value)}
+                  />
+                ))}
+              </Stack>
+            </DisclosureSection>
+          ) : (
+            // Indented as far as the titles behind a chevron.
+            <Text
+              component="div"
+              size="sm"
+              pl="calc(16px + var(--mantine-spacing-xs))"
+            >
+              {title}
             </Text>
-            {/* The "advanced" badge marks a raw-pattern step as a risk surface
-                even when editable. An unrecognized step takes the alert below
-                instead, which says what the operator has to do about it. */}
-            {isRegexTier && (
-              <Badge size="xs" variant="light" color="secondary">
-                advanced
-              </Badge>
-            )}
-          </Group>
+          )}
           {/* A step whose function has no descriptor names a function this
               build does not have: its params can be neither checked nor
               edited here, and both hosts hold their gate shut on it -- the
@@ -301,21 +370,18 @@ function StepRow({
               <Text size="xs">{NULL_IF_BOTH_VALUES_REFUSAL}</Text>
             </Alert>
           )}
-          {editableDescriptor !== undefined
-            ? describeParamFields(editableDescriptor).map((paramField) => (
-                <ParamInput
-                  key={paramField.key}
-                  descriptor={editableDescriptor}
-                  paramField={paramField}
-                  value={step.params?.[paramField.key]}
-                  onChange={(value) => onParam(paramField.key, value)}
-                />
-              ))
-            : Object.entries(step.params ?? {}).map(([key, raw]) => (
-                <Text key={key} size="xs" c="dimmed" ff="monospace">
-                  {sanitizeForDisplay(`${key}: ${describeReadonlyParam(raw)}`)}
-                </Text>
-              ))}
+          {editableDescriptor === undefined &&
+            Object.entries(step.params ?? {}).map(([key, raw]) => (
+              <Text
+                key={key}
+                size="xs"
+                c="dimmed"
+                ff="monospace"
+                pl="calc(16px + var(--mantine-spacing-xs))"
+              >
+                {sanitizeForDisplay(`${key}: ${describeReadonlyParam(raw)}`)}
+              </Text>
+            ))}
           {inertCoalesce !== undefined && (
             <Alert
               role="note"
@@ -458,8 +524,13 @@ export function StepListEditor({
     direction?: -1 | 1;
   } | null>(null);
 
-  const addStep = (functionName: string) =>
-    onStepsChange([...steps, newStep(functionName)]);
+  // The steps added here, whose rows mount open.
+  const addedSteps = useRef(new WeakSet<EditableStep>());
+  const addStep = (functionName: string) => {
+    const step = newStep(functionName);
+    addedSteps.current.add(step);
+    onStepsChange([...steps, step]);
+  };
 
   const removeStep = (index: number) => {
     // Land focus on the step that slides into this slot, or the last one if this was
@@ -589,7 +660,7 @@ export function StepListEditor({
       ) : (
         <Stack
           ref={listRef}
-          gap="xs"
+          gap={4}
           component="ol"
           style={{ listStyle: "none", padding: 0, margin: 0 }}
         >
@@ -602,6 +673,7 @@ export function StepListEditor({
               count={steps.length}
               allowRawPatterns={allowRawPatterns}
               offerFanOut={offerFanOut}
+              startsOpen={addedSteps.current.has(step)}
               onParam={(key, value) => setParam(index, key, value)}
               onMove={(direction) => moveStep(index, direction)}
               onRemove={() => removeStep(index)}

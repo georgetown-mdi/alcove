@@ -64,6 +64,7 @@ import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedTermsDecisionRefusedError } from "@psi/managed/managedTermsDecision";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { functionDisplay } from "@psi/standardizationAuthoring";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { saveManagedSentColumns } from "@psi/managed/managedTermsUpdate";
@@ -790,6 +791,14 @@ test("a key is written in expert authoring, and one left without a name cannot b
   ).toBe("last name alone");
 });
 
+/** Open a closed step's line, which shows its settings' inputs. */
+async function openStep(functionName: string): Promise<void> {
+  const { label } = functionDisplay(functionName);
+  await userEvent.click(
+    page.getByRole("button", { name: new RegExp(`^${label}`) }),
+  );
+}
+
 test("a step's switch turned on and off in expert authoring leaves nothing to save", async () => {
   const { id } = await storedExchange("inviter", inputWith(), {
     linkageTerms: {
@@ -815,6 +824,7 @@ test("a step's switch turned on and off in expert authoring leaves nothing to sa
   await openKeys();
   await userEvent.click(page.getByRole("switch", { name: "Expert authoring" }));
   await userEvent.click(button("last name parts"));
+  await openStep("split_on");
   const original = page.getByRole("switch", {
     name: "Keep the original value too",
   });
@@ -826,9 +836,9 @@ test("a step's switch turned on and off in expert authoring leaves nothing to sa
   await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
 });
 
-/** Open the one element of a stored key whose transform is `transform`, in
- * expert authoring. */
-async function openTransform(transform: Array<TransformStep>): Promise<void> {
+/** Open the one element of a stored key whose transform is `step`, in expert
+ * authoring, and the step itself. */
+async function openTransform(step: TransformStep): Promise<void> {
   const { id } = await storedExchange("inviter", inputWith(), {
     linkageTerms: {
       ...TERMS,
@@ -836,7 +846,10 @@ async function openTransform(transform: Array<TransformStep>): Promise<void> {
       linkageKeys: [
         {
           name: "last name cleaned",
-          elements: [{ field: "last_name", transform }, { field: "ssn" }],
+          elements: [
+            { field: "last_name", transform: [step] },
+            { field: "ssn" },
+          ],
         },
         ...TERMS.linkageKeys,
       ],
@@ -847,6 +860,7 @@ async function openTransform(transform: Array<TransformStep>): Promise<void> {
   await openKeys();
   await userEvent.click(page.getByRole("switch", { name: "Expert authoring" }));
   await userEvent.click(button("last name cleaned"));
+  await openStep(step.function);
 }
 
 test.each([
@@ -858,7 +872,7 @@ test.each([
 ] as Array<[string, TransformStep]>)(
   "a step's %s typed and cleared in expert authoring leaves nothing to save",
   async (label, step) => {
-    await openTransform([step]);
+    await openTransform(step);
     const box = page.getByRole("textbox", { name: label, exact: true });
     await userEvent.type(box, "x");
     await expect.element(button(DISCARD_MATCHING_LABEL)).toBeVisible();
@@ -869,7 +883,7 @@ test.each([
 );
 
 test("the last entry of a step's list removed beside its single value leaves nothing to save", async () => {
-  await openTransform([{ function: "null_if", params: { value: "NONE" } }]);
+  await openTransform({ function: "null_if", params: { value: "NONE" } });
   const list = page.getByRole("combobox", { name: "Values to drop" });
   await userEvent.type(list, "N/A{Enter}");
   await expect

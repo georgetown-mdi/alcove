@@ -6,7 +6,11 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
-import { authoredLinkageFields } from "@alcove/standardization/builtInLinkageTerms";
+import {
+  authoredLinkageFields,
+  getDefaultLinkageTerms,
+} from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 
 import {
   MAX_PEOPLE_PER_VALUE_REFUSAL,
@@ -174,6 +178,7 @@ test("an opened card with a number field passes the rule scan", async () => {
     },
   ]);
   await expandFieldCards();
+  await userEvent.click(page.getByRole("button", { name: /^Pad left/ }));
   const more = page.getByRole("button", { name: /^Increase / });
   await expect.element(more).toBeVisible();
   await expect
@@ -247,13 +252,22 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
   }
 
   const limitInput = () =>
-    page.getByRole("textbox", { name: "Most people who may share one value" });
+    page.getByRole("textbox", { name: "Number of people" });
+  const limitToggle = () =>
+    page.getByRole("button", { name: /^Most people who may share one value/ });
+  const ruleToggle = () =>
+    page.getByRole("button", { name: /^Drop a value beside a last name/ });
+  const openSettings = async () => {
+    await expandFieldCards();
+    await userEvent.click(limitToggle());
+    await userEvent.click(ruleToggle());
+  };
   const valuesInput = () =>
     page.getByPlaceholder("Type a value and press Enter");
 
   test("a field's card shows the limit and the rule it states", async () => {
     renderStateful(ruled);
-    await expandFieldCards();
+    await openSettings();
     await expect.element(limitInput()).toHaveValue("3");
     await expect
       .element(page.getByText("JOHN", { exact: true }))
@@ -265,7 +279,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
 
   test("editing the limit emits it with the rule kept, and clearing it removes it", async () => {
     const onChange = renderStateful(ruled);
-    await expandFieldCards();
+    await openSettings();
     await userEvent.fill(limitInput(), "2");
     expect(onChange).toHaveBeenLastCalledWith("first_name", {
       maxPeoplePerValue: 2,
@@ -279,7 +293,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
 
   test("a limit the configuration schema refuses is marked", async () => {
     renderStateful(unruled);
-    await expandFieldCards();
+    await openSettings();
     await userEvent.fill(limitInput(), "0");
     await expect
       .element(page.getByRole("alert"))
@@ -288,7 +302,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
 
   test("a value typed into the rule emits the rule", async () => {
     const onChange = renderStateful(unruled);
-    await expandFieldCards();
+    await openSettings();
     await userEvent.click(valuesInput());
     await userEvent.keyboard("JANE{Enter}");
     expect(onChange).toHaveBeenLastCalledWith("first_name", {
@@ -298,7 +312,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
 
   test("a rule with one list empty says it drops nothing until both are filled", async () => {
     renderStateful(unruled);
-    await expandFieldCards();
+    await openSettings();
     await userEvent.click(valuesInput());
     await userEvent.keyboard("JANE{Enter}");
     const lastNameNote = page.getByText(
@@ -325,7 +339,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
         steps: [{ function: "to_upper_case" }],
       },
     ]);
-    await expandFieldCards();
+    await openSettings();
     await userEvent.click(valuesInput());
     await userEvent.keyboard("john{Enter}JANE{Enter}");
     await expect
@@ -352,7 +366,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
       [{ output: "first_name", input: "maiden_col", steps: [] }],
       withLastName,
     );
-    await expandFieldCards();
+    await openSettings();
     await userEvent.click(
       page.getByPlaceholder("Type a last name and press Enter"),
     );
@@ -369,7 +383,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
 
   test("a last name is not flagged where the party has no last name column", async () => {
     renderStateful([{ output: "first_name", input: "maiden_col", steps: [] }]);
-    await expandFieldCards();
+    await openSettings();
     await userEvent.click(
       page.getByPlaceholder("Type a last name and press Enter"),
     );
@@ -389,7 +403,7 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
         maxPeoplePerValue: 2,
       },
     ]);
-    await expandFieldCards();
+    await openSettings();
     const down = page.getByRole("button", {
       name: "One fewer person of shared-value limit",
     });
@@ -399,16 +413,102 @@ describe("StandardizationCards: the limit and last-name rule beside the steps", 
     await expect.element(down).toBeDisabled();
   });
 
-  test("the controls say coverage counts are taken before they apply", async () => {
+  const coverageNote = () =>
+    page.getByText(
+      "Coverage counts on this screen are taken before the limit and the last-name rule apply.",
+    );
+
+  test.each<[string, Partial<Standardization[number]>]>([
+    ["limit", { maxPeoplePerValue: 5 }],
+    ["rule", { nullIfLastName: { values: ["JOHN"], lastNames: ["DOE"] } }],
+  ])(
+    "a %s alone says coverage counts are taken before it applies",
+    async (_name, settings) => {
+      renderStateful([{ ...unruled[0], ...settings }]);
+      await expandFieldCards();
+      await expect.element(coverageNote()).toBeInTheDocument();
+    },
+  );
+
+  test("the closed limit and rule say what is set, and hide their inputs", async () => {
+    renderStateful(ruled);
+    await expandFieldCards();
+    await expect
+      .element(limitToggle())
+      .toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(limitToggle())
+      .toMatchTextContent(/^Most people who may share one value\s*3$/);
+    await expect
+      .element(ruleToggle())
+      .toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(ruleToggle())
+      .toMatchTextContent(
+        /^Drop a value beside a last name\s*JOHN beside DOE$/,
+      );
+    expect(limitInput().elements()).toHaveLength(0);
+    expect(
+      page.getByRole("group", { name: /^Drop a value beside/ }).elements(),
+    ).toHaveLength(0);
+  });
+
+  test("the closed limit and rule say that neither is set, with no note on counts", async () => {
     renderStateful(unruled);
     await expandFieldCards();
+    await expect.element(limitToggle()).toMatchTextContent(/No limit$/);
+    await expect.element(ruleToggle()).toMatchTextContent(/Not set$/);
+    expect(coverageNote().elements()).toHaveLength(0);
+  });
+
+  test("the first name's default rule shows its value while closed", async () => {
+    const named: Metadata = [
+      ...metadata,
+      {
+        name: "last_col",
+        type: "last_name",
+        role: "linkage",
+        isPayload: false,
+      },
+    ];
+    renderStateful(
+      getDefaultStandardization(
+        named,
+        getDefaultLinkageTerms("Agency A", named),
+      ),
+      named,
+    );
+    await expandFieldCards();
+    await expect
+      .element(ruleToggle().first())
+      .toMatchTextContent(/JOHN, JANE beside DOE$/);
+  });
+
+  test("closing a rule or a limit hides neither its warning nor its refusal", async () => {
+    renderStateful([
+      {
+        ...unruled[0],
+        maxPeoplePerValue: 0,
+        nullIfLastName: { values: ["JOHN"], lastNames: [] },
+      },
+    ]);
+    await expandFieldCards();
+    // A limit to correct mounts open.
+    await expect.element(limitInput()).toHaveValue("0");
+    await userEvent.click(limitToggle());
+    await expect
+      .element(limitToggle())
+      .toMatchTextContent(new RegExp(`0\\s*${MAX_PEOPLE_PER_VALUE_REFUSAL}$`));
+    await expect
+      .element(ruleToggle())
+      .toMatchTextContent(/JOHN beside no last names$/);
     await expect
       .element(
         page.getByText(
-          "Coverage counts on this screen are taken before the limit and the last-name rule apply.",
+          "Add at least one last name, or this rule drops nothing.",
         ),
       )
-      .toBeInTheDocument();
+      .toBeVisible();
   });
 
   test("no settings controls when the host does not edit them", async () => {

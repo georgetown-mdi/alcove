@@ -315,7 +315,7 @@ describe("the console start page's pasted invitation", () => {
     app.render(createElement(ConsoleLobby));
 
     const field = page.getByRole("textbox", {
-      name: "Have an invitation? Paste it here",
+      name: "Have an invitation?",
     });
     await field.fill(token);
     await page.getByRole("button", { name: "Review invitation" }).click();

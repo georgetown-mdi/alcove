@@ -124,6 +124,7 @@ describe("StepListEditor: offerFanOut admits the fan-out steps alone", () => {
       }),
     );
 
+    await userEvent.click(page.getByRole("button", { name: /^Split on/ }));
     await expect
       .element(page.getByRole("textbox", { name: "Delimiter pattern" }))
       .toHaveValue("-");
@@ -223,6 +224,7 @@ describe("StepListEditor: a bound left unfilled is marked on its own input", () 
       }),
     );
 
+    await userEvent.click(page.getByRole("button", { name: /^Substring/ }));
     await expect
       .element(page.getByRole("textbox", { name: START }))
       .toBeInTheDocument();
@@ -370,6 +372,11 @@ describe("StepListEditor: an emptied setting", () => {
   ])("$does ($label)", async ({ label, opened, emptied, marked }) => {
     app.render(createElement(Host, { opened }));
     const box = page.getByRole("textbox", { name: label, exact: true });
+    // A step whose setting is in order mounts closed.
+    if (box.elements().length === 0)
+      await userEvent.click(
+        page.getByRole("button", { expanded: false }).first(),
+      );
     await userEvent.fill(box, "B");
     await expect.element(box).toHaveValue("B");
     await userEvent.clear(box);
@@ -399,6 +406,7 @@ describe("StepListEditor: a setting that is not stated", () => {
         },
       }),
     );
+    await userEvent.click(page.getByRole("button", { name: /^Parse date/ }));
     const box = page.getByRole("textbox", { name: "Input format" });
     const note = page.getByText("Left empty, this step uses MM/DD/YYYY.");
     await expect.element(box).toHaveAccessibleDescription("");
@@ -424,6 +432,9 @@ describe("StepListEditor: a setting that is not stated", () => {
         opened: { function: "replace_regex", params: { pattern: "A" } },
       }),
     );
+    await userEvent.click(
+      page.getByRole("button", { name: /^Replace \(regex\)/ }),
+    );
     await expect
       .element(page.getByRole("textbox", { name: "Replacement" }))
       .toHaveAccessibleDescription("");
@@ -431,9 +442,98 @@ describe("StepListEditor: a setting that is not stated", () => {
 
   test("says nothing where the setting has no default", async () => {
     app.render(createElement(Host, { opened: { function: "coalesce" } }));
+    await userEvent.click(
+      page.getByRole("button", { name: /^Substitute a default/ }),
+    );
     await expect
       .element(page.getByRole("textbox", { name: "Default value" }))
       .toHaveAccessibleDescription("");
     expect(page.getByText(/Left empty/).elements()).toHaveLength(0);
+  });
+});
+
+describe("StepListEditor: a step is one line that opens", () => {
+  function Host({ opened }: { opened: Array<EditableStep> }) {
+    const [held, setHeld] = useState(opened);
+    return createElement(StepListEditor, {
+      steps: held,
+      onStepsChange: setHeld,
+      allowRawPatterns: true,
+    });
+  }
+  const toggle = (name: RegExp) => page.getByRole("button", { name });
+
+  test("a closed step says its settings and hides its inputs until it is opened", async () => {
+    app.render(
+      createElement(Host, {
+        opened: [
+          { function: "trim_whitespace" },
+          { function: "null_if", params: { values: ["UNKNOWN", "TEST"] } },
+        ],
+      }),
+    );
+    const step = toggle(/^Drop these values/);
+    await expect
+      .element(step)
+      .toMatchTextContent(/^Drop these values\s*UNKNOWN, TEST$/);
+    await expect.element(step).toHaveAttribute("aria-expanded", "false");
+    expect(page.getByRole("textbox").elements()).toHaveLength(0);
+    // A step with nothing to edit has nothing to open.
+    expect(toggle(/^Trim whitespace/).elements()).toHaveLength(0);
+
+    await userEvent.click(step);
+    await expect
+      .element(page.getByRole("combobox", { name: "Values to drop" }))
+      .toBeInTheDocument();
+  });
+
+  test("a step just added is open, and the steps already there stay closed", async () => {
+    app.render(
+      createElement(Host, {
+        opened: [{ function: "null_if", params: { values: ["UNKNOWN"] } }],
+      }),
+    );
+    await page.getByRole("button", { name: "Add a step" }).click();
+    await page.getByRole("menuitem", { name: "Parse date" }).click();
+    await expect
+      .element(page.getByRole("textbox", { name: "Input format" }))
+      .toHaveValue("MM/DD/YYYY");
+    await expect
+      .element(toggle(/^Drop these values/))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a step with a setting to correct mounts open, and says so once closed", async () => {
+    app.render(
+      createElement(Host, {
+        opened: [{ function: "substring", params: { start: 2 } }],
+      }),
+    );
+    await expect.element(page.getByRole("alert")).toBeInTheDocument();
+    await userEvent.click(toggle(/^Substring/));
+    await expect
+      .element(toggle(/^Substring/))
+      .toMatchTextContent(
+        /^Substring\s*Start position: 2 Open this step and correct what is marked/,
+      );
+  });
+
+  test("a moved step stays open", async () => {
+    app.render(
+      createElement(Host, {
+        opened: [
+          { function: "to_upper_case" },
+          { function: "null_if", params: { value: "X" } },
+        ],
+      }),
+    );
+    await userEvent.click(toggle(/^Drop these values/));
+    await userEvent.click(toggle(/^Move Drop these values earlier$/));
+    await expect
+      .element(toggle(/^Move Drop these values later$/))
+      .toHaveFocus();
+    await expect
+      .element(toggle(/^Drop these values/))
+      .toHaveAttribute("aria-expanded", "true");
   });
 });

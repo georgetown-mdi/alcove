@@ -1838,6 +1838,11 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     await reachColumns("first_name,last_name\nAlice,Smith\n");
     await userEvent.click(page.getByRole("button", { name: /Cleaning/ }));
     await expandFieldCards();
+    for (const title of [
+      /^Most people who may share one value/,
+      /^Drop a value beside a last name/,
+    ])
+      await userEvent.click(page.getByRole("button", { name: title }).first());
     // The default cleaning's rule on the first-name card.
     await expect
       .element(page.getByText("JANE", { exact: true }))
@@ -1847,7 +1852,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .toBeInTheDocument();
 
     const limit = page
-      .getByRole("textbox", { name: "Most people who may share one value" })
+      .getByRole("textbox", { name: "Number of people" })
       .first();
     await userEvent.fill(limit, "3");
     await expect.element(limit).toHaveValue("3");

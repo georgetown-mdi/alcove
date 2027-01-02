@@ -17,7 +17,7 @@ import {
 } from "@alcove/consent/termsSettingLabels";
 import {
   authoredLinkageFields,
-  precisionFloorSelectionStatement,
+  precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
   disclosedColumnNames,
@@ -369,7 +369,7 @@ function rulesSelectedFact(editor: InviterEditor): string {
   const selection = editor.draft.precisionFloorSelection;
   if (editor.keysAuthored === true || selection === undefined)
     return "Keys written in expert authoring or loaded from a document";
-  return precisionFloorSelectionStatement(selection);
+  return precisionFloorLabel(selection.floor);
 }
 
 /**

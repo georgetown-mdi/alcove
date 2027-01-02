@@ -227,7 +227,7 @@ describe("StandardizationStepEditor", () => {
 
     // Move null_if ahead of coalesce.
     await userEvent.click(
-      page.getByRole("button", { name: "Move Null if earlier" }),
+      page.getByRole("button", { name: "Move Drop these values earlier" }),
     );
 
     // The pipeline now yields the substituted value.
@@ -258,7 +258,7 @@ describe("StandardizationStepEditor", () => {
       .toMatchTextContent("no step before it can leave a value empty");
 
     await userEvent.click(
-      page.getByRole("button", { name: "Move Null if earlier" }),
+      page.getByRole("button", { name: "Move Drop these values earlier" }),
     );
 
     await expect
@@ -322,6 +322,7 @@ describe("StandardizationStepEditor", () => {
         onStepsChange,
       }),
     );
+    await userEvent.click(page.getByRole("button", { name: /^Substring/ }));
     await userEvent.clear(
       page.getByRole("textbox", { name: "Start position" }),
     );
@@ -456,6 +457,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
       .element(page.getByText("Filter (regex)", { exact: true }))
       .toBeInTheDocument();
     await expect.element(page.getByText("advanced")).toBeInTheDocument();
+    await userEvent.click(
+      page.getByRole("button", { name: /^Filter \(regex\)/ }),
+    );
     await expect
       .element(page.getByRole("textbox", { name: "Pattern" }))
       .toBeInTheDocument();
@@ -492,6 +496,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
     await expect
       .element(page.getByText("Filter (regex)", { exact: true }))
       .toBeInTheDocument();
+    await userEvent.click(
+      page.getByRole("button", { name: /^Filter \(regex\)/ }),
+    );
     await expect
       .element(page.getByRole("textbox", { name: "Pattern" }))
       .toHaveValue("^.{3,}$");
@@ -510,6 +517,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
         ],
         rawRows: [{ n: "MARY" }],
       }),
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: /^Keep values of/ }),
     );
     await userEvent.fill(
       page.getByRole("textbox", { name: "Pattern" }),
@@ -558,6 +568,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
         rawRows: [{ n: "MARY" }],
       }),
     );
+    await userEvent.click(
+      page.getByRole("button", { name: /^Filter \(regex\)/ }),
+    );
     // A lookahead is out of the linear-time dialect; the editor rejects it with the
     // descriptor's own message, shown inline as an alert, exactly as the exchange
     // would refuse it.
@@ -577,6 +590,7 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
         rawRows: [{ n: "A B" }],
       }),
     );
+    await userEvent.click(page.getByRole("button", { name: /^Split on/ }));
     // The boolean param is a switch (never a raw text box), labeled in plain
     // language; the delimiter is an editable pattern input.
     await expect
