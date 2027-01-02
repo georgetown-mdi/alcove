@@ -129,6 +129,7 @@ function decodeTable(table: Table, words: Int32Array): Array<KeyCells> {
         words,
         table.keyCount,
         table.recordCount,
+        table.keyCount * table.recordCount,
       )
     : decodeRaggedIndexTable(
         "partner",

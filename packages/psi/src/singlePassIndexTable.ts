@@ -252,15 +252,17 @@ export function getSortedDistinctValueIndices(
 // --- decoding the partner's index table --------------------------------------
 
 // The fixed-width layout a sender that declares no fan-out ships: exactly one word
-// per (key, record). A frame carrying any other number of words is a clean
-// protocol error rather than a wrong reconstruction. subarray returns a view over
-// the decoded frame rather than a copy, so nothing is duplicated here.
+// per (key, record), each -1 or a value index below `slotBound`, the bound
+// decodeRaggedIndexTable holds an index to. A frame failing either check is a
+// clean protocol error rather than a wrong reconstruction. subarray returns a view
+// over the decoded frame rather than a copy, so nothing is duplicated here.
 /** @internal exported for the index-table layout conformance vectors. */
 export function decodeFixedWidthIndexTable(
   participantId: string,
   words: Int32Array,
   keyCount: number,
   numRecords: number,
+  slotBound: number,
 ): Array<KeyCells> {
   if (words.length !== keyCount * numRecords)
     throw partnerProtocolError(
@@ -268,6 +270,13 @@ export function decodeFixedWidthIndexTable(
       "the single-pass distinct-value index table length does not match the " +
         "agreed key count",
     );
+  for (const word of words)
+    if (word < -1 || word >= slotBound)
+      throw partnerProtocolError(
+        participantId,
+        "the single-pass distinct-value index table names a value index " +
+          "outside the sender's declared value set",
+      );
   const cells: Array<KeyCells> = [];
   for (let j = 0; j < keyCount; ++j)
     cells.push(

@@ -4,7 +4,10 @@ import PSI from "@openmined/psi.js";
 
 import { makeParticipant } from "../src/testing/psiRuns.ts";
 
-import { decodeRaggedIndexTable } from "../src/singlePassIndexTable.ts";
+import {
+  decodeFixedWidthIndexTable,
+  decodeRaggedIndexTable,
+} from "../src/singlePassIndexTable.ts";
 import {
   linkViaSinglePassPSI,
   type SinglePassSessionBounds,
@@ -265,6 +268,40 @@ test("the ragged table is refused for holding more candidates than the declared 
         7,
       ),
     /more candidate values than the sender's declared width/,
+  );
+});
+
+// --- message 2 part (d): the fixed-width layout's decode guards ---------------
+
+// Two keys over two records, one value at most in each cell.
+const FIXED_WIDTH_SLOT_BOUND = 4;
+
+function decodeFixedWidth(words: Array<number>) {
+  return decodeFixedWidthIndexTable(
+    "client",
+    Int32Array.from(words),
+    2,
+    2,
+    FIXED_WIDTH_SLOT_BOUND,
+  );
+}
+
+test("a fixed-width table decodes -1 and the highest index below the slot bound", () => {
+  const cells = decodeFixedWidth([0, -1, FIXED_WIDTH_SLOT_BOUND - 1, 1]);
+  expect(cells.map((key) => [key.count(0), key.count(1)])).toEqual([
+    [1, 0],
+    [1, 1],
+  ]);
+  expect(cells[1].valueAt(0, 0)).toBe(FIXED_WIDTH_SLOT_BOUND - 1);
+});
+
+test.each([
+  ["below -1", [0, 1, 2, -2]],
+  ["equal to the slot bound", [0, FIXED_WIDTH_SLOT_BOUND, 2, -1]],
+])("the fixed-width table is refused for a word %s", (_label, words) => {
+  expectProtocolRefusal(
+    () => decodeFixedWidth(words),
+    /names a value index outside the sender's declared value set/,
   );
 });
 

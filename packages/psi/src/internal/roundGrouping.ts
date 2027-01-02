@@ -246,6 +246,18 @@ function oneOwnerPerPosition(positions: Int32Array): RoundOwnership {
   };
 }
 
+function assertCountedRecords(
+  recordCount: number,
+  bounds: RoundGroupingBounds,
+): void {
+  if (recordCount > bounds.partnerRecordCount)
+    throw partnerProtocolError(
+      bounds.participantId,
+      `the round's grouping names ${recordCount} record(s), more than the ` +
+        `${bounds.partnerRecordCount} record(s) the partner counted`,
+    );
+}
+
 function readRunLengths(
   positions: Int32Array,
   field: RoundGroupingField,
@@ -377,12 +389,7 @@ function readOwnerLists(
       "the round's grouping skips an ordinal, so it names a rank no record " +
         "holds",
     );
-  if (recordCount > bounds.partnerRecordCount)
-    throw partnerProtocolError(
-      participantId,
-      `the round's grouping names ${recordCount} record(s), more than the ` +
-        `${bounds.partnerRecordCount} record(s) the partner counted`,
-    );
+  assertCountedRecords(recordCount, bounds);
   const occurrences = new Int32Array(recordCount);
   for (let k = 0; k < owners.length; ++k) ++occurrences[owners[k]];
   for (let ordinal = 0; ordinal < recordCount; ++ordinal) {
@@ -440,7 +447,10 @@ export function readPartnerRoundGrouping(
   bounds: RoundGroupingBounds,
 ): RoundOwnership {
   const positions = sortedPositions(bounds.participantId, matchedPositions);
-  if (field === undefined) return oneOwnerPerPosition(positions);
+  if (field === undefined) {
+    assertCountedRecords(positions.length, bounds);
+    return oneOwnerPerPosition(positions);
+  }
   return bounds.ownerLists
     ? readOwnerLists(positions, field, bounds)
     : readRunLengths(positions, field, bounds);

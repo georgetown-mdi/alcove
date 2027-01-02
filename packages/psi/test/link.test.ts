@@ -1358,6 +1358,41 @@ test("single-pass receiver rejects a reply whose index table contradicts its rec
   await expect(run).rejects.toThrow(/index table\s+length does not match/);
 });
 
+test.each([
+  ["below -1", -2],
+  ["at the sender's slot bound", 2],
+])(
+  "single-pass receiver refuses a reply whose index table holds a word %s",
+  async (_label, word) => {
+    const [conn, peer] = createMessagePipe();
+    const run = linkViaSinglePassPSI(
+      { cardinality: "one-to-one" },
+      makeParticipant(psiLibrary, "joiner"),
+      conn,
+      [["a", "b"]],
+      fanOutFreeBounds(1, 2),
+      false,
+      -1,
+    );
+    await peer.receive();
+    // The table is checked before the setup and response reach the engine.
+    await peer.send(
+      encodeSinglePassReply(
+        new Uint8Array([1, 2, 3, 4]),
+        new Uint8Array([5, 6, 7, 8]),
+        2,
+        [0, word],
+      ),
+    );
+    await expect(run).rejects.toMatchObject({
+      kind: "protocol",
+      message: expect.stringContaining(
+        "names a value index outside the sender's declared value set",
+      ),
+    });
+  },
+);
+
 test("single-pass receiver rejects a reply whose sender count contradicts the exchanged count", async () => {
   // The reply packs the sender's own record count; the receiver ties it to the
   // count the sender exchanged over the authenticated channel (partnerRecordCount).

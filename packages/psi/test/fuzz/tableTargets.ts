@@ -366,7 +366,9 @@ function referenceOwners(
   },
 ): Array<Array<number>> | undefined {
   if (field === undefined)
-    return Array.from({ length: positionCount }, (_, at) => [at]);
+    return positionCount <= bounds.partnerRecordCount
+      ? Array.from({ length: positionCount }, (_, at) => [at])
+      : undefined;
   if ((field.form === "owner-lists") !== bounds.ownerLists) return undefined;
   const owners: Array<Array<number>> = [];
   if (field.form === "run-lengths") {
@@ -875,6 +877,8 @@ function referenceCells(
   const cells: Cells = widths.map(() => []);
   if (!ragged) {
     if (words.length !== widths.length * records) return undefined;
+    if (words.some((word) => word !== -1 && !(word >= 0 && word < slotBound)))
+      return undefined;
     words.forEach((word, at) =>
       cells[Math.floor(at / records)]!.push(word < 0 ? [] : [word]),
     );
@@ -988,6 +992,7 @@ const singlePassReply: FuzzTarget = {
             read.distinctValueIndices,
             widths.length,
             rows,
+            slotBound,
           );
       return {
         slices,

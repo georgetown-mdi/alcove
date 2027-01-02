@@ -190,7 +190,13 @@ function buildTable(table) {
       : undefined;
   const cells =
     table.layout === "fixed-width"
-      ? decodeFixedWidthIndexTable("generator", decoded, keyCount, recordCount)
+      ? decodeFixedWidthIndexTable(
+          "generator",
+          decoded,
+          keyCount,
+          recordCount,
+          keyCount * recordCount,
+        )
       : decodeRaggedIndexTable(
           "generator",
           decoded,

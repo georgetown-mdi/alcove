@@ -37,7 +37,10 @@ async function withCandidateSetGate<T>(
 
 import { linkViaSinglePassPSI } from "../src/singlePassLink.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { readPartnerRoundGrouping } from "../src/internal/roundGrouping.ts";
+import {
+  readPartnerRoundGrouping,
+  type RoundGroupingField,
+} from "../src/internal/roundGrouping.ts";
 import { MAX_RECORD_COUNT } from "@alcove/connection/frameSize";
 import { psiElementBounds } from "../src/singlePassSizing.ts";
 import {
@@ -1098,6 +1101,63 @@ test("the round refuses runs naming more records than the partner counted", asyn
     /more runs than the 2 record\(s\) the partner/,
   );
 });
+
+test.each<[string, RoundGroupingField | undefined, boolean, RegExp]>([
+  [
+    "run lengths",
+    { form: "run-lengths", runLengths: [1, 1, 1] },
+    false,
+    /holds more runs than the 2 record\(s\) the partner counted/,
+  ],
+  [
+    "owner lists",
+    { form: "owner-lists", ownerCounts: [1, 1, 1], owners: [0, 1, 2] },
+    true,
+    /names 3 record\(s\), more than the 2 record\(s\) the partner counted/,
+  ],
+  [
+    "an omitted grouping in place of run lengths",
+    undefined,
+    false,
+    /names 3 record\(s\), more than the 2 record\(s\) the partner counted/,
+  ],
+  [
+    "an omitted grouping in place of owner lists",
+    undefined,
+    true,
+    /names 3 record\(s\), more than the 2 record\(s\) the partner counted/,
+  ],
+])(
+  "%s: three records are refused against a count of two and read against three",
+  (_label, field, ownerLists, message) => {
+    const read = (partnerRecordCount: number) =>
+      readPartnerRoundGrouping(field, [0, 1, 2], {
+        participantId: "party",
+        maxPositionsPerRecord: 20,
+        partnerRecordCount,
+        ownerLists,
+      });
+    expectProtocolRefusal(
+      refusalFrom(() => read(2)),
+      message,
+    );
+    expect(read(3).recordCount).toBe(3);
+  },
+);
+
+test.each<[Party, Deviation]>([
+  ["starter", onRoundTable((table) => [table[0], table[1]])],
+  ["joiner", onRoundIndexList((list) => list)],
+])(
+  "the round refuses an omitted grouping naming more records than the partner counted, read by the %s",
+  async (party, deviation) => {
+    const err = await widenedRound(party, deviation);
+    expectProtocolRefusal(
+      err,
+      /names 3 record\(s\), more than the 2 record\(s\) the partner counted/,
+    );
+  },
+);
 
 test("the round refuses an owner list where run lengths are due", async () => {
   const err = await widenedRound(
