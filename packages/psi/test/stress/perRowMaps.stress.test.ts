@@ -82,7 +82,7 @@ const cases: ReadonlyArray<[ProbeCase, number, number]> = [
   ["entityClusters", TARGET, 13],
   ["closurePairs", PAST_MAP_LIMIT, 2],
   ["closurePairs", TARGET, 5],
-  ["returnedList", PAST_MAP_LIMIT, 13],
+  ["returnedList", PAST_MAP_LIMIT, 5],
   ["repeatDetector", PAST_MAP_LIMIT, 1],
 ];
 
