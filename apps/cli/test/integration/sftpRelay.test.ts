@@ -47,6 +47,8 @@ const CASE_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 200;
 const MESSAGE_BYTES = 64 * 1024;
 const BROWSER_WINDOW_BYTES = 4 * 1024 * 1024;
+const PENDING_MESSAGES = 3;
+const ENDED_CONNECTIONS = 8;
 const PRESSURE_MS = 2_000;
 const FLOOD_HELD_MS = 25_000;
 // Far above what the loopback socket buffers and the relay's bound hold
@@ -270,6 +272,35 @@ async function fillTargetSocket(
     send();
     await forwarded;
   }
+}
+
+/**
+ * Leave one write to a target that reads nothing in flight, and `messages`
+ * messages in the pending buffer behind it. Returns every byte sent.
+ */
+async function leaveWaiting(
+  connection: RelayConnection,
+  socket: WebSocket,
+  messages: number,
+): Promise<Buffer> {
+  const sent: Buffer[] = [];
+  const send = (): void => {
+    const message = randomBytes(MESSAGE_BYTES);
+    sent.push(message);
+    socket.send(message);
+  };
+  await fillTargetSocket(connection, send);
+  const forwarded = connection.forwardedToTarget + messages;
+  for (let index = 0; index < messages; index += 1) send();
+  await waitFor(() => connection.forwardedToTarget === forwarded, {
+    timeoutMs: 5_000,
+    what: `${messages} messages behind the write in flight`,
+  });
+  expect(connection.towardTarget()).toMatchObject({
+    writesInFlight: 1,
+    pendingBytes: messages * MESSAGE_BYTES,
+  });
+  return Buffer.concat(sent);
 }
 
 /** The status an upgrade was answered with: 101 when it opened. */
@@ -801,6 +832,217 @@ describe("close mapping", () => {
       const endedAt = performance.now();
       await targetDropped;
       expect(performance.now() - endedAt).toBeGreaterThan(closeWaitMs / 2);
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    "writes every waiting byte to a target that ends its side and then reads, and closes the WebSocket with 1000",
+    async () => {
+      const received: Buffer[] = [];
+      const { socket, relay, tcp } = await connected((accepted) => {
+        accepted.pause();
+        accepted.on("data", (chunk: Buffer) => received.push(chunk));
+      });
+      const [connection] = relay.connections;
+      const sent = await leaveWaiting(connection, socket, PENDING_MESSAGES);
+
+      const code = closeCode(socket);
+      const targetEnded = once(connection.target, "end");
+      tcp.end();
+      await targetEnded;
+      await settle();
+      expect(socket.readyState).toBe(WebSocket.OPEN);
+
+      const relayEnded = once(tcp, "end");
+      tcp.resume();
+      await relayEnded;
+      expect(Buffer.concat(received).equals(sent)).toBe(true);
+      expect(await code).toBe(SftpRelayCloseCode.targetClosed);
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it.each([
+    ["bytes pending behind a write in flight", PENDING_MESSAGES],
+    ["only a write in flight", 0],
+  ])(
+    "drops a target that ends its side and never reads once the close wait passes, with %s, and closes the WebSocket with 1000",
+    async (_waiting, messages) => {
+      const closeWaitMs = 300;
+      const { socket, relay, tcp } = await connected(
+        (accepted) => accepted.pause(),
+        { closeWaitMs, maxConnections: 1 },
+      );
+      const [connection] = relay.connections;
+      await leaveWaiting(connection, socket, messages);
+
+      const code = closeCode(socket);
+      const targetEnded = once(connection.target, "end");
+      const targetDropped = once(connection.target, "close");
+      tcp.end();
+      await targetEnded;
+      const endedAt = performance.now();
+      expect(await upgradeStatus(browser(relay.url))).toBe(503);
+      await targetDropped;
+      expect(performance.now() - endedAt).toBeGreaterThan(closeWaitMs / 2);
+      expect(await code).toBe(SftpRelayCloseCode.targetClosed);
+      await waitFor(
+        async () => (await upgradeStatus(browser(relay.url))) === 101,
+        {
+          timeoutMs: 5_000,
+          intervalMs: 50,
+          what: "an upgrade once the target was dropped",
+        },
+      );
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    "reads the close of a browser it was holding once the target ends its side",
+    async () => {
+      const { socket, relay, tcp } = await connected((accepted) =>
+        accepted.pause(),
+      );
+      const [connection] = relay.connections;
+      await fillTargetSocket(connection, () =>
+        socket.send(randomBytes(MESSAGE_BYTES)),
+      );
+      const overHighMark = SFTP_RELAY_SEND_BUFFER_HIGH_BYTES / MESSAGE_BYTES;
+      for (let sent = 0; sent <= overHighMark; sent += 1) {
+        socket.send(randomBytes(MESSAGE_BYTES));
+      }
+      await waitFor(() => connection.browser.isPaused, {
+        timeoutMs: 5_000,
+        what: "the relay's hold on the browser",
+      });
+
+      const relayClosed = once(connection.browser, "close");
+      socket.close(1000);
+      tcp.end();
+      await relayClosed;
+      expect(connection.target.writableEnded).toBe(true);
+      expect(connection.target.destroyed).toBe(false);
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    "closes the WebSocket with 1001 and drops a target that ended its side and has bytes waiting when the relay stops",
+    async () => {
+      const { socket, relay, tcp } = await connected((accepted) =>
+        accepted.pause(),
+      );
+      const [connection] = relay.connections;
+      await leaveWaiting(connection, socket, PENDING_MESSAGES);
+      const targetEnded = once(connection.target, "end");
+      tcp.end();
+      await targetEnded;
+
+      const code = closeCode(socket);
+      relay.stop();
+      expect(connection.target.destroyed).toBe(true);
+      expect(await code).toBe(SftpRelayCloseCode.goingAway);
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  interface Ending {
+    ending: string;
+    /** What the browser sees: 1006 where its own socket dropped. */
+    code: number;
+    end(socket: WebSocket, tcp: Socket): void;
+  }
+  const endings: Ending[] = [
+    {
+      ending: "the browser closes",
+      code: 1000,
+      end: (socket) => socket.close(1000),
+    },
+    {
+      ending: "the browser's socket drops",
+      code: 1006,
+      end: (socket) => socket.terminate(),
+    },
+    {
+      ending: "the target ends its side",
+      code: SftpRelayCloseCode.targetClosed,
+      end: (_socket, tcp) => tcp.end(),
+    },
+    {
+      ending: "the target resets",
+      code: SftpRelayCloseCode.targetFailed,
+      end: (_socket, tcp) => tcp.resetAndDestroy(),
+    },
+    {
+      ending: "both ends close at once",
+      code: 1000,
+      end: (socket, tcp) => {
+        tcp.end();
+        socket.close(1000);
+      },
+    },
+    {
+      ending: "the target ends as the browser drops",
+      code: 1006,
+      end: (socket, tcp) => {
+        tcp.end();
+        socket.terminate();
+      },
+    },
+  ];
+
+  it.each(
+    endings.flatMap((ending) => [
+      {
+        ...ending,
+        state: "before the browser's first message",
+        waiting: false,
+      },
+      { ...ending, state: "with bytes waiting for the target", waiting: true },
+    ]),
+  )(
+    "closes both sockets and frees the place of each connection when $ending $state",
+    async ({ code, end, waiting }) => {
+      const { target, sockets } = await startTarget((tcp) => tcp.pause());
+      const relay = await startRelay(target, {
+        closeWaitMs: 300,
+        maxConnections: ENDED_CONNECTIONS,
+      });
+      const browsers: WebSocket[] = [];
+      for (let index = 0; index < ENDED_CONNECTIONS; index += 1) {
+        const socket = browser(relay.url);
+        browsers.push(socket);
+        expect(await upgradeStatus(socket)).toBe(101);
+        await waitFor(() => sockets.length === index + 1, {
+          timeoutMs: 5_000,
+          what: "the target's connection",
+        });
+        if (waiting) {
+          await leaveWaiting(
+            relay.connections[index],
+            socket,
+            PENDING_MESSAGES,
+          );
+        }
+      }
+
+      const codes = Promise.all(browsers.map(closeCode));
+      browsers.forEach((socket, index) => end(socket, sockets[index]));
+      expect(await codes).toEqual(browsers.map(() => code));
+      await waitFor(
+        () =>
+          relay.connections.every(
+            (connection) =>
+              connection.target.closed &&
+              connection.browser.readyState === WebSocket.CLOSED,
+          ),
+        { timeoutMs: 5_000, what: "both sockets of every connection closed" },
+      );
+      for (let index = 0; index < ENDED_CONNECTIONS; index += 1) {
+        expect(await upgradeStatus(browser(relay.url))).toBe(101);
+      }
     },
     CASE_TIMEOUT_MS,
   );
