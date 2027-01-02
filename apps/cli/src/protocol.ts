@@ -2805,8 +2805,8 @@ export async function runProtocol(
     // of their own. doCleanup closes it again, idempotently.
     psiProgress.close();
     // Ahead of the wait on the close, which a stalled connection can hold for
-    // minutes. A run with no event stream tells nobody it is saving its record,
-    // so its second signal is not put off.
+    // minutes. The console waits longer only on this event, so a run with no
+    // event stream does not put off its second signal.
     if (sends.recordPending() !== undefined)
       emit((e) => {
         e.finishingRecord();
