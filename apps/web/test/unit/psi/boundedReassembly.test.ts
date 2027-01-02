@@ -1,7 +1,14 @@
+import v8 from "node:v8";
+import vm from "node:vm";
+
 import { describe, expect, test, vi } from "vitest";
 
 import { Peer } from "peerjs";
 
+import {
+  BoundedInboundFrames,
+  boundedInboundFramesWithBounds,
+} from "@alcove/webrtc/webrtcInboundBounds";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -13,7 +20,6 @@ import {
 } from "@alcove/webrtc/peerjsWire";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_STRING_BYTES } from "@alcove/connection/binaryPackBounds";
-import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { classifyFailure } from "@alcove/connection/failureClass";
 
 import {
@@ -121,6 +127,53 @@ describe("boundChunkReassembly: what the reassembler returns", () => {
 
     expect(fail).not.toHaveBeenCalled();
     expect(conn.closes).toBe(1);
+    expect(conn.delivered).toEqual([]);
+  });
+
+  test("after the peer's close, reads no later datagram and emits nothing", () => {
+    const conn = new FakeDataConnection();
+    const bounds = new BoundedInboundFrames();
+    const accept = vi.spyOn(bounds, "accept");
+    const onPending = vi.fn();
+    const { fail } = install(conn, { bounds, onPending });
+    const [first, ...rest] = datagrams(new Uint8Array(100).fill(3), 40);
+
+    arrive(conn, first);
+    arrive(conn, packCloseSentinel());
+    for (const chunk of rest) arrive(conn, chunk);
+    arrive(conn, datagrams({ step: "late" })[0]);
+
+    expect(accept).toHaveBeenCalledTimes(2);
+    expect(onPending).toHaveBeenCalledTimes(1);
+    expect(conn.delivered).toEqual([]);
+    expect(conn.closes).toBe(1);
+    expect(fail).not.toHaveBeenCalled();
+  });
+
+  test("after the peer's close, holds no partial frame", async () => {
+    v8.setFlagsFromString("--expose-gc");
+    const collect = vm.runInNewContext("gc") as () => void;
+    const conn = new FakeDataConnection();
+    // In a function of its own, so no variable here holds the reassembler.
+    const installHeld = (): WeakRef<BoundedInboundFrames> => {
+      const bounds = new BoundedInboundFrames();
+      install(conn, { bounds });
+      return new WeakRef(bounds);
+    };
+    const reassembler = installHeld();
+    const isHeld = async (): Promise<boolean> => {
+      // A WeakRef keeps its target alive to the end of the turn that read it.
+      await new Promise((resolve) => setImmediate(resolve));
+      for (let pass = 0; pass < 5; pass++) collect();
+      return reassembler.deref() !== undefined;
+    };
+
+    arrive(conn, datagrams(new Uint8Array(100).fill(3), 40)[0]);
+    expect(await isHeld()).toBe(true);
+    arrive(conn, packCloseSentinel());
+    expect(await isHeld()).toBe(false);
+    // The connection, with the read installed on it, is still reachable.
+    arrive(conn, datagrams([1])[0]);
     expect(conn.delivered).toEqual([]);
   });
 

@@ -732,11 +732,34 @@ const malformedEnvelopeInsideEnvelope = packWithLibrary({
   total: 1,
 });
 
+/** A datagram over the key-exchange message size whose map has a chunk
+ * envelope's four fields and the message id `packedId` packs. Assembled around
+ * real-packed parts, since the real packer picks an id's encoding itself. */
+function overKeyExchangeSizeWithId(packedId: Uint8Array): Uint8Array {
+  return concatBytes([
+    new Uint8Array([0x84]),
+    packWithLibrary("__peerData"),
+    packedId,
+    packWithLibrary("n"),
+    packWithLibrary(0),
+    packWithLibrary("data"),
+    packWithLibrary(new Uint8Array(KEX_MESSAGE_MAX_BYTES)),
+    packWithLibrary("total"),
+    packWithLibrary(1),
+  ]);
+}
+
+/** An int64 of all one bits, which the real unpacker rounds to the number 0. */
+const INT64_DECODED_AS_ZERO = new Uint8Array([
+  0xd3, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+]);
+
 /** The malformed datagrams both transports are held to: a text message, an empty
  * text message, an empty binary message, a binary message whose string declares
  * more bytes than the message holds, which the real unpacker throws on, a
  * datagram over the frame-size cap, a datagram and a chunk stream that are not
- * binary and a byte over the key-exchange message size, a chunk stream that
+ * binary and a byte over the key-exchange message size, two datagrams over that
+ * size with a chunk envelope's fields and an id of 0, a chunk stream that
  * reassembles into another envelope, one that reassembles into a malformed
  * envelope, and a map whose `__proto__` key holds a byte slice. */
 export const WEBRTC_MALFORMED_DATAGRAM_FIXTURES: Array<WebrtcMalformedDatagramFixture> =
@@ -777,6 +800,17 @@ export const WEBRTC_MALFORMED_DATAGRAM_FIXTURES: Array<WebrtcMalformedDatagramFi
       label:
         "a chunk stream of a frame that is not binary one byte over the key-exchange message size",
       datagram: overKeyExchangeSizeReassembled,
+      message: OVER_KEY_EXCHANGE_SIZE,
+    },
+    {
+      label: "a chunk envelope with id 0 over the key-exchange message size",
+      datagram: overKeyExchangeSizeWithId(packWithLibrary(0)),
+      message: OVER_KEY_EXCHANGE_SIZE,
+    },
+    {
+      label:
+        "a chunk envelope whose int64 id decodes to 0 over the key-exchange message size",
+      datagram: overKeyExchangeSizeWithId(INT64_DECODED_AS_ZERO),
       message: OVER_KEY_EXCHANGE_SIZE,
     },
     {

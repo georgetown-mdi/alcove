@@ -201,7 +201,9 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * Whether `bytes` are a frame a receiver admits once the encryption layer
  * requires binary frames, read off the wire bytes before anything is decoded:
  * a binary value at the root, or, for a datagram rather than a reassembled
- * frame, a chunk envelope holding a binary slice or the close sentinel.
+ * frame, a chunk envelope holding a binary slice or the close sentinel. An
+ * envelope's id is not read, so a caller also checks the decoded value: an id
+ * that decodes to 0 makes the envelope an ordinary frame.
  */
 export function admitsBinaryOnlyFrame(
   bytes: Uint8Array,

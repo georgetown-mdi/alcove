@@ -364,6 +364,7 @@ A shared fixture set (`WEBRTC_CHUNK_ENVELOPE_FIXTURES`, `packages/webrtc/src/tes
 Any throw while the reassembler reads a datagram fails the connection rather than leaving it open to the next datagram.
 Within one frame the reassembler also refuses a chunk whose count differs from the frame's first chunk, or whose index was already received, each before it charges the chunk: PeerJS keeps the first count and completes a frame on the number of chunks received, so either would complete it with a hole or a missing tail.
 On the web data channel the first refusal also ends the read: no later datagram is read, and the reassembler, with every partial it holds, is dropped.
+The partner's close sentinel ends the read the same way, once PeerJS's own close has returned: PeerJS still hands over the datagrams already queued when it closes, and none of them is read.
 
 **Wire-byte cap.**
 A running total of bytes across all in-flight reassemblies is bounded by **`MAX_WEBRTC_FRAME_BYTES` = 268,435,456 (256 MiB)**, each chunk charged the bytes of the datagram it arrived in; a chunk that would push it over fails closed rather than allocating proportional to the peer-chosen size.
@@ -447,6 +448,8 @@ That is held as a standing check: `packages/connection/test/binaryPackBounds.tes
 **Retained chunk-count cap.**
 Each receiver retains each chunk as its own `Uint8Array`, which holds several hundred bytes resident even for a one-byte slice, an overhead the wire-byte cap -- which counts only payload bytes -- undercounts, so a flood of tiny chunks could exhaust memory while staying under the byte cap.
 Each chunk is therefore charged at least **`MIN_CHUNK_RESIDENT_BYTES` = 768** against the byte cap, and the chunks per reassembly -- both the count an envelope declares and the count retained -- are bounded by **`MAX_CHUNKS_PER_REASSEMBLY` = 131,072 (2^17)** -- ~8x the ~16,500 chunks a 256 MiB frame produces at the ~16 KiB (16,300-byte) MTU, so a legitimate frame is never rejected while a tiny-chunk flood is bounded.
+A message's slot list starts empty and gains a slot as each chunk arrives, and the frame completes on the number of chunks received, so what a chunk costs before its frame completes does not depend on the count it declares.
+Measured 2027-01-02 in the development container, a one-byte chunk that starts a new message took 4 to 6 us in Node 26.15.1 and 4 to 9 us in Chromium 161.0.8219.4, whether it declared 2 chunks or 131,072.
 Legitimate chunks (~16 KiB) far exceed the 768-byte floor; a frame's last chunk can be shorter, and the sender's own frame check charges it the same floor ([LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap)), so the floor never refuses a frame the sender admitted.
 
 _The floor's measurement._
@@ -471,6 +474,19 @@ The other rows lifted the count and byte caps to show how the cost moves with th
 - **Chromium** (151.0.7922.34, Playwright's headless shell): two peer connections in one page, the receiving end PeerJS's binary `DataConnection` with `boundChunkReassembly` installed, fed each message as PeerJS's own listener does; renderer resident set from `/proc`.
   The V8 heap holds about 127 bytes of each chunk, and reverse chunk order retains the same (661 bytes for 349,525 chunks of one frame, with the count cap lifted).
   This column predates the web receive path's move onto `@alcove/webrtc`'s `BoundedInboundFrames`; a re-measure of the current path in Chromium 160.0.8195.19, at 349,525 chunks with every cap at its default, read 612 to 726 bytes per one-byte chunk across 13 runs on a host whose load average reached 23 on 10 cores, under the 768-byte floor but too noisy to replace the column.
+- **Chromium, by chunk order** (161.0.8219.4, Playwright's headless shell, 2027-01-02, development container): the web receive path (`boundChunkReassembly`) on PeerJS's binary connection class, fed in-process with no peer connection, 349,525 one-byte chunks with every cap at its default, until the byte cap refused one.
+  Each reading followed 12 s of forced collections, so that Chromium had returned freed pages; a control that retained none read -4 and -3.
+  Renderer resident bytes per chunk, over two runs a layout in index order and three in the others:
+
+  | Chunk order | Three reassemblies | Eight reassemblies |
+  | --- | --- | --- |
+  | Index order | 398 and 583 | 585 and 585 |
+  | Last index first | 579 to 584 | 589 to 591 |
+  | Scattered over all 131,072 indexes | 577 to 582 | 595 to 599 |
+
+  The V8 heap, which holds the slot lists, held 117 to 130 bytes of each chunk, the most for scattered indexes.
+  The cause of the one reading of 398 is not known.
+  An earlier round, one run a layout, read each figure after about 1 s of collections and packed each datagram through several buffers: 673 to 732 bytes a chunk, the most for scattered indexes.
 
 The cost per chunk falls as the count grows, so the figure that bounds the floor is the one at the most chunks a receiver can retain: Chromium's 668 bytes at 349,525; the floor is 15% above it.
 A flood of one-byte chunks that fills the cap holds about 234 MB resident in Chromium and 205 MB in Node, against the 256 MiB cap.
@@ -510,9 +526,12 @@ So every frame admitted after the key exchange decodes to one binary value, and 
 **Frames before the key exchange.**
 Until `requireBinaryFrames`, both transports and both WebSocket relay transports hold a frame that is not binary to `KEX_MESSAGE_MAX_BYTES`, 4,096 bytes (`packages/connection/src/frameSize.ts`).
 After the wire-byte cap and before the scan, they refuse a datagram or a reassembled frame larger than that unless it takes one of the shapes listed above for a frame after the key exchange.
+A chunk envelope whose message id is 0 counts as a frame that is not binary, since the receive dispatch takes only a nonzero id for a chunk.
+This one shape is refused after it is decoded, not before the scan: several encodings of an id decode to 0, so the check reads the decoded value.
+Until then it holds one binary value, as a binary frame of its size does.
 A binary value at the root and a chunk envelope over a binary slice stay admitted up to the wire-byte cap: the partner's first AEAD frame can arrive before this side calls `requireBinaryFrames`.
 The key-exchange messages are the only frames a sender sends then that are not binary, and the largest packed is 3,753 bytes, message 2 on suite 4 with its hello at the hello's limit ([KEY_EXCHANGE.md, Suite 4](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), "Message sizes and the message cap"); `packages/webrtc/test/kex.test.ts` pins the packed size of each message under the cap.
-The refusal is a terminal `protocol` failure, `inbound WebRTC frame that is not binary exceeds the 4096-byte limit before the channel is encrypted`, and the shared parity fixtures hold both transports to it on a datagram and on a chunk stream.
+The refusal is a terminal `protocol` failure, `inbound WebRTC frame that is not binary exceeds the 4096-byte limit before the channel is encrypted`, and the shared parity fixtures hold both transports to it on a datagram, on a chunk stream, and on two chunk envelopes whose id decodes to 0.
 A chunk stream is held to the same size while it arrives, with the same refusal.
 A chunk envelope declares a chunk count and no byte size, so the size weighed is the smallest frame the stream can still reassemble into: the slice bytes received, plus one byte for each chunk still to come.
 Once the slice at index 0 has arrived and does not start with a binary value's marker, the stream is refused as soon as that size passes 4,096 bytes.
