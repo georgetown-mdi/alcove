@@ -84,8 +84,8 @@ export interface SettingEdit {
 /** A setting {@link persistOwnSettings} changed, with its values either side. */
 export interface SettingChange {
   keyPath: readonly string[];
-  /** `undefined` where the file did not state the setting, and `null` where
-   * the key removed had no value. */
+  /** `undefined` where the file did not hold the setting's key, and `null`
+   * where its key had no value. */
   before: unknown;
   /** `undefined` where the setting was removed. */
   after: SettingValue | undefined;
@@ -697,6 +697,7 @@ function applyEdit(
   const node: unknown = doc.getIn(keyPath);
   const before: unknown = isCollection(node) ? node.toJSON() : node;
   const stated = before !== undefined && before !== null;
+  const withoutValue = doc.hasIn(keyPath) ? null : undefined;
   const unchanged =
     value === undefined
       ? !doc.hasIn(keyPath)
@@ -721,7 +722,6 @@ function applyEdit(
         `${keyPath.slice(0, -1).join(".")} must be a mapping.`,
     );
   }
-  const withoutValue = value === undefined ? null : undefined;
   return {
     change: { keyPath, before: stated ? before : withoutValue, after: value },
     removed,

@@ -977,7 +977,7 @@ describe("a file that does not load", () => {
     seed(`csv_delimiter:\n${FILEDROP}`);
     const { exit, stderr } = await runSet(["csv_delimiter=;"]);
     expect(exit, stderr).toBe("");
-    expect(stderr).toContain('csv_delimiter: (not set) -> ";"');
+    expect(stderr).toContain('csv_delimiter: (no value) -> ";"');
     expect(fs.readFileSync(configFile, "utf8")).toBe(
       `csv_delimiter: ;\n${FILEDROP}`,
     );
