@@ -16,10 +16,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 // The relay host's 443 front (infra/relay): render-front.sh's routes and
 // refusals, the template's TURN server, logging and agreement with coturn's
-// listener, coturn's listeners, the two front units, install.sh's order, and
-// renew.sh's names. No nginx, coturn or ACME client runs here; what the front
-// does with a real client is the host run's to measure
-// (infra/relay/README.md, The 443 front).
+// listener, coturn's listeners, coturn's two units, the two front units,
+// install.sh's order, and renew.sh's names. No nginx, coturn or
+// ACME client runs here; what the front does with a real client is the host
+// run's to measure (infra/relay/README.md, The 443 front).
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "..", "infra/relay");
@@ -48,6 +48,10 @@ const settings = (text) =>
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "" && !line.startsWith("#"));
+
+/** Every value `pattern`'s first group captures, split at whitespace. */
+const listed = (text, pattern) =>
+  [...text.matchAll(pattern)].flatMap((match) => match[1].split(/\s+/));
 
 /** Renders the front for a host holding a registrar token only when asked. */
 const render = (envLines, { registrarToken = false, realm = REALM } = {}) => {
@@ -1149,6 +1153,29 @@ describe("turnserver.conf.tmpl's listeners", () => {
   });
 });
 
+describe("coturn's units", () => {
+  const docker = settings(read("alcove-relay-docker.service")).join("\n");
+  const quadlet = settings(read("alcove-relay.container")).join("\n");
+
+  it("set no-new-privileges, on either runtime", () => {
+    expect(listed(docker, /--security-opt (\S+)/g)).toEqual([
+      "no-new-privileges",
+    ]);
+    expect(listed(quadlet, /^NoNewPrivileges=(.+)$/gm)).toEqual(["true"]);
+  });
+
+  // The image's turnserver has NET_BIND_SERVICE as a file capability and does
+  // not start without it.
+  it("drop every capability but the one turnserver needs to start", () => {
+    expect(listed(docker, /--cap-drop (\S+)/g)).toEqual(["ALL"]);
+    expect(listed(quadlet, /^DropCapability=(.+)$/gm)).toEqual(["ALL"]);
+    expect(listed(docker, /--cap-add (\S+)/g)).toEqual(["NET_BIND_SERVICE"]);
+    expect(listed(quadlet, /^AddCapability=(.+)$/gm)).toEqual([
+      "NET_BIND_SERVICE",
+    ]);
+  });
+});
+
 describe("the front's units", () => {
   const docker = read("alcove-relay-front-docker.service");
   const quadlet = read("alcove-relay-front.container");
@@ -1187,8 +1214,6 @@ describe("the front's units", () => {
   });
 
   it("drop every capability but the three nginx needs to bind 443 and start its worker", () => {
-    const listed = (text, pattern) =>
-      [...text.matchAll(pattern)].flatMap((match) => match[1].split(/\s+/));
     const kept = ["NET_BIND_SERVICE", "SETGID", "SETUID"];
     expect(listed(docker, /--cap-drop (\S+)/g)).toEqual(["ALL"]);
     expect(listed(quadlet, /^DropCapability=(.+)$/gm)).toEqual(["ALL"]);

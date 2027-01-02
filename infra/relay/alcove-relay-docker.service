@@ -7,7 +7,8 @@
 # same image, the same mounts, and the same container flags; edit them together.
 # The mapping, directive to flag: ContainerName -> --name, Network=host ->
 # --network host, each Volume -> -v, ReadOnly=true -> --read-only, Tmpfs ->
-# --tmpfs, DropCapability/AddCapability -> --cap-drop/--cap-add, LogDriver=journald
+# --tmpfs, DropCapability/AddCapability -> --cap-drop/--cap-add,
+# NoNewPrivileges=true -> --security-opt no-new-privileges, LogDriver=journald
 # -> --log-driver journald, Exec -> the arguments after the image.
 #
 # docker run in the foreground, not -d: systemd supervises the run itself, so
@@ -16,9 +17,11 @@
 # immediately and leave systemd supervising nothing.
 #
 # LIVE, driven 2026-09-03 on the relay box: image build, uid probe, certificate
-# deploy, config render, and the 443 bind were all exercised from this unit's
-# docker run. The Quadlet path (alcove-relay.container) was driven 2026-09-24
-# on a stand-in Fedora 42 host, not an instance.
+# deploy, and config render were all exercised from this unit's docker run. The
+# Quadlet path (alcove-relay.container) was driven 2026-09-24 on a stand-in
+# Fedora 42 host, not an instance. Both units were started with
+# no-new-privileges 2027-01-02 on stand-in hosts, Amazon Linux 2023 with docker
+# and Fedora 45 with podman, and relayed.
 
 [Unit]
 Description=alcove WebRTC relay (coturn, TURN on loopback behind the 443 front)
@@ -35,15 +38,15 @@ ExecStartPre=/opt/alcove-relay/render-config.sh
 # --rm removes the container when the run ends, so this clears only what an
 # ungraceful daemon exit left behind, and is not an error when there is nothing.
 ExecStartPre=-/usr/bin/docker rm -f alcove-relay
-# no-new-privileges is deliberately absent: the image's entrypoint acquires
-# cap_net_bind_service at exec, which that flag forbids -- measured on the live
-# relay 2026-09-03 (with the flag, an errno-13 bind loop on 443; without it, the
-# listener is up in seconds). --cap-drop ALL --cap-add NET_BIND_SERVICE remains
-# the control that bounds the acquisition.
+# no-new-privileges: the service gains no privilege it does not hold at its
+# start. NET_BIND_SERVICE is added because the image's turnserver has it as a
+# file capability and does not start without it (measured on coturn 4.19.2:
+# "/usr/bin/turnserver: Operation not permitted"). No port coturn binds needs it.
 ExecStart=/usr/bin/docker run --rm --name alcove-relay \
   --network host \
   --read-only --tmpfs /var/tmp \
   --cap-drop ALL --cap-add NET_BIND_SERVICE \
+  --security-opt no-new-privileges \
   --log-driver journald \
   -v /etc/alcove-relay/turnserver.conf:/etc/coturn/turnserver.conf:ro \
   -v /var/lib/alcove-relay:/var/lib/coturn \
