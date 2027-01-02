@@ -24,6 +24,12 @@ import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 
 const RELAY = "wss://sftp-relay.example.org/sftp";
 
+/** {@link RELAY} as a person may write it. */
+const OTHER_FORMS = [
+  ["a url with capital letters", "WSS://SFTP-Relay.example.org/sftp"],
+  ["a url with :443", "wss://sftp-relay.example.org:443/sftp"],
+];
+
 const tmpDirs: string[] = [];
 afterEach(() => {
   for (const dir of tmpDirs.splice(0))
@@ -78,6 +84,10 @@ describe("sftpRelayFlag", () => {
     expect(sftpRelayFlag(argvWith(RELAY))).toBe(RELAY);
   });
 
+  test.each(OTHER_FORMS)("%s is taken in the accepted form", (_form, value) => {
+    expect(sftpRelayFlag(argvWith(value))).toBe(RELAY);
+  });
+
   test.each([
     [
       "a ws url",
@@ -87,12 +97,14 @@ describe("sftpRelayFlag", () => {
     [
       "a url holding a user",
       "wss://ana@relay.example.org/sftp",
-      "is not a valid url; write it like wss://relay.example.org/sftp",
+      "cannot have a user name, a password, or @ in it; write it like " +
+        "wss://relay.example.org/sftp",
     ],
     [
-      "a url not in canonical form",
-      "wss://Relay.example.org/sftp",
-      "is not a valid url; write it like wss://relay.example.org/sftp",
+      "a url with .. in its path",
+      "wss://Relay.example.org:443/a/../sftp",
+      "cannot have . or .. as a part of its path; write it like " +
+        "wss://relay.example.org/sftp",
     ],
   ])("%s is refused naming the flag", (_label, value, problem) => {
     expect(() => sftpRelayFlag(argvWith(value))).toThrow(
@@ -153,55 +165,70 @@ test("validateInvite: an invitation that names no sftp server reports the flag i
   );
 });
 
-test("handler: --sftp-relay reaches the invitation an offline invite from an sftp configuration prints", async () => {
-  const dir = scratch();
-  const configPath = path.join(dir, "alcove.yaml");
-  fs.writeFileSync(
-    configPath,
-    YAML.stringify({
-      connection: {
-        channel: "sftp",
-        server: {
-          host: "sftp.example.org",
-          path: "/exchanges/agency-b",
-          username: "agency-a",
-          password: "@/run/secrets/sftp-password",
+test.each([
+  ["as given", RELAY, false],
+  [
+    "in the accepted form, and says so",
+    "wss://SFTP-Relay.example.org:443/sftp",
+    true,
+  ],
+])(
+  "handler: --sftp-relay reaches the invitation an offline invite from an sftp configuration prints, %s",
+  async (_how, given, noted) => {
+    const dir = scratch();
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      YAML.stringify({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            path: "/exchanges/agency-b",
+            username: "agency-a",
+            password: "@/run/secrets/sftp-password",
+          },
         },
-      },
-      linkage_terms: getDefaultLinkageTerms(
-        "Agency A",
-        inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
-      ),
-    }),
-  );
-  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-  const exit = captureProcessExit();
-  const stdio = captureStdio();
-  try {
-    await inviteHandler({
-      _: [],
-      $0: "alcove",
-      args: [],
-      "sftp-relay": RELAY,
-      "config-file": configPath,
-      "key-file": path.join(dir, ".alcove.key"),
-      "log-level": "silent",
-      record: false,
-    } as unknown as Arguments);
-    expect(exit).not.toHaveBeenCalled();
-    const token = await decodeInvitation(String(logSpy.mock.calls[0]?.[0]));
-    expect(token.connectionEndpoint).toEqual({
-      channel: "sftp",
-      host: "sftp.example.org",
-      path: "/exchanges/agency-b",
-      relayUrl: RELAY,
-    });
-  } finally {
-    stdio.restore();
-    logSpy.mockRestore();
-    exit.mockRestore();
-  }
-});
+        linkage_terms: getDefaultLinkageTerms(
+          "Agency A",
+          inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+        ),
+      }),
+    );
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await inviteHandler({
+        _: [],
+        $0: "alcove",
+        args: [],
+        "sftp-relay": given,
+        "config-file": configPath,
+        "key-file": path.join(dir, ".alcove.key"),
+        "log-level": "info",
+        record: false,
+      } as unknown as Arguments);
+      expect(exit).not.toHaveBeenCalled();
+      expect(
+        stdio.stderrWrites
+          .join("")
+          .includes(`--sftp-relay was read as ${RELAY}, the same address.`),
+      ).toBe(noted);
+      const token = await decodeInvitation(String(logSpy.mock.calls[0]?.[0]));
+      expect(token.connectionEndpoint).toEqual({
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: "/exchanges/agency-b",
+        relayUrl: RELAY,
+      });
+    } finally {
+      stdio.restore();
+      logSpy.mockRestore();
+      exit.mockRestore();
+    }
+  },
+);
 
 const CONFIG_RELAY = "wss://config-relay.example.org/sftp";
 
@@ -376,6 +403,18 @@ describe("connection.sftp_relay", () => {
     expect(warned).toEqual([]);
   });
 
+  test.each(OTHER_FORMS)(
+    "%s is named in the accepted form, and the file is left as written",
+    async (_form, value) => {
+      const dir = scratch();
+      const configPath = writeSftpConfig(dir, value);
+      const before = fs.readFileSync(configPath, "utf8");
+      const { endpoint } = await inviteFromConfig(dir);
+      expect(endpoint).toMatchObject({ channel: "sftp", relayUrl: RELAY });
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+    },
+  );
+
   test("--sftp-relay replaces it in the invitation and leaves the file unchanged", async () => {
     const dir = scratch();
     const configPath = writeSftpConfig(dir, CONFIG_RELAY);
@@ -421,7 +460,7 @@ describe("connection.sftp_relay", () => {
   test.each([
     ["a ws url", "ws://sftp-relay.example.org/sftp"],
     ["a url holding a user", "wss://ana@relay.example.org/sftp"],
-    ["a url not in canonical form", "wss://Relay.example.org/sftp"],
+    ["a url with .. in its path", "wss://Relay.example.org/a/../sftp"],
     ["a url naming port 0", "wss://relay.example.org:0/sftp"],
   ])(
     "%s is refused in the file with the flag's words",

@@ -170,6 +170,25 @@ describe("a command-line pair on sftp", () => {
     }
   });
 
+  test.each([
+    "wss://Relay.example.org/sftp",
+    "wss://relay.example.org:443/sftp",
+  ])("asks with the accepted form of the file's relay: %s", (written) => {
+    const { configuration, key } = commandLinePair(true);
+    expect(() =>
+      readManagedCommandLinePairImport(
+        configuration.replace(RELAY, written),
+        key,
+      ),
+    ).toThrow(expect.objectContaining({ configurationRelay: RELAY }));
+    expect(() =>
+      readManagedCommandLinePairImport(
+        configuration.replace(RELAY, `${written}?x`),
+        key,
+      ),
+    ).toThrow(ManagedConfigurationRefusedError);
+  });
+
   test.each(["inviter", "acceptor"] as const)(
     "runs as the %s over the relay given, keeping the credential reference, and exports both back",
     (side) => {

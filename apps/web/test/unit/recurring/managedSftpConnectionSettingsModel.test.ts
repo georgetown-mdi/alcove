@@ -73,6 +73,16 @@ describe("a save", () => {
       { relayUrl: " wss://relay.example.net/sftp " },
       { relayUrl: "wss://relay.example.net/sftp" },
     ],
+    [
+      "the relay in the accepted form",
+      { relayUrl: "wss://Relay.example.net:443/sftp" },
+      { relayUrl: "wss://relay.example.net/sftp" },
+    ],
+    [
+      "nothing for the relay held, in another form",
+      { relayUrl: "WSS://Relay.example.org:443/sftp" },
+      {},
+    ],
     ["the server", { host: "sftp.example.net" }, { host: "sftp.example.net" }],
     ["the port", { port: "2222" }, { port: 2222 }],
     ["the folder", { path: "/moved" }, { path: "/moved" }],
@@ -279,6 +289,7 @@ describe("the errors", () => {
   test.each<[keyof SftpSettingsText, string, RegExp]>([
     ["relayUrl", "", /^Enter the SFTP relay url\.$/],
     ["relayUrl", "https://relay.example.org", /wss/],
+    ["relayUrl", "wss://ana@Relay.example.org:443/sftp", /a user name/],
     ["host", "sftp://sftp.example.org", /^Enter just the server address/],
     ["port", "70000", /between 1 and 65535/],
     ["path", "/drop\0in", /^This folder holds a character/],

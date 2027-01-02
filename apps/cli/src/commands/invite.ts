@@ -28,7 +28,7 @@ import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata"
 import { serverProvisionOf } from "@alcove/exchange-file/serverProvision";
 import {
   SFTP_RELAY_URL_EXAMPLE,
-  sftpRelayUrlRefusal,
+  readEnteredSftpRelayUrl,
 } from "@alcove/connection-settings/sftpRelayUrl";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -43,6 +43,7 @@ import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
 import { isBareSignalingHost } from "@alcove/connection-settings/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { localTimeText } from "@alcove/failure-causes/localTime";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
@@ -338,19 +339,18 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
 }
 
 /**
- * Read `--sftp-relay` off parsed args: `undefined` when absent, a
- * {@link UsageError} naming the flag when repeated or refused by the library's
- * SFTP relay url rule.
+ * Read `--sftp-relay` off parsed args, in the form an invitation names it:
+ * `undefined` when absent, a {@link UsageError} naming the flag when repeated
+ * or refused by the library's SFTP relay url rule.
  *
  * @internal exported for testing
  */
 export function sftpRelayFlag(argv: Arguments): string | undefined {
   const raw = singleValue(argv, "sftp-relay");
   if (raw === undefined) return undefined;
-  const value = String(raw);
-  const refusal = sftpRelayUrlRefusal(value, "--sftp-relay");
+  const { url, refusal } = readEnteredSftpRelayUrl(String(raw), "--sftp-relay");
   if (refusal !== undefined) throw new UsageError(`${refusal.message}.`);
-  return value;
+  return url;
 }
 
 /**
@@ -1822,6 +1822,10 @@ export async function handler(argv: Arguments): Promise<void> {
         outboundFolderName: folderNameFlag(argv, "outbound-folder-name"),
       };
       const sftpRelay = sftpRelayFlag(argv);
+      if (sftpRelay !== undefined && sftpRelay !== argv["sftp-relay"])
+        log.info(
+          `--sftp-relay was read as ${sanitizeForDisplay(sftpRelay)}, the same address.`,
+        );
       const keyStoreConfig = keyStoreFromFlags(argv);
       const positionals = (argv["args"] as Array<string> | undefined) ?? [];
       // This command sets unknown-options-as-args, so a mistyped `--flag` lands

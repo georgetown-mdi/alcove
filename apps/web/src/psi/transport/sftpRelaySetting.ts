@@ -1,8 +1,8 @@
 /**
  * This browser's own SFTP relay: the `wss://` url the invitations a user creates
  * in this browser name, kept in localStorage and so held per origin. Accepting
- * an invitation neither reads nor changes it. The url is held to the rule an
- * invitation's is (@alcove/connection-settings's `sftpRelayUrlRefusal`,
+ * an invitation neither reads nor changes it. The stored url is held to the
+ * rule an invitation's is (@alcove/connection-settings's `sftpRelayUrlRefusal`,
  * docs/spec/INVITATION_TOKEN.md#the-sftp-relay-url).
  */
 
@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
+  readEnteredSftpRelayUrl,
   sftpRelayUrlRefusal,
 } from "@alcove/connection-settings/sftpRelayUrl";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
@@ -35,16 +36,16 @@ export type SftpRelayEntry =
   { ok: true; url?: string } | { ok: false; message: string };
 
 /**
- * Read an SFTP relay url from `text` under the schema's rule, with its message
- * for a refusal. Leading and trailing whitespace is trimmed; blank text names
- * none.
+ * Read an SFTP relay url a person typed as `text`, in the form it is stored
+ * and dialed, or the library's message for a refusal. Leading and trailing
+ * whitespace is trimmed; blank text names none.
  */
 export function parseSftpRelayUrl(text: string): SftpRelayEntry {
   const trimmed = text.trim();
   if (trimmed === "") return { ok: true };
-  const refusal = sftpRelayUrlRefusal(trimmed, SETTING_NAME);
+  const { url, refusal } = readEnteredSftpRelayUrl(trimmed, SETTING_NAME);
   return refusal === undefined
-    ? { ok: true, url: trimmed }
+    ? { ok: true, url }
     : { ok: false, message: refusal.message };
 }
 

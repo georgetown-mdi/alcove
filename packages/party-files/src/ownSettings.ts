@@ -2,6 +2,7 @@ import {
   MAX_TIMEOUT_SECONDS,
   MAX_TIMEOUT_WHOLE_DAYS,
 } from "@alcove/connection-settings/connection";
+import { readEnteredSftpRelayUrl } from "@alcove/connection-settings/sftpRelayUrl";
 import { UsageError } from "@alcove/errors/errors";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -108,6 +109,7 @@ export type OwnSettingName = keyof typeof RULES;
 
 const IDENTITY_FILE: OwnSettingName = "signing.identity_file";
 const CHANNEL = "connection.channel";
+const SFTP_RELAY = "connection.sftp_relay";
 const PROVISION_MODE = "connection.server.provision.mode";
 
 /** The own setting at `name`. */
@@ -150,7 +152,8 @@ export interface OwnSettingRequest {
  * The edit `request` makes to the configuration file `configPath`: for a
  * local path, its value written to name the same file from the file's folder,
  * with why it is not portable, if it is not, and which stated value already
- * names that file.
+ * names that file; for an SFTP relay url the schema takes, the form it reads
+ * it as.
  */
 export function ownSettingEdit(
   configPath: string,
@@ -170,6 +173,12 @@ export function ownSettingEdit(
       )?.savedPathProblem,
     };
   }
+  if (typeof value === "string" && keyPath.join(".") === SFTP_RELAY)
+    return {
+      keyPath,
+      label,
+      value: readEnteredSftpRelayUrl(value, label).url ?? value,
+    };
   if (typeof value !== "string" || localPath === undefined)
     return { keyPath, label, value };
   if (localPath === "path") {

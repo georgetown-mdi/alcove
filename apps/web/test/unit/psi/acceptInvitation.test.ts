@@ -434,25 +434,32 @@ describe("prepareAcceptedInvitation", () => {
     );
   });
 
-  test("refuses an invitation naming a malformed SFTP relay url before any connection, as unreadable", async () => {
-    const encoded = await encodeRawToken({
-      version: "2",
-      linkageTerms: getDefaultLinkageTerms("Inviter"),
-      sharedSecret: generateSharedSecret(),
-      connectionEndpoint: {
-        ...sftpEndpoint,
-        relayUrl: "http://relay.example.com/sftp",
-      },
-    });
+  test.each([
+    "http://relay.example.com/sftp",
+    "wss://Relay.example.com/sftp",
+    "wss://relay.example.com:443/sftp",
+  ])(
+    "refuses an invitation naming an SFTP relay url outside the accepted form before any connection, as unreadable: %s",
+    async (relayUrl) => {
+      const encoded = await encodeRawToken({
+        version: "2",
+        linkageTerms: getDefaultLinkageTerms("Inviter"),
+        sharedSecret: generateSharedSecret(),
+        connectionEndpoint: {
+          ...sftpEndpoint,
+          relayUrl,
+        },
+      });
 
-    const error = await prepareAcceptedInvitation(encoded, {
-      profile: "hosted",
-    }).catch((thrown: unknown) => thrown);
-    const refusal = invitationDecodeRefusal(error);
-    expect(refusal.kind).toBe("unreadable");
-    if (refusal.kind === "unreadable")
-      expect(String(refusal.detail)).toContain("relayUrl");
-  });
+      const error = await prepareAcceptedInvitation(encoded, {
+        profile: "hosted",
+      }).catch((thrown: unknown) => thrown);
+      const refusal = invitationDecodeRefusal(error);
+      expect(refusal.kind).toBe("unreadable");
+      if (refusal.kind === "unreadable")
+        expect(String(refusal.detail)).toContain("relayUrl");
+    },
+  );
 
   test("rejects a malformed invitation string", async () => {
     await expect(

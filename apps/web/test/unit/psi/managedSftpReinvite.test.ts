@@ -7,6 +7,7 @@ import {
 import { DEMO_SITE_ORIGIN } from "@alcove/exchange-file/demoSiteLink";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
+import { encodeRawInvitation } from "@alcove/exchange-file/testing/rawInvitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
@@ -1048,6 +1049,32 @@ describe("the driver taking a pasted invitation", () => {
       (await takePartnerReinvite(stored.id, encoded, undefined, other)).kind,
     ).toBe("taken");
   });
+
+  test.each([
+    "wss://Relay.example.org/sftp",
+    "wss://relay.example.org:443/sftp",
+  ])(
+    "an invitation naming a relay outside the accepted form is refused, and writes nothing: %s",
+    async (relayUrl) => {
+      const stored = sftpRecord("acceptor");
+      const { token } = await inviterReinvite();
+      const driver = deps(stored);
+      const encoded = await encodeRawInvitation({
+        ...token,
+        connectionEndpoint: { ...token.connectionEndpoint, relayUrl },
+      });
+
+      const result = await takePartnerReinvite(
+        stored.id,
+        encoded,
+        undefined,
+        driver,
+      );
+      if (result.kind !== "unreadable") throw new Error(result.kind);
+      expect(result.detail).toContain("relayUrl");
+      expect(driver.persist).not.toHaveBeenCalled();
+    },
+  );
 
   test("an invitation that is a new exchange returns it for the accept page and writes nothing", async () => {
     const stored = sftpRecord("acceptor");

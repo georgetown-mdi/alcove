@@ -2141,6 +2141,39 @@ describe("an sftp invitation naming its SFTP relay", () => {
     },
   );
 
+  test.each([
+    ["offline", undefined],
+    ["online", new URL("sftp://sftp.example.org:2222/exchange")],
+  ])(
+    "validateAccept: %s refuses a relay not in the accepted form",
+    async (mode, url) => {
+      const input = writeInputCSV(["first_name", "last_name", "dob", "ssn"]);
+      try {
+        for (const relayUrl of [
+          "WSS://sftp.example.org/sftp",
+          "wss://SFTP.example.org/sftp",
+          "wss://sftp.example.org:443/sftp",
+        ]) {
+          const invitation = await encodeRawInvitation({
+            ...sampleToken(FUTURE(), { ...RELAY_ENDPOINT, relayUrl }),
+            version: "2",
+          });
+          await expect(
+            validateAccept({
+              resolved: { mode, url, invitation, input } as Parameters<
+                typeof validateAccept
+              >[0]["resolved"],
+              options: testOptions({ serverUsername: "alice" }),
+              log: silentLog,
+            }),
+          ).rejects.toThrow(/relayUrl/);
+        }
+      } finally {
+        fs.rmSync(input, { force: true });
+      }
+    },
+  );
+
   test("handler: the configuration an acceptance writes names the relay as sftp_relay, and loads", async () => {
     const { dir, input, configFile, keyFile } = offlineAcceptFixture();
     const exit = captureProcessExit();

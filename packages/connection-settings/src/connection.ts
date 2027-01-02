@@ -17,7 +17,10 @@ import { MAX_TIMER_MS } from "./promise.ts";
 import { TURN_PROVIDERS } from "./turnProviders.ts";
 import { DialPortSchema } from "./dialPort.ts";
 import { SftpPortSchema } from "./sftpUrl.ts";
-import { sftpRelayUrlSchema } from "./sftpRelayUrl.ts";
+import {
+  enteredSftpRelayUrlSchema,
+  sftpRelayUrlSchema,
+} from "./sftpRelayUrl.ts";
 import {
   fixedPeerId,
   parsePeerIdTemplate,
@@ -1069,6 +1072,8 @@ export function relayUrlListSchema(
 // every value a person or a partner gives, and "keep" for an exchange file a
 // web record has already stored, which keeps such a list exactly as stored,
 // unsplit, so the record still loads and its reader holds its runs.
+// An `sftp_relay` reads the other way round: "refuse" rewrites one to the
+// accepted form and "keep" refuses one not already in it.
 type RelayUrlRead = "refuse" | "keep";
 
 function keptRelayUrlListSchema(
@@ -2231,7 +2236,7 @@ export interface SFTPConnectionConfig {
    * The `wss://` url of the SFTP relay in front of {@link server}, which
    * `alcove invite` names in the invitation in place of an absent
    * `--sftp-relay`, so a partner using the web app can reach the server.
-   * Refused by the rule that refuses `--sftp-relay` (`sftpRelayUrlRefusal`,
+   * Read by the rule that reads `--sftp-relay` (`readEnteredSftpRelayUrl`,
    * sftpRelayUrl.ts). A run connects over SSH and does not read it.
    */
   sftpRelay?: string;
@@ -2359,13 +2364,18 @@ const webRtcConnectionConfigSchema = (read: RelayUrlRead) =>
     },
   );
 
-const SFTPConnectionConfigSchema = z.object({
-  channel: z.literal("sftp"),
-  server: SFTPServerSchema,
-  sftpRelay: sftpRelayUrlSchema("sftp_relay").optional(),
-  options: FileSyncOptionsSchema.optional(),
-  providerOptions: z.record(z.string(), z.unknown()).optional(),
-});
+const sftpConnectionConfigSchema = (read: RelayUrlRead) =>
+  z.object({
+    channel: z.literal("sftp"),
+    server: SFTPServerSchema,
+    // A stored record holds the accepted form, so nothing in it is rewritten.
+    sftpRelay: (read === "keep"
+      ? sftpRelayUrlSchema("sftp_relay")
+      : enteredSftpRelayUrlSchema("sftp_relay")
+    ).optional(),
+    options: FileSyncOptionsSchema.optional(),
+    providerOptions: z.record(z.string(), z.unknown()).optional(),
+  });
 
 // An absolute filedrop directory path: Unix/UNC-forward-slash, a Windows drive
 // letter (C:\ or C:/), or a Windows UNC (\\server\share). Shared by the single
@@ -2424,7 +2434,7 @@ function connectionConfigSchema(
         "channel",
         [
           webRtcConnectionConfigSchema(read),
-          SFTPConnectionConfigSchema,
+          sftpConnectionConfigSchema(read),
           FileDropConnectionConfigSchema,
         ],
         {
@@ -2503,7 +2513,8 @@ export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
  * the `invitation_relay`'s, holding a url the block's own schema refuses is
  * kept exactly as stored, unsplit, rather than refused, so the record still
  * loads and its reader holds its runs while the url stands.
- * {@link safeParseConnectionRelayUrls} finds the url. Every other rule holds.
+ * {@link safeParseConnectionRelayUrls} finds the url. Every other rule holds,
+ * and `sftp_relay` must already be in the accepted form: nothing rewrites it.
  */
 export const StoredRecordConnectionConfigSchema: z.ZodType<ConnectionConfig> =
   connectionConfigSchema("keep");

@@ -1300,6 +1300,9 @@ test.each([
   ["delimiter", "wss://sftp.example.org@evil.example.org/sftp"],
   ["delimiter", "wss://sftp.example.org\\evil.example.org/sftp"],
   ["delimiter", "wss://sftp.example.org/sftp?target=evil.example.org"],
+  ["notCanonical", "WSS://sftp.example.org/sftp"],
+  ["notCanonical", "wss://SFTP.example.org/sftp"],
+  ["notCanonical", "wss://sftp.example.org:443/sftp"],
 ])(
   "decodeInvitation refuses a relay url as %s: %s",
   async (problem, relayUrl) => {
@@ -1315,6 +1318,21 @@ test.each([
     expect(issue).toMatchObject({ params: { sftpRelayUrlProblem: problem } });
   },
 );
+
+test("encodeInvitation refuses a relay url not in the accepted form", async () => {
+  for (const relayUrl of [
+    "wss://SFTP.example.org/sftp",
+    "wss://sftp.example.org:443/sftp",
+  ])
+    await expect(
+      encodeInvitation({
+        ...baseToken,
+        connectionEndpoint: { ...SFTP_ENDPOINT, relayUrl },
+      }),
+    ).rejects.toThrow(
+      "relayUrl must have wss:// and its host in lowercase, and no :443",
+    );
+});
 
 test("encodeInvitation refuses a relay url that is not wss", async () => {
   await expect(

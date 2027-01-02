@@ -295,6 +295,41 @@ test("a changed SFTP server value starting with @ is a file path only for a cred
   });
 });
 
+test("an SFTP relay url is written in the accepted form, and a refused one is not written", async () => {
+  const configuration = acceptedConfigDocument({
+    connection: {
+      channel: "sftp",
+      server: { host: "sftp.example.org", username: "linkage", path: "/drop" },
+    },
+  });
+  const relayAfter = async (typed: string) => {
+    fs.writeFileSync(configPath, configuration);
+    const result = await editOwnSettings(configPath, {
+      settings: {},
+      otherSettings: { "connection.sftp_relay": typed },
+    });
+    const { connection } = parseYaml(fs.readFileSync(configPath, "utf8")) as {
+      connection: { sftp_relay?: string };
+    };
+    return { result, written: connection.sftp_relay };
+  };
+  for (const typed of [
+    "wss://Relay.example.org/sftp",
+    "wss://relay.example.org:443/sftp",
+  ])
+    expect(await relayAfter(typed)).toMatchObject({
+      result: { kind: "set" },
+      written: "wss://relay.example.org/sftp",
+    });
+  expect(await relayAfter("wss://Relay.example.org:443/sftp?x")).toEqual({
+    result: {
+      kind: "refused",
+      reason: expect.stringContaining("sftp_relay cannot have ? in it"),
+    },
+    written: undefined,
+  });
+});
+
 /** A value for every setting an edit writes to a shared-folder or SFTP
  * configuration, and for those only a webrtc one has. */
 const FILE_SYNC_VALUES: Required<
