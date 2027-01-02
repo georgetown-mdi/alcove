@@ -269,7 +269,31 @@ test("a YAML 1.1 document is imported, and refused where it merges", () => {
   const imported = importLinkageTerms(`%YAML 1.1\n---\n${terms}`);
   expect(imported).toEqual({ success: true, terms: TERMS });
   const merging = importLinkageTerms(`%YAML 1.1\n---\n{<<: ${terms}}`);
-  expect(merging.success).toBe(false);
+  expect(merging).toEqual({
+    success: false,
+    error:
+      "Alcove cannot import this JSON or YAML document. It has an unsupported merge key (<<) " +
+      "instead of settings written out in full at line 3, column 2. Correct " +
+      "it and try again.",
+  });
+});
+
+test.each([
+  [
+    "a repeated key",
+    "version: 1.0.0\nversion: 1.0.0\n",
+    "a duplicate key at line 2, column 1",
+  ],
+  [
+    "JSON with a bracket missing",
+    '{"version": "1.0.0"',
+    "an unclosed quote or bracket at line 1, column 20",
+  ],
+])("%s is refused with its place", (_, text, problem) => {
+  expect(importLinkageTerms(text)).toEqual({
+    success: false,
+    error: `Alcove cannot import this JSON or YAML document. It has ${problem}. Correct it and try again.`,
+  });
 });
 
 describe("importLinkageTerms on a step's own settings", () => {
@@ -309,7 +333,9 @@ describe("importLinkageTerms on a step's own settings", () => {
   ])("%s is refused by the parse", (setting) => {
     expect(importLinkageTerms(withSetting(setting))).toMatchObject({
       success: false,
-      error: expect.stringContaining("not valid JSON or YAML"),
+      error: expect.stringContaining(
+        "It has a date, set, ordered map or other value that JSON does not have at line 14, ",
+      ),
     });
   });
 

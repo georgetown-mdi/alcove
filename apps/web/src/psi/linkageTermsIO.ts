@@ -4,6 +4,8 @@
 import { stringify as stringifyYaml } from "yaml";
 
 import {
+  SensitiveYamlParseError,
+  describeYamlSyntaxPosition,
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
@@ -155,8 +157,8 @@ function readImportDocument(
         "than this; check that you pasted the right file.",
     };
 
-  // Each chokepoint throws a path-only UsageError on failure; discarded in
-  // favor of our own value-free message below.
+  // Each chokepoint throws a value-free UsageError on failure. Only the kind
+  // of a YAML error and its place are shown, in the messages below.
   const label = "the imported document";
   let raw: unknown;
   try {
@@ -171,12 +173,19 @@ function readImportDocument(
       };
     try {
       raw = parseSensitiveYaml(text, label, { jsonValuesOnly: true });
-    } catch {
+    } catch (yamlError) {
+      const position =
+        yamlError instanceof SensitiveYamlParseError
+          ? yamlError.position
+          : undefined;
       return {
         success: false,
         error:
-          "This is not valid JSON or YAML. Check the document for a syntax " +
-          "error and try again.",
+          position === undefined
+            ? "This is not valid JSON or YAML. Check the document for a " +
+              "syntax error and try again."
+            : "Alcove cannot import this JSON or YAML document. It has " +
+              `${describeYamlSyntaxPosition(position)}. Correct it and try again.`,
       };
     }
   }
