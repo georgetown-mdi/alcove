@@ -26,6 +26,7 @@ import {
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
 import {
+  LARGEST_WIRE_CERTIFICATE,
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
@@ -1220,6 +1221,7 @@ describe("serialize / parse dual-signed record", () => {
 
   describe("the largest receipt message", () => {
     const largest = LARGEST_RECEIPT_MESSAGE;
+    const certificate = LARGEST_WIRE_CERTIFICATE;
     const parsedBlock = (block: unknown) =>
       parseDualSignedRecord({
         version: SIGNED_RECEIPT_V2_VERSION,
@@ -1227,11 +1229,11 @@ describe("serialize / parse dual-signed record", () => {
         initiator: block,
         responder: { certificate: identityB.certificate, signature: "AAAA" },
       }).initiator;
-    const withCertificate = (certificate: object) => ({
+    const withCertificate = (members: object) => ({
       ...largest,
-      certificate: { ...largest.certificate, ...certificate },
+      certificate: { ...certificate, ...members },
     });
-    const { publicKey, mlDsaPublicKey } = largest.certificate;
+    const { publicKey, mlDsaPublicKey } = certificate;
 
     test("is one the schema admits", () => {
       expect(parsedBlock(largest)).toEqual(largest);
@@ -1245,7 +1247,7 @@ describe("serialize / parse dual-signed record", () => {
       ],
       [
         "certificate.identity",
-        withCertificate({ identity: `${largest.certificate.identity}a` }),
+        withCertificate({ identity: `${certificate.identity}a` }),
       ],
       [
         "certificate.publicKey.x",
@@ -1263,12 +1265,12 @@ describe("serialize / parse dual-signed record", () => {
       ],
       [
         "certificate.signature",
-        withCertificate({ signature: `${largest.certificate.signature}A` }),
+        withCertificate({ signature: `${certificate.signature}A` }),
       ],
       [
         "certificate.mlDsaSignature",
         withCertificate({
-          mlDsaSignature: `${largest.certificate.mlDsaSignature}A`,
+          mlDsaSignature: `${certificate.mlDsaSignature}A`,
         }),
       ],
     ])("is refused with one character more in %s", (path, block) => {
@@ -1287,7 +1289,7 @@ describe("serialize / parse dual-signed record", () => {
     test("has an identity of characters that take the most JSON bytes", () => {
       const jsonBytes = (text: string): number =>
         new TextEncoder().encode(JSON.stringify(text)).length - 2;
-      const { identity } = largest.certificate;
+      const { identity } = certificate;
       let most = 0;
       for (let unit = 0; unit <= 0xffff; unit++)
         most = Math.max(most, jsonBytes(String.fromCharCode(unit)));
