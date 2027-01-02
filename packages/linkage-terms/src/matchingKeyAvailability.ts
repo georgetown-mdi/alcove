@@ -41,10 +41,10 @@ export const MATCHING_KEY_CONFIG_REFUSALS: Record<
     "writes no result file. Remove include_matching_key, or set the " +
     'algorithm to "psi".',
   "single-pass":
-    "include_matching_key is set on a single-pass exchange, where the party " +
-    "that sends its records first is not told which key matched. Remove " +
-    "include_matching_key, or agree on the cascade linkage strategy with your " +
-    "partner.",
+    "include_matching_key is set on an exchange that tries all keys at once " +
+    "(single-pass), where the party that sends its records first is not told " +
+    "which key matched. Remove include_matching_key, or agree with your " +
+    "partner on terms that try one key at a time (linkage_strategy: cascade).",
   "no-output":
     "include_matching_key is set, but by your linkage terms you receive no " +
     "result, so this exchange writes no result file for you. Remove " +

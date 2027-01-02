@@ -1993,10 +1993,10 @@ function singlePassOverLimitSentence(
   switch (cause.limit) {
     case "browser-dataset":
       return (
-        "This dataset is too large for single-pass linkage in a browser: " +
+        "This dataset is too large to try all keys at once in a browser: " +
         `${counted(cause.recordCount, "declared record")} across ` +
         `${counted(cause.linkageKeyCount, "linkage key")} exceed the ` +
-        "single-pass limit."
+        "limit for trying all keys at once."
       );
     case "value-slots": {
       const { local, partner } = cause;
@@ -2009,7 +2009,7 @@ function singlePassOverLimitSentence(
             : `${declaredSize("you", local)}, and ${declaredSize("your partner", partner)}`;
       return (
         `This ${breach === "local" ? "dataset" : "exchange"} is too large ` +
-        `for single-pass linkage: ${found}, above the single-pass limit of ` +
+        `to try all keys at once: ${found}, above the limit of ` +
         `${counted(cause.limitSlots, "value slot")} per party in an exchange ` +
         "with a browser" +
         (breach === "partner"
@@ -2019,7 +2019,7 @@ function singlePassOverLimitSentence(
     }
     case "frame":
       return (
-        `The single-pass ${cause.frame} came to ` +
+        `With all keys tried at once, the ${cause.frame} came to ` +
         `${counted(cause.frameBytes, "byte")}, above the ` +
         `${counted(cause.limitBytes, "byte")} one encrypted message can hold, ` +
         "so the exchange stopped and your partner was told."
@@ -2028,8 +2028,8 @@ function singlePassOverLimitSentence(
       return (
         "Too large to send: your records give more than " +
         `${formatCount(cause.limitValues)} distinct linkage key values, the ` +
-        "most one single-pass set can hold, so the exchange stopped before " +
-        "masking them and told your partner."
+        "most one set can hold when all keys are tried at once, so the " +
+        "exchange stopped before masking them and told your partner."
       );
   }
 }
@@ -3003,18 +3003,21 @@ const SINGLE_PASS_REPLY_REMEDY =
   "dataset into smaller batches, or the two parties can agree on new terms " +
   "with fewer linkage keys.";
 
-const cascadeRemedy = (condition = ""): string =>
-  " The two of you can also agree on new terms with the cascade linkage " +
-  `strategy${condition}. It finds the same matches in more round trips, so ` +
-  "it is slower over a shared folder or SFTP.";
+const cascadeRemedy = (setting: string | undefined, condition = ""): string =>
+  " The two of you can also agree on new terms that try one key at a time" +
+  `${setting === undefined ? "" : ` (${setting})`}${condition}. That finds ` +
+  "the same matches in more round trips, so it is slower over a shared " +
+  "folder or SFTP.";
 
 /**
  * The remedy for a single-pass exchange over its limit: no setting raises the
  * limit, so every app states it alike, naming the party whose data is over. It
- * offers new terms with cascade where the cause states that cascade fits.
+ * offers new terms with cascade where the cause states that cascade fits,
+ * followed by `cascadeSetting`, the setting an app's user writes for them.
  */
 export function singlePassOverLimitRemedy(
   cause: FailureCauseOfKind<"single-pass-over-limit">,
+  { cascadeSetting }: { cascadeSetting?: string } = {},
 ): string {
   switch (cause.limit) {
     case "browser-dataset":
@@ -3023,7 +3026,8 @@ export function singlePassOverLimitRemedy(
         (cause.fansOut === true ? SINGLE_PASS_FAN_OUT_CLAUSE : "") +
         (cause.cascadeFits === true
           ? cascadeRemedy(
-              ", if your partner's file is not too large for it either",
+              cascadeSetting,
+              ", if your partner's file is not too large for that either",
             )
           : "")
       );
@@ -3055,7 +3059,8 @@ export function singlePassOverLimitRemedy(
               : ""),
         );
       return (
-        remedies.join(" ") + (cause.cascadeFits === true ? cascadeRemedy() : "")
+        remedies.join(" ") +
+        (cause.cascadeFits === true ? cascadeRemedy(cascadeSetting) : "")
       );
     }
   }

@@ -260,7 +260,9 @@ describe("the deduplicating-pair gate (the run refuses what the schema admits)",
       // that decide it and no strategy -- which one cannot run a deduplicating
       // match is the library's verdict rather than this message's.
       expect(refused.errors.keys).toMatch(/cannot run a deduplicating/);
-      expect(refused.errors.keys).toMatch(/Choose another Linkage strategy/);
+      expect(refused.errors.keys).toMatch(
+        /Choose another option under "How keys are tried"/,
+      );
       expect(refused.errors.keys).toMatch(/Allow several of your records/);
       expect(refused.errors.keys).not.toMatch(new RegExp(linkageStrategy));
       // A draft that does not ask for the match is untouched by the verdict.

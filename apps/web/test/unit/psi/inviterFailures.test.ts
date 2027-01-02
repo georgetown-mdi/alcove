@@ -1052,7 +1052,9 @@ describe("failureFor", () => {
     const failure = failureFor("config", refusal, { inputSource: WORK_FILE });
     expect(failure.category).toBe("config");
     expect(failure.title).toBe("Could not prepare the exchange");
-    expect(failure.message).toContain("exceed the single-pass limit");
+    expect(failure.message).toContain(
+      "exceed the limit for trying all keys at once",
+    );
     expect(failure.message).toContain("split the dataset into smaller batches");
   });
 

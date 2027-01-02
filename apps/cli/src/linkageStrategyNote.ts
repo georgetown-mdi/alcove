@@ -15,7 +15,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
  */
 export function singlePassDisclosureNotice(): string {
   return (
-    "single-pass linkage means one of you sends the other everything it " +
+    "Trying all keys at once means one of you sends the other everything it " +
     "prepared for every linkage key at once, so that party also sees matches " +
     "on the weaker keys, not only the strongest. Which of you sends is " +
     "decided when the exchange runs, so it may be you. The matched result is " +

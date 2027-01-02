@@ -1315,8 +1315,8 @@ test("a party with more distinct values than one set holds is refused before mas
   expect((refusal as RoundSetLimitError).reason).toBe("over-set-maximum");
   expect((refusal as Error).message).toBe(
     "Too large to send: your records give more than 3 distinct linkage key " +
-      "values, the most one single-pass set can hold, so the exchange " +
-      "stopped before masking them and told your partner.",
+      "values, the most one set can hold when all keys are tried at once, " +
+      "so the exchange stopped before masking them and told your partner.",
   );
   expect(failureCauseOf(refusal)).toStrictEqual({
     kind: "single-pass-over-limit",
@@ -1463,11 +1463,11 @@ test("single-pass aborts symmetrically when the exchange exceeds the ceiling", a
     -1,
   );
   const text = await singlePassRefusal(run);
-  expect(text).toContain("This exchange is too large for single-pass linkage");
+  expect(text).toContain("This exchange is too large to try all keys at once");
   expect(text).toContain(
     "your partner declared 1 effective linkage key across " +
       `${formatCount(CEILING + 1)} records, which is ` +
-      `${formatCount(CEILING + 1)} value slots, above the single-pass limit ` +
+      `${formatCount(CEILING + 1)} value slots, above the limit ` +
       `of ${formatCount(CEILING)} value slots per party in an exchange with ` +
       "a browser",
   );
@@ -1507,7 +1507,7 @@ test("single-pass aborts symmetrically from the starter side too", async () => {
     -1,
   );
   const text = await singlePassRefusal(run);
-  expect(text).toContain("This exchange is too large for single-pass linkage");
+  expect(text).toContain("This exchange is too large to try all keys at once");
   expect(text).toContain(
     "your partner declared 1 effective linkage key across " +
       `${formatCount(CEILING + 1)} records`,
@@ -1537,8 +1537,8 @@ test.each(["starter", "joiner"] as const)(
     );
     expect(await singlePassRefusal(run)).toContain(
       "Ask your partner to reduce their record count or split their dataset. " +
-        "The two of you can also agree on new terms with the cascade linkage " +
-        "strategy. It finds the same matches in more round trips, so it is " +
+        "The two of you can also agree on new terms that try one key at " +
+        "a time. That finds the same matches in more round trips, so it is " +
         "slower over a shared folder or SFTP.",
     );
   },
@@ -1570,7 +1570,7 @@ test("a run whose own declared size is over the ceiling keeps the local diagnosi
     -1,
   );
   const text = await singlePassRefusal(run);
-  expect(text).toContain("This dataset is too large for single-pass linkage");
+  expect(text).toContain("This dataset is too large to try all keys at once");
   expect(text).toContain(
     `you declared ${FAN_OUT_CANDIDATES_PER_ELEMENT} effective linkage keys ` +
       `across ${formatCount(localRecords)} records, which is ` +
@@ -1619,7 +1619,7 @@ test("a file-sync receiver past a browser party's ceiling is refused before it s
     -1,
   );
   expect(await singlePassRefusal(run)).toMatch(
-    /too large for single-pass linkage/,
+    /too large to try all keys at once/,
   );
   expect(send).not.toHaveBeenCalled();
   await peer.close();
@@ -1656,7 +1656,7 @@ test("a file-sync request too large for one message stops there, naming its size
   );
   const text = await singlePassRefusal(run);
   expect(text).toMatch(
-    /The single-pass request came to [\d,]+ bytes, above the 64 bytes one encrypted message can hold/,
+    /With all keys tried at once, the request came to [\d,]+ bytes, above the 64 bytes one encrypted message can hold/,
   );
   expect(text).toContain("Reduce the record count or split the dataset");
   expect(text).not.toMatch(/per party in an exchange with a browser/);
@@ -1688,7 +1688,7 @@ test("a file-sync reply too large for one message stops before it is written, an
   );
   const text = await singlePassRefusal(sender);
   expect(text).toMatch(
-    /The single-pass reply came to [\d,]+ bytes, above the 300 bytes/,
+    /With all keys tried at once, the reply came to [\d,]+ bytes, above the 300 bytes/,
   );
   expect(text).toContain(
     "To shrink it, either party can reduce its record count or split its dataset into smaller batches",
@@ -1726,7 +1726,7 @@ test("a WebRTC receiver past a browser party's ceiling passes where no ceiling i
       -1,
     ),
   ).rejects.toThrow(
-    `single-pass limit of ${formatCount(CEILING)} value slots per party`,
+    `above the limit of ${formatCount(CEILING)} value slots per party`,
   );
 });
 
@@ -1755,7 +1755,7 @@ test("an exchange over the ceiling on both sides names both declarations", async
     -1,
   );
   const text = await singlePassRefusal(run);
-  expect(text).toContain("This exchange is too large for single-pass linkage");
+  expect(text).toContain("This exchange is too large to try all keys at once");
   expect(text).toContain(
     `you declared ${formatCount(CEILING)} effective linkage keys across 2 ` +
       `records, which is ${formatCount(CEILING * 2)} value slots, and your ` +

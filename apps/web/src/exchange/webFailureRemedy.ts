@@ -280,7 +280,7 @@ const WEB_FAILURE_REMEDIES: {
   "relay-key-not-registered": managedRelayKeyNotRegisteredRemedy,
   "partner-stopped-responding": () => PARTNER_STOPPED_RESPONDING_REMEDY,
   "set-over-limit": setOverLimitRemedy,
-  "single-pass-over-limit": singlePassOverLimitRemedy,
+  "single-pass-over-limit": (cause) => singlePassOverLimitRemedy(cause),
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
   "shared-secret-unusable": () => NEW_INVITATION_STEP,
   // Raised only by the command-line tool: no browser run reads a key file.

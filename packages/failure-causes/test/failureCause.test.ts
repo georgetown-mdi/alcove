@@ -743,14 +743,14 @@ describe("the failure-cause catalog", () => {
         failureCauseSentence(cause),
       ),
     ).toEqual([
-      "This dataset is too large for single-pass linkage in a browser: 1,200,000 declared records across 3 linkage keys exceed the single-pass limit.",
-      "This dataset is too large for single-pass linkage in a browser: 1 declared record across 1 linkage key exceed the single-pass limit.",
-      "This dataset is too large for single-pass linkage: you declared 3 effective linkage keys across 2,000,000 records, which is 6,000,000 value slots, above the single-pass limit of 3,000,000 value slots per party in an exchange with a browser.",
-      "This exchange is too large for single-pass linkage: your partner declared 3 effective linkage keys across 2,000,000 records, which is 6,000,000 value slots, above the single-pass limit of 3,000,000 value slots per party in an exchange with a browser, while your own 1,200,000 value slots are within it.",
-      "This exchange is too large for single-pass linkage: you declared 3 effective linkage keys across 2,000,000 records, which is 6,000,000 value slots, and your partner declared 4 effective linkage keys across 1,000,000 records, which is 4,000,000 value slots, above the single-pass limit of 3,000,000 value slots per party in an exchange with a browser.",
-      "The single-pass reply came to 70,000 bytes, above the 65,536 bytes one encrypted message can hold, so the exchange stopped and your partner was told.",
-      "The single-pass request came to 70,001 bytes, above the 65,536 bytes one encrypted message can hold, so the exchange stopped and your partner was told.",
-      "Too large to send: your records give more than 122,713,351 distinct linkage key values, the most one single-pass set can hold, so the exchange stopped before masking them and told your partner.",
+      "This dataset is too large to try all keys at once in a browser: 1,200,000 declared records across 3 linkage keys exceed the limit for trying all keys at once.",
+      "This dataset is too large to try all keys at once in a browser: 1 declared record across 1 linkage key exceed the limit for trying all keys at once.",
+      "This dataset is too large to try all keys at once: you declared 3 effective linkage keys across 2,000,000 records, which is 6,000,000 value slots, above the limit of 3,000,000 value slots per party in an exchange with a browser.",
+      "This exchange is too large to try all keys at once: your partner declared 3 effective linkage keys across 2,000,000 records, which is 6,000,000 value slots, above the limit of 3,000,000 value slots per party in an exchange with a browser, while your own 1,200,000 value slots are within it.",
+      "This exchange is too large to try all keys at once: you declared 3 effective linkage keys across 2,000,000 records, which is 6,000,000 value slots, and your partner declared 4 effective linkage keys across 1,000,000 records, which is 4,000,000 value slots, above the limit of 3,000,000 value slots per party in an exchange with a browser.",
+      "With all keys tried at once, the reply came to 70,000 bytes, above the 65,536 bytes one encrypted message can hold, so the exchange stopped and your partner was told.",
+      "With all keys tried at once, the request came to 70,001 bytes, above the 65,536 bytes one encrypted message can hold, so the exchange stopped and your partner was told.",
+      "Too large to send: your records give more than 122,713,351 distinct linkage key values, the most one set can hold when all keys are tried at once, so the exchange stopped before masking them and told your partner.",
     ]);
     expect(
       SAMPLES["matches-over-limit"].map((cause) => failureCauseSentence(cause)),
@@ -1163,7 +1163,7 @@ describe("the failure-cause catalog", () => {
     const fanOut =
       " Removing a step that splits values or expands a key also lowers the count.";
     const cascade = (condition = "") =>
-      ` The two of you can also agree on new terms with the cascade linkage strategy${condition}. It finds the same matches in more round trips, so it is slower over a shared folder or SFTP.`;
+      ` The two of you can also agree on new terms that try one key at a time${condition}. That finds the same matches in more round trips, so it is slower over a shared folder or SFTP.`;
     expect(
       SAMPLES["single-pass-over-limit"].map((cause) =>
         singlePassOverLimitRemedy(cause),
@@ -1172,7 +1172,7 @@ describe("the failure-cause catalog", () => {
       local,
       local +
         fanOut +
-        cascade(", if your partner's file is not too large for it either"),
+        cascade(", if your partner's file is not too large for that either"),
       local + fanOut,
       "Ask your partner to reduce their record count or split their dataset. Your partner can also remove a step that splits values or expands a key.",
       `${local} Ask your partner to reduce their record count or split their dataset too.${cascade()}`,

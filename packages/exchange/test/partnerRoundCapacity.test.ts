@@ -550,10 +550,10 @@ test("a single-pass exchange over the value-slot ceiling gets the ceiling refusa
   for (const outcome of [local, partner]) {
     const reason = (outcome as PromiseRejectedResult).reason;
     expect(reason).toBeInstanceOf(UsageError);
-    expect(String(reason)).toMatch(/too large for single-pass linkage/);
+    expect(String(reason)).toMatch(/too large to try all keys at once/);
   }
   expect(String((local as PromiseRejectedResult).reason)).toContain(
-    "single-pass limit of 10 value slots per party",
+    "above the limit of 10 value slots per party",
   );
   expect(binaryFrames(sent)).toEqual([]);
   expect(binaryFrames(partnerSent)).toEqual([]);

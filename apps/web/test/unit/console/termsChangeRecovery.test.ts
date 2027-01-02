@@ -203,7 +203,8 @@ describe("the console's alert for terms that differ", () => {
       termsChange: difference,
       context: { quickExchange: true as const },
       step:
-        "Start over, and both choose the same linkage strategy. A quick " +
+        "Start over, and both choose the same option under " +
+        '"How keys are tried". A quick ' +
         "exchange takes its other terms from each party's input file: a " +
         "phone, email, street number, ZIP, state, or county column in only " +
         "one of the two files makes them differ, and the party whose file " +

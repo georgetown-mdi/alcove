@@ -366,7 +366,8 @@ export const INCLUDE_MATCHING_KEY_OPTION = {
     "add a last column, matched_on_key, to the result file, naming " +
     "the linkage key each pair matched on. Local to this run: nothing " +
     "extra is sent and your partner's result is unchanged. Requires " +
-    "the cascade linkage strategy and the psi algorithm. Overrides " +
+    "terms that try one key at a time (linkage_strategy: cascade) and " +
+    "the psi algorithm. Overrides " +
     "include_matching_key in config; --no-include-matching-key " +
     "turns it off for this run",
 } as const;
@@ -415,9 +416,9 @@ export function addLinkageStrategyOption(
   return cmd.option("linkage-strategy", {
     type: "string",
     describe:
-      "how the agreed linkage keys are run on the wire (default: cascade). " +
-      "cascade runs one dependent PSI round per key; single-pass batches " +
-      "every key into one exchange for a constant round-trip count, at the " +
+      "how keys are tried (default: cascade). cascade, one key at a time, " +
+      "runs one dependent PSI round per key; single-pass, all keys at once, " +
+      "batches every key into one exchange for a constant round-trip count, at the " +
       "cost of disclosing your full per-key value structure to the " +
       "receiver; this is a consented disclosure tradeoff, not a free " +
       "speed-up. " +

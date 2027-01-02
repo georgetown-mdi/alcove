@@ -22,27 +22,43 @@ export const RESULTS_DIRECTION_LABELS: Record<
  * check-your-answers row and the messages that name the choice. */
 export const MATCHING_METHOD_LABELS: Record<Algorithm, string> = {
   psi: "Reveal the matched identifiers (standard)",
-  "psi-c": "Reveal only the count (psi-c)",
+  "psi-c": "Count only",
 };
 
-/** What each strategy does, as the option's own description. Keyed by the schema
- * enum so a strategy added to the library leaves this incomplete at the type
- * level. */
+/** What the choice of a linkage strategy is called. */
+export const LINKAGE_STRATEGY_LABEL = "How keys are tried";
+
+/** What each strategy is called and does, as the option's own copy. Keyed by the
+ * schema enum so a strategy added to the library leaves this incomplete at the
+ * type level. */
 export const LINKAGE_STRATEGY_OPTION_COPY: Record<
   LinkageStrategy,
   { label: string; description: string }
 > = {
   cascade: {
-    label: "Cascade",
+    label: "One key at a time",
     description:
       "Keys run in order; a record matched by an earlier key is settled and " +
       "never re-exposed to later, broader keys.",
   },
   "single-pass": {
-    label: "Single-pass",
+    label: "All keys at once",
     description: "All keys run over all records at once.",
   },
 };
+
+/** The matching method as the command line states it: the value a
+ * configuration file states, after the method's name for a count. */
+export const MATCHING_METHOD_WITH_VALUE: Record<Algorithm, string> = {
+  psi: "psi",
+  "psi-c": `${MATCHING_METHOD_LABELS["psi-c"]} (psi-c)`,
+};
+
+/** A strategy as the command line states it: its name, then the value a
+ * configuration file states. */
+export function linkageStrategyWithValue(strategy: LinkageStrategy): string {
+  return `${LINKAGE_STRATEGY_OPTION_COPY[strategy].label} (${strategy})`;
+}
 
 /** What each value of a legal agreement is called where a party enters, reviews
  * or checks it. */

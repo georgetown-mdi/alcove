@@ -13,6 +13,7 @@ import {
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
 } from "@alcove/consent/consentFacts";
+import { linkageStrategyWithValue } from "@alcove/consent/termsSettingLabels";
 import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -31,7 +32,7 @@ import { singlePassDisclosureNotice } from "../../src/linkageStrategyNote";
 
 const HEADING = "What these terms disclose:";
 const ALGORITHM_LINE_PREFIX = "  PSI algorithm (enforced): ";
-const STRATEGY_LINE_PREFIX = "  linkage strategy (enforced): ";
+const STRATEGY_LINE_PREFIX = "  How keys are tried (enforced): ";
 const KEYS_LINE = "  linkage keys (enforced):";
 
 const INPUT_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
@@ -271,9 +272,9 @@ test.each([
     expect(block.slice(0, block.indexOf(KEYS_LINE))).toEqual([
       "  columns you will send (enforced): (none)",
       `    ${CONSENT_FACTS.countOnlyNoPayload.note}`,
-      "  PSI algorithm (enforced): psi-c",
+      "  PSI algorithm (enforced): Count only (psi-c)",
       `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
-      `  linkage strategy (enforced): ${linkageStrategy}`,
+      `  How keys are tried (enforced): ${linkageStrategyWithValue(linkageStrategy)}`,
     ]);
     expect(block).toContain(
       `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,

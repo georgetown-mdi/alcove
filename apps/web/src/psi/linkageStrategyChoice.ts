@@ -9,15 +9,14 @@
  * the terms panel -- so both surfaces must state it in the same words.
  */
 
-export { LINKAGE_STRATEGY_OPTION_COPY } from "@alcove/consent/termsSettingLabels";
-
-/** The label the choice is offered under, matching the caption the terms panel
- * shows the selected value beside. */
-export const LINKAGE_STRATEGY_LABEL = "Linkage strategy";
+export {
+  LINKAGE_STRATEGY_LABEL,
+  LINKAGE_STRATEGY_OPTION_COPY,
+} from "@alcove/consent/termsSettingLabels";
 
 /** The disclosure note's heading, shown when single-pass is selected. */
 export const SINGLE_PASS_DISCLOSURE_TITLE =
-  "Single-pass widens what one of you can observe";
+  "Trying all keys at once widens what one of you can observe";
 
 /**
  * What the terms panel states under the linkage strategy for terms that run
@@ -25,9 +24,9 @@ export const SINGLE_PASS_DISCLOSURE_TITLE =
  * authoring alert shows when single-pass is selected.
  */
 export const SINGLE_PASS_TERMS_STATEMENT =
-  "This exchange matches in a single pass. That means one of you sends the " +
+  "This exchange tries all keys at once. That means one of you sends the " +
   "other everything it prepared for every linkage key at once, so that party " +
   "also sees matches on the weaker keys, not only the strongest. Which of you " +
   "sends is decided when the exchange runs, so it may be you. Both parties " +
-  "must agree to single-pass. The matched result is the same either way; " +
-  "what differs is how much your partner can observe while it runs.";
+  "must agree to try all keys at once. The matched result is the same either " +
+  "way; what differs is how much your partner can observe while it runs.";

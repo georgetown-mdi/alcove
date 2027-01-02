@@ -936,7 +936,7 @@ const CONSOLE_FAILURE_REMEDIES: {
     title:
       cause.limit === "distinct-values"
         ? tooLargeFailureTitle({})
-        : "This exchange is too large for single-pass linkage",
+        : "This exchange is too large to try all keys at once",
     remedy: singlePassOverLimitRemedy(cause),
   }),
   "matches-over-limit": () => ({

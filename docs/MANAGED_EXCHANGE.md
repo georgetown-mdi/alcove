@@ -2299,9 +2299,8 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     key that uses a line is off, the line goes. Turn a key back on before you
     save, and the line comes back as it was. Once you save without it, the
     cleaning steps this exchange had for it are gone.
-  - **Matching settings.** Choose the linkage strategy and, where you receive
-    matched results, whether several of your records can match one partner
-    record.
+  - **Matching settings.** Choose how keys are tried and, where you receive matched
+    results, whether several of your records can match one partner record.
   - **What it leaves alone.** Matching on a column never starts or stops sending
     it. The cleaning steps, the record identifier, the algorithm, and who
     receives the result cannot be changed here. To change those, set up a new
@@ -2353,8 +2352,8 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   shown. **Accept** saves your partner's terms, and the next run uses them;
   **Decline** leaves the exchange as it is.
   Where the new terms leave your result file no linkage key to name
-  (count-only, single-pass, or no result for you), **Accept** also turns off
-  `include_matching_key`, and the check says so.
+  (count only, all keys tried at once, or no result for you), **Accept** also
+  turns off `include_matching_key`, and the check says so.
   - **A change to what is matched on** needs your input file, so the page can
     check that your columns cover the new terms. It reads the header and the
     first rows of `input.csv` in the exchange's folder, or, where there is no

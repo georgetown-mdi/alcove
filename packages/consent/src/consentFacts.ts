@@ -364,8 +364,8 @@ export const CONSENT_FACTS = {
       "With duplicate matching set for your own records, the exchange will " +
       "refuse to run. Your partner declares that several of its records may " +
       "match one of yours, so each party's records could group the other's, " +
-      "and the linkage strategy these terms name does not match records " +
-      "grouped on both sides. Leave your own setting off " +
+      "and the setting these terms have for how keys are tried does not " +
+      "match records grouped on both sides. Leave your own setting off " +
       "to run these terms, or ask your partner for an invitation that drops " +
       "its own duplicate matching.",
   },
@@ -445,10 +445,11 @@ export const CONSENT_FACTS = {
       "A match on this key can rest on one part of a value, such as one word " +
       "of a name, which is weaker evidence than the whole value. A record " +
       "matched this way is left out of later keys, even if that pairing does " +
-      "not stand. Under single-pass linkage, a partner that receives your key " +
-      "structure learns how many parts each of your records produced and " +
-      "which came from the same record. Under cascade linkage, your partner " +
-      "learns this for your matched values only, round by round.",
+      "not stand. When all keys are tried at once, a partner that receives " +
+      "your key structure learns how many parts each of your records produced " +
+      "and which came from the same record. When keys are tried one at a " +
+      "time, your partner learns this for your matched values only, round by " +
+      "round.",
   },
   /**
    * What the run's own pairing does with a record holding several candidate
@@ -788,38 +789,36 @@ export function describeDeduplicatePair({
 }: DeduplicatePair): string {
   if (inviterDeduplicate && acceptorDeduplicate)
     return (
-      "Both parties declare deduplicate true. The result discloses both " +
-      "parties' groupings and holds one row per matched pair, since a matched " +
-      "linkage-key value pairs every record of one party holding it with " +
-      "every record of the other holding it. " +
+      "Several of each party's records may match a single one of the other's. " +
+      "The result discloses both parties' groupings and holds one row per " +
+      "matched pair, since a matched linkage-key value pairs every record of " +
+      "one party holding it with every record of the other holding it. " +
       "Where a key matches one record on several values, the records those " +
       "values reach are all grouped with it, so records sharing no matched " +
       "value are disclosed to both parties as one group."
     );
   if (inviterDeduplicate)
     return (
-      "The inviting party declares deduplicate true and the accepting party " +
-      "declares deduplicate false. Several of the inviting party's records may " +
-      "match a single one of the accepting party's; none of the accepting " +
-      "party's records are grouped onto one of the inviting party's."
+      "Several of the inviting party's records may match a single one of the " +
+      "accepting party's; none of the accepting party's records are grouped " +
+      "onto one of the inviting party's."
     );
   if (acceptorDeduplicate)
-    return inviterReceivesResult
-      ? "The inviting party declares deduplicate false and the accepting " +
-          "party declares deduplicate true. Several of the accepting party's " +
-          "records may match a single one of the inviting party's, so both " +
-          "parties receive a result stating how many of the accepting party's " +
-          "records share a matched linkage-key value and which of its rows " +
-          "they are."
-      : "The inviting party declares deduplicate false and the accepting " +
-          "party declares deduplicate true. Several of the accepting party's " +
-          "records may match a single one of the inviting party's, so the " +
-          "result states how many of the accepting party's records share a " +
-          "matched linkage-key value and which of its rows they are. These " +
-          "terms hand that result to the accepting party alone.";
+    return (
+      "Several of the accepting party's records may match a single one of the " +
+      "inviting party's; none of the inviting party's records are grouped " +
+      "onto one of the accepting party's. " +
+      (inviterReceivesResult
+        ? "Both parties receive a result stating how many of the accepting " +
+          "party's records share a matched linkage-key value and which of " +
+          "its rows they are."
+        : "The result states how many of the accepting party's records share " +
+          "a matched linkage-key value and which of its rows they are. These " +
+          "terms hand that result to the accepting party alone.")
+    );
   return (
-    "Both parties declare deduplicate false. Each party's records match at " +
-    "most one of the other's, so neither party's file is grouped."
+    "Each party's records match at most one of the other's, so neither " +
+    "party's file is grouped."
   );
 }
 
@@ -833,7 +832,7 @@ export function describeDeduplicatePair({
 export const PROPOSED_NOT_APPLIED_NOTES = {
   fuzzyComparisons:
     "(The exchange will refuse to run these terms, because the agreed " +
-    "linkage strategy cannot match approximate variants. Ask your partner " +
+    "setting for how keys are tried cannot match approximate variants. Ask your partner " +
     "for an invitation that drops the approximate matching.)",
 } as const;
 
@@ -943,6 +942,6 @@ export function missingFieldConditionStatement(
  * rounds).
  */
 export const COUNT_ONLY_DECLARED_STRATEGY_STATEMENT =
-  "A count-only exchange runs the same rounds whichever linkage strategy its " +
-  "terms name, so this setting changes neither the count nor what either of " +
-  "you learns.";
+  "A count-only exchange runs the same rounds however its terms say keys are " +
+  "tried, so this setting changes neither the count nor what either of you " +
+  "learns.";

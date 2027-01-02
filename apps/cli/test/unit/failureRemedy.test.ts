@@ -752,13 +752,14 @@ test("a set-size refusal states the catalog's sentence with the remedy beneath, 
 
 test("a single-pass refusal and a matched-list refusal state the catalog's sentence with the remedy beneath", () => {
   expect(rendered(SAMPLES["single-pass-over-limit"][0])).toBe(
-    "This dataset is too large for single-pass linkage: you declared 2 " +
+    "This dataset is too large to try all keys at once: you declared 2 " +
       "effective linkage keys across 5 records, which is 10 value slots, " +
-      "above the single-pass limit of 6 value slots per party in an exchange " +
+      "above the limit of 6 value slots per party in an exchange " +
       "with a browser.\nReduce the record count or split the dataset into " +
       "smaller batches, or agree on new terms with fewer linkage keys with " +
-      "your partner. The two of you can also agree on new terms with the " +
-      "cascade linkage strategy. It finds the same matches in more round " +
+      "your partner. The two of you can also agree on new terms that try " +
+      "one key at a time (linkage_strategy: cascade). That finds the same " +
+      "matches in more round " +
       "trips, so it is slower over a shared folder or SFTP.",
   );
   expect(rendered(SAMPLES["matches-over-limit"][0])).toBe(

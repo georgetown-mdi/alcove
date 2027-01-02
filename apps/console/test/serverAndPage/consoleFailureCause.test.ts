@@ -3338,10 +3338,10 @@ describe("a console run that failed on a catalog cause", () => {
       relayed("the CLI's text", { failureCause: frame, exitCode: 64 }),
     );
     expect(tooLargeFrame.title).toBe(
-      "This exchange is too large for single-pass linkage",
+      "This exchange is too large to try all keys at once",
     );
     expect(tooLargeFrame.message).toBe(
-      "The single-pass request came to 70,001 bytes, above the 65,536 bytes " +
+      "With all keys tried at once, the request came to 70,001 bytes, above the 65,536 bytes " +
         "one encrypted message can hold, so the exchange stopped and your " +
         "partner was told. Reduce the record count or split the dataset into " +
         "smaller batches, or agree on new terms with fewer linkage keys with " +
@@ -3360,8 +3360,8 @@ describe("a console run that failed on a catalog cause", () => {
       ).message,
     ).toContain(
       "Ask your partner to reduce their record count or split their dataset. " +
-        "The two of you can also agree on new terms with the cascade linkage " +
-        "strategy.",
+        "The two of you can also agree on new terms that try one key at " +
+        "a time.",
     );
     const matches = failureFor(
       "exchange",

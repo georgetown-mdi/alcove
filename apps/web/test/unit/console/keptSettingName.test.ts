@@ -40,7 +40,7 @@ describe("the plain name beside a kept setting's key", () => {
 
   test("the terms' linkage strategy reads as the control that sets it", () => {
     expect(plainSettingName("linkage_terms.linkage_strategy")).toBe(
-      "Linkage strategy",
+      "How keys are tried",
     );
   });
 });

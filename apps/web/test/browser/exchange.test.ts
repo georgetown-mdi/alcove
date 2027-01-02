@@ -814,17 +814,13 @@ describe("inviter screen", () => {
       .toHaveValue("both");
     // The count-only choice states its caveats where it is made.
     await expect
-      .element(
-        page.getByRole("radio", { name: "Reveal only the count (psi-c)" }),
-      )
+      .element(page.getByRole("radio", { name: "Count only" }))
       .toHaveAccessibleDescription(COUNT_ONLY_CHOICE_CAVEAT);
 
     await page
       .getByLabelText(usedLabel("client_id"))
       .selectOptions("identifier-sent");
-    await page
-      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
-      .click();
+    await page.getByRole("radio", { name: "Count only" }).click();
     const ledger = document.querySelector(
       'aside[aria-label="This exchange"]',
     ) as Element;
@@ -903,9 +899,7 @@ describe("inviter screen", () => {
       .toMatch(/^A problem above must be resolved before you can create\./m);
     await receives.selectOptions("both");
     await expect.poll(politeText).not.toContain("A problem above");
-    await page
-      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
-      .click();
+    await page.getByRole("radio", { name: "Count only" }).click();
     await expect.poll(politeText).toContain("no longer sent");
 
     // Switching back clears the notice rather than leaving it stale.
@@ -923,9 +917,7 @@ describe("inviter screen", () => {
       .getByLabelText(usedLabel("client_id"))
       .selectOptions("identifier-sent");
     await lastName.selectOptions("match-sent");
-    await page
-      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
-      .click();
+    await page.getByRole("radio", { name: "Count only" }).click();
     await expect
       .poll(politeText)
       .toContain(
@@ -978,9 +970,7 @@ describe("inviter screen", () => {
     await expect.element(problems).toBeInTheDocument();
     await receives.selectOptions("both");
     await lastName.selectOptions(lastNameUse);
-    await page
-      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
-      .click();
+    await page.getByRole("radio", { name: "Count only" }).click();
 
     await page
       .getByRole("button", { name: "Continue to review & create" })
@@ -992,9 +982,7 @@ describe("inviter screen", () => {
       (row) => row.querySelector("th")?.textContent === "Matching method",
     );
     const methodCell = methodRow?.querySelector("td");
-    expect(methodCell?.firstChild?.textContent).toBe(
-      "Reveal only the count (psi-c)",
-    );
+    expect(methodCell?.firstChild?.textContent).toBe("Count only");
     expect(
       Array.from(methodCell?.querySelectorAll("p") ?? [], (p) => p.textContent),
     ).toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
@@ -1002,9 +990,7 @@ describe("inviter screen", () => {
     // Its Change link returns to the section, where the choice stands.
     await page.getByRole("button", { name: "Change matching method" }).click();
     await expect
-      .element(
-        page.getByRole("radio", { name: "Reveal only the count (psi-c)" }),
-      )
+      .element(page.getByRole("radio", { name: "Count only" }))
       .toBeChecked();
   });
 
@@ -2238,9 +2224,13 @@ describe("inviter screen", () => {
 
     // Selecting single-pass flows through the schema-parse guard and
     // shows the disclosure warning at the point of choice.
-    await page.getByLabelText("Single-pass").click();
+    await page.getByLabelText("All keys at once").click();
     await expect
-      .element(page.getByText("Single-pass widens what one of you can observe"))
+      .element(
+        page.getByText(
+          "Trying all keys at once widens what one of you can observe",
+        ),
+      )
       .toBeInTheDocument();
 
     // The deduplication control is live: the exchange applies a deduplicating

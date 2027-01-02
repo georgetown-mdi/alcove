@@ -3882,8 +3882,8 @@ describe("termsChangeTakenOnFailure: an accepted change the run could not contin
       ...failure,
       message:
         `${failure.message} The setting to show which matching key made ` +
-        "each match was turned off, because the new terms use the " +
-        "single-pass linkage strategy, where the party that sends its " +
+        "each match was turned off, because the new terms try " +
+        "all keys at once, where the party that sends its " +
         "records first is not told which key matched.",
     });
     expect(turnedOff.message).toBe(

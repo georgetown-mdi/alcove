@@ -58,8 +58,8 @@ function openedConfigurationStep(
 }
 
 const QUICK_EXCHANGE_STEP =
-  "Start over, and both choose the same " +
-  `${LINKAGE_STRATEGY_LABEL.toLowerCase()}. A quick exchange takes its other ` +
+  "Start over, and both choose the same option under " +
+  `"${LINKAGE_STRATEGY_LABEL}". A quick exchange takes its other ` +
   "terms from each party's input file: a phone, email, street number, ZIP, " +
   "state, or county column in only one of the two files makes them differ, " +
   "and the party whose file has it removes that column. If you run different " +

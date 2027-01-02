@@ -159,7 +159,9 @@ async function stoppedRun(
 
 describe.each(TERMS_CHANGE_CASES)(
   "$change",
-  ({ configured, partnerTerms, sentences }) => {
+  ({ configured, partnerTerms, sentences, terminalSentences }) => {
+    const onTerminal = { ...sentences, ...terminalSentences };
+
     beforeEach(() => {
       saveConfig(config, {
         connection: { channel: "filedrop", path: "/mnt/b" },
@@ -170,7 +172,7 @@ describe.each(TERMS_CHANGE_CASES)(
     test("alcove terms apply shows the shared sentences", async () => {
       const { stderr } = await apply(partnerTerms);
       expect(linesUnder(stderr, "Changes this update makes to ")).toEqual(
-        terminalLines(sentences),
+        terminalLines(onTerminal),
       );
     });
 
@@ -189,7 +191,7 @@ describe.each(TERMS_CHANGE_CASES)(
           stderr,
           "Your partner's linkage terms differ from those in ",
         ),
-      ).toEqual(terminalLines(sentences));
+      ).toEqual(terminalLines(onTerminal));
       expect(buildErrorEvent(refusal, "prepare").termsChange?.summary).toEqual(
         inEveryPart(sentences),
       );

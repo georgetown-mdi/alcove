@@ -309,8 +309,8 @@ test("a single-pass or matched-list refusal raised in this browser states the ca
   );
   expect(webRemedyForCause({ ...slots, cascadeFits: true })).toBe(
     "Ask your partner to reduce their record count or split their dataset. " +
-      "The two of you can also agree on new terms with the cascade linkage " +
-      "strategy. It finds the same matches in more round trips, so it is " +
+      "The two of you can also agree on new terms that try one key at " +
+      "a time. That finds the same matches in more round trips, so it is " +
       "slower over a shared folder or SFTP.",
   );
   expect(
@@ -322,8 +322,8 @@ test("a single-pass or matched-list refusal raised in this browser states the ca
       cascadeFits: true,
     }),
   ).toContain(
-    "agree on new terms with the cascade linkage strategy, if your partner's " +
-      "file is not too large for it either.",
+    "agree on new terms that try one key at a time, if your partner's " +
+      "file is not too large for that either.",
   );
 });
 

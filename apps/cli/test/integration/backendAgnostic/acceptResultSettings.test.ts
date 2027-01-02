@@ -441,7 +441,8 @@ test.each<{
       settings: { includeMatchingKey: true },
       linkageStrategy: "single-pass",
     },
-    refusal: "include_matching_key is set on a single-pass exchange",
+    refusal:
+      "include_matching_key is set on an exchange that tries all keys at once",
   },
   {
     setting: "a kept linkage_terms.output every later run would be refused on",

@@ -1085,7 +1085,10 @@ export const CLI_FAILURE_REMEDIES: {
   "relay-key-not-registered": relayKeyNotRegisteredRemedy,
   "partner-stopped-responding": () => PARTNER_STOPPED_RESPONDING_REMEDY,
   "set-over-limit": setOverLimitRemedy,
-  "single-pass-over-limit": singlePassOverLimitRemedy,
+  "single-pass-over-limit": (cause) =>
+    singlePassOverLimitRemedy(cause, {
+      cascadeSetting: "linkage_strategy: cascade",
+    }),
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
   "shared-secret-unusable": (
     _cause,

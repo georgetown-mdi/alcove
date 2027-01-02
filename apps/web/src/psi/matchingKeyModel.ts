@@ -1,3 +1,7 @@
+import {
+  LINKAGE_STRATEGY_LABEL,
+  LINKAGE_STRATEGY_OPTION_COPY,
+} from "@alcove/consent/termsSettingLabels";
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
 import type {
@@ -73,9 +77,10 @@ export const MATCHING_KEY_WITHHELD_COPY: Record<
     "writes no result file. Choose to reveal the matched identifiers to turn " +
     "this on.",
   "single-pass":
-    "Not available with the single-pass linkage strategy, where the party " +
-    "that sends its records first is not told which key matched. Choose the " +
-    "cascade strategy to turn this on.",
+    "Not available when all keys are tried at once, where the party that " +
+    "sends its records first is not told which key matched. Under " +
+    `"${LINKAGE_STRATEGY_LABEL}", choose ` +
+    `"${LINKAGE_STRATEGY_OPTION_COPY.cascade.label}" to turn this on.`,
   "no-output":
     "Not available: only your partner receives the results, so no result " +
     "file is written for you. Choose to receive the results yourself to turn " +
@@ -94,9 +99,9 @@ export const MATCHING_KEY_STORED_WITHHELD_COPY: Record<
     "writes no result file. It is available on terms that reveal the " +
     "matched identifiers.",
   "single-pass":
-    "Not available with the single-pass linkage strategy, where the party " +
-    "that sends its records first is not told which key matched. It is " +
-    "available on terms that use the cascade strategy.",
+    "Not available when all keys are tried at once, where the party that " +
+    "sends its records first is not told which key matched. It is available " +
+    "on terms that try one key at a time.",
   "no-output":
     "Not available: only your partner receives the results, so no result " +
     "file is written for you. It is available on terms that give you the " +
@@ -111,8 +116,8 @@ const MATCHING_KEY_TURNED_OFF_BECAUSE: Record<
   "count-only":
     "the new terms reveal only the count of matches and write no result file",
   "single-pass":
-    "the new terms use the single-pass linkage strategy, where the party " +
-    "that sends its records first is not told which key matched",
+    "the new terms try all keys at once, where the party that sends its " +
+    "records first is not told which key matched",
   "no-output":
     "under the new terms only your partner receives the results, so no " +
     "result file is written for you",

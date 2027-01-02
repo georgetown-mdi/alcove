@@ -60,7 +60,7 @@ Choose under **Who receives the matched results**. The party that receives no re
 | **Only your partner** | The accepting party gets the result. The inviter gets none, so the accepting party sends it no columns. | Only the accepting party needs the list. |
 
 > [!NOTE]
-> Under **Cascade**, the party that receives no result can still work out which of its own records are in the other's file. Alcove shows it neither that list nor a count; a command line debug log shows the count. It is sent none of the other's columns and saves no result. If you only need to know how many people you have in common, choose a count instead: [A list or only a count](#a-list-or-only-a-count).
+> Under **One key at a time**, the party that receives no result can still work out which of its own records are in the other's file. Alcove shows it neither that list nor a count; a command line debug log shows the count. It is sent none of the other's columns and saves no result. If you only need to know how many people you have in common, choose a count instead: [A list or only a count](#a-list-or-only-a-count).
 
 ## A list or only a count
 
@@ -69,7 +69,7 @@ Choose under **Matching method**, at the top of **Matching & sharing**.
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Reveal the matched identifiers (standard)** | Matches records and writes a result file of matched records. | Usual: you will act on the matched records. |
-| **Reveal only the count (psi-c)** | Reports how many records you have in common across every key. Neither of you is shown which records matched, and no columns are sent either way. | You only need the size of the overlap. |
+| **Count only** | Reports how many records you have in common across every key. Neither of you is shown which records matched, and no columns are sent either way. | You only need the size of the overlap. |
 
 This choice is the same for both of you: Alcove cannot give one of you a list and the other only a count. Under **Only you**, your partner sees neither a list nor a count (a command line debug log shows the count); if you agreed to tell them how many matched, tell them yourself.
 
@@ -83,9 +83,9 @@ A count-only exchange needs a legal agreement too, as every exchange does. What 
 
 ## What each party learns
 
-Each row is what one party can work out about the other's file from the exchange itself: its copy of Alcove receives this, whether or not Alcove shows it. Alcove shows a party only its own result. A party the terms give no result sees no list and no count, only that the exchange completed: **Results withheld by the terms** in the web app and console, `exchange complete: no result file for you under the agreed terms` on the command line. The one exception is a debug log: a command line run with `--log-level debug -v` logs how many records matched on each key. The table assumes **Cascade**, the default.
+Each row is what one party can work out about the other's file from the exchange itself: its copy of Alcove receives this, whether or not Alcove shows it. Alcove shows a party only its own result. A party the terms give no result sees no list and no count, only that the exchange completed: **Results withheld by the terms** in the web app and console, `exchange complete: no result file for you under the agreed terms` on the command line. The one exception is a debug log: a command line run with `--log-level debug -v` logs how many records matched on each key. The table assumes **One key at a time**, the default.
 
-| What a party can work out about the other's file, under Cascade | List, receives the result | List, does not receive | Count only |
+| What a party can work out about the other's file, under One key at a time | List, receives the result | List, does not receive | Count only |
 | --- | --- | --- | --- |
 | How many records the file holds | Yes | Yes | Yes, both parties |
 | Which of its own records are also in the other's file | Yes | Yes, though Alcove shows it nothing | Sometimes, for the party that computes the count, though Alcove shows it nothing |
@@ -100,8 +100,8 @@ In the last but one row, counted are values that appear once in their file and a
 
 The defaults suit most exchanges. These notes matter only if you change a setting or a key.
 
-- **Linkage strategy.** Leave it at **Cascade**. With **Single-pass**, every key is matched against every record, so the receiving side observes matches on weaker keys that the cascade would have filtered out. A count-only exchange runs the same rounds under either strategy, so the choice changes nothing it discloses.
-- **Single-pass and one receiver.** With **Single-pass**, a party that receives no result can work out which of its own records matched if it sends columns, and cannot if the terms say it sends none.
+- **How keys are tried.** Leave it at **One key at a time**. With **All keys at once**, every key is matched against every record, so the receiving side observes matches on weaker keys that trying one key at a time would have filtered out. A count-only exchange runs the same rounds under either choice, so the choice changes nothing it discloses.
+- **All keys at once and one receiver.** With **All keys at once**, a party that receives no result can work out which of its own records matched if it sends columns, and cannot if the terms say it sends none.
 - **Duplicate matches.** **Allow several of your records to match one partner record** is off by default. Turning it on lets more of the accepting party's records match, and each match discloses that record's membership and any columns it sends.
 - **Keys that run only where a date of birth is missing.** Five broader matching rules match a name with a phone number or email only where one record has no valid date of birth. In an exchange that produces a list, a match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth.
 
@@ -132,8 +132,8 @@ A run's length grows with the number of keys, since each key is one round betwee
 | Leave out a less certain key | Customize > **Matching keys**, then turn off the key's checkbox | **Change** beside **Matching keys**, then turn off the key's checkbox | Delete the key from `linkage_terms.linkage_keys` |
 | Each column's use | **How it is used**, on **Matching & sharing** or **Confirm your columns** | **How it is used**, on **Matching & sharing** or **Confirm your columns** | `metadata`: each column's `role` and `is_payload` |
 | Who receives the result | **Matching & sharing**: **Who receives the matched results** | **Matching & sharing**: **Who receives the matched results** | `linkage_terms.output`: `expects_output` (you) and `share_with_partner` (your partner) |
-| A list or only a count | **Matching & sharing**: **Matching method** | **Matching & sharing**: **Matching method** | `linkage_terms.algorithm`: `psi` or `psi-c` |
-| Linkage strategy | Customize > **Matching keys**, then **Linkage strategy** | **Change** beside **Matching keys**, then **Linkage strategy** | `linkage_terms.linkage_strategy`: `cascade` or `single-pass` |
+| A list or only a count | **Matching & sharing**: **Matching method** | **Matching & sharing**: **Matching method** | `linkage_terms.algorithm`: `psi` or `psi-c` (count only) |
+| How keys are tried | Customize > **Matching keys**, then **How keys are tried** | **Change** beside **Matching keys**, then **How keys are tried** | `linkage_terms.linkage_strategy`: `cascade` (one key at a time) or `single-pass` (all keys at once) |
 | Invitation lifetime | **Review & create**: **Invitation duration** | **Review & create**: **Invitation duration** | `alcove invite --expires-in`, such as `--expires-in 2d` |
 | Wait for the other side | Fixed at 1 hour over SFTP and 10 minutes over WebRTC | **Connection tuning**: **How long to wait for your partner** | `--peer-timeout`, or `connection.options.peer_timeout_ms` |
 

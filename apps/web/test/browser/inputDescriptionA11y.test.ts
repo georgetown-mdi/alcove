@@ -67,10 +67,10 @@ describe("Mantine Radio/Checkbox description a11y association", () => {
     app.render(
       createElement(
         AppRadioGroup,
-        { label: "Linkage strategy", value: "cascade" },
+        { label: "How keys are tried", value: "cascade" },
         createElement(AppRadio, {
           value: "cascade",
-          label: "Cascade",
+          label: "One key at a time",
           description: CASCADE_DESCRIPTION,
         }),
       ),

@@ -64,7 +64,11 @@ import {
   DEDUPLICATE_CONTROL_DESCRIPTION,
   DEDUPLICATE_CONTROL_LABEL,
 } from "@psi/deduplicateChoice";
-import { SINGLE_PASS_TERMS_STATEMENT } from "@psi/linkageStrategyChoice";
+import {
+  LINKAGE_STRATEGY_LABEL,
+  LINKAGE_STRATEGY_OPTION_COPY,
+  SINGLE_PASS_TERMS_STATEMENT,
+} from "@psi/linkageStrategyChoice";
 import { acceptorMaySetDeduplicate } from "@psi/acceptInvitation";
 import { dateTimeLabel } from "@psi/formatting";
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -1164,14 +1168,16 @@ export function InvitationTerms({
             cascade's rounds, so they state the strategy as written and nothing
             beneath it (docs/spec/PSI_C.md, PSI-C). */}
         {summary.linkageStrategy === "single-pass" && (
-          // No emphasis tag on the lead: the Term's bold "Linkage strategy"
-          // caption already anchors the block, so a second bold restating it would
-          // double up for screen readers and visual scanning alike.
-          <Term label="Linkage strategy">
+          // No emphasis tag on the lead: the Term's bold caption already anchors
+          // the block, so a second bold restating it would double up for screen
+          // readers and visual scanning alike.
+          <Term label={LINKAGE_STRATEGY_LABEL}>
             {runsSinglePassLink(summary) ? (
               <Text size="sm">{SINGLE_PASS_TERMS_STATEMENT}</Text>
             ) : (
-              <Text size="sm">Single-pass.</Text>
+              <Text size="sm">
+                {LINKAGE_STRATEGY_OPTION_COPY[summary.linkageStrategy].label}.
+              </Text>
             )}
           </Term>
         )}

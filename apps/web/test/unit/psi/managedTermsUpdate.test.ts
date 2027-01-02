@@ -1063,8 +1063,8 @@ describe("applying a partner's terms update", () => {
     expect(termsLead("update", true, reading.matchingKeyTurnedOff)).toBe(
       `${termsLead("update", true)} ` +
         "This change also turns off the setting to show which matching key " +
-        "made each match, because the new terms use the single-pass " +
-        "linkage strategy, where the party that sends its records first is " +
+        "made each match, because the new terms try all keys " +
+        "at once, where the party that sends its records first is " +
         "not told which key matched.",
     );
 
@@ -1077,8 +1077,8 @@ describe("applying a partner's terms update", () => {
     );
     expect(termsUpdateAppliedText(reading)).toBe(
       `${TERMS_UPDATE_APPLIED_TEXT} The setting to show which matching key ` +
-        "made each match was turned off, because the new terms use the " +
-        "single-pass linkage strategy, where the party that sends its " +
+        "made each match was turned off, because the new terms try " +
+        "all keys at once, where the party that sends its " +
         "records first is not told which key matched.",
     );
   });

@@ -556,7 +556,7 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(terms("psi", "cascade"), terms("psi", "single-pass")).other,
     ).toEqual([
-      "How the linkage keys run changes. Before: Keys run in " +
+      "How keys are tried changes. Before: Keys run in " +
         "order; a record matched by an earlier key is settled and never " +
         "re-exposed to later, broader keys. After: All keys run over all " +
         "records at once.",
@@ -564,19 +564,19 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(terms("psi-c", "cascade"), terms("psi-c", "single-pass")).other,
     ).toEqual([
-      "How the linkage keys run is written differently, with no " +
+      "How keys are tried is written differently, with no " +
         "effect while only the count is revealed.",
     ]);
     expect(
       summaryOf(terms("psi", "single-pass"), terms("psi-c", "cascade")).other,
     ).toContain(
-      "How the linkage keys run changes. Before: All keys run over all " +
+      "How keys are tried changes. Before: All keys run over all " +
         "records at once. After: Keys run in order, each over all records.",
     );
     expect(
       summaryOf(terms("psi-c", "single-pass"), terms("psi", "cascade")).other,
     ).toContain(
-      "How the linkage keys run changes. Before: Keys run in order, each " +
+      "How keys are tried changes. Before: Keys run in order, each " +
         "over all records. After: Keys run in order; a record matched by an " +
         "earlier key is settled and never re-exposed to later, broader keys.",
     );
@@ -1283,7 +1283,7 @@ function expectedOf(
     [keyof LinkageTerms, keyof TermsChangeSummary | "any", RegExp]
   > = [
     ["algorithm", "other", /^The matching method changes/],
-    ["linkageStrategy", "other", /^How the linkage keys run/],
+    ["linkageStrategy", "other", /^How keys are tried/],
     ["date", "other", /^The date of the terms changes/],
     ["deduplicate", "other", /^Your duplicate setting changes/],
     ["identity", "other", /^Your name in the terms changes/],
