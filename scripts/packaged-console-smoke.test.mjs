@@ -82,6 +82,10 @@ createServer(async (request, response) => {
     response.end(JSON.stringify({ files }));
   } else if (route === "POST /api/jobs/invitation/paste") {
     response.end('{"status":"read","invitationReference":"held"}');
+  } else if (route === "POST /api/jobs/invitation") {
+    writeFileSync(configuration, "", { mode: answers.configurationMode });
+    writeFileSync(join(folder, ".alcove.key"), "", { mode: 0o600 });
+    response.end('{"token":"invitation","filesKept":[]}');
   } else if (route === "POST /api/jobs") {
     accepting = (await json(request)).invitationReference === "held";
     if (!accepting) writeFileSync(waiting, "");
@@ -149,6 +153,7 @@ const GOOD = {
   acceptedStatus: "succeeded",
   cleansUp: true,
   cliEvent: true,
+  configurationMode: 0o600,
   exitCode: 130,
   keepsNamed: true,
   keyMode: 0o600,
@@ -197,7 +202,7 @@ function smoke(answers = {}) {
 describe("packaged-console-smoke.mjs", () => {
   it("passes when every run cleans up, without the server's output", () => {
     const { status, output } = smoke();
-    expect(output.match(/^ok: /gm)).toHaveLength(8);
+    expect(output.match(/^ok: /gm)).toHaveLength(9);
     expect(output).not.toContain("stub console started");
     expect(status).toBe(0);
   }, 60_000);
@@ -221,7 +226,7 @@ describe("packaged-console-smoke.mjs", () => {
     (answers, reason) => {
       const { status, output } = smoke(answers);
       expect(output).toContain(reason);
-      expect(output.match(/^ok: /gm)).toHaveLength(7);
+      expect(output.match(/^ok: /gm)).toHaveLength(8);
       expect(status).toBe(1);
     },
     60_000,
@@ -286,7 +291,7 @@ describe("packaged-console-smoke.mjs", () => {
         /^FAILED: a pasted password's file .*: the pasted files left is \[".*pasted"\], expected \[\]$/,
       ),
     ]);
-    expect(output.match(/^ok: /gm)).toHaveLength(7);
+    expect(output.match(/^ok: /gm)).toHaveLength(8);
     expect(status).toBe(1);
   }, 60_000);
 
@@ -297,7 +302,7 @@ describe("packaged-console-smoke.mjs", () => {
         /^FAILED: a pasted password alcove.yaml names .*: the files left after SIGINT is 0, expected 2$/,
       ),
     ]);
-    expect(output.match(/^ok: /gm)).toHaveLength(7);
+    expect(output.match(/^ok: /gm)).toHaveLength(8);
     expect(status).toBe(1);
   }, 60_000);
 
@@ -306,7 +311,18 @@ describe("packaged-console-smoke.mjs", () => {
     expect(output.match(/^FAILED: .*/gm)).toEqual([
       expect.stringMatching(/^FAILED: the signing key .*: the mode of /),
     ]);
-    expect(output.match(/^ok: /gm)).toHaveLength(7);
+    expect(output.match(/^ok: /gm)).toHaveLength(8);
+    expect(status).toBe(1);
+  }, 60_000);
+
+  it("fails the invitation's check alone when others can read alcove.yaml", () => {
+    const { status, output } = smoke({ configurationMode: 0o644 });
+    expect(output.match(/^FAILED: .*/gm)).toEqual([
+      expect.stringMatching(
+        /^FAILED: the files of an invitation .*: the mode of .*alcove\.yaml is /,
+      ),
+    ]);
+    expect(output.match(/^ok: /gm)).toHaveLength(8);
     expect(status).toBe(1);
   }, 60_000);
 

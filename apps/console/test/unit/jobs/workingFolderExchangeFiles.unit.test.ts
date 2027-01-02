@@ -83,6 +83,32 @@ describe("createWorkingFolderConfiguration", () => {
     expect(fs.readdirSync(outside)).toEqual(["live"]);
   });
 
+  test("a file created at the name while it is written is left, and none is written", () => {
+    const root = folder();
+    const configPath = path.join(root, JOB_FILE_NAMES.config);
+    const link = fs.linkSync;
+    const linking = vi.spyOn(fs, "linkSync").mockImplementation((...args) => {
+      fs.writeFileSync(configPath, "the operator's file\n");
+      link(...args);
+    });
+    try {
+      expect(createWorkingFolderConfiguration(root, CONFIG)).toBe(false);
+      expect(linking).toHaveBeenCalledTimes(1);
+    } finally {
+      linking.mockRestore();
+    }
+    expect(fs.readFileSync(configPath, "utf8")).toBe("the operator's file\n");
+    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.config]);
+  });
+
+  test("a missing folder is unwritable and is not made", () => {
+    const missing = path.join(folder(), "missing");
+    expect(
+      refusal(() => createWorkingFolderConfiguration(missing, CONFIG)),
+    ).toBe("unwritable");
+    expect(fs.existsSync(missing)).toBe(false);
+  });
+
   test("a folder that refuses the write is unwritable", () => {
     const root = folder();
     const notAFolder = path.join(root, "not-a-folder");

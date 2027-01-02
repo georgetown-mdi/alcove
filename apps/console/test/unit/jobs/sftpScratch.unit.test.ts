@@ -3,7 +3,6 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { JOB_FILE_MODE, WORKDIR_MODE } from "@jobs/workdir";
 import {
   SFTP_CREDENTIAL_SCRATCH_DIR,
   materializeSftpCredential,
@@ -14,6 +13,7 @@ import {
 } from "@jobs/sftpScratch";
 import { JOB_SFTP_CREDENTIAL_DIR_ENV } from "@jobs/jobEnv";
 import { JobApiConfigError } from "@jobs/gate";
+import { WORKDIR_MODE } from "@jobs/workdir";
 import { bootSftpCredentialScratchDir } from "@jobs/index";
 import { useJobRendezvousProvisioning } from "@jobs/jobRendezvous";
 
@@ -374,7 +374,7 @@ describe("materializeSftpCredential", () => {
     expect(path.dirname(filePath)).toBe(scratchDir);
     // A server-generated name, not derived from any submitted value.
     expect(path.basename(filePath)).not.toContain("hunter2");
-    expect(fs.statSync(filePath).mode & 0o777).toBe(JOB_FILE_MODE);
+    expect(fs.statSync(filePath).mode & 0o777).toBe(0o600);
     expect(fs.readFileSync(filePath, "utf8")).toBe("hunter2-the-secret");
   });
 

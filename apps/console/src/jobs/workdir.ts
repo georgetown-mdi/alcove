@@ -37,8 +37,6 @@ export function isValidJobId(id: string): boolean {
 
 /** Owner-only directory mode (rwx------). */
 export const WORKDIR_MODE = 0o700;
-/** Owner-only file mode (rw-------). */
-export const JOB_FILE_MODE = 0o600;
 
 /**
  * Resolve the workdir for a job id under `dataRoot` and verify the resolved path

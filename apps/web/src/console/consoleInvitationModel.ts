@@ -349,7 +349,8 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
             message:
               "The console could not write alcove.yaml into the working " +
               "folder. Check that the folder is there and that the console " +
-              "has permission to write to it, " +
+              "has permission to write to it and to set permissions on the " +
+              "files in it, " +
               RUN_AGAIN,
           };
         case OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL:

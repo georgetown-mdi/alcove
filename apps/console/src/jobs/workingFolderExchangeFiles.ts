@@ -15,6 +15,7 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
+import { FileExistsError } from "@alcove/party-files/fileUtils";
 import { KeyFileSchema } from "@alcove/session/keyFile";
 import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 
@@ -24,11 +25,15 @@ import {
 } from "@alcove/printed-run-commands/connectionPathFields";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
-import { JOB_FILE_MODE, jobPathPresent, resolveWorkdirFile } from "./workdir";
 import {
   MAX_CONFIGURATION_FILE_BYTES,
   readBoundedMountedBytes,
 } from "./boundedMountedFile";
+import {
+  createOwnerOnlyFile,
+  jobPathPresent,
+  resolveWorkdirFile,
+} from "./workdir";
 import { MAX_MOUNTED_KEY_FILE_BYTES } from "./mountedKeyFile";
 
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
@@ -85,9 +90,10 @@ const WORKING_FOLDER_FILES_FAULT_MESSAGES: Record<
  * folder: `present` when an inviter's run finds an `alcove.yaml` or
  * `.alcove.key` there that its invitation's mint did not leave, or a retry
  * finds its files changed, `unwritable` when the folder refused the
- * write, `absent` when an inviter's run finds neither file its invitation's
- * mint left. `heldByConsoleExchange` says both files are there with the
- * bytes an earlier exchange on this console left. Nothing is left behind.
+ * write or the file could not be created for this user only, `absent` when an
+ * inviter's run finds neither file its invitation's mint left.
+ * `heldByConsoleExchange` says both files are there with the bytes an earlier
+ * exchange on this console left. Nothing is left behind.
  */
 export class WorkingFolderFilesRefusedError extends Error {
   readonly fault: WorkingFolderFilesFault;
@@ -137,42 +143,17 @@ export function workingFolderExchangeFilesLeft(
   ];
 }
 
-/** Remove `filePath` if present, leaving the caller's own error the one
- * reported. */
-function removeQuietly(filePath: string): void {
-  try {
-    fs.rmSync(filePath, { force: true });
-  } catch {
-    // The failure that led here is the one the caller reports.
-  }
-}
-
-/** Create `filePath` owner-only, failing when anything is at the name. A file
- * this call created is removed when its write fails. */
-function createOwnerOnly(filePath: string, content: Buffer): void {
-  const fd = fs.openSync(filePath, "wx", JOB_FILE_MODE);
-  try {
-    try {
-      fs.writeFileSync(fd, content);
-      fs.fchmodSync(fd, JOB_FILE_MODE);
-    } finally {
-      fs.closeSync(fd);
-    }
-  } catch (error) {
-    removeQuietly(filePath);
-    throw error;
-  }
-}
-
 /**
- * Write `config` into the working folder as `alcove.yaml`, owner-only, for
- * `alcove invite` to mint over and write `.alcove.key` beside. Where anything
- * is already at the name, a link included, it is left as it is, and
- * `alcove invite` reads it as an operator's run there would.
+ * Write `config` into the working folder as `alcove.yaml`, created for this
+ * user only ({@link createOwnerOnlyFile}), for `alcove invite` to mint over
+ * and write `.alcove.key` beside. Where anything is already at the name, a
+ * link included, it is left as it is, and `alcove invite` reads it as an
+ * operator's run there would.
  *
  * @returns whether the file was written.
- * @throws {WorkingFolderFilesRefusedError} `unwritable` when the folder
- *   cannot be written.
+ * @throws {WorkingFolderFilesRefusedError} `unwritable` when the folder is
+ *   missing or cannot be written, or the file cannot be created for this user
+ *   only. No file is left.
  */
 export function createWorkingFolderConfiguration(
   dataRoot: string,
@@ -180,10 +161,12 @@ export function createWorkingFolderConfiguration(
 ): boolean {
   const { configPath } = workingFolderExchangeFilePaths(dataRoot);
   try {
-    createOwnerOnly(configPath, Buffer.from(config, "utf8"));
+    // The writer creates a missing folder; a missing working folder is refused.
+    fs.statSync(path.dirname(configPath));
+    createOwnerOnlyFile(configPath, config);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if (error instanceof FileExistsError) return false;
     throw new WorkingFolderFilesRefusedError("unwritable");
   }
 }
