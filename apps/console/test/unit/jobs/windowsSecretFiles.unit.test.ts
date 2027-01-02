@@ -153,6 +153,23 @@ describe("the credential folder on Windows", () => {
       expect(fs.readFileSync(file, "utf8")).toBe("secret");
   });
 
+  test("the folder an ended console's interrupted write left is removed with its subfolder", () => {
+    const base = scratchDir("windows-interrupted");
+    const shared = path.join(base, "sftp-credentials");
+    const [running, ended] = [process.ppid, endedPid()].map((pid) =>
+      path.join(shared, String(pid), `${randomUUID()}.tmp.${pid}`),
+    );
+    for (const folder of [running, ended]) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, "alcove.tmp"), "secr");
+    }
+
+    setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []);
+
+    expect(fs.readdirSync(shared)).toEqual([String(process.ppid)]);
+    expect(fs.readdirSync(running)).toEqual(["alcove.tmp"]);
+  });
+
   test("a directory inside an ended console's subfolder keeps that subfolder", () => {
     const base = scratchDir("windows-nested");
     const shared = path.join(base, "sftp-credentials");
