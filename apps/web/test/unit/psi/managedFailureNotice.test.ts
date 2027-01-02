@@ -253,8 +253,9 @@ const TIERS: Record<
     ["failed", "missed"],
     "Your partner's run does not handle the exchange files the way this side " +
       "does, so the exchange stopped before any of your data was sent. Check " +
-      "with your partner: one of you may use one folder and the other two, or " +
-      "only one of you may keep the files. Then run the exchange again.",
+      "with your partner: only one of you may be keeping the files, or you " +
+      "may use one folder while your partner uses two, or the reverse. Then " +
+      "run the exchange again.",
   ],
   "other-run-files": [
     RUN_AGAIN,

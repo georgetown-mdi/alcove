@@ -1055,8 +1055,9 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     kind: "missed",
     title: "Your partner did not arrive",
     message:
-      `${NO_SHOW_MESSAGE} If your partner was running it too, one of you may ` +
-      "use one folder and the other two: check Connection settings on this " +
+      `${NO_SHOW_MESSAGE} If your partner was running it too, you may use ` +
+      "one folder while your partner uses two, or the reverse: check " +
+      "Connection settings on this " +
       "page. This exchange uses the folder /exchange.",
     recovery: "none",
   };
@@ -1145,7 +1146,8 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     title: "Your partner did not arrive",
     message:
       "Your partner did not connect during this exchange's last run. If they " +
-      "were running it too, one of you may use one folder and the other two: " +
+      "were running it too, you may use one folder while your partner uses " +
+      "two, or the reverse: " +
       "check Connection settings on this page. This exchange uses the folder " +
       "/exchange. Otherwise, agree on a time with your partner and run it " +
       "again.",
@@ -2057,7 +2059,8 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
         "A file from your partner is in the folder, but it is older than " +
         "this run accepts, so it was taken for an earlier exchange's. Ask " +
         "your partner to start their run again, then try again. If they are " +
-        "running it now, one of you may use one folder and the other two, so " +
+        "running it now, you may use one folder while your partner uses two, " +
+        "or the reverse, so " +
         "check with them.",
       recovery: "retry",
     });
@@ -2119,8 +2122,9 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
       message:
         "The folder you write to, /to-partner, already holds a file, 5 " +
         "seconds old: a-hello-9.json. Try again once it is more than 1 hour " +
-        "old. It may be your partner's current file: one of you may use one " +
-        "folder and the other two, so check with them. Delete it on the " +
+        "old. It may be your partner's current file: you may use one folder " +
+        "while your partner uses two, or the reverse, so check with them. " +
+        "Delete it on the " +
         "server only if no other run is using this folder.",
       recovery: "retry",
     });
@@ -2132,8 +2136,9 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
       message:
         "The folder you write to, /to-partner, already holds a file, 5 " +
         "seconds old: a-hello-9.json. Wait for any other run in this folder " +
-        "to end, then try again. It may be your partner's current file: one " +
-        "of you may use one folder and the other two, so check with them. " +
+        "to end, then try again. It may be your partner's current file: you " +
+        "may use one folder while your partner uses two, or the reverse, so " +
+        "check with them. " +
         "Delete it on the server only if no other run is using this folder.",
       recovery: "none",
     });
@@ -2163,7 +2168,8 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
       "The folder you write to, /to-partner, already holds 2 files, the " +
         "youngest 5 seconds old: a-hello-9.json and 1 more. Try again once " +
         "they are more than 1 minute old. One may be your partner's current " +
-        "file: one of you may use one folder and the other two, so check with " +
+        "file: you may use one folder while your partner uses two, or the " +
+        "reverse, so check with " +
         "them. Delete them on the server only if no other run is using this " +
         "folder.",
     );

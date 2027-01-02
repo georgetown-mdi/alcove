@@ -950,8 +950,8 @@ export function fileHandlingMismatchText(
         "Your partner's run does not handle the exchange files the way this " +
         "side does, so the exchange stopped before any of your data was sent.",
       step:
-        `Check with your partner: ${ONE_FOLDER_AGAINST_TWO}, or only one of ` +
-        "you may keep the files. Then run the exchange again.",
+        "Check with your partner: only one of you may be keeping the files, " +
+        `or ${ONE_FOLDER_AGAINST_TWO}. Then run the exchange again.`,
       sent: "unstated",
       recurs: false,
     };
