@@ -572,9 +572,8 @@ describe("runHistoryEntries renders each kept run", () => {
     const label = (run: ManagedExchangeLastRun) =>
       runHistoryEntries(record("inviter", { lastRun: run }))[0].failure;
     expect(label({ ...lastRun, singleColumnInput: true })).toBe(
-      "your input file was read as a single column; the file may use a " +
-        "different separator, so save it with this exchange's separator, or " +
-        'change "How your file separates fields" under the exchange\'s Local ' +
+      "your input file was read as a single column; the file may use " +
+        "another separator, which you can choose under the exchange's Local " +
         "settings",
     );
     expect(label(lastRun)).toBe(

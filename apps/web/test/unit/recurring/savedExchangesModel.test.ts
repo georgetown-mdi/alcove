@@ -395,9 +395,8 @@ describe("savedExchangeRow", () => {
     });
     expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
       "Last run stopped before connecting: your input file was read as a " +
-        `single column (${dateTimeLabel(new Date(at))}); the file may use a ` +
-        "different separator, so save it with this exchange's separator, or " +
-        'change "How your file separates fields" under the exchange\'s Local ' +
+        `single column (${dateTimeLabel(new Date(at))}); the file may use ` +
+        "another separator, which you can choose under the exchange's Local " +
         "settings",
     );
   });

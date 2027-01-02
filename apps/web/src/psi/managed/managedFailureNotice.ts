@@ -246,8 +246,7 @@ export const SINGLE_COLUMN_INPUT_CLAUSE =
 /** The step after {@link SINGLE_COLUMN_INPUT_CLAUSE} in a line of a list or the
  * run history. */
 export const SINGLE_COLUMN_INPUT_STEP =
-  "the file may use a different separator, so save it with this exchange's " +
-  'separator, or change "How your file separates fields" under the ' +
+  "the file may use another separator, which you can choose under the " +
   "exchange's Local settings";
 
 /** The input file read as one column, or short of an agreed linkage key. */
