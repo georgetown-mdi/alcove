@@ -791,7 +791,9 @@ export function toRetainedResult(parsed: {
   data: Array<Record<string, string | undefined>>;
 }): RetainedResult {
   const headers = parsed.meta.fields ?? [];
-  const rows = parsed.data.map((row) => headers.map((h) => row[h] ?? ""));
+  const rows = parsed.data.map((row) =>
+    headers.map((h) => readRowColumn(row, h) ?? ""),
+  );
   return { headers, rows };
 }
 

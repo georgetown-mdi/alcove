@@ -221,8 +221,7 @@ test("a read given no delimiter takes a comma, whatever the file separates on", 
 // The candidate set is the parser's own, driven here rather than transcribed
 // from its documentation: a file separated by one of these is read as its
 // columns under the detect choice, and a file separated by anything else falls
-// back to the comma (PapaParse's `UndetectableDelimiter`, the one fault code the
-// read treats as benign) and comes out as a single column.
+// back to the comma and comes out as a single column.
 const DETECTED = [",", "\t", "|", ";", "\u001e", "\u001f"];
 const NOT_DETECTED = [":", "^", " "];
 

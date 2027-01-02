@@ -58,11 +58,14 @@ describe("loadCSVFile multi-chunk parsing", () => {
       >,
     ) => {
       const userChunk = config.chunk;
-      return (realParse as unknown as (i: unknown, c: unknown) => void)(input, {
+      const parse = realParse as unknown as (i: unknown, c: unknown) => unknown;
+      // The read of the header's names alone has no chunks.
+      if (userChunk === undefined) return parse(input, config);
+      return parse(input, {
         ...config,
         chunk: (r: unknown, p: unknown) => {
           chunkCalls += 1;
-          userChunk?.(r, p);
+          userChunk(r, p);
         },
       });
     }) as unknown as typeof Papa.parse);
@@ -111,37 +114,35 @@ describe("loadCSVFile rejects a malformed header", () => {
   });
 
   test("rejects when a parsed field is not a string, rather than letting it crash a downstream consumer", async () => {
-    // The shape the bundled PapaParse worker produced: the header row and the first
-    // data row both land in meta.fields, so a field is an array, not a string. The
+    // The shape the bundled PapaParse worker produced: the first data row lands in
+    // the header row, so a field is an array, not a string. The
     // guard rejects loudly here; without it the non-string field flowed into
     // inferMetadata and was exposed as an opaque `e.toLowerCase is not a function`,
     // which the inviter saw only as "invitation generation failed: TypeError". Drive
-    // it directly by having Papa.parse hand back that malformed meta.
+    // it directly by having Papa.parse hand back that malformed header.
     // Hand loadCSVFile the malformed result through its own callbacks. Typed against
     // a minimal local shape and cast to Papa.parse, so the test does not have to
     // satisfy PapaParse's overloaded parse signature.
     type MinimalConfig = {
-      chunk?: (results: {
-        data: Array<unknown>;
-        errors: Array<unknown>;
-        meta: { fields: Array<unknown> };
-      }) => void;
+      chunk?: (
+        results: { data: Array<unknown>; errors: Array<unknown>; meta: object },
+        parser: { abort: () => void },
+      ) => void;
       complete?: () => void;
     };
     vi.spyOn(Papa, "parse").mockImplementation(((
       _file: unknown,
       config: MinimalConfig,
     ) => {
-      config.chunk?.({
-        data: [],
-        errors: [],
-        meta: { fields: ["first_name", ["Alice", "Smith"]] },
-      });
+      config.chunk?.(
+        { data: [["first_name", ["Alice", "Smith"]]], errors: [], meta: {} },
+        { abort: () => undefined },
+      );
       config.complete?.();
     }) as unknown as typeof Papa.parse);
 
     await expect(
-      loadCSVFile(new File(["x"], "data.csv", { type: "text/csv" })),
+      loadCSVFile(new File(["x\n"], "data.csv", { type: "text/csv" })),
     ).rejects.toThrow(/non-string column/);
   });
 });

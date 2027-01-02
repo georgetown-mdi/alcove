@@ -14,7 +14,8 @@ import {
   prepareForExchange,
   runExchange,
 } from "../src/exchange.ts";
-import { loadCSVFile } from "@alcove/csv/file";
+import { loadCSVFile, streamCSVRows } from "@alcove/csv/file";
+import { PackedCSVRows } from "@alcove/csv/packedRows";
 import {
   buildOutputTable,
   preparePayload,
@@ -1147,6 +1148,83 @@ describe("reconstructCommittedData round-trips a live PSI exchange", () => {
       ).toBe(true);
       expect(report.commitments.associationTable).toBe("verified");
       expect(report.outcome).toBe("incomplete");
+    }
+  });
+
+  test("a column keeps its values whatever its name is, from one file to the other and to the check", async () => {
+    const names = ["first_name", "__proto__", "__parsed_extra"];
+    const file = (people: Array<string>, mark: string): string =>
+      [names, ...people.map((name) => [name, `${mark}-${name}`, `${name}!`])]
+        .map((cells) => cells.join(",") + "\n")
+        .join("");
+    const prepareFile = async (identity: string, text: string) => {
+      const rows = new PackedCSVRows();
+      await streamCSVRows(Readable.from([text]), (chunk, columns) =>
+        rows.append(chunk, columns),
+      );
+      const spec = prepareForExchange(
+        {
+          linkageTerms: {
+            ...liveTerms,
+            identity,
+            output: { expectsOutput: true, shareWithPartner: true },
+          },
+          metadata: [
+            {
+              name: "first_name",
+              type: "first_name",
+              role: "linkage",
+              isPayload: false,
+            },
+            ...names.slice(1).map((name) => ({
+              name,
+              type: "other" as const,
+              role: "payload" as const,
+              isPayload: true,
+            })),
+          ],
+        },
+        identity,
+        rows,
+        names,
+      );
+      return { spec, text };
+    };
+    const ours = await prepareFile("Init", file(["Carol", "Alice"], "ours"));
+    const theirs = await prepareFile("Resp", file(["Bob", "Carol"], "theirs"));
+    const [conn0, conn1] = createMessagePipe();
+    const [initiator, responder] = await Promise.all([
+      runExchange(conn0, "initiator", ours.spec, { psiLibrary }),
+      runExchange(conn1, "responder", theirs.spec, { psiLibrary }),
+    ]);
+
+    for (const [{ spec, text }, result, received] of [
+      [ours, initiator, "theirs-Carol"],
+      [theirs, responder, "ours-Carol"],
+    ] as const) {
+      const output = await writeAndReadBack(
+        buildOutputTable(
+          result.associationTable!,
+          spec.rawRows,
+          spec.metadata,
+          result.partnerPayload,
+        ),
+      );
+      expect(output.rows.map((row) => row.slice(2))).toEqual([
+        [received, "Carol!"],
+      ]);
+      const { record, keys } = result.audit!;
+      const { data } = reconstructCommittedData({
+        record,
+        inputRows: (await loadCSVFile(Readable.from([text]))).data,
+        result: output,
+      });
+      const report = await verifyExchangeRecord(record, keys, { data });
+      expect(report.commitments).toEqual({
+        associationTable: "verified",
+        localPayloadSent: "verified",
+        partnerPayloadReceived: "verified",
+      });
     }
   });
 });

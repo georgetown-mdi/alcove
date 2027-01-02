@@ -813,4 +813,13 @@ describe("toRetainedResult", () => {
       ["P2", "0", ""],
     ]);
   });
+
+  test("reads a missing cell as empty whatever its column is named", () => {
+    const headers = ["pid", "__proto__", "toString"];
+    const result = toRetainedResult({
+      meta: { fields: headers },
+      data: [{ pid: "P0" }],
+    });
+    expect(result.rows).toEqual([["P0", "", ""]]);
+  });
 });

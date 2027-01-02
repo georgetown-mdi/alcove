@@ -7,7 +7,11 @@ import {
   DEFAULT_CSV_DELIMITER,
   separatorInSingleColumn,
 } from "./csvDelimiter.ts";
-import { decodedCSVTextSource } from "./internal/csvTextSource.ts";
+import {
+  decodedCSVTextSource,
+  withoutCRMarks,
+} from "./internal/csvTextSource.ts";
+import type { CSVRowEnd } from "./internal/csvTextSource.ts";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { stripNameControlChars } from "@alcove/untrusted-text/nameControls";
 
@@ -55,15 +59,6 @@ export class CsvRowParseError extends UsageError {
     this.name = "CsvRowParseError";
   }
 }
-
-/**
- * The PapaParse error codes that are not a row-level fault, as an allowlist, so
- * a code a later PapaParse adds fails closed. `UndetectableDelimiter` is emitted
- * for a single-column CSV and an empty input, and changes no row.
- */
-const BENIGN_CSV_PARSE_ERROR_CODES: ReadonlySet<string> = new Set([
-  "UndetectableDelimiter",
-]);
 
 /**
  * The refusal for one row-level parse fault. `error.row` is PapaParse's 0-based
@@ -205,39 +200,65 @@ export function guardStreamLineByteCeiling(
   return () => source.removeListener?.("data", onData);
 }
 
+/** A CSV source opened for one PapaParse read. */
+interface OpenCSV {
+  input: LocalFile;
+  rowEnd: CSVRowEnd;
+  delimiter: string;
+  /** Whether the text read so far holds marks {@link withoutCRMarks} removes. */
+  hasCRMarks: () => boolean;
+  /** Detaches the ceiling guard, stops the decoded read, and destroys a Node
+   * source, which PapaParse's teardown does not close. */
+  release: () => void;
+}
+
 /**
  * Open `file` for one PapaParse read: attach the line-ceiling guard and decode
- * its bytes as UTF-8 ({@link decodedCSVTextSource}). `release` detaches the
- * guard, stops the decoded read, and destroys a Node source, which PapaParse's
- * teardown does not close.
+ * its bytes as UTF-8 ({@link decodedCSVTextSource}). One of `onOpen` and
+ * `onError` is called, `onOpen` once the file's row end and delimiter are known.
+ * The source is listened to before this returns.
  */
 function openCSVSource(
   file: LocalFile,
   byteCeiling: number,
-): {
-  input: LocalFile;
-  text: ReturnType<typeof decodedCSVTextSource>;
-  release: () => void;
-} {
+  delimiter: string | undefined,
+  onOpen: (csv: OpenCSV) => void,
+  onError: (error: unknown) => void,
+): void {
   const source = file as StreamSource;
+  const text = decodedCSVTextSource(
+    file,
+    delimiter === CSV_DELIMITER_DETECT
+      ? DETECTED_CSV_DELIMITERS.join("")
+      : (delimiter ?? DEFAULT_CSV_DELIMITER),
+  );
   const detachGuard = guardStreamLineByteCeiling(source, byteCeiling);
-  const text = decodedCSVTextSource(file);
-  return {
-    // PapaParse picks its stream reader by the source's shape, not its type.
-    input: text === undefined ? file : (text as unknown as LocalFile),
-    text,
-    release: () => {
-      detachGuard();
-      text?.release();
-      source.destroy?.();
-    },
+  const release = (): void => {
+    detachGuard();
+    text.release();
+    source.destroy?.();
   };
+  const onEarlyError = (error: unknown): void => {
+    release();
+    onError(error);
+  };
+  text.on("error", onEarlyError);
+  text.open((rowEnd, leading) => {
+    text.removeListener("error", onEarlyError);
+    onOpen({
+      // PapaParse picks its stream reader by the source's shape, not its type.
+      input: text as unknown as LocalFile,
+      rowEnd,
+      delimiter: papaParseDelimiter(delimiter, rowEnd, leading),
+      hasCRMarks: () => text.hasCRMarks,
+      release,
+    });
+  });
 }
 
 /**
  * A parsed CSV row keyed by column name. A present column is a `string` and a
- * missing one `undefined`: {@link normalizeCSVRow} drops PapaParse's
- * non-string `__parsed_extra`, and a short row omits its trailing columns.
+ * missing one `undefined`: a short row omits its trailing columns.
  */
 export type CSVRow = Record<string, string | undefined>;
 
@@ -261,50 +282,54 @@ export function readRowColumn(row: CSVRow, column: string): string | undefined {
   return Object.hasOwn(row, column) ? row[column] : undefined;
 }
 
+/** The delimiters {@link CSV_DELIMITER_DETECT} chooses from, PapaParse's own. */
+const DETECTED_CSV_DELIMITERS = [
+  ",",
+  "\t",
+  "|",
+  ";",
+  Papa.RECORD_SEP,
+  Papa.UNIT_SEP,
+];
+
 /**
- * Normalize a raw PapaParse row to a {@link CSVRow}, dropping any non-string
- * cell (`__parsed_extra`). An all-string row is returned by reference. The
- * fault gate refuses an over-long row upstream; this keeps the type sound.
+ * Set one column of a {@link CSVRow} by name, as an own property whatever the
+ * name is: a plain assignment to `__proto__` keeps no value. Every by-name row
+ * write goes through here.
  */
-function normalizeCSVRow(row: unknown): CSVRow {
-  const source = row as Record<string, unknown>;
-  const keys = Object.keys(source);
-  if (keys.every((key) => typeof source[key] === "string"))
-    return source as CSVRow;
-  const cleaned: CSVRow = {};
-  for (const key of keys) {
-    const value = source[key];
-    if (typeof value === "string") cleaned[key] = value;
-  }
-  return cleaned;
+export function setRowColumn(row: CSVRow, column: string, cell: string): void {
+  if (column === "__proto__")
+    Object.defineProperty(row, column, {
+      value: cell,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  else row[column] = cell;
 }
 
 /**
- * The PapaParse configuration every CSV read shares, so {@link loadCSVFile} and
- * {@link streamCSVRows} parse identically.
- *
- * Inline, never `worker: true`: PapaParse's own worker broke the header parse
- * in the production web bundle once, and no test drives it in that bundle. The
- * non-string header check in {@link runSharedCSVParse} is the safety check.
- */
-const SHARED_CSV_PARSE_CONFIG = {
-  worker: false,
-  header: true,
-  skipEmptyLines: true,
-} as const;
-
-/** The line breaks PapaParse reads rows by. */
-type CSVNewline = Papa.ParseConfig["newline"];
-
-/**
  * The `delimiter` handed to PapaParse: {@link DEFAULT_CSV_DELIMITER} when none
- * was chosen, and `""` (PapaParse's detect value) only for
- * {@link CSV_DELIMITER_DETECT}. A named character is used alone, so a read
+ * was chosen, and for {@link CSV_DELIMITER_DETECT} the one PapaParse finds in
+ * `leading`, the start of the file. A named character is used alone, so a read
  * never disagrees with the write.
  */
-function papaParseDelimiter(delimiter: string | undefined): string {
-  if (delimiter === CSV_DELIMITER_DETECT) return "";
-  return delimiter ?? DEFAULT_CSV_DELIMITER;
+function papaParseDelimiter(
+  delimiter: string | undefined,
+  rowEnd: CSVRowEnd,
+  leading: string,
+): string {
+  if (delimiter !== CSV_DELIMITER_DETECT)
+    return delimiter ?? DEFAULT_CSV_DELIMITER;
+  // Read by LF, a blank CRLF line is one PapaParse skips only without its CR.
+  const text = rowEnd === "\n" ? leading.replaceAll("\r\n", "\n") : leading;
+  return Papa.parse(text, {
+    delimiter: "",
+    delimitersToGuess: DETECTED_CSV_DELIMITERS,
+    newline: rowEnd,
+    preview: 1,
+    skipEmptyLines: true,
+  }).meta.delimiter;
 }
 
 /**
@@ -326,69 +351,160 @@ function sanitizingHeaderTransform(
 }
 
 /**
- * Drive a PapaParse read of `file` under {@link SHARED_CSV_PARSE_CONFIG} and the
- * single-line byte ceiling, handing each chunk's normalized rows to
- * `consumeChunk`. The one runner behind {@link loadCSVFile} and
- * {@link streamCSVRows}. The ceiling is enforced by
- * {@link guardStreamLineByteCeiling} on a Node stream and by
- * {@link assertLeadingLineWithinByteCeiling} on a browser `File`.
+ * The names the first row that is not blank gives the columns. PapaParse applies
+ * {@link sanitizingHeaderTransform} and numbers a repeated name.
+ */
+function columnNames(
+  header: Array<string>,
+  strippedPositions: Array<number>,
+): Array<string> {
+  const { meta } = Papa.parse(Papa.unparse([header], { quotes: true }), {
+    header: true,
+    delimiter: DEFAULT_CSV_DELIMITER,
+    newline: "\n",
+    transformHeader: sanitizingHeaderTransform(strippedPositions),
+  });
+  return meta.fields ?? [];
+}
+
+/** Reject a header with a cell that is not text: the parse malfunctioned. */
+function assertHeaderIsText(header: ReadonlyArray<unknown>): void {
+  if (header.some((name) => typeof name !== "string"))
+    throw new InternalConsistencyError(
+      "CSV header parsed to a non-string column; the file could not be " +
+        "read correctly",
+    );
+}
+
+/** One chunk of a CSV read. */
+interface CSVChunk {
+  rows: Array<CSVRow>;
+  /** The header's columns, empty until the header is read. */
+  columns: Array<string>;
+  /** The first row-level fault of the chunk. */
+  fault: Papa.ParseError | undefined;
+  /** End the read after this chunk. */
+  stop: () => void;
+}
+
+/** Turns the cells PapaParse reads into rows keyed by column name. */
+class CSVRowReader {
+  columns: Array<string> = [];
+  readonly sanitizedColumnPositions: Array<number> = [];
+  private readonly csv: OpenCSV;
+  private dataRows = 0;
+
+  constructor(csv: OpenCSV) {
+    this.csv = csv;
+  }
+
+  read(parsed: ReadonlyArray<Array<string>>): Pick<CSVChunk, "rows" | "fault"> {
+    const rows: Array<CSVRow> = [];
+    let fault: Papa.ParseError | undefined;
+    for (const cells of parsed) {
+      if (this.columns.length === 0) assertHeaderIsText(cells);
+      this.restoreCells(cells);
+      if (cells.length === 1 && cells[0] === "") continue;
+      if (this.columns.length === 0) {
+        this.columns = columnNames(cells, this.sanitizedColumnPositions);
+        continue;
+      }
+      if (cells.length !== this.columns.length)
+        fault ??= fieldCountFault(
+          this.columns.length,
+          cells.length,
+          this.dataRows,
+        );
+      this.dataRows += 1;
+      const row: CSVRow = {};
+      const held = Math.min(cells.length, this.columns.length);
+      for (let at = 0; at < held; at++)
+        setRowColumn(row, this.columns[at], cells[at]);
+      rows.push(row);
+    }
+    return { rows, fault };
+  }
+
+  /** Give `cells` the text the file holds: PapaParse reads a CRLF file by LF,
+   * which leaves a CR at the end of each row. */
+  private restoreCells(cells: Array<string>): void {
+    const last = cells.length - 1;
+    if (this.csv.rowEnd === "\n" && cells[last].endsWith("\r"))
+      cells[last] = cells[last].slice(0, -1);
+    if (!this.csv.hasCRMarks()) return;
+    for (let at = 0; at <= last; at++) cells[at] = withoutCRMarks(cells[at]);
+  }
+}
+
+/** PapaParse's own fault for a row whose cells the header does not match,
+ * which it raises only where it keys the rows itself. */
+function fieldCountFault(
+  expected: number,
+  parsed: number,
+  row: number,
+): Papa.ParseError {
+  const many = parsed > expected;
+  return {
+    type: "FieldMismatch",
+    code: many ? "TooManyFields" : "TooFewFields",
+    message:
+      `Too ${many ? "many" : "few"} fields: expected ${expected} fields ` +
+      `but parsed ${parsed}`,
+    row,
+  };
+}
+
+/**
+ * Drive a PapaParse read of `csv`, handing each chunk's rows to `onChunk`, and
+ * release it. The one runner behind every read here, so they parse identically.
+ * What `onChunk` throws ends the read and rejects it.
  *
- * `newline` omitted leaves PapaParse to guess it from the first chunk.
+ * Inline, never `worker: true`: PapaParse's own worker broke the header parse
+ * in the production web bundle once, and no test drives it in that bundle.
+ * {@link assertHeaderIsText} is the safety check.
+ *
+ * {@link CSVRowReader} keys the rows, not PapaParse, which would take a blank
+ * line that ends in CRLF for a row, or for the header, and which keeps a list
+ * of its own under the name `__parsed_extra`.
  *
  * Rows are read in the `chunk` callback: `complete` sees only the final chunk
  * or nothing. Of `meta`, only `fields` and `sanitizedColumnPositions` are
  * whole-file; the rest is the final chunk's.
  */
-async function runSharedCSVParse(
-  file: LocalFile,
-  byteCeiling: number,
-  delimiter: string | undefined,
-  consumeChunk: (
-    rows: Array<CSVRow>,
-    errors: Array<Papa.ParseError>,
-    meta: Papa.ParseMeta,
-  ) => void,
-  newline?: CSVNewline,
+function parseOpenCSV(
+  csv: OpenCSV,
+  onChunk: (chunk: CSVChunk) => void,
 ): Promise<CSVParseMeta> {
-  await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
     let meta: Papa.ParseMeta | undefined;
-    let faulted = false;
-    const sanitizedColumnPositions: Array<number> = [];
+    let failed = false;
+    const reader = new CSVRowReader(csv);
 
-    const { input, release } = openCSVSource(file, byteCeiling);
-
-    Papa.parse(input, {
-      ...SHARED_CSV_PARSE_CONFIG,
-      delimiter: papaParseDelimiter(delimiter),
-      newline,
-      transformHeader: sanitizingHeaderTransform(sanitizedColumnPositions),
+    Papa.parse<Array<string>>(csv.input, {
+      worker: false,
+      delimiter: csv.delimiter,
+      newline: csv.rowEnd,
       chunk: (results, parser) => {
-        // Refuse the whole read on the first row-level fault, before the chunk
-        // reaches the consumer: PapaParse parses on past a fault with values
-        // dropped or shifted.
-        const fault = results.errors.find(
-          (error) => !BENIGN_CSV_PARSE_ERROR_CODES.has(error.code),
-        );
-        if (fault !== undefined) {
-          faulted = true;
-          parser.abort();
-          release();
-          reject(rowParseFaultError(fault, results.meta.fields ?? []));
-          return;
-        }
-        // A loop, not a spread-push, which can overflow the stack on a large
-        // chunk.
-        const rows: Array<CSVRow> = [];
-        for (const row of results.data) rows.push(normalizeCSVRow(row));
-        consumeChunk(rows, results.errors, results.meta);
-        // Each chunk's meta includes the header fields; keep the latest.
         meta = results.meta;
+        try {
+          const { rows, fault } = reader.read(results.data);
+          onChunk({
+            rows,
+            columns: reader.columns,
+            fault: results.errors[0] ?? fault,
+            stop: () => parser.abort(),
+          });
+        } catch (error) {
+          failed = true;
+          parser.abort();
+          csv.release();
+          reject(error as Error);
+        }
       },
       complete: () => {
-        release();
-        // The abort above already settled the promise, possibly before any chunk.
-        if (faulted) return;
+        csv.release();
+        // The abort above already settled the promise.
+        if (failed) return;
         // PapaParse yields at least one chunk for any input, even an empty file.
         if (meta === undefined) {
           reject(
@@ -398,25 +514,52 @@ async function runSharedCSVParse(
           );
           return;
         }
-        // A non-string header field means the parse malfunctioned.
-        if (meta.fields?.some((field) => typeof field !== "string")) {
-          reject(
-            new InternalConsistencyError(
-              "CSV header parsed to a non-string column; the file could not be " +
-                "read correctly",
-            ),
-          );
-          return;
-        }
-        resolve(Object.assign(meta, { sanitizedColumnPositions }));
+        resolve(
+          Object.assign(meta, {
+            fields: reader.columns,
+            sanitizedColumnPositions: reader.sanitizedColumnPositions,
+          }),
+        );
       },
       error: (error) => {
         // A ceiling trip arrives here as a read error.
-        release();
+        csv.release();
         reject(error);
       },
     });
   });
+}
+
+/** Open `file` and drive {@link parseOpenCSV} over it. */
+function parseCSVSource(
+  file: LocalFile,
+  byteCeiling: number,
+  delimiter: string | undefined,
+  onChunk: (chunk: CSVChunk) => void,
+): Promise<CSVParseMeta> {
+  return new Promise((resolve, reject) => {
+    openCSVSource(
+      file,
+      byteCeiling,
+      delimiter,
+      (csv) => void parseOpenCSV(csv, onChunk).then(resolve, reject),
+      reject,
+    );
+  });
+}
+
+/**
+ * Hand a chunk's rows to `consumeChunk`, or refuse the whole read on its first
+ * row-level fault: PapaParse parses on past a fault with values dropped or
+ * shifted.
+ */
+function refusingFaults(
+  consumeChunk: (rows: Array<CSVRow>, columns: Array<string>) => void,
+): (chunk: CSVChunk) => void {
+  return ({ rows, columns, fault }) => {
+    if (fault !== undefined) throw rowParseFaultError(fault, columns);
+    consumeChunk(rows, columns);
+  };
 }
 
 /**
@@ -446,7 +589,7 @@ export const MAX_CSV_FILE_BYTES = 200 * 1024 ** 2;
 /**
  * Parse a CSV file to its complete row set, accumulated across every chunk.
  * Rejects on a read error, a ceiling trip, or a row-level fault
- * ({@link CsvRowParseError}), so the resolved `errors` are benign codes only.
+ * ({@link CsvRowParseError}), so the resolved `errors` are empty.
  * The streaming counterpart that retains nothing is {@link streamCSVRows}.
  *
  * `delimiter` defaults to a comma; {@link CSV_DELIMITER_DETECT} detects one.
@@ -456,34 +599,24 @@ export async function loadCSVFile(
   file: LocalFile,
   byteCeiling: number = CSV_LINE_BYTE_CEILING,
   delimiter?: string,
-): Promise<WholeCSV> {
-  return readWholeCSV(file, byteCeiling, delimiter);
-}
-
-type WholeCSV = Omit<Papa.ParseResult<CSVRow>, "meta"> & {
-  meta: CSVParseMeta;
-};
-
-/** {@link loadCSVFile}, under a `newline` another pass has read the file by. */
-async function readWholeCSV(
-  file: LocalFile,
-  byteCeiling: number,
-  delimiter: string | undefined,
-  newline?: CSVNewline,
-): Promise<WholeCSV> {
+): Promise<
+  Omit<Papa.ParseResult<CSVRow>, "meta"> & {
+    meta: CSVParseMeta;
+  }
+> {
+  await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   const data: Array<CSVRow> = [];
-  const errors: Array<Papa.ParseError> = [];
-  const meta = await runSharedCSVParse(
+  const meta = await parseCSVSource(
     file,
     byteCeiling,
     delimiter,
-    (rows, chunkErrors) => {
+    refusingFaults((rows) => {
+      // A loop, not a spread-push, which can overflow the stack on a large
+      // chunk.
       for (const row of rows) data.push(row);
-      for (const error of chunkErrors) errors.push(error);
-    },
-    newline,
+    }),
   );
-  return { data, errors, meta };
+  return { data, errors: [], meta };
 }
 
 /**
@@ -502,11 +635,12 @@ export async function streamCSVRows(
   columns: Array<string>;
   sanitizedColumnPositions: Array<number>;
 }> {
-  const meta = await runSharedCSVParse(
+  await assertLeadingLineWithinByteCeiling(file, byteCeiling);
+  const meta = await parseCSVSource(
     file,
     byteCeiling,
     delimiter,
-    (rows, _errors, chunkMeta) => consumeChunk(rows, chunkMeta.fields ?? []),
+    refusingFaults(consumeChunk),
   );
   return {
     columns: meta.fields ?? [],
@@ -537,62 +671,55 @@ export function firstRowsOf(
 
 /**
  * The text of a CSV up to the end of its `rowCount`th row, the header counted
- * and blank lines not, or all of it where it has fewer rows, with the delimiter
- * and newline it reads under. The source is read no further.
+ * and blank lines not, or all of it where it has fewer rows, opened to be read
+ * as the file is. The source is read no further.
  */
 async function readCSVHead(
   file: LocalFile,
   rowCount: number,
   delimiter: string | undefined,
   byteCeiling: number,
-): Promise<{
-  head: string;
-  delimiter: string | undefined;
-  newline: CSVNewline | undefined;
-}> {
+): Promise<OpenCSV> {
   await assertLeadingLineWithinByteCeiling(file, byteCeiling);
   return new Promise((resolve, reject) => {
-    const { input, text, release } = openCSVSource(file, byteCeiling);
-    if (text === undefined) {
-      reject(
-        new InternalConsistencyError("CSV source is not a stream or a File"),
+    const read = (csv: OpenCSV): void => {
+      const chunks: Array<string> = [];
+      let rows = 0;
+      let headEnd: number | undefined;
+      // Registered before PapaParse's listener, so a row's text is held by the
+      // time the row is stepped.
+      (csv.input as StreamSource).on?.("data", (chunk) =>
+        chunks.push(chunk as string),
       );
-      return;
-    }
-    const chunks: Array<string> = [];
-    let rows = 0;
-    let headEnd: number | undefined;
-    let readDelimiter = delimiter;
-    let readNewline: CSVNewline | undefined;
-    // Registered before PapaParse's listener, so a row's text is held by the
-    // time the row is stepped.
-    text.on("data", (chunk) => chunks.push(chunk as string));
 
-    Papa.parse<unknown>(input, {
-      worker: false,
-      skipEmptyLines: true,
-      delimiter: papaParseDelimiter(delimiter),
-      step: (results, parser) => {
-        readDelimiter = results.meta.delimiter;
-        readNewline = results.meta.linebreak as CSVNewline;
-        rows += 1;
-        if (rows < rowCount) return;
-        headEnd = results.meta.cursor;
-        parser.abort();
-      },
-      complete: () => {
-        release();
-        resolve({
-          head: chunks.join("").slice(0, headEnd),
-          delimiter: readDelimiter,
-          newline: readNewline,
-        });
-      },
-      error: (error) => {
-        release();
-        reject(error);
-      },
-    });
+      Papa.parse<Array<string>>(csv.input, {
+        worker: false,
+        skipEmptyLines: true,
+        delimiter: csv.delimiter,
+        newline: csv.rowEnd,
+        step: ({ data, meta }, parser) => {
+          // A blank line that ends in CRLF.
+          if (csv.rowEnd === "\n" && data.length === 1 && data[0] === "\r")
+            return;
+          rows += 1;
+          if (rows < rowCount) return;
+          headEnd = meta.cursor;
+          parser.abort();
+        },
+        complete: () => {
+          csv.release();
+          resolve({
+            ...csv,
+            input: chunks.join("").slice(0, headEnd) as unknown as LocalFile,
+          });
+        },
+        error: (error) => {
+          csv.release();
+          reject(error);
+        },
+      });
+    };
+    openCSVSource(file, byteCeiling, delimiter, read, reject);
   });
 }
 
@@ -610,14 +737,15 @@ export async function loadCSVFirstRows(
   // The text is cut after the last row wanted and parsed on its own:
   // PapaParse's `preview` counts blank lines, and a chunk's faults cover rows
   // past the limit.
-  const read = await readCSVHead(file, rowLimit + 1, delimiter, byteCeiling);
-  const { data, meta } = await readWholeCSV(
-    read.head as unknown as LocalFile,
-    byteCeiling,
-    read.delimiter,
-    read.newline,
+  const head = await readCSVHead(file, rowLimit + 1, delimiter, byteCeiling);
+  const data: Array<CSVRow> = [];
+  const { fields } = await parseOpenCSV(
+    head,
+    refusingFaults((rows) => {
+      for (const row of rows) data.push(row);
+    }),
   );
-  return firstRowsOf(meta.fields ?? [], data, rowLimit);
+  return firstRowsOf(fields ?? [], data, rowLimit);
 }
 
 /**
@@ -660,78 +788,45 @@ type CSVColumnSample = {
   sample: Array<string>;
 };
 
-function readCSVColumnSample(
+async function readCSVColumnSample(
   file: LocalFile,
   selectColumn: (columns: Array<string>) => string | undefined,
   sampleLimit: number,
   byteCeiling: number,
   delimiter: string | undefined,
 ): Promise<CSVColumnSample> {
-  return new Promise((resolve, reject) => {
-    let columns: Array<string> | undefined;
-    let target: string | undefined;
-    const sanitizedColumnPositions: Array<number> = [];
-    const sample: Array<string> = [];
-
-    const { input, release } = openCSVSource(file, byteCeiling);
-
-    Papa.parse(input, {
-      // Inline, never a Web Worker: see SHARED_CSV_PARSE_CONFIG.
-      worker: false,
-      header: true,
-      skipEmptyLines: true,
-      delimiter: papaParseDelimiter(delimiter),
-      // The shared runner's header transform, so authored names match the
-      // exchange's own read.
-      transformHeader: sanitizingHeaderTransform(sanitizedColumnPositions),
-      chunk: (results, parser) => {
+  let target: string | undefined;
+  const sample: Array<string> = [];
+  const meta = await parseCSVSource(
+    file,
+    byteCeiling,
+    delimiter,
+    ({ rows, columns, stop }) => {
+      if (target === undefined) {
+        // Wait for a non-empty header: a long one spans several chunks.
+        if (columns.length === 0) return;
+        target = selectColumn(columns);
         if (target === undefined) {
-          // Wait for a non-empty header: a long one spans several chunks.
-          columns = results.meta.fields ?? [];
-          if (columns.length === 0) return;
-          target = selectColumn(columns);
-          if (target === undefined) {
-            // Nothing to sample.
-            parser.abort();
-            return;
-          }
-        }
-        // Narrows the outer `let` for TypeScript.
-        if (target === undefined) return;
-        for (const row of results.data as Array<Record<string, unknown>>) {
-          const value = readRowColumn(row as CSVRow, target);
-          if (typeof value === "string" && value.trim() !== "") {
-            sample.push(value);
-            if (sample.length >= sampleLimit) {
-              parser.abort();
-              return;
-            }
-          }
-        }
-      },
-      complete: () => {
-        release();
-        // PapaParse yields at least one chunk for any input.
-        if (columns === undefined) {
-          reject(
-            new InternalConsistencyError(
-              "CSV parse completed without producing a chunk",
-            ),
-          );
+          // Nothing to sample.
+          stop();
           return;
         }
-        resolve({
-          columns,
-          sanitizedColumnPositions,
-          sampledColumn: target,
-          sample,
-        });
-      },
-      error: (error) => {
-        // A ceiling trip arrives here as a read error.
-        release();
-        reject(error);
-      },
-    });
-  });
+      }
+      for (const row of rows) {
+        const value = readRowColumn(row, target);
+        if (value === undefined || value.trim() === "") continue;
+        sample.push(value);
+        if (sample.length >= sampleLimit) {
+          stop();
+          return;
+        }
+      }
+    },
+  );
+  return {
+    columns: meta.fields ?? [],
+    sanitizedColumnPositions: meta.sanitizedColumnPositions,
+    sampledColumn: target,
+    sample,
+  };
 }

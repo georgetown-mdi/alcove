@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "vitest";
 
-import { loadCSVFile } from "@alcove/csv/file";
+import { loadCSVFile, readRowColumn } from "@alcove/csv/file";
 
 import {
   CSV_WORKER_FILE_BYTE_THRESHOLD,
@@ -37,6 +37,20 @@ describe("CSV worker parse (real Vite-native worker)", () => {
       { id: "0", value: "alpha" },
       { id: "1", value: "beta" },
       { id: "2", value: "gamma" },
+    ]);
+  });
+
+  test("a column keeps its values through the worker whatever its name is", async () => {
+    const names = ["id", "__proto__", "__parsed_extra"];
+    const { meta, data } = await loadCSVFileOffMainThread(
+      new File([`${names.join(",")}\n0,alpha,beta\n`], "data.csv"),
+      { spawnWorker: defaultSpawnCSVParseWorker },
+    );
+    expect(meta.fields).toEqual(names);
+    expect(names.map((name) => readRowColumn(data[0], name))).toEqual([
+      "0",
+      "alpha",
+      "beta",
     ]);
   });
 
