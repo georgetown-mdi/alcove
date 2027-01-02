@@ -26,6 +26,7 @@ import { unitDirective } from "./lib/unitService.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const BROKER = resolve(here, "..", "infra/broker");
 const TEMPLATE = join(BROKER, "nginx.conf.tmpl");
+const RELAY_TEMPLATE = resolve(here, "..", "infra/relay/front.conf.tmpl");
 const TMPFILES_SOURCE = resolve(here, "..", "infra/tmpfiles.d");
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 
@@ -37,7 +38,6 @@ const RELAY_ACME_TLS_PORT = /^ACME_TLS_PORT=(\d+)$/m.exec(
 // With the error log at crit, these are what tell one broker failure from
 // another, so the access log must write each of them.
 const UPSTREAM_LOG_VARIABLES = [
-  "request_length",
   "upstream_status",
   "upstream_connect_time",
   "upstream_response_time",
@@ -60,10 +60,26 @@ const ALLOWED_LOG_VARIABLES = [
   "http_upgrade",
   "bytes_sent",
   "request_time",
+  "request_length",
   ...UPSTREAM_LOG_VARIABLES,
 ];
 
-/** Directives of an nginx configuration, each with the blocks enclosing it. */
+// The variables whose value nginx or the connection sets, and no request text.
+const UNQUOTED_LOG_VARIABLES = [
+  "time_iso8601",
+  "remote_addr",
+  "proxy_protocol_addr",
+  "status",
+  "bytes_sent",
+  "request_time",
+  "request_length",
+  ...UPSTREAM_LOG_VARIABLES,
+];
+
+/**
+ * Directives of an nginx configuration, each with the blocks enclosing it and
+ * the number of the innermost one, which tells two servers apart.
+ */
 const directives = (text) => {
   const tokens = [];
   const pattern = /#[^\n]*|'([^']*)'|"([^"]*)"|([{};])|([^\s{};'"#]+)/g;
@@ -74,18 +90,24 @@ const directives = (text) => {
   }
   const found = [];
   const stack = [];
+  let blocks = 0;
   let words = [];
   for (const token of tokens) {
     if (token.word !== undefined) {
       words.push(token.word);
     } else if (token.punct === "{") {
-      stack.push(words[0]);
+      stack.push({ name: words[0], number: ++blocks });
       words = [];
     } else if (token.punct === "}") {
       stack.pop();
       words = [];
     } else {
-      found.push({ name: words[0], args: words.slice(1), context: [...stack] });
+      found.push({
+        name: words[0],
+        args: words.slice(1),
+        context: stack.map(({ name }) => name),
+        block: stack.at(-1)?.number,
+      });
       words = [];
     }
   }
@@ -93,19 +115,39 @@ const directives = (text) => {
 };
 
 const template = () => directives(readFileSync(TEMPLATE, "utf8"));
+const relayTemplate = () => directives(readFileSync(RELAY_TEMPLATE, "utf8"));
 
-/** Variables each log_format writes, in both the `$name` and `${name}` forms. */
+/** The variables of a log format's text, in both the `$name` and `${name}` forms. */
+const variablesIn = (text) =>
+  [...text.matchAll(/\$(?:\{(\w+)\}|(\w+))/g)].map(
+    (match) => match[1] ?? match[2],
+  );
+
+/** Variables each log_format writes. */
 const logFormatVariables = (parsed) =>
   parsed
     .filter(({ name }) => name === "log_format")
-    .map(({ args }) =>
-      [
-        ...args
-          .slice(1)
-          .join("")
-          .matchAll(/\$(?:\{(\w+)\}|(\w+))/g),
-      ].map((match) => match[1] ?? match[2]),
-    );
+    .map(({ args }) => variablesIn(args.slice(1).join("")));
+
+/**
+ * The variables that can hold request text and that a log_format writes where
+ * nginx's escaping does not delimit them: outside double quotes, or anywhere
+ * in a format that turns the escaping off.
+ */
+const undelimitedLogVariables = (parsed) =>
+  parsed
+    .filter(({ name }) => name === "log_format")
+    .flatMap(({ args }) => {
+      const text = args.slice(1).join("");
+      const exposed = args.includes("escape=none")
+        ? text
+        : text
+            .split('"')
+            .filter((_, index) => index % 2 === 0)
+            .join(" ");
+      return variablesIn(exposed);
+    })
+    .filter((variable) => !UNQUOTED_LOG_VARIABLES.includes(variable));
 
 describe("nginx.conf.tmpl logging", () => {
   it("logs only the documented fields, so no line contains the query string", () => {
@@ -153,6 +195,25 @@ describe("nginx.conf.tmpl logging", () => {
     const found = logFormatVariables(directives(`http { ${text} }`)).flat();
     expect(found).toContain(variable);
     expect(ALLOWED_LOG_VARIABLES).not.toContain(variable);
+  });
+
+  it.each([
+    ["the broker's front", template],
+    ["the relay front", relayTemplate],
+  ])("writes request text only inside quotes in %s", (_, parsed) => {
+    expect(undelimitedLogVariables(parsed())).toEqual([]);
+  });
+
+  it.each([
+    ["log_format f 'upgrade=$http_upgrade bytes=$bytes_sent';", "http_upgrade"],
+    ["log_format f '\"$uri\" upgrade=${http_upgrade}';", "http_upgrade"],
+    ["log_format f '$status ' '$request_method \"$uri\"';", "request_method"],
+    ["log_format f '$ssl_preread_server_name';", "ssl_preread_server_name"],
+    ["log_format f escape=none '\"$http_upgrade\"';", "http_upgrade"],
+  ])("finds the request text outside quotes in %s", (text, variable) => {
+    expect(undelimitedLogVariables(directives(`http { ${text} }`))).toEqual([
+      variable,
+    ]);
   });
 
   it("names one of its own formats on every access log, at the http level too", () => {
@@ -217,6 +278,15 @@ describe("nginx.conf.tmpl logging", () => {
 });
 
 describe("nginx.conf.tmpl connection bounds", () => {
+  it("refuses a request body over 1 KiB, in the http server", () => {
+    const limits = template().filter(
+      ({ name }) => name === "client_max_body_size",
+    );
+    expect(limits.map(({ args, context }) => [context, args])).toEqual([
+      [["http", "server"], ["1k"]],
+    ]);
+  });
+
   it("holds 32 connections from each direct client address, counted as each opens, and exempts the relay front's 127.0.0.1", () => {
     const parsed = template();
     const zones = parsed.filter(({ name }) => name === "limit_conn_zone");
@@ -299,8 +369,28 @@ describe("nginx.conf.tmpl connection bounds", () => {
 });
 
 describe("the front's TLS and capability set match the relay front's", () => {
-  const relay = (name) =>
-    readFileSync(resolve(here, "..", "infra/relay", name), "utf8");
+  it("resumes no TLS session at any of the two fronts' three TLS servers", () => {
+    const tlsServers = [template(), relayTemplate()].flatMap((parsed) =>
+      parsed
+        .filter(({ name, args }) => name === "listen" && args.includes("ssl"))
+        .map(({ args, block }) => [
+          args[0],
+          ...["ssl_session_tickets", "ssl_session_cache"].map((setting) =>
+            parsed
+              .filter(
+                (directive) =>
+                  directive.block === block && directive.name === setting,
+              )
+              .map((directive) => directive.args.join(" ")),
+          ),
+        ]),
+    );
+    expect(tlsServers).toEqual([
+      ["unix:/tmp/broker-front.sock", ["off"], ["off"]],
+      ["127.0.0.1:5347", ["off"], ["off"]],
+      ["127.0.0.1:5351", ["off"], ["off"]],
+    ]);
+  });
 
   it("restricts TLS 1.2 to the ECDHE AEAD suites the relay front lists, with no server preference", () => {
     const server = template().filter(
@@ -308,9 +398,7 @@ describe("the front's TLS and capability set match the relay front's", () => {
         context.join(" ") === "http server" &&
         /^ssl_(ciphers|prefer_server_ciphers)$/.test(name),
     );
-    const twin = directives(relay("front.conf.tmpl")).find(
-      ({ name }) => name === "ssl_ciphers",
-    );
+    const twin = relayTemplate().find(({ name }) => name === "ssl_ciphers");
     expect(server.map(({ name, args }) => [name, args])).toEqual([
       ["ssl_ciphers", twin.args],
       ["ssl_prefer_server_ciphers", ["off"]],

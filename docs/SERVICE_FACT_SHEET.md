@@ -80,7 +80,7 @@ The settings behind each log are in the notes beside the code: [the coordination
 
 Check: [`scripts/broker-front.test.mjs`](../scripts/broker-front.test.mjs).
 
-**What its error log holds:** emergencies only. A request the coordination server refuses, resets or does not answer, a request body that is too large or is buffered to disk, a malformed request line, malformed headers and an oversized header line each write no line, so the error log holds no request line, no query string, and so no rendezvous identifier or client token, and no client IP address beside them. An emergency error can still write a line about the request or connection it concerns.
+**What its error log holds:** emergencies only. A request the coordination server refuses, resets or does not answer, a request body that is too large, a malformed request line, malformed headers and an oversized header line each write no line, so the error log holds no request line, no query string, and so no rendezvous identifier or client token, and no client IP address beside them. An emergency error can still write a line about the request or connection it concerns.
 
 Check: [`scripts/check-broker-front-logs.mjs`](../scripts/check-broker-front-logs.mjs), run against the front's image on each pull request that changes its configuration or image, for each of those requests.
 

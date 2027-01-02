@@ -163,21 +163,20 @@ All three services write to the host's journal, under the retention the relay's 
   A signaling URL's query contains the rendezvous identifier and the client token, so the log format writes `$request_method $uri $server_protocol`, not `$request`.
   [`scripts/broker-front.test.mjs`](../../scripts/broker-front.test.mjs) fails if a log format in the template writes any variable outside the documented fields, or if the template drops the `http`-level access log and so falls back to nginx's built-in format, which writes the query string.
 - **The front's error log** is at `emerg`, and the test fails at any other level.
-  At `warn`, nginx writes a line about a refused, reset, timed-out, too-large or buffered request, and at `error` about each of them but the buffered one; the line holds the request line with its query string, the client's address as the access log gives it, and the request's Host and Referer headers, and no user agent or Origin header (measured on 2026-10-26 with the front's image, nginx 1.31.6).
+  At `warn` and at `error`, nginx writes a line about a refused, reset, timed-out or too-large request; the line holds the request line with its query string, the client's address as the access log gives it, and the request's Host and Referer headers, and no user agent or Origin header (measured on 2026-10-26 with the front's image, nginx 1.31.6).
   At `emerg` none of those requests writes a line, and neither does a malformed request line, malformed headers or an oversized header line. An emergency error can still write a line about the request or connection it concerns ([Services we host](../../docs/SERVICE_FACT_SHEET.md#coordination-server)).
 - **The access log shows what became of a request passed to the broker**, in place of the error log: `request_bytes` (`$request_length`), `upstream_status`, `upstream_connect` (the time to connect to the broker, `-` when no connection was made) and `upstream_dur`.
   Each failure has its own reading:
 
-  | failure | status | `upstream_status` | `upstream_connect` | `request_bytes` |
-  | --- | --- | --- | --- | --- |
-  | the broker refused the connection | 502 | 502 | `-` | |
-  | the broker closed or reset it before answering | 502 | 502 | a time | |
-  | the broker did not answer within 300 s (`proxy_read_timeout`) | 504 | 504 | a time | |
-  | the body is over 1 MiB (`client_max_body_size`), refused before reaching the broker | 413 | `-` | `-` | |
-  | a body over the default `client_body_buffer_size` (two memory pages, 8 KiB on x86-64), buffered to a file under `/tmp` | | | | over 8192, headers included |
+  | failure | status | `upstream_status` | `upstream_connect` |
+  | --- | --- | --- | --- |
+  | the broker refused the connection | 502 | 502 | `-` |
+  | the broker closed or reset it before answering | 502 | 502 | a time |
+  | the broker did not answer within 300 s (`proxy_read_timeout`) | 504 | 504 | a time |
+  | the body is over 1 KiB (`client_max_body_size`), refused before reaching the broker | 413 | `-` | `-` |
 
 - **A connection the limit for one address closes** ([Connection limits](#connection-limits)) is closed before the front reads anything from it, so its access-log line holds only the time, the client's address and `connection_limit 503`, nginx's own status for it.
-- **The check.** [`scripts/check-broker-front-logs.mjs`](../../scripts/check-broker-front-logs.mjs), run by `broker_front_logs.yaml` on a pull request that changes the template or the image, drives each of these failures through the pinned image and fails if any log line holds a request's query string, if any of them writes an error-log line, or if a failure's access-log line does not match its row.
+- **The check.** [`scripts/check-broker-front-logs.mjs`](../../scripts/check-broker-front-logs.mjs), run by `broker_front_logs.yaml` on a pull request that changes the template or the image, drives each of these failures through the pinned image and fails if any log line holds a request's query string, if any of them writes an error-log line, if a failure's access-log line does not match its row, or if the broker gets a connection for a body over the limit.
   It also opens connections past the limit from one address, and fails if the front holds a number other than the limit or closes one without a line.
   It then holds upgrades from `127.0.0.1` until the front has no connection left, and fails if that writes an error-log line.
 

@@ -134,6 +134,7 @@ It applies it once on each path to the broker:
 A 33rd connection from one address, such as a 33rd party behind one network address translator, is refused until one of the 32 closes.
 On 8443 a connection is counted as it opens, at an nginx stream server ahead of the one that terminates the TLS.
 A connection that sends no request headers is closed after 30 seconds (`client_header_timeout`).
+A request under `/api/`, the only path the front passes to the broker, is answered 413 and not passed on where its body is over **1 KiB** (`client_max_body_size`): no Alcove client sends a body, and the broker reads none.
 
 The relay host's 443 front also holds one client address to **64** connections across every service it routes, the broker among them, each counted as it opens and a further one closed unanswered.
 A client counts at most four of that front's 1024 connections (`worker_connections`), so one address's 64 count as 256, a quarter, which leaves about 190 clients at four each for every other address, nginx's own few connections taken out.
