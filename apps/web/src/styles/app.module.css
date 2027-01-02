@@ -502,6 +502,9 @@
   max-width: 100%;
   height: auto;
   min-height: var(--button-height);
+  /* A <button> centers its content at this height by itself; a link shown as
+     a button does not. */
+  align-content: center;
 }
 
 /* At the height set above, the label's box is one line of line-height 1, less

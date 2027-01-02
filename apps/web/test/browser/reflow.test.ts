@@ -129,6 +129,59 @@ describe("reflow at 320 CSS pixels (WCAG 1.4.10)", () => {
     },
   );
 
+  test.each(
+    [
+      { rule: "workFoot", parent: styles.workFoot, child: undefined },
+      { rule: "wrapLabel", parent: undefined, child: styles.wrapLabel },
+    ].flatMap((selector) =>
+      (["a", "button"] as const).flatMap((tag) =>
+        [
+          { lines: "one line", text: "Back to recurring exchanges" },
+          {
+            lines: "wrapped",
+            text: "Back to the recurring exchanges saved in this browser",
+          },
+        ].map((label) => ({ ...selector, ...label, tag })),
+      ),
+    ),
+  )(
+    "a <$tag> button under .$rule centers its label, $lines",
+    async ({ parent, child, tag, lines, text }) => {
+      const props = {
+        variant: "default",
+        className: child,
+        children: text,
+      } as const;
+      app.render(
+        createElement(
+          "div",
+          { className: parent },
+          tag === "a"
+            ? createElement(Button<"a">, {
+                ...props,
+                component: "a",
+                href: "#",
+              })
+            : createElement(Button<"button">, props),
+        ),
+      );
+      await expect.element(page.getByText(text)).toBeVisible();
+      const root = app.container.querySelector(tag)!;
+      const label = root.querySelector(".mantine-Button-label")!;
+      const letters = document.createRange();
+      letters.selectNodeContents(label);
+      const lineTops = new Set(
+        [...letters.getClientRects()].map((rect) => Math.round(rect.top)),
+      );
+      expect(lineTops.size > 1).toBe(lines === "wrapped");
+      const frame = root.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      expect(
+        Math.abs(box.top - frame.top - (frame.bottom - box.bottom)),
+      ).toBeLessThanOrEqual(1);
+    },
+  );
+
   for (const state of ROUTE_STATES)
     test(`${state.route}: ${state.state}`, async () => {
       await showRouteState(app, state);
