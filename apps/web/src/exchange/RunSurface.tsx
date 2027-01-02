@@ -52,6 +52,12 @@ import type { RunFailure } from "./runFailure";
 
 const LEAVE_THE_PAGE =
   "You can leave this page: the exchange keeps running. To stop it, go to the ";
+const LEAVE_A_STOPPING_RUN =
+  "You can leave this page: the exchange is stopping. Once it has stopped, " +
+  "you can download its exchange record ";
+const RECORD_HERE_OR_THERE = "here or on the ";
+/** For a run this screen only follows, whose failure offers no download. */
+const RECORD_THERE = "on the ";
 const START_PAGE = "start page";
 
 /** The text of {@link ServerJobKeepOpen}.
@@ -61,11 +67,21 @@ export const SERVER_JOB_KEEP_OPEN_BODY = `${LEAVE_THE_PAGE}${START_PAGE}.`;
 
 /** What a run on the console says while it runs. The console runs the
  * exchange, so leaving the page leaves it running, and the start page is where
- * it is stopped or discarded. */
-export function ServerJobKeepOpen() {
+ * it is stopped or discarded. `finishingRecord` is a stopped run that is saving
+ * its record, and `reattached` one this screen did not start. */
+export function ServerJobKeepOpen({
+  finishingRecord,
+  reattached = false,
+}: {
+  finishingRecord?: boolean | undefined;
+  reattached?: boolean;
+}) {
   return (
     <>
-      {LEAVE_THE_PAGE}
+      {finishingRecord === true
+        ? LEAVE_A_STOPPING_RUN +
+          (reattached ? RECORD_THERE : RECORD_HERE_OR_THERE)
+        : LEAVE_THE_PAGE}
       <Link to="/">{START_PAGE}</Link>.
     </>
   );
@@ -1537,7 +1553,13 @@ export function recoveredExchangeHeading(state: ReattachedRunState): string {
  * ({@link ServerJobKeepOpen}). It has no live role: {@link ReattachNotice}'s region
  * announces the swap into recovery.
  */
-function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
+function ReattachedRunNotice({
+  state,
+  finishingRecord,
+}: {
+  state: ReattachedRunState;
+  finishingRecord: boolean | undefined;
+}) {
   return (
     <div className={styles.callout}>
       <p className={styles.calloutLead}>{REATTACHED_RUN_LEAD}</p>
@@ -1550,7 +1572,7 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
       </p>
       {state === "running" && (
         <p className={styles.small}>
-          <ServerJobKeepOpen />
+          <ServerJobKeepOpen finishingRecord={finishingRecord} reattached />
         </p>
       )}
     </div>
@@ -1716,10 +1738,13 @@ export function ReattachNotice({
   reattaching,
   reattachedRun,
   state,
+  finishingRecord,
 }: {
   reattaching: boolean;
   reattachedRun: boolean;
   state: ReattachedRunState;
+  /** Whether the run followed is stopped and saving its record. */
+  finishingRecord?: boolean | undefined;
 }) {
   const announcement = useDeferredAnnouncement(
     reattachedRun ? REATTACHED_RUN_LEAD : reattaching ? REATTACHING_LEAD : "",
@@ -1734,7 +1759,9 @@ export function ReattachNotice({
       >
         {announcement}
       </VisuallyHidden>
-      {reattachedRun && <ReattachedRunNotice state={state} />}
+      {reattachedRun && (
+        <ReattachedRunNotice state={state} finishingRecord={finishingRecord} />
+      )}
       {reattaching && !reattachedRun && <ReattachingNotice />}
     </>
   );

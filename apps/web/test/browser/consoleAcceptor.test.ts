@@ -2896,6 +2896,30 @@ describe("console acceptor server-job keep-open callout", () => {
       .toMatchTextContent("Exchange complete");
     expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
   });
+
+  test("the callout of a run saving its record says it is stopping", async () => {
+    const api = stubServerJobAccept();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachAcceptStart();
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
+      .toBeVisible();
+
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({ v: 1, type: "finishingRecord" });
+
+    await expect
+      .element(
+        page.getByText(
+          "You can leave this page: the exchange is stopping. Once it has " +
+            "stopped, you can download its exchange record here or on the " +
+            "start page.",
+        ),
+      )
+      .toBeVisible();
+    expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+  });
 });
 
 describe("console acceptor WebRTC accept before the run exists", () => {

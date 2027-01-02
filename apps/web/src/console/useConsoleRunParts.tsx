@@ -65,7 +65,10 @@ export function useConsoleRunParts({
   outputs,
   failure,
   startOwnHeldReason,
+  finishingRecord,
 }: ConsoleRunStanding & {
+  /** Whether the run is stopped and saving its record. */
+  finishingRecord: boolean | undefined;
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   /** Why the exchange set up on the screen cannot be started yet. */
@@ -123,6 +126,7 @@ export function useConsoleRunParts({
           reattaching={reattaching}
           reattachedRun={reattach.reattachedRun}
           state={reattach.reattachState}
+          finishingRecord={finishingRecord}
         />
       ),
       stoppedHeading: connectionLost ? CONNECTION_LOST_HEADING : undefined,

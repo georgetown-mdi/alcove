@@ -563,6 +563,16 @@ describe("direct exchange confirm and start", () => {
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange in progress");
+    api.emitEvent({ v: 1, type: "finishingRecord" });
+    await expect
+      .element(
+        page.getByText(
+          "You can leave this page: the exchange is stopping. Once it has " +
+            "stopped, you can download its exchange record here or on the " +
+            "start page.",
+        ),
+      )
+      .toBeVisible();
     api.emitEvent({ v: 1, type: "result", resultWritten: true });
     api.closeEvents();
     await expect

@@ -120,6 +120,7 @@ export function ConsoleInviterExchangeSection({
     outputs,
     failure,
     startOwnHeldReason: tryAgainHeldReason,
+    finishingRecord: run.finishingRecord,
   });
   const waiting = outputs === undefined && awaitingPartner(run);
 
@@ -145,7 +146,7 @@ export function ConsoleInviterExchangeSection({
       resumed={continuesOpenedExchange}
       runOutlivesPage
       keepOpen={[
-        <ServerJobKeepOpen />,
+        <ServerJobKeepOpen finishingRecord={run.finishingRecord} />,
         ...(waiting && peerWindowBody !== undefined ? [peerWindowBody] : []),
       ]}
       failureLead={

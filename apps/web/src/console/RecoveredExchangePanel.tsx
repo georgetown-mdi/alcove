@@ -172,6 +172,17 @@ export const DISCARD_CONFIRM_BODY =
   "stops it if it is still running. This cannot be undone - download anything " +
   "you need first.";
 
+/** That confirm while a stopped run saves its exchange record, which discarding
+ * can lose. */
+const STOPPING_DISCARD_CONFIRM = {
+  title: "Discard this exchange before its record is saved?",
+  body:
+    "This run is saving the exchange record of what it may have sent to your " +
+    "partner. Discarding now can end the run before the record is saved, and " +
+    "removes any part of it from this console. To keep the record, wait for " +
+    "the exchange to stop, then download it. This cannot be undone.",
+};
+
 /** What is spoken once each control has taken the panel away. */
 const EXCHANGE_DISCARDED = "The exchange was discarded.";
 const FOLDER_DISCARDED = "The folder was deleted.";
@@ -394,7 +405,7 @@ function RecoveryPanel({
  * connected, and
  * "Discard" (behind a confirm, since it is an irreversible removal of
  * console-only data -- naming the exchange record instead of the results where
- * the run may have left one standing) always.
+ * the run is saving one or may have left one standing) always.
  *
  * Unmounting the panel aborts only its own stream consumption -- it has no
  * cancel intent, so the console's run keeps going and the panel is the way back
@@ -449,6 +460,7 @@ export function RecoveredExchangePanel({
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [stopUnconfirmed, setStopUnconfirmed] = useState(false);
   // A folder a restart left behind for the stored exchange, shown until the
   // operator keeps or discards it.
   const [leftover, setLeftover] = useState<DiscardFolder>();
@@ -591,8 +603,10 @@ export function RecoveredExchangePanel({
   function stop() {
     if (attachment == null) return;
     setStopping(true);
+    setStopUnconfirmed(false);
     void client.cancelJob(attachment.jobId).catch((error) => {
       setStopping(false);
+      setStopUnconfirmed(true);
       whenDiagnostic(() => console.error(error));
     });
   }
@@ -646,6 +660,9 @@ export function RecoveredExchangePanel({
     recordOffer,
     runState === "finished",
   );
+  const discardWarning = finishingRecord
+    ? STOPPING_DISCARD_CONFIRM
+    : recordConfirm;
   const discardFolder = useDiscardFolder(attachment?.jobId, !running);
 
   function leaveFolder(folder: DiscardFolder, said: string) {
@@ -798,6 +815,19 @@ export function RecoveredExchangePanel({
           (failed or cancelled) run has nothing to graduate. */}
       <DiagnosticLogPanel jobId={attachment.jobId} settled={!running} />
       {!stopped && <RecurringHandoff jobId={attachment.jobId} collapsible />}
+      {/* A run saving its record was stopped, whatever the request answered. */}
+      {stopUnconfirmed && running && !finishingRecord && !connectionLost && (
+        <SpokenAlert
+          color="error"
+          icon={<IconAlertCircle aria-hidden />}
+          title="The exchange was not stopped"
+          mt="md"
+        >
+          The console did not confirm the stop, so the exchange may still be
+          running and may still send data to your partner. Choose Stop this
+          exchange again.
+        </SpokenAlert>
+      )}
       <Group mt="md">
         {running && !connectionLost && (
           <BusyButton
@@ -821,10 +851,10 @@ export function RecoveredExchangePanel({
       <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
-        title={recordConfirm?.title ?? DISCARD_CONFIRM_TITLE}
+        title={discardWarning?.title ?? DISCARD_CONFIRM_TITLE}
         says={
           <>
-            <p>{recordConfirm?.body ?? DISCARD_CONFIRM_BODY}</p>
+            <p>{discardWarning?.body ?? DISCARD_CONFIRM_BODY}</p>
             {discardFolder !== undefined && (
               <DiscardFolderList folder={discardFolder} />
             )}
