@@ -183,9 +183,19 @@ describe("a folder on the SFTP server a run could not use", () => {
       folder: "",
       message:
         "The SFTP account is not allowed to write to its home directory. " +
-        "Your partner's invitation names no folder, so this is the account's " +
-        "home directory. Ask your partner for a new invitation that names a " +
-        "folder, or ask the server's administrator to allow it, then choose " +
+        "Your partner's invitation names no folder. Ask your partner for a " +
+        "new invitation that names a folder, or ask the server's " +
+        "administrator to allow it, then choose Try again.",
+    },
+    {
+      seat: "acceptor",
+      problem: "missing",
+      folder: "",
+      message:
+        "The folder . does not exist on the SFTP server. Your partner's " +
+        "invitation names no folder, so this is the account's home " +
+        "directory. Ask your partner for a new invitation that names a " +
+        "folder, or ask the server's administrator to create it, then choose " +
         "Try again.",
     },
   ] as const)(

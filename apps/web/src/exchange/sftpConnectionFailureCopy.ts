@@ -31,9 +31,11 @@ function folderStep(
       `right, ${ask}`
     );
   return folder === ""
-    ? "Your partner's invitation names no folder, so this is the account's " +
-        "home directory. Ask your partner for a new invitation that names a " +
-        `folder, or ${ask}`
+    ? "Your partner's invitation names no folder" +
+        (problem === "missing"
+          ? ", so this is the account's home directory. "
+          : ". ") +
+        `Ask your partner for a new invitation that names a folder, or ${ask}`
     : "The folder comes from your partner's invitation. Ask your partner " +
         `whether it is the right one. If it is, ${ask} If not, ask them for ` +
         "a new invitation.";

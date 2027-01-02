@@ -496,7 +496,7 @@ describe("the first-use check of the server's key", () => {
     const outcome = await trustThroughDialog("Do not trust it");
     expect("error" in outcome && outcome.error).toBeInstanceOf(UsageError);
     expect(outcome).toMatchObject({
-      error: { message: expect.stringContaining("was not trusted") },
+      error: { message: "This run did not sign in to the SFTP server." },
     });
   });
 

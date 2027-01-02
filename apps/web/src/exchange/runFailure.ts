@@ -1581,8 +1581,8 @@ function relayedTerminalContent(
   return undefined;
 }
 
-/** A browser SFTP run stopped at sign-in, at an exchange folder, over the
- * partner's file handling, or over what the server sent. */
+/** A browser SFTP run stopped at sign-in, at an exchange folder, at the SFTP
+ * relay, over the partner's file handling, or over what the server sent. */
 function browserSftpSignInContent(
   _category: ExchangeErrorCategory,
   error: unknown,
