@@ -173,8 +173,8 @@ export function InviterExchangeSection({
     invitationNotice?: ReactNode;
     /** The message holding the link, offered first to a browser partner. */
     messageToSend?: ReactNode;
-    /** Whether the invitation file offered a command-line partner holds the
-     * link where one is shared, rather than the text. */
+    /** Whether the invitation file holds the link where one is shared, rather
+     * than the text. A file beside {@link messageToSend} always holds it. */
     invitationFileHoldsLink?: boolean;
     /** How the partner accepts, under the ways to send the invitation. */
     partnerNote?: ReactNode;
@@ -355,15 +355,22 @@ export function InviterExchangeSection({
           )}
           <div className={styles.shareInvitation}>
             <div>
-              {partnerAcceptsByCli ? (
+              {shareLink && messageToSend ? (
+                <>
+                  {messageToSend}
+                  <InvitationLinkAndFile link={minted.deepLink} />
+                </>
+              ) : (
                 <>
                   {!linkLast && linkRow}
-                  <CopyRow
-                    label="Invitation as text"
-                    noun="invitation"
-                    hint="Your partner accepts with this text"
-                    value={minted.encoded}
-                  />
+                  {partnerAcceptsByCli && (
+                    <CopyRow
+                      label="Invitation as text"
+                      noun="invitation"
+                      hint="Your partner accepts with this text"
+                      value={minted.encoded}
+                    />
+                  )}
                   <InvitationFileDownload
                     invitation={
                       shareLink && invitationFileHoldsLink
@@ -372,11 +379,6 @@ export function InviterExchangeSection({
                     }
                   />
                   {linkLast && linkRow}
-                </>
-              ) : (
-                <>
-                  {messageToSend}
-                  <InvitationLinkAndFile link={minted.deepLink} />
                 </>
               )}
             </div>
