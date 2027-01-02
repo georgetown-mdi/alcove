@@ -34,7 +34,7 @@ a restatement.
 | [cascade-fan-out.md](cascade-fan-out.md) | Fan-out under the cascade strategy | built |
 | [chunked-aead-envelope.md](chunked-aead-envelope.md) | The chunked AEAD envelope's measurements | built |
 | [claude-md-spawn-cost.md](claude-md-spawn-cost.md) | CLAUDE.md's per-spawn cost and its split | built |
-| [cli-warning-inventory.md](cli-warning-inventory.md) | Every CLI warning site, and its proposed disposition | built |
+| [cli-warning-inventory.md](cli-warning-inventory.md) | Why the CLI warns where it does (the code is current; the note is not updated with it) | built |
 | [cli-webrtc-attempt-cycle.md](cli-webrtc-attempt-cycle.md) | The CLI's WebRTC partner wait in bounded attempts | built |
 | [cli-webrtc-stack.md](cli-webrtc-stack.md) | The CLI's WebRTC library | built |
 | [cloudflare-turn-sizing.md](cloudflare-turn-sizing.md) | Two relayed runs through Cloudflare TURN | measured |
@@ -51,7 +51,7 @@ a restatement.
 | [cross-workspace-test-material.md](cross-workspace-test-material.md) | Where cross-workspace test material lives | built |
 | [deduplicate-matching-semantics.md](deduplicate-matching-semantics.md) | Deduplicating matching semantics | built |
 | [default-linkage-rule-set.md](default-linkage-rule-set.md) | The built-in linkage rules and their provenance | built |
-| [failure-cause-catalog.md](failure-cause-catalog.md) | A failure's cause sentence from one catalog | built |
+| [failure-cause-catalog.md](failure-cause-catalog.md) | A failure's cause sentence from one catalog (the code is current; the note is not updated with it) | built |
 | [fan-out-matching-resolution.md](fan-out-matching-resolution.md) | Fan-out matching resolution | built |
 | [file-sync-rendezvous-structure.md](file-sync-rendezvous-structure.md) | File-sync rendezvous and poll structure | built |
 | [fips-provider-surface.md](fips-provider-surface.md) | A FIPS provider in the shipped image | measured |
