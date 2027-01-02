@@ -638,6 +638,11 @@ const serverEndings = {
   "is lost": ({ socket }: Connection) => socket.remoteClose(1006),
 };
 const endings = Object.keys(serverEndings) as Array<keyof typeof serverEndings>;
+const endingMessages: Record<keyof typeof serverEndings, string> = {
+  disconnects: "The SFTP server closed the connection.",
+  "has its relay socket closed": "Connection lost.",
+  "is lost": "The SFTP relay closed the connection (code 1006).",
+};
 
 test.each(endings)(
   "a sign-in kept by an exchange is not reported as one where the server %s before the exchange ends",
@@ -647,7 +652,7 @@ test.each(endings)(
     const failure = await failureOf(connection);
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(BrowserSshSignInUnfinishedError);
-    expect((failure as Error).message).not.toContain("the server's text");
+    expect((failure as Error).message).toBe(endingMessages[ending]);
     await settle();
     expect(notPartOfTheExchanges(connection.client())).toEqual(
       ending === "disconnects" ? ["DisconnectMessage"] : [],

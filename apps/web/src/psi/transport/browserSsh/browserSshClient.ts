@@ -320,7 +320,9 @@ export async function connectBrowserSsh(
   let closedBy = null as Error | null;
   session.onClosed(({ error }) => {
     // The error of a server's disconnect holds the server's own text.
-    if (!session.serverDisconnected) closedBy ??= error;
+    closedBy ??= session.serverDisconnected
+      ? new Error("The SFTP server closed the connection.")
+      : error;
   });
 
   let refusal: Error | undefined;
