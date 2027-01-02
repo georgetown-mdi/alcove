@@ -48,6 +48,7 @@ import type { GeneratedInvitation } from "@psi/invitation";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { StoredSftp } from "./pendingInvitationSftp";
 
@@ -777,10 +778,11 @@ function expiredAndRemoved(pending: PendingInvitation): boolean {
 
 /**
  * Keep the live browser run's invitation for a resume while it can still be
- * waited on: written when the invitation is set, removed when the run
- * completes, when it fails in a way the same invitation cannot retry, when
- * the invitation expires, and when the screen drops the invitation. Leaving
- * the screen keeps it, so coming back offers the resume.
+ * waited on: written when the invitation is set, and again when a retry starts
+ * with another SFTP username, removed when the run completes, when it fails in
+ * a way the same invitation cannot retry, when the invitation expires, and when
+ * the screen drops the invitation. Leaving the screen keeps it, so coming back
+ * offers the resume.
  */
 export function usePendingInvitationRecord({
   invitation,
@@ -798,6 +800,7 @@ export function usePendingInvitationRecord({
   const contextRef = useRef(context);
   contextRef.current = context;
   const kept = useRef<GeneratedInvitation | undefined>(undefined);
+  const keptConnection = useRef<SFTPConnectionConfig | undefined>(undefined);
   useEffect(() => {
     if (invitation === undefined) {
       if (kept.current !== undefined) clearPendingInvitation();
@@ -805,9 +808,23 @@ export function usePendingInvitationRecord({
       return;
     }
     kept.current = invitation;
+    keptConnection.current = contextRef.current.hostedSftp?.connection;
     writePendingInvitation(invitation, contextRef.current);
     return onInvitationExpiry(invitation.expires, clearPendingInvitation);
   }, [invitation]);
+  const failed = failure !== undefined;
+  useEffect(() => {
+    const connection = contextRef.current.hostedSftp?.connection;
+    if (
+      failed ||
+      kept.current === undefined ||
+      connection === keptConnection.current ||
+      !invitationUsable(kept.current.expires, new Date())
+    )
+      return;
+    keptConnection.current = connection;
+    writePendingInvitation(kept.current, contextRef.current);
+  }, [failed]);
   const finished =
     invitation !== undefined &&
     (outputs !== undefined ||

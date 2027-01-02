@@ -27,10 +27,7 @@ const HOST_KEY_NOT_PINNED: FailureCause = { kind: "sftp-host-key-not-pinned" };
  */
 export class BrowserHostKeyFirstUseRefusedError extends UsageError {
   constructor() {
-    super(
-      "The SFTP server's fingerprint was not trusted, so this run did not " +
-        "sign in, and saved no fingerprint.",
-    );
+    super("This run did not sign in to the SFTP server.");
     markFailureCause(this, HOST_KEY_NOT_TRUSTED);
   }
 }

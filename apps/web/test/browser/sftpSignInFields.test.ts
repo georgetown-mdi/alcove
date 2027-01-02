@@ -336,7 +336,13 @@ describe("a key file beside a retry", () => {
     function Retry() {
       const [value, onChange] = useState(emptySftpSignIn("key-file"));
       const { field, retry } = useRunSecretRetry(
-        { kind: "sftp-sign-in", value, onChange },
+        {
+          kind: "sftp-sign-in",
+          value,
+          onChange,
+          username: { value: "ana", onChange: () => undefined },
+        },
+        false,
         () => ran++,
       );
       return createElement(

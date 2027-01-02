@@ -84,17 +84,23 @@ export function WebInviterExchangeSection({
 }) {
   const { invitation, run, outputs, failure, partnerAcceptsByCli } = section;
   const parts = useWebRunParts(outputs, runRecord);
-  const secretRetry = useRunSecretRetry(runSecret, onTryAgain);
+  const secretRetry = useRunSecretRetry(
+    runSecret,
+    failure?.signInRefused === true,
+    onTryAgain,
+  );
   const minted = mintedInvitation(invitation);
   const waiting = outputs === undefined && awaitingPartner(run);
   const noShow = failure?.partnerNoShow === true;
   const retryOffered = inviterRetryOffered(invitation, failure);
   // A fix in the SFTP connection takes its own way back to Review & create: a
-  // fresh invitation alone pins the same key and signs in the same way. A
-  // refused password or key is given again beside the retry, and a wrong
-  // username is changed there too.
+  // fresh invitation alone pins the same key and signs in the same way. After a
+  // refused sign-in, a folder that cannot be used or a relay that did not
+  // answer, it stands beside the retry.
   const connectionCanResolve =
-    failure?.changeSftpConnection === true || failure?.signInRefused === true;
+    failure?.changeSftpConnection === true ||
+    failure?.signInRefused === true ||
+    failure?.connectionMayResolve === true;
   return (
     <InviterExchangeSection
       {...section}

@@ -141,6 +141,7 @@ import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { isolatedColumnName } from "@components/ColumnName";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
 import { serverExcessErrorIn } from "@psi/transport/browserSsh/browserSshErrors";
+import { sftpRelayFailureOf } from "@psi/transport/browserSsh/browserSftpRelayFailure";
 import { unsentColumnsCopy } from "@exchange/unsentColumnsCopy";
 
 import {
@@ -199,6 +200,11 @@ import {
   ownCertificateRefusalCopy,
   partnerCertificateStopCopy,
 } from "./partnerCertificateCopy";
+
+import {
+  sftpFolderMessage,
+  sftpRelayNotUsableCopy,
+} from "./sftpConnectionFailureCopy";
 
 import { oneOffTurnKeyFailure } from "./oneOffTurnKey";
 import { timeOfDayLabel } from "./exchangeRun";
@@ -281,21 +287,20 @@ export interface RunFailure {
    * configuration, which has no invitation, set where the remedy is on the
    * review step Start over returns to. */
   freshInvitationBesideRetry?: true;
-  /** Set when a console run's SFTP connection, set on the screen the run
-   * started from, may be the cause of a failure a retry can also get past.
-   * Each seat offers its way back to it beside the retry. */
+  /** Set when this party's SFTP connection, set on the screen the run started
+   * from, may be the cause of a failure a retry can also get past. Each seat
+   * offers its way back to it beside the retry. */
   connectionMayResolve?: true;
   /** Set when the fix for a browser SFTP run's failure is in this party's SFTP
-   * connection: a server key matching none of the exchange's pins, or, on the
-   * acceptor's seat, a password or key file missing or refused. Each seat
+   * connection: a server key matching none of the exchange's pins. Each seat
    * offers one way back to where it is set -- the inviter's Review & create,
    * the acceptor's columns step -- and no retry, fresh invitation, or
    * start-over. */
   changeSftpConnection?: true;
-  /** Set on the inviter's browser SFTP run when its password or private key
-   * file was missing or refused. Beside its retry on the same invitation, the
-   * seat offers a way back to the SFTP connection, where the username is
-   * set. */
+  /** Set on a browser SFTP run whose password or private key file was missing
+   * or refused. Each seat takes the username and either of them again beside
+   * its retry on the same invitation, and offers a way back to the SFTP
+   * connection, where the relay is set. */
   signInRefused?: true;
   /** What the acceptor's seat states beside its way back to the Connection
    * settings, where the TURN key is changed or removed, set when the run's
@@ -1576,26 +1581,54 @@ function relayedTerminalContent(
   return undefined;
 }
 
-/** A browser SFTP run stopped at sign-in, at an exchange folder, over the
- * partner's file handling, or over what the server sent. */
+/** A browser SFTP run stopped at sign-in, at an exchange folder, at the SFTP
+ * relay, over the partner's file handling, or over what the server sent. */
 function browserSftpSignInContent(
-  category: ExchangeErrorCategory,
+  _category: ExchangeErrorCategory,
   error: unknown,
-  { seat }: ResolvedFailureContext,
+  { seat, enteredRelayHost }: ResolvedFailureContext,
 ): FailureContent | undefined {
   // The partner's hello states a file handling other than this run's. Try
-  // again runs once the partner changes it.
-  if (error instanceof BrowserSftpFileHandlingMismatchError)
+  // again runs once the partner changes it, and the inviter can change the
+  // folders its invitation names.
+  if (error instanceof BrowserSftpFileHandlingMismatchError) {
+    const cause = failureCauseOf(error);
     return {
       category: "exchange",
       title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
       message: webFailureMessage(error),
+      ...(seat === "inviter" &&
+        cause?.kind === "file-handling-mismatch" &&
+        cause.setting === "retain-files" && {
+          connectionMayResolve: true as const,
+        }),
     };
+  }
+  // The acceptor's folder is the invitation's, which nothing here changes.
   if (error instanceof BrowserSftpFolderError)
     return {
       category: "exchange",
       title: SFTP_FOLDER_UNUSABLE_TITLE,
-      message: webFailureMessage(error),
+      message: sftpFolderMessage(error, seat),
+      ...(seat === "inviter" && { connectionMayResolve: true as const }),
+    };
+  const relayFailure = sftpRelayFailureOf(error);
+  if (relayFailure !== undefined && relayFailure.kind !== "relay-ended")
+    return {
+      category: "exchange",
+      ...sftpRelayNotUsableCopy(
+        relayFailure.kind,
+        relayFailure.relayUrl,
+        seat === "inviter"
+          ? "own"
+          : enteredRelayHost === undefined
+            ? "invitation"
+            : "entered",
+      ),
+      connectionMayResolve: true,
+      ...reportedCauseFields(
+        sanitizeErrorForDisplay(new Error(relayFailure.report)),
+      ),
     };
   const serverExcess = serverExcessErrorIn(error);
   if (serverExcess !== undefined)
@@ -1610,27 +1643,21 @@ function browserSftpSignInContent(
   // asked again by a retry, so it takes the retryable category.
   const signInRefusal = browserSftpSignInRefusalIn(error);
   const signInRecovery = browserSftpSignInRecovery(signInRefusal);
-  // The inviter signs in with what is given at the run, so a missing or refused
-  // password or key file is given again under the alert and the run retried on
-  // the same invitation.
-  if (signInRecovery === "change-connection" && seat === "inviter")
+  // Each side signs in with what is given at the run, and no invitation holds
+  // it, so a missing or refused password or key file is given again under the
+  // alert and the run retried on the same invitation.
+  if (signInRecovery === "change-connection")
     return {
       category: "exchange",
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       message: sanitizedFailureMessage(signInRefusal),
       signInRefused: true,
     };
-  if (signInRecovery !== undefined)
+  if (signInRecovery === "retry")
     return {
-      category: signInRecovery === "retry" ? "exchange" : category,
-      title:
-        signInRecovery === "retry"
-          ? SFTP_KEY_NOT_TRUSTED_TITLE
-          : SFTP_SIGN_IN_REFUSED_TITLE,
+      category: "exchange",
+      title: SFTP_KEY_NOT_TRUSTED_TITLE,
       message: sanitizedFailureMessage(signInRefusal),
-      ...(signInRecovery === "change-connection" && {
-        changeSftpConnection: true as const,
-      }),
     };
   return undefined;
 }
@@ -2035,6 +2062,12 @@ function connectionContent(
       message: [failureCauseSentence(ownCause), webRemedyForCause(ownCause)]
         .filter((part) => part !== undefined)
         .join(" "),
+      // The remedy names the SFTP relay, which each side can change.
+      ...((ownCause.kind === "sftp-connections-refused" ||
+        (ownCause.kind === "sftp-connect-timed-out" &&
+          ownCause.phase === "handshake")) && {
+        connectionMayResolve: true as const,
+      }),
       ...(ownCause.kind === "rename-refused" &&
       error instanceof Error &&
       error.cause !== undefined
@@ -2106,6 +2139,11 @@ function unattributedFailureContent(
             `${TEMPORARY_CONNECTION_PROBLEM}.`,
     ...(failedWithDefaultRelayOff(error) &&
       relayRetry(defaultRelayOffStep(seat), seat, true)),
+    // The report names the SFTP relay, which each side can change. One lost
+    // later in a run had worked.
+    ...(sftpRelayFailureOf(error) !== undefined && {
+      connectionMayResolve: true as const,
+    }),
     ...reportedCauseFields(reported),
   };
 }

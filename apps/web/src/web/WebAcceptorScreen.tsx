@@ -592,6 +592,14 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
                     kind: "sftp-sign-in",
                     value: hostedSftp.signIn,
                     onChange: hostedSftp.setSignIn,
+                    username: {
+                      value: hostedSftpAccount.username,
+                      onChange: (username) =>
+                        setHostedSftpAccount((account) => ({
+                          ...account,
+                          username,
+                        })),
+                    },
                   }
                 : undefined
           }

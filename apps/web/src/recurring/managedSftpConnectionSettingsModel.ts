@@ -68,7 +68,8 @@ export function serverKeyUnreadReason(error: unknown): string {
       error,
       (link) =>
         link instanceof BrowserSshRelayClosedError &&
-        link.code === RELAY_CLOSE_SERVER_UNREACHABLE,
+        link.code === RELAY_CLOSE_SERVER_UNREACHABLE &&
+        !link.serverAnswered,
     )
   )
     return RELAY_SERVER_UNREACHABLE_TEXT;

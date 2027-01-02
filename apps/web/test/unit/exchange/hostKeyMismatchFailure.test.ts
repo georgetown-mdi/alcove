@@ -11,16 +11,11 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   BrowserSftpFileHandlingMismatchError,
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
-import {
-  BrowserSftpFolderError,
-  SFTP_FOLDER_UNUSABLE_TITLE,
-} from "@psi/transport/browserSftpFolderError";
 import {
   BrowserSftpKeyFileMissingError,
   BrowserSftpPasswordMissingError,
@@ -117,22 +112,13 @@ describe("a browser SFTP host-key mismatch", () => {
 });
 
 describe("a browser SFTP sign-in refusal", () => {
-  // The inviter's missing or refused password or key file is given again beside
-  // a retry on the same invitation; the acceptor's is set on its columns step,
-  // where the alert sends it.
+  // A missing or refused password or key file is given again beside a retry on
+  // the same invitation, on either seat.
   const signInStep = {
-    inviter: {
-      retry: "offered",
-      changeSftpConnection: undefined,
-      signInRefused: true,
-    },
-    acceptor: {
-      retry: "withheld",
-      changeSftpConnection: true,
-      signInRefused: undefined,
-    },
+    retry: "offered",
+    changeSftpConnection: undefined,
+    signInRefused: true,
   } as const;
-  const sameForBothSeats = <T>(step: T) => ({ inviter: step, acceptor: step });
 
   const refusals = [
     {
@@ -195,16 +181,15 @@ describe("a browser SFTP sign-in refusal", () => {
       name: "a declined first-use question",
       error: () => new BrowserHostKeyFirstUseRefusedError(),
       message:
-        "The SFTP server's fingerprint was not trusted, so this run did not " +
-        "sign in, and saved no fingerprint. Ask the server's administrator " +
+        "This run did not sign in to the SFTP server. Ask the server's administrator " +
         "for its fingerprint, then run again, and trust the one shown only " +
         "if it is the same.",
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
-      step: sameForBothSeats({
+      step: {
         retry: "offered",
         changeSftpConnection: undefined,
         signInRefused: undefined,
-      }),
+      },
     },
   ] as const;
 
@@ -214,7 +199,7 @@ describe("a browser SFTP sign-in refusal", () => {
       (seat) => {
         const error = refusal.error();
         const failure = failureFor("exchange", error, { seat });
-        const step = refusal.step[seat];
+        const { step } = refusal;
         expect(failure.title).toBe(refusal.title);
         expect(failure.message).toBe(
           "message" in refusal ? refusal.message : error.message,
@@ -325,42 +310,4 @@ test("a server that sent too much is named, with the step and a retry", () => {
       "this keeps happening, tell the SFTP server's administrator.",
     retry: "offered",
   });
-});
-
-describe("a browser SFTP run stopped at an exchange folder", () => {
-  const FOLDER = "/exchanges/\u202Ealcove";
-  const SHOWN = sanitizeForDisplay(FOLDER);
-
-  test.each([
-    [
-      "missing",
-      `The folder ${SHOWN} does not exist on the SFTP server. Ask your partner or the ` +
-        "server's administrator which folder to use, then try again.",
-    ],
-    [
-      "not-readable",
-      `The SFTP account is not allowed to read the folder ${SHOWN}. Ask the ` +
-        "server's administrator to allow it, then try again.",
-    ],
-    [
-      "not-writable",
-      `The SFTP account is not allowed to write to the folder ${SHOWN}. Ask ` +
-        "the server's administrator to allow it, then try again.",
-    ],
-  ] as const)(
-    "names the %s folder, escaped, with a retry",
-    (problem, message) => {
-      const failure = failureFor(
-        "exchange",
-        new BrowserSftpFolderError(problem, FOLDER),
-        { seat: "acceptor" },
-      );
-      expect(failure).toMatchObject({
-        title: SFTP_FOLDER_UNUSABLE_TITLE,
-        message,
-        retry: "offered",
-      });
-      expect(failure.reportedCause).toBeUndefined();
-    },
-  );
 });

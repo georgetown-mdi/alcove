@@ -536,6 +536,9 @@ export function ResumedInvitationRun({
   const transport = hostedSftp === undefined ? "browser" : "sftp";
   const retainFiles = hostedSftp?.run?.connection.options?.retainFiles === true;
   const endpoint = invitation.connectionEndpoint;
+  const [username, setUsername] = useState(
+    hostedSftp?.run?.connection.server.username ?? "",
+  );
   const {
     run,
     outputs,
@@ -625,6 +628,13 @@ export function ResumedInvitationRun({
                 kind: "sftp-sign-in",
                 value: hostedSftp.signIn,
                 onChange: hostedSftp.setSignIn,
+                username: {
+                  value: username,
+                  onChange: (typed) => {
+                    setUsername(typed);
+                    hostedSftp.setUsername(typed);
+                  },
+                },
               },
               serverRefusalNotice: hostedSftp.serverRefusalNotice,
             }

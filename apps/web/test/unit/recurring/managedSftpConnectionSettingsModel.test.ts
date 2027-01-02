@@ -259,6 +259,13 @@ describe("why the server's key was not read", () => {
       "The SFTP relay closed the connection (code 1006).",
     );
   });
+
+  test("is the close's words for a 4001 after the server answered", () => {
+    const closed = new BrowserSshRelayClosedError(4001, "", true);
+    expect(serverKeyUnreadReason(new Error("probe", { cause: closed }))).toBe(
+      "The SFTP relay closed the connection (code 4001).",
+    );
+  });
 });
 
 describe("the errors", () => {

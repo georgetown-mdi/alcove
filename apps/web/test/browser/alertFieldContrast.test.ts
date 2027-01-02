@@ -34,9 +34,10 @@ const app = createAppMount();
 afterEach(app.unmount);
 
 const onChange = () => undefined;
+const username = { value: "ana", onChange };
 
 function RetryAlert({ secret }: { secret: RunSecret }) {
-  const { field } = useRunSecretRetry(secret, () => undefined);
+  const { field } = useRunSecretRetry(secret, true, () => undefined);
   return createElement(FailureAlert, { failure: FAILURE }, field);
 }
 
@@ -46,11 +47,20 @@ describe("a field inside a failure alert has a 3:1 boundary (WCAG 1.4.11)", () =
     for (const [label, secret] of [
       [
         SFTP_PASSWORD_LABEL,
-        { kind: "sftp-sign-in", value: NO_SFTP_SIGN_IN, onChange },
+        { kind: "sftp-sign-in", value: NO_SFTP_SIGN_IN, onChange, username },
+      ],
+      [
+        "Username",
+        { kind: "sftp-sign-in", value: NO_SFTP_SIGN_IN, onChange, username },
       ],
       [
         "Private key file",
-        { kind: "sftp-sign-in", value: emptySftpSignIn("key-file"), onChange },
+        {
+          kind: "sftp-sign-in",
+          value: emptySftpSignIn("key-file"),
+          onChange,
+          username,
+        },
       ],
       [TURN_PROVIDER_TOKEN_LABEL, { kind: "turn-token", value: "", onChange }],
     ] as const)

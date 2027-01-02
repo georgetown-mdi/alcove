@@ -153,8 +153,7 @@ describe("establishBrowserHostKeyTrust", () => {
       deps({ confirm: false }),
     );
     await expect(refusal).rejects.toThrow(
-      "The SFTP server's fingerprint was not trusted, so this run did not " +
-        "sign in, and saved no fingerprint.",
+      "This run did not sign in to the SFTP server.",
     );
     await expect(refusal).rejects.toBeInstanceOf(
       BrowserHostKeyFirstUseRefusedError,
@@ -164,8 +163,7 @@ describe("establishBrowserHostKeyTrust", () => {
       kind: "sftp-host-key-not-trusted",
     });
     expect(webFailureMessage(error)).toBe(
-      "The SFTP server's fingerprint was not trusted, so this run did not " +
-        "sign in, and saved no fingerprint. Ask the server's administrator " +
+      "This run did not sign in to the SFTP server. Ask the server's administrator " +
         "for its fingerprint, then run again, and trust the one shown only " +
         "if it is the same.",
     );

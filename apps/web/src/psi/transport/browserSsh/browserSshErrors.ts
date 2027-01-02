@@ -303,7 +303,20 @@ export const RELAY_CLOSE_SERVER_UNREACHABLE = 4001;
 export const RELAY_SERVER_UNREACHABLE_TEXT =
   "The SFTP relay could not reach the SFTP server.";
 
-/** The relay WebSocket closed; `code` is from the relay's close-code table. */
+/** What a close of the relay WebSocket was, with no step. */
+export function relayCloseText(
+  code: number,
+  reason: string,
+  opened = true,
+): string {
+  const happened = opened
+    ? "The SFTP relay closed the connection"
+    : "The connection to the SFTP relay did not open";
+  return `${happened} (code ${code}${reason === "" ? "" : `: ${reason}`}).`;
+}
+
+/** The relay WebSocket closed, or never opened; `code` is from the relay's
+ * close-code table, or the browser's own. */
 export class BrowserSshRelayClosedError extends Error {
   override readonly name = "BrowserSshRelayClosedError";
   constructor(
@@ -311,14 +324,24 @@ export class BrowserSshRelayClosedError extends Error {
     readonly reason: string,
     /** Whether the server had sent anything before the close. */
     readonly serverAnswered: boolean,
+    /** Whether the socket had opened. */
+    readonly opened = true,
   ) {
     super(
-      code === RELAY_CLOSE_SERVER_UNREACHABLE
+      code === RELAY_CLOSE_SERVER_UNREACHABLE && !serverAnswered
         ? `${RELAY_SERVER_UNREACHABLE_TEXT} Ask whoever runs ` +
             "the relay to check that the server is running and that the relay " +
             "has the server's address and port, then run the exchange again."
-        : `The SFTP relay closed the connection (code ${code}${reason === "" ? "" : `: ${reason}`}).`,
+        : relayCloseText(code, reason, opened),
     );
+  }
+}
+
+/** The relay address answered with text, which an SFTP relay never sends. */
+export class BrowserSshRelayTextMessageError extends Error {
+  override readonly name = "BrowserSshRelayTextMessageError";
+  constructor() {
+    super("The SFTP relay sent a text message.");
   }
 }
 
