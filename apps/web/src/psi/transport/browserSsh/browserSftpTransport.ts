@@ -81,6 +81,7 @@ import type {
   BrowserSshSftpSession,
 } from "./browserSshClient";
 import type {
+  ExistsOptions,
   ExplainHostKeyRefusal,
   FileInfo,
   FileTransportClient,
@@ -1526,8 +1527,11 @@ export class BrowserSftpTransport implements FileTransportClient {
   }
 
   /** Whether anything is at `remotePath`; any error but a missing file rejects. */
-  exists(remotePath: string): Promise<boolean> {
-    return this.recovering((sftp) => this.existsOn(sftp, remotePath));
+  exists(remotePath: string, options?: ExistsOptions): Promise<boolean> {
+    const look = (sftp: SftpOperations) => this.existsOn(sftp, remotePath);
+    return options?.reconnect === false
+      ? this.holding(() => this.tracked(this.current(), look))
+      : this.recovering(look);
   }
 
   private async existsOn(sftp: SftpOperations, path: string): Promise<boolean> {

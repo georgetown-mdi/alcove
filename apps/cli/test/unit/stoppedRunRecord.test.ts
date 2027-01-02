@@ -20,6 +20,8 @@ import type * as DataIo from "../../src/util/dataIo";
 const seams = vi.hoisted(() => ({
   /** Called as party A's exchange begins, before it sends anything. */
   atStart: undefined as (() => void) | undefined,
+  /** Called just before party A sends its payload. */
+  beforeSend: undefined as (() => void) | undefined,
   /** Called once party A has sent its payload, ahead of its partner's. */
   atSend: undefined as (() => void) | undefined,
   /** Called as party A writes its result. */
@@ -58,6 +60,7 @@ vi.mock("@alcove/exchange/exchange", async (importActual) => {
         beforePayloadSend: () => {
           options.beforePayloadSend?.();
           sending = true;
+          seams.beforeSend?.();
         },
       });
     } catch (error: unknown) {
@@ -113,6 +116,7 @@ vi.mock("../../src/util/dataIo", async (importActual) => {
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
+import { LocalFSClient } from "../../src/connection/localFSClient";
 import { runProtocol } from "../../src/protocol";
 import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
 import { configureLogging } from "../../src/util/logging";
@@ -158,7 +162,8 @@ beforeEach(() => {
   outA = path.join(tmpDir, "out-a");
   logFile = path.join(tmpDir, "exchange.log");
   fs.mkdirSync(dropDir);
-  seams.atStart = seams.atSend = seams.atResult = undefined;
+  seams.atStart = seams.beforeSend = undefined;
+  seams.atSend = seams.atResult = undefined;
   seams.recordWriteFails = seams.recordUnbuilt = false;
   seams.hold = new Promise<void>((resolve) => {
     release = resolve;
@@ -204,7 +209,14 @@ async function runBoth(
       },
       auth: null,
       saveIntent: false,
-      prepared: prepareForExchange({}, identity, ROWS, FIELDS),
+      prepared: prepareForExchange(
+        {},
+        identity,
+        ROWS.map((row) => ({ ...row, note: `held by ${identity}` })),
+        [...FIELDS, "note"],
+        [],
+        "direct",
+      ),
       output: identity === "A" ? outA : path.join(tmpDir, "out-b"),
       writeRecord: identity === "A" && writeRecord,
       verbosity: -1,
@@ -316,6 +328,39 @@ test.each([
     expect(notices()).toBe(0);
     release();
     await settled;
+  },
+  TEST_MS,
+);
+
+test(
+  "a payload whose rename takes effect and then fails leaves a record, the partner having the rows",
+  async () => {
+    release();
+    const realRename = LocalFSClient.prototype.rename;
+    const renames = vi.spyOn(LocalFSClient.prototype, "rename");
+    seams.beforeSend = () =>
+      void renames.mockImplementationOnce(async (from, to) => {
+        await realRename(from, to);
+        throw Object.assign(new Error("EIO: i/o error, rename"), {
+          code: "EIO",
+          syscall: "rename",
+        });
+      });
+    try {
+      const { settled } = await runBoth();
+      const [partner, own] = (await settled) as PromiseSettledResult<unknown>[];
+      expect(own.status).toBe("rejected");
+      expect(partner.status).toBe("fulfilled");
+      const outB = path.join(tmpDir, "out-b");
+      const results = fs
+        .readdirSync(outB)
+        .map((name) => fs.readFileSync(path.join(outB, name), "utf8"));
+      expect(results.join()).toContain("held by A");
+      expect(recordsWritten()).toBe(1);
+      expect(logged()).not.toContain("no exchange record is needed");
+    } finally {
+      renames.mockRestore();
+    }
   },
   TEST_MS,
 );

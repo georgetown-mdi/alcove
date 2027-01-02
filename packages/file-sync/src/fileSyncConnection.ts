@@ -306,6 +306,12 @@ export interface PutOptions {
  */
 export type PutSource = Buffer | Uint8Array[] | NodeJS.ReadableStream;
 
+/** How {@link FileTransportClient.exists} makes its check. */
+export interface ExistsOptions {
+  /** False to reject where the session is lost, and not connect again. */
+  reconnect?: boolean;
+}
+
 export interface GetOptions {
   mode?: number | string;
   flags?: "r";
@@ -372,7 +378,7 @@ export interface FileTransportClient {
    * exists, giving atomic "only one winner" semantics for the lock-file race.
    */
   createExclusive: (path: string) => Promise<void>;
-  exists: (remotePath: string) => Promise<boolean>;
+  exists: (remotePath: string, options?: ExistsOptions) => Promise<boolean>;
   /**
    * Called by the poll loop at the inter-poll reschedule so a session-holding
    * transport in connection-per-poll mode can release its session for the idle
@@ -914,7 +920,8 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           writing(raw.createExclusive(path)),
           `exclusive create of ${path}`,
         ),
-      exists: (path) => bound(raw.exists(path), `existence check of ${path}`),
+      exists: (path, options) =>
+        bound(raw.exists(path, options), `existence check of ${path}`),
       safeDelete: (path) =>
         withTransportBudgetVoid(raw.safeDelete(path), budgetMs()),
       // Unwrapped, and only when implemented: none is a peer round trip, and

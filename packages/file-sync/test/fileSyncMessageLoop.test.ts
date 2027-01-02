@@ -5,6 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 
 import {
   MAX_MESSAGE_SEQ,
+  RENAMED_FILE_LOOK_LIMIT_MS,
   messageFilename,
   isRecognizedLoopFile,
   FileSyncMessageLoop,
@@ -271,6 +272,8 @@ interface LoopFixture {
   // The peer-inactivity budget send() arms per wait, mutable so a case can give
   // the wait a budget it can actually spend within the test.
   budget: { ms: number };
+  // Aborts the session signal, as close() does.
+  abort: () => void;
   // Drives one poll cycle: arms pollerActive (as start() would) then runs poll().
   pollOnce(): Promise<void>;
 }
@@ -371,6 +374,7 @@ function makeLoop(
     foreignFileSnapshot,
     state,
     budget,
+    abort: () => controller.abort(new Error("connection closed")),
     pollOnce: async () => {
       internals(loop).pollerActive = true;
       await internals(loop).poll();
@@ -657,6 +661,92 @@ describe("FileSyncMessageLoop counter commit points", () => {
     expect(f.loop.seq).toBe(1);
     expect(f.loop.lastSentFile).toBe(
       `${SELF}-${objectMessage({ a: 2 }).length}.json`,
+    );
+  });
+
+  const EIO = { code: "EIO", syscall: "rename" };
+
+  test.each([
+    ["EIO", EIO],
+    ["ENOENT", { code: "ENOENT", syscall: "rename" }],
+    ["status 4", { code: 4 }],
+  ])(
+    "a rename that took effect and was answered with %s may have arrived",
+    async (_, answer) => {
+      const files = new Map<string, Buffer>();
+      const f = makeLoop({}, {}, files);
+      const realRename = f.client.rename.bind(f.client);
+      f.client.rename = async (from: string, to: string) => {
+        await realRename(from, to);
+        throw Object.assign(new Error("failed"), answer);
+      };
+      const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+      expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
+      expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+      expect(f.loop.seq).toBe(0);
+      expect([...files.keys()]).toEqual([
+        `${DIR}/${SELF}-${objectMessage({ a: 1 }).length}.json`,
+      ]);
+    },
+  );
+
+  test("a refused rename whose file cannot be looked for may have arrived", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    f.client.rename = () =>
+      Promise.reject(Object.assign(new Error("failed"), EIO));
+    f.client.exists = () => Promise.reject(new Error("the session dropped"));
+    const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+    expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
+    expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+    expect([...files.keys()]).toEqual([]);
+  });
+
+  test("a look for a refused rename's file that goes unanswered ends at its limit, or at once where the connection closes", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const closes of [false, true]) {
+        const f = makeLoop();
+        f.client.rename = () =>
+          Promise.reject(Object.assign(new Error("failed"), EIO));
+        const exists = vi.fn(() => new Promise<boolean>(() => {}));
+        f.client.exists = exists;
+        let settled = false;
+        const sending = f.loop.send({ a: 1 }).catch((e: unknown) => {
+          settled = true;
+          return e;
+        });
+        await vi.advanceTimersByTimeAsync(RENAMED_FILE_LOOK_LIMIT_MS - 1);
+        expect(exists).toHaveBeenCalledOnce();
+        expect(settled).toBe(false);
+        if (closes) f.abort();
+        await vi.advanceTimersByTimeAsync(closes ? 0 : 1);
+        expect(settled).toBe(true);
+        expect(failureCauseOf(await sending)).toEqual({
+          kind: "rename-refused",
+        });
+        expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("the look for a refused rename's file asks the transport not to connect again", async () => {
+    const { client } = makeMockClient({ files: new Map() });
+    const exists = vi.fn(() => Promise.resolve(true));
+    const conn = new FileSyncConnection({ ...client, exists }, { verbose: -1 });
+    const f = makeLoop();
+    f.client.rename = () =>
+      Promise.reject(Object.assign(new Error("failed"), EIO));
+    // The client the loop is given in a run, over the transport's own.
+    f.client.exists = (
+      conn as unknown as { client: FileTransportClient }
+    ).client.exists;
+    await f.loop.send({ a: 1 }).catch(() => {});
+    expect(exists).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/\/temp-.*\.tmp$/),
+      { reconnect: false },
     );
   });
 

@@ -9,6 +9,7 @@ import type { SftpConnectConfig } from "ssh2-sftp-client";
 import type { WriteStreamOptions } from "ssh2";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import {
+  ExistsOptions,
   ExplainHostKeyRefusal,
   FileInfo,
   FileTransportClient,
@@ -3732,9 +3733,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     );
   }
 
-  exists(remotePath: string): Promise<boolean> {
-    return this.runOperation({ recovery: "verbatim" }, () =>
-      this.existsOnce(remotePath),
+  exists(remotePath: string, options?: ExistsOptions): Promise<boolean> {
+    return this.runOperation(
+      { recovery: options?.reconnect === false ? "none" : "verbatim" },
+      () => this.existsOnce(remotePath),
     );
   }
 
