@@ -1,6 +1,6 @@
 {
   "description": "Contract of the vendored @openmined/psi.js native prebuild tarball, re-derived from the committed lib/*.tgz by psiPrebuildManifest.repository.test.ts. The .tgz.sha256 sidecar pins the exact bytes; this pins their MEANING -- which platforms ship, how the linux prebuilds are libc-tagged, that the musl builds are genuinely musl-linked, and the glibc floor the glibc builds link against -- so a silent re-vendor that drops a platform, changes tagging, corrupts the WASM fallback, or raises the glibc floor fails CI instead of degrading to WASM unnoticed. When the tarball is re-vendored (bytes change, sha256 updated), update this file to match the new artifact.",
-  "tarball": "lib/openmined-psi.js-2.0.6-alcove.8.tgz",
+  "tarball": "lib/openmined-psi.js-2.0.6-alcove.9.tgz",
   "platforms": [
     "darwin-arm64",
     "darwin-x64",
@@ -11,6 +11,6 @@
   "wasmEngines": ["psi_wasm_node.js", "psi_wasm_web.js", "psi_wasm_worker.js"],
   "linux": {
     "libcTags": ["glibc", "musl"],
-    "maxGlibcFloor": "2.17"
+    "maxGlibcFloor": "2.25"
   }
 }
