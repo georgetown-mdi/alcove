@@ -867,9 +867,9 @@ export class QueuedMessageConnection
   private deliver(message: unknown, receivedBytes: number): void {
     // Ignore inbound once any terminal state is reached: a `draining` half-close
     // drains exactly what was buffered at close time and accepts nothing new,
-    // while `failed`/`closed` accept nothing. PeerJS will not deliver after a
-    // close, so for that transport this is defense-in-depth, but it keeps the
-    // half-closed semantics crisp.
+    // while `failed`/`closed` accept nothing. PeerJS can still emit after a
+    // close, but the `data` listener is already removed by then, so for that
+    // transport this is defense in depth.
     if (this.state !== undefined) return;
     // A transport that hands over a message without the length it read the
     // message from would leave the message uncharged.

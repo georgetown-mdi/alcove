@@ -250,6 +250,80 @@ test("chunks that reassemble into another envelope are refused", () => {
   ).toContain("another envelope");
 });
 
+/** The slot list of each frame `bounds` has in flight, by message id. */
+function slotLists(
+  bounds: BoundedInboundFrames,
+): Map<number, { parts: Array<Uint8Array | undefined> }> {
+  return (
+    bounds as unknown as {
+      inFlight: Map<number, { parts: Array<Uint8Array | undefined> }>;
+    }
+  ).inFlight;
+}
+
+test("a new message's slot list grows with the chunks received, whatever count is declared", () => {
+  const bounds = new BoundedInboundFrames();
+  // The slice starts a binary value, so the declared count is admitted.
+  const first = new Uint8Array([0xdb]);
+  for (const [messageId, total] of [
+    [1, 2],
+    [2, MAX_CHUNKS_PER_REASSEMBLY],
+  ]) {
+    expect(bounds.accept(chunk(messageId, 0, total, first))).toEqual({
+      kind: "pending",
+    });
+    expect(slotLists(bounds).get(messageId)?.parts).toHaveLength(1);
+  }
+});
+
+test.each([
+  ["last index first", [5, 4, 3, 2, 1, 0]],
+  ["with the last index ahead of the rest", [5, 0, 1, 2, 3, 4]],
+  ["at scattered indexes", [3, 5, 0, 4, 1, 2]],
+])(
+  "chunks arriving %s stay pending until every one is in, then join in index order",
+  (_label, order) => {
+    const body = Uint8Array.from({ length: 60 }, (_, i) => i);
+    const packed = packValue(body);
+    const datagrams = chunkPacked(packed, 1, Math.ceil(packed.byteLength / 6));
+    expect(datagrams).toHaveLength(6);
+
+    const bounds = new BoundedInboundFrames();
+    for (const index of order.slice(0, -1))
+      expect(bounds.accept(datagrams[index])).toEqual({ kind: "pending" });
+    expect(bounds.retainedBytes()).toBe(5 * MIN_CHUNK_RESIDENT_BYTES);
+
+    const outcome = bounds.accept(datagrams[order[5]]);
+    expect(outcome).toMatchObject({
+      kind: "frame",
+      receivedBytes: packed.byteLength,
+    });
+    expect(
+      Array.from(toFrameBytes((outcome as { value: unknown }).value)),
+    ).toEqual(Array.from(body));
+    expect(bounds.retainedBytes()).toBe(0);
+  },
+);
+
+test("evicting a partial that received only its last index releases its charge", () => {
+  const bounds = boundedInboundFramesWithBounds({
+    maxConcurrentReassemblies: 1,
+  });
+  for (const messageId of [1, 2]) {
+    expect(
+      bounds.accept(
+        chunk(
+          messageId,
+          MAX_CHUNKS_PER_REASSEMBLY - 1,
+          MAX_CHUNKS_PER_REASSEMBLY,
+          new Uint8Array(1),
+        ),
+      ),
+    ).toEqual({ kind: "pending" });
+    expect(bounds.retainedBytes()).toBe(MIN_CHUNK_RESIDENT_BYTES);
+  }
+});
+
 test("a retained chunk from a Buffer datagram holds only its own bytes", () => {
   // werift delivers a datagram as a Node Buffer cut from a larger allocation,
   // and a Buffer's slice is a view over that allocation, not a copy.
@@ -260,12 +334,7 @@ test("a retained chunk from a Buffer datagram holds only its own bytes", () => {
 
   const bounds = new BoundedInboundFrames();
   expect(bounds.accept(toFrameBytes(delivered))).toEqual({ kind: "pending" });
-  const inFlight = (
-    bounds as unknown as {
-      inFlight: Map<number, { parts: Array<Uint8Array | undefined> }>;
-    }
-  ).inFlight;
-  const retained = inFlight.get(7)?.parts[0];
+  const retained = slotLists(bounds).get(7)?.parts[0];
   expect(Array.from(retained ?? [])).toEqual([9]);
   expect(retained?.buffer.byteLength).toBe(retained?.byteLength);
 });
@@ -389,6 +458,24 @@ test("before binary frames are required, a structure of the key-exchange message
   expect(
     refusal(() =>
       new BoundedInboundFrames().accept(structureOf(KEX_MESSAGE_MAX_BYTES + 1)),
+    ),
+  ).toEqual(OVER_KEY_EXCHANGE_SIZE);
+});
+
+test("before binary frames are required, a chunk envelope with id 0 is delivered at the key-exchange message size and refused a byte over it", () => {
+  const withIdZero = (bytes: number): Uint8Array => {
+    const envelopeBytes =
+      chunk(0, 0, 1, new Uint8Array(1024)).byteLength - 1024;
+    const datagram = chunk(0, 0, 1, new Uint8Array(bytes - envelopeBytes));
+    expect(datagram.byteLength).toBe(bytes);
+    return datagram;
+  };
+  expect(
+    new BoundedInboundFrames().accept(withIdZero(KEX_MESSAGE_MAX_BYTES)).kind,
+  ).toBe("frame");
+  expect(
+    refusal(() =>
+      new BoundedInboundFrames().accept(withIdZero(KEX_MESSAGE_MAX_BYTES + 1)),
     ),
   ).toEqual(OVER_KEY_EXCHANGE_SIZE);
 });

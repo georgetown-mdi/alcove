@@ -121,7 +121,8 @@ export async function openPeerMessageConnection(
       // closed (via controls.fail) rather than allocating proportional to the
       // peer-chosen size. Its refusals hold no peer id, so they need no
       // redaction. Built here, where no closure below holds it, so that when
-      // the read drops it on its first refusal its partials go too.
+      // the read drops it, on its first refusal or the peer's close, its
+      // partials go too.
       const bounds = options?.inboundFrames?.() ?? new BoundedInboundFrames();
       const maxFrameBytes = bounds.limits.maxFrameBytes;
       let peerCloseRead = false;

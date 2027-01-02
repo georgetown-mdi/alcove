@@ -86,9 +86,11 @@ export function assertChunkReassemblySupported(conn: DataConnection): void {
  *
  * The first refusal fails the connection through `fail` and is latched: no
  * later datagram is read, and the reassembler, with every partial it holds, is
- * dropped. A throw from a `data` listener or from PeerJS's close fails the
- * connection too, behind a `transport` wrap, so it keeps its own class and is
- * never reported as a frame the peer sent.
+ * dropped. The peer's close ends the read the same way, without a failure,
+ * since PeerJS hands over datagrams already queued when it closes. A throw
+ * from a `data` listener or from PeerJS's close fails the connection too,
+ * behind a `transport` wrap, so it keeps its own class and is never reported
+ * as a frame the peer sent.
  *
  * @param conn     The PeerJS data connection (open or not yet open).
  * @param fail     Latches a terminal failure (the connection's `controls.fail`).
@@ -134,6 +136,8 @@ export function boundChunkReassembly(
     if (outcome.kind === "close") {
       onCloseSentinel?.();
       conn.close();
+      // After the close, since `failClosed` reports nothing once this is unset.
+      bounds = undefined;
       return;
     }
     // PeerJS types its `data` event with one argument; eventemitter3 passes

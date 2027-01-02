@@ -133,6 +133,8 @@ export function reassembledFrameValue(decoded: unknown): unknown {
 /** One frame mid-reassembly: its slices by ordinal, plus what it has cost. */
 interface Reassembly {
   readonly total: number;
+  /** Sparse, and starts empty: its length is one past the highest ordinal
+   * received, so completion is read from `count`, never from the length. */
   readonly parts: Array<Uint8Array | undefined>;
   /** Chunks received so far, each at its own ordinal; the frame completes at `total`. */
   count: number;
@@ -196,11 +198,14 @@ export class BoundedInboundFrames {
     const classified = classifyInboundValue(value);
     if (classified.kind === "close") return { kind: "close" };
     if (classified.kind === "data") {
-      if (
-        this.binaryFramesRequired &&
-        binaryByteLength(classified.value) === undefined
-      )
-        throw nonBinaryFrameError();
+      if (binaryByteLength(classified.value) === undefined) {
+        if (this.binaryFramesRequired) throw nonBinaryFrameError();
+        // A chunk envelope whose id decodes to 0 is a frame that is not binary,
+        // and its bytes do not show it: several encodings decode to 0.
+        const maxNonBinary = this.limits.maxNonBinaryFrameBytes;
+        if (bytes.byteLength > maxNonBinary)
+          throw nonBinarySizeError(maxNonBinary);
+      }
       return {
         kind: "frame",
         value: classified.value,
@@ -316,7 +321,7 @@ export class BoundedInboundFrames {
     if (entry === undefined) {
       entry = {
         total,
-        parts: new Array<Uint8Array | undefined>(total),
+        parts: [],
         count: 0,
         sliceBytes: 0,
         bytes: 0,
