@@ -330,12 +330,6 @@ export function isRecognizedLoopFile(
 // listing is not converging, which is pathological.
 const MAX_CONSECUTIVE_ENOENT = 3;
 
-// How long a send whose rename was refused looks for its temporary file. An
-// arbitrary working value, far below the 60 s a transport gives a server that
-// withholds an answer.
-/** @internal */
-export const RENAMED_FILE_LOOK_LIMIT_MS = 5_000;
-
 // A delete of a file that is already gone, as each transport reports it: a
 // local unlink's POSIX code "ENOENT", or ssh2-sftp-client's numeric
 // SSH_FX_NO_SUCH_FILE status (2), which the SFTP adapter passes through as is.
@@ -556,8 +550,8 @@ export class FileSyncMessageLoop {
   private indeterminateWrite:
     { seq: number; error: TransportWriteIndeterminateError } | undefined;
   // Whether the message of the last send() may be under its final name: set
-  // before the request that puts it there, and cleared only where the rename was
-  // refused and the file is then seen under its temporary name.
+  // before the request that puts it there, and kept whatever that request
+  // answers, a refusal included.
   private lastSendMayHaveArrived = false;
   // Unexpected names already warned about. Reset per session
   // (resetSessionState) so a name reused across exchanges on the same instance
@@ -827,14 +821,10 @@ export class FileSyncMessageLoop {
       try {
         await renameOwnTemp(deps.client(), tempPath, outPath, outName);
       } catch (err: unknown) {
-        // Only an answer leaves this seq free. After any other failure the
-        // counter does not advance, but the seq is spent all the same -- see
-        // the refusal at send() entry for what that costs. An answer does not
-        // say where the file is: a rename can take effect and report an error.
-        if (failureCauseOf(err)?.kind === "rename-refused") {
-          this.lastSendMayHaveArrived = !(await this.seenAt(tempPath));
-          throw err;
-        }
+        // An answer leaves this seq free and does not say where the file is.
+        // After any other failure the seq is spent though the counter does
+        // not advance: see the refusal at send() entry.
+        if (failureCauseOf(err)?.kind === "rename-refused") throw err;
         const undetermined = err instanceof TransportWriteIndeterminateError;
         const renameErr = undetermined
           ? err
@@ -864,20 +854,6 @@ export class FileSyncMessageLoop {
       if (!deps.options().writeWithoutRenaming)
         await deps.client().safeDelete(tempPath);
       throw err instanceof Error ? err : new Error(errorMessage(err));
-    }
-  }
-
-  // Whether a file is seen at `path`: false where it is absent, and where the
-  // look fails, is not answered within its limit, or is cut off by close().
-  private async seenAt(path: string): Promise<boolean> {
-    const { deps } = this;
-    try {
-      return await Promise.race([
-        deps.client().exists(path, { reconnect: false }),
-        deps.wait(RENAMED_FILE_LOOK_LIMIT_MS).then(() => false),
-      ]);
-    } catch {
-      return false;
     }
   }
 

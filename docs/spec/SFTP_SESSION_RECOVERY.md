@@ -285,7 +285,8 @@ Both transports reject it with the same error as any other operation, and what t
 
 **Which failed renames spend the message's sequence number.**
 Only the server's or the folder's own answer, the `rename-refused` cause, leaves the number free (`renameOwnTemp`, `packages/file-sync/src/internal/fileSyncWrite.ts`).
-After every other failure the message may be under its final name, or may have been read and removed, so `send()` refuses every later message of the run.
+It is free because nothing sends again after a failed send ([FILE_SYNC.md](FILE_SYNC.md), I6), and the exchange record counts the message all the same ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#when-a-record-is-owed)).
+After every other failure `send()` refuses every later message of the run.
 Two of those failures are reported as `message-write-unconfirmed`: an undetermined write, and a `rename` cut off twice.
 The others are reported as themselves:
 
@@ -314,7 +315,6 @@ The re-issue rules of this section for `delete`, `rename`, exclusive create and 
 **Per-operation idempotency, applied only on the re-issue.**
 The relaxations below never touch the first attempt, so genuine lock-conflict and absence detection are unchanged.
 `list`/`get`/`exists` re-issue verbatim, and so does a `put` to a protocol temp (`temp-<uuid>.tmp` or `temp-hello-<uuid>.tmp`): its `flags:"w"` truncate-overwrite is effect-idempotent, no reader acts on a temp, and its bounded source is rebuilt from the retained Buffer/chunk list; a one-shot stream source is never re-issued.
-The `exists` by which `send()` looks for its temporary file after a refused rename is the exception: it never connects again, and `send()` waits at most 5 s for it (`RENAMED_FILE_LOOK_LIMIT_MS`).
 A `put` to any other name is a direct write, whose re-issue is below.
 `delete` maps a source-absent re-issue (`SSH_FX_NO_SUCH_FILE`) to success, since a pre-drop delete that landed reports the source gone, and it first checks a file this side read, as "A repeated delete removes only the file that was read" below states.
 `rename` treats a re-issue the server answers with any failure status as success when `exists(dest)` confirms the destination, taking a present destination as this party's own landed attempt.

@@ -470,20 +470,6 @@ describe("an operation a dropped session cuts off", () => {
     await server.transport.safeDelete(MESSAGE);
     expect(server.dials).toBe(1);
   });
-
-  test.each(["lost", "closed"])(
-    "an exists told not to reconnect rejects at once on a %s session, and connects nothing",
-    async (ending) => {
-      const server = await connected();
-      server.files.set(TEMP, bytes(1));
-      const look = () => server.transport.exists(TEMP, { reconnect: false });
-      expect(await look()).toBe(true);
-      if (ending === "closed") await server.transport.end();
-      else await server.drop();
-      expect(await failure(look())).toBeInstanceOf(SftpSessionClosedError);
-      expect(server.dials).toBe(1);
-    },
-  );
 });
 
 describe("one reconnect", () => {

@@ -560,32 +560,6 @@ describe("session recovery", () => {
     expect(connect).toHaveBeenCalledTimes(2);
   });
 
-  test.each(["lost", "closed"])(
-    "an exists() told not to reconnect rejects at once on a %s session, with no re-dial",
-    async (ending) => {
-      const { client, connect, state } = droppable(sessionWrapper());
-      Object.assign(client, {
-        exists: vi.fn().mockImplementation(async () => {
-          if (!state.live) throw notConnected("exists");
-          return true;
-        }),
-      });
-      const adapter = new SSH2SFTPClientAdapter();
-      captureAdapterLog(adapter);
-      installClient(adapter, client);
-
-      await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
-      const look = () =>
-        adapter.exists("/remote/temp.tmp", { reconnect: false });
-      await expect(look()).resolves.toBe(true);
-      if (ending === "closed") await adapter.end();
-      state.live = false;
-
-      await expect(look()).rejects.toThrow();
-      expect(connect).toHaveBeenCalledTimes(1);
-    },
-  );
-
   test("recovers a re-runnable put (Buffer) to a protocol temp via one re-dial", async () => {
     // A Buffer source is re-runnable: the re-issue rebuilds it and re-streams the
     // identical payload. retries: 0 keeps put()'s inner retry loop from burning
