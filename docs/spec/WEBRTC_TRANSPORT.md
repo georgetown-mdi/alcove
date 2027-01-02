@@ -231,24 +231,40 @@ A browser run removes the rendezvous peer ids from a coordination server's error
 A CLI party acts on a signaling frame only when its `src` is the id the other
 role derives, and on none once its channel has opened or its run has failed
 (`onBrokerMessage`, `apps/cli/src/connection/webrtc/weriftPeer.ts`). A browser
-party's PeerJS client instead builds a data connection for every `OFFER` that
-reaches its registration, whatever its `src`, of the class the offer's
-`serialization` names. The browser app therefore holds a registered peer's
-inbound connections to the one its run takes
-(`apps/web/src/psi/transport/inboundConnections.ts`), and closes every other one
-as PeerJS hands it out, before its channel can open:
+party's PeerJS client instead builds a connection for every `OFFER` that
+reaches its registration, whatever its `src`: a data connection of the class the
+offer's `serialization` names, or a media connection where the offer's `type` is
+`media`. The browser app therefore holds a registered peer's inbound connections
+to the one its run takes (`apps/web/src/psi/transport/inboundConnections.ts`),
+and closes every other one as PeerJS hands it out, before its channel can open:
 
 - An inviter takes the first connection offered from the acceptor's derived id
   with `serialization` `binary` while its run waits for one. It closes one from
   any other id, one of any other serialization, one offered while no run
   waits, and every one after it has taken its own.
 - An acceptor dials and takes no inbound connection, so it closes every one.
+- Both close every media connection from the time they register. No Alcove party
+  offers one, and PeerJS keeps no connection that has been closed.
 
 The connection a run takes is the one the
 [inbound bounds](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound) are
 installed on. Reaching a party's registration takes
 the id derived from the invitation secret, so, like the CLI's `src` check, this
 is depth beside the key exchange rather than the primary control.
+
+**When a browser run leaves the server.** A browser run over WebRTC, one-off or
+recurring, closes its coordination server socket when the first frame arrives on
+its data channel, and keeps the channel (`openPeerRunConnection`,
+`apps/web/src/psi/transport/runConnection.ts`). From then on no message from the
+server reaches the run, and an ICE candidate this party gathers is not sent.
+
+Nothing later in a run needs the server. The key exchange and the data exchange
+use the one channel, and a channel that ends is not opened again. The run then
+fails with the same error whether or not either party is still registered, and
+the next run registers anew.
+
+Stated limit: until its first inbound frame, a message from the coordination
+server can still close a browser run's channel, and the run then fails.
 
 ### Compatibility of the broker socket
 

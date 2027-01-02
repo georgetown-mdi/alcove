@@ -6,6 +6,7 @@ import Peer from "peerjs";
 
 import { PEERJS_SERIALIZATION } from "@alcove/webrtc/peerjsWire";
 import { binaryBytes } from "@alcove/connection/binaryValue";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -26,7 +27,7 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type * as Rendezvous from "@psi/transport/rendezvous";
-import type { DataConnection, PeerOptions } from "peerjs";
+import type { DataConnection, MediaConnection, PeerOptions } from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
@@ -35,8 +36,10 @@ import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
  * from its partner's peer and an offer from any other peer id, the acceptor
  * closes every inbound offer, one arriving while it dials included, without
  * its peer raising an error, and a frame on the run's own connection still
- * arrives afterwards. A managed run's two parties, each started through the
- * driver's entry point, meet the same offers and both complete.
+ * arrives afterwards. Both close every media connection they are offered. A
+ * managed run's two parties, each started through the driver's entry point,
+ * meet the same offers and both complete, and each leaves the broker at its
+ * first inbound frame.
  *
  * Every peer runs on one machine, so each is built with no ICE server: a
  * loopback host candidate connects them, and no STUN server is contacted.
@@ -251,6 +254,91 @@ test(
   },
 );
 
+/** How many media offers each sender makes at each point of the test below. */
+const MEDIA_OFFERS = 5;
+
+test(
+  "a registered peer closes every media connection it is offered, and stays registered",
+  { timeout: 60_000 },
+  async (ctx) => {
+    if (!(await canReachServer(hostString)))
+      return ctx.skip(
+        `PeerJS coordination server at ${hostString} unreachable`,
+      );
+    const secret = generateSharedSecret();
+    const stranger = await strangerPeer();
+    const offerMedia = (from: Peer, to: string): void => {
+      for (let offer = 0; offer < MEDIA_OFFERS; offer += 1)
+        from.call(to, new MediaStream());
+    };
+    const callsTo = (peer: Peer): Array<MediaConnection> => {
+      const calls: Array<MediaConnection> = [];
+      peer.on("call", (conn) => calls.push(conn));
+      return calls;
+    };
+    const heldBy = (peer: Peer, calls: Array<MediaConnection>): number =>
+      calls.filter(
+        (conn) => peer.getConnection(conn.peer, conn.connectionId) !== null,
+      ).length;
+
+    // The inviter is registered with no run waiting, so it has no data
+    // connection of its own.
+    const inviterPeer = await listenAsInviter(secret, endpoint, {
+      peerFactory: hermeticPeer,
+    });
+    const toInviter = callsTo(inviterPeer);
+    offerMedia(stranger, inviterPeer.id);
+    await vi.waitFor(() => expect(toInviter).toHaveLength(MEDIA_OFFERS));
+    const heldBeforeTheRun = heldBy(inviterPeer, toInviter);
+
+    // The acceptor is offered media as it registers, before its dial opens.
+    const inbound = waitForIncomingConnection(inviterPeer);
+    let toAcceptor: Array<MediaConnection> = [];
+    const [acceptorPeer, acceptorConn] = await dialAsAcceptor(
+      secret,
+      endpoint,
+      {
+        peerFactory: (id, options) => {
+          const peer = hermeticPeer(id, options);
+          toAcceptor = callsTo(peer);
+          peer.once("open", () => offerMedia(stranger, id));
+          return peer;
+        },
+      },
+    );
+    const inviterConn = await inbound;
+
+    // Each side has its run's connection, and the partner offers media too.
+    offerMedia(acceptorPeer, inviterPeer.id);
+    offerMedia(stranger, inviterPeer.id);
+    offerMedia(inviterPeer, acceptorPeer.id);
+    offerMedia(stranger, acceptorPeer.id);
+    await vi.waitFor(() => {
+      expect(toInviter).toHaveLength(3 * MEDIA_OFFERS);
+      expect(toAcceptor).toHaveLength(3 * MEDIA_OFFERS);
+    });
+    expect({
+      inviterBeforeTheRun: heldBeforeTheRun,
+      inviter: heldBy(inviterPeer, toInviter),
+      acceptor: heldBy(acceptorPeer, toAcceptor),
+    }).toEqual({ inviterBeforeTheRun: 0, inviter: 0, acceptor: 0 });
+    for (const peer of [inviterPeer, acceptorPeer])
+      expect([peer.open, peer.disconnected]).toEqual([true, false]);
+
+    const [inviterSide, acceptorSide] = await Promise.all([
+      openPeerMessageConnection(inviterConn),
+      openPeerMessageConnection(acceptorConn),
+    ]);
+    try {
+      await acceptorSide.send(new Uint8Array([1, 2, 3]));
+      const received = binaryBytes(await inviterSide.receive());
+      expect(received && Array.from(received)).toEqual([1, 2, 3]);
+    } finally {
+      await Promise.allSettled([inviterSide.close(), acceptorSide.close()]);
+    }
+  },
+);
+
 const managedTerms = getDefaultLinkageTerms(
   "County Health Dept",
   inferMetadata(["ssn", "first_name", "last_name", "date_of_birth"], []),
@@ -398,5 +486,140 @@ test(
     expect(seen.ownOpen).toEqual([true, true]);
     expect(inviterRun.exchange.kind).toBe("matched");
     expect(acceptorRun.exchange.kind).toBe("matched");
+  },
+);
+
+/** One party of a managed run as the two tests below watch it. */
+interface WatchedParty {
+  peer: Peer;
+  conn: DataConnection;
+}
+
+/**
+ * Call `onFrame` with both parties of the next managed run at each frame that
+ * reaches `side`, with the count of frames so far. The first call comes as the
+ * frame is handed out, ahead of the run's own listeners.
+ */
+function watchManagedFrames(
+  side: "inviter" | "acceptor",
+  onFrame: (
+    frames: number,
+    parties: { inviter: WatchedParty; acceptor: WatchedParty },
+  ) => void,
+): void {
+  let inviter: WatchedParty | undefined;
+  let acceptor: WatchedParty | undefined;
+  let frames = 0;
+  const watch = (conn: DataConnection): void => {
+    conn.on("data", () => {
+      if (inviter === undefined || acceptor === undefined)
+        throw new Error("a frame arrived before both parties had connected");
+      frames += 1;
+      onFrame(frames, { inviter, acceptor });
+    });
+  };
+  managedRendezvous.onInviter = (peer) => {
+    peer.once("connection", (conn) => {
+      inviter = { peer, conn };
+      if (side === "inviter") watch(conn);
+    });
+  };
+  managedRendezvous.afterDial = (peer, conn) => {
+    acceptor = { peer, conn };
+    if (side === "acceptor") watch(conn);
+    return Promise.resolve();
+  };
+}
+
+/** Send a `LEAVE` to `to` from the id `partner` registered under, over its own
+ * registration, or, where it has left the broker, over a new one. */
+async function sendLeaveAs(
+  partner: Peer,
+  partnerId: string,
+  to: string,
+): Promise<void> {
+  let sender = partner;
+  if (partner.disconnected) {
+    sender = hermeticPeer(partnerId, {
+      host: brokerHost,
+      port: brokerPort,
+      path: "/api/",
+      debug: 0,
+    });
+    const registering = sender;
+    await new Promise<void>((resolve, reject) => {
+      registering.once("open", () => resolve());
+      registering.once("error", reject);
+    });
+  }
+  sender.socket.send({ type: "LEAVE", dst: to });
+}
+
+test.each(["inviter", "acceptor"] as const)(
+  "a managed run completes when the %s is sent a LEAVE from its partner's id after its first frame",
+  { timeout: 120_000 },
+  async (side, ctx) => {
+    if (!(await canReachServer(hostString)))
+      return ctx.skip(
+        `PeerJS coordination server at ${hostString} unreachable`,
+      );
+    const secret = generateSharedSecret();
+    const ids = {
+      inviter: await deriveRendezvousPeerId(secret, "inviter"),
+      acceptor: await deriveRendezvousPeerId(secret, "acceptor"),
+    };
+    const partnerSide = side === "inviter" ? "acceptor" : "inviter";
+    let sent: Promise<void> | undefined;
+    let framesAfterFirst = 0;
+    watchManagedFrames(side, (frames, parties) => {
+      if (frames === 1)
+        sent = sendLeaveAs(
+          parties[partnerSide].peer,
+          ids[partnerSide],
+          ids[side],
+        );
+      else framesAfterFirst += 1;
+    });
+
+    const [inviterRun, acceptorRun] = await Promise.all([
+      runManagedParty("inviter", secret),
+      runManagedParty("acceptor", secret),
+    ]);
+
+    expect(sent).toBeDefined();
+    await sent;
+    expect(framesAfterFirst).toBeGreaterThan(0);
+    expect(inviterRun.exchange.kind).toBe("matched");
+    expect(acceptorRun.exchange.kind).toBe("matched");
+  },
+);
+
+test(
+  "a managed run whose channel drops after both parties left the broker fails as a closed connection",
+  { timeout: 120_000 },
+  async (ctx) => {
+    if (!(await canReachServer(hostString)))
+      return ctx.skip(
+        `PeerJS coordination server at ${hostString} unreachable`,
+      );
+    const secret = generateSharedSecret();
+    let leftBroker: Array<boolean> | undefined;
+    watchManagedFrames("inviter", (frames, { inviter, acceptor }) => {
+      if (frames !== 2) return;
+      leftBroker = [inviter.peer.disconnected, acceptor.peer.disconnected];
+      acceptor.conn.peerConnection.close();
+    });
+
+    const closed = {
+      name: "ConnectionError",
+      message: "peer connection closed",
+    };
+    const [inviterRun, acceptorRun] = await Promise.allSettled([
+      runManagedParty("inviter", secret),
+      runManagedParty("acceptor", secret),
+    ]);
+    expect(inviterRun).toMatchObject({ status: "rejected", reason: closed });
+    expect(acceptorRun).toMatchObject({ status: "rejected", reason: closed });
+    expect(leftBroker).toEqual([true, true]);
   },
 );

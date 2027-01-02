@@ -1019,6 +1019,7 @@ export function runManagedExchangeInBrowser(
         return openPeerRunConnection(peer, conn, {
           onCloseOutcome: emitCloseWarning,
           signal: webRtcSignal,
+          dropBrokerOnFirstFrame: true,
           onPathFailed,
           partnerOpenedChannel: acquisition.side === "inviter",
         });
@@ -1343,7 +1344,8 @@ function takeNextSecretInputs(carried: ManagedRerunCarried): NextSecretInputs {
 
 /**
  * Tear down the run's live resources: release the transport (on the PeerJS
- * path, free the broker id), then drain and close the message connection.
+ * path, free the broker id of a run that no frame reached), then drain and
+ * close the message connection.
  * Never throws -- a teardown fault must not clobber a more accurate outcome --
  * which is what lets both the failed handshake and the data exchange start it
  * without awaiting it.
