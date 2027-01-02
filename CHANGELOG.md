@@ -41,6 +41,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - A run says more of how it read your file. It marks each field it matches on as typed because your `standardization` block does not clean it, counts the dates it could not read in your file, also when the date layout is a saved one, and says why it saved your columns without the cleaning. When nobody matched, it names each column it found by its name because your configuration lists none for the field. The console shows the same. See `docs/CLI.md`.
 - A recurring exchange's page in the web app says more of its runs: how many records each one matched, that you may use one shared folder and your partner two, also after a scheduled run, and that the exchange is running in another window or on its schedule. **Run exchange** becomes **Stop this run** while a run goes on. See `docs/MANAGED_EXCHANGE.md`.
 - A recurring exchange's page in the web app is shorter: its settings are closed until you choose their title, which shows their state, and a warning about one still shows. The schedule is set under **Run schedule**, not **Local settings**. See `docs/MANAGED_EXCHANGE.md`.
+- In a `single-pass` exchange where only one party gets the result, the other party is sent which of its records matched only when the agreed terms state a column it sends. See `docs/spec/PROTOCOL.md`.
 
 ### Fixed
 

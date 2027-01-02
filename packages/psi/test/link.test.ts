@@ -462,7 +462,8 @@ test("a single-candidate row is unaffected by that refusal", async () => {
 test("withholdsSenderAssociationTable withholds only for a non-receiving, no-payload sender", () => {
   // The gating predicate both parties evaluate, exercised directly on all three
   // cases. Because it is a pure function of the resolved sender's output
-  // entitlement and its payload-intent flag -- state both parties hold identically
+  // entitlement and whether its agreed terms state a payload column -- state both
+  // parties hold identically
   // -- the receiver (deciding to suppress) and the sender (deciding to skip) always
   // reach the same verdict, whichever side calls it.
   // Entitled to output: always deliver, regardless of payload intent.

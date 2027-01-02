@@ -15,6 +15,7 @@ import {
   PeerAbortError,
   PayloadDisclosureDivergenceError,
 } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type {
@@ -23,7 +24,8 @@ import type {
   Output,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ExchangeResult } from "../src/exchange.ts";
+import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";
+import type { ResolvedRunShape } from "../src/pairTableProjection.ts";
 import type { PayloadDisclosureDirections } from "../src/internal/termsRefusals.ts";
 import {
   firstNameAndSentNote,
@@ -235,10 +237,13 @@ function modifiedHelperTermsFrame(
   frame: Record<string, unknown>,
   opts: OneSidedSinglePassOptions,
 ): Record<string, unknown> {
+  const { disclosesPayload: _flag, ...withoutFlag } = frame;
   const advertised =
-    opts.advertiseHelperDisclosure !== undefined
-      ? { ...frame, disclosesPayload: opts.advertiseHelperDisclosure }
-      : frame;
+    opts.advertiseHelperDisclosure === undefined
+      ? frame
+      : opts.advertiseHelperDisclosure === "omitted"
+        ? withoutFlag
+        : { ...frame, disclosesPayload: opts.advertiseHelperDisclosure };
   if (opts.helperStatesNoSend !== true) return advertised;
   const terms = advertised.linkageTerms as LinkageTerms;
   const { send: _send, ...payload } = terms.payload ?? {};
@@ -260,10 +265,21 @@ interface OneSidedSinglePassOptions {
   helperIsInitiator: boolean;
   helperPayload?: Payload;
   receiverPayload?: Payload;
-  advertiseHelperDisclosure?: boolean;
+  advertiseHelperDisclosure?: boolean | "omitted";
   // A modified helper build whose terms frame states no `payload.send`, where
   // a conforming build states the set its metadata discloses.
   helperStatesNoSend?: boolean;
+  // The helper drops a resolved table it does not await, so the test reads
+  // which frames moved rather than how the helper failed.
+  helperReadsPastTable?: boolean;
+  // A resolved table handed to the helper as it sends its reply, standing for
+  // a modified build that picks its own rows instead of waiting for message 3.
+  helperSuppliesOwnTable?: unknown;
+  // The receiver's run options beside the library: a recurring run's fill
+  // callback, which a one-off run does not pass.
+  receiverOptions?: Partial<RunExchangeOptions>;
+  // The silence each party waits out before its run ends.
+  inactivityTimeoutMs?: number;
   // The receiver's own metadata transmitting a column, which the send gate
   // never lets reach a helper entitled to no output. Set where the shape
   // under test turns on the direction that moves nothing.
@@ -343,22 +359,40 @@ async function settleOneSidedSinglePass(
       },
     });
 
-  const [connReceiver, connHelper] = createMessagePipe();
+  const [connReceiver, connHelper] = createMessagePipe(
+    opts.inactivityTimeoutMs === undefined
+      ? undefined
+      : { inactivityTimeoutMs: opts.inactivityTimeoutMs },
+  );
   const helperInbound: Array<unknown> = [];
   const receiverInbound: Array<unknown> = [];
+  let ownTable = opts.helperSuppliesOwnTable;
+  let helperReplied = false;
   // A modified helper build advertises `disclosesPayload` on its terms frame
   // whatever its own data holds. Rewriting the frame on the way out models that
   // party while leaving this honest helper's own withhold decision (taken from
   // its metadata) alone, so the receiver's cross-check is what the test reads.
-  // Either value can be stamped: true over metadata that discloses nothing, and
-  // false over metadata that discloses a column.
+  // Any value can be stamped: true over metadata that discloses nothing, false
+  // over metadata that discloses a column, and no flag at all over either.
   const capturingHelper: MessageConnection = {
-    send: (m: unknown) =>
-      connHelper.send(isTermsFrame(m) ? modifiedHelperTermsFrame(m, opts) : m),
+    send: (m: unknown) => {
+      // The single-pass reply is the first binary frame a helper sends.
+      if (m instanceof Uint8Array) helperReplied = true;
+      return connHelper.send(
+        isTermsFrame(m) ? modifiedHelperTermsFrame(m, opts) : m,
+      );
+    },
     receive: async (timeoutMs?: number) => {
+      if (ownTable !== undefined && helperReplied) {
+        const table = ownTable;
+        ownTable = undefined;
+        return table;
+      }
       const frame = await connHelper.receive(timeoutMs);
       helperInbound.push(frame);
-      return frame;
+      return opts.helperReadsPastTable === true && isResolvedTable(frame)
+        ? capturingHelper.receive(timeoutMs)
+        : frame;
     },
     close: () => connHelper.close(),
     setInboundFrameCap: connHelper.setInboundFrameCap?.bind(connHelper),
@@ -399,7 +433,7 @@ async function settleOneSidedSinglePass(
         opts.receiverDiscloses ? ["first_name", "note"] : ["first_name"],
         opts.receiverPayload,
       ),
-      { psiLibrary },
+      { psiLibrary, ...opts.receiverOptions },
     ),
   ]);
   return { receiver, helper, helperInbound, receiverInbound };
@@ -565,25 +599,163 @@ test("a disclosure an empty receive list contradicts is refused at the terms exc
 
 test("an asserted disclosure against terms stating no send set is refused", async () => {
   // A modified helper build states no `payload.send` and advertises a
-  // disclosure against a receiver declaring an empty `payload.receive`. The
-  // compatibility check passes that pair -- it holds the receive against the
-  // DECLARED send -- so the contradiction is between the agreed terms and
-  // the helper's assertion, and the receiver refuses it before any
-  // association-table frame moves.
-  const { receiver, helperInbound } = await settleOneSidedSinglePass({
-    helperDiscloses: false,
-    helperIsInitiator: false,
-    receiverPayload: { receive: [] },
-    advertiseHelperDisclosure: true,
-    helperStatesNoSend: true,
-  });
+  // disclosure, or leaves the flag out, against a receiver declaring an empty
+  // `payload.receive`. The compatibility check passes that pair -- it holds the
+  // receive against the DECLARED send -- so the contradiction is between the
+  // agreed terms and the helper's assertion, and the receiver refuses it before
+  // any association-table frame moves.
+  for (const helperIsInitiator of [false, true])
+    for (const advertiseHelperDisclosure of [true, "omitted"] as const) {
+      const { receiver, helperInbound } = await settleOneSidedSinglePass({
+        helperDiscloses: false,
+        helperIsInitiator,
+        receiverPayload: { receive: [] },
+        advertiseHelperDisclosure,
+        helperStatesNoSend: true,
+      });
 
-  expect(receiver.status).toBe("rejected");
-  const reason = (receiver as PromiseRejectedResult).reason as Error;
-  expect(reason).toBeInstanceOf(PayloadDisclosureDivergenceError);
-  expect(reason.message).toContain("empty payload.receive");
-  expect(reason.message).toContain("is set to send payload columns");
-  expect(helperInbound.some(isResolvedTable)).toBe(false);
+      expect(receiver.status).toBe("rejected");
+      const reason = (receiver as PromiseRejectedResult).reason as Error;
+      expect(reason).toBeInstanceOf(PayloadDisclosureDivergenceError);
+      expect(reason.message).toContain("empty payload.receive");
+      expect(reason.message).toContain("is set to send payload columns");
+      expect(helperInbound.some(isResolvedTable)).toBe(false);
+    }
+});
+
+// Every value a helper's flag can have, in both handshake roles.
+const ADVERTISED_IN_EACH_ROLE = ([true, false, "omitted"] as const).flatMap(
+  (advertised) =>
+    (["responder", "initiator"] as const).map((helperRole) => ({
+      advertised,
+      helperRole,
+    })),
+);
+
+test.for(
+  ADVERTISED_IN_EACH_ROLE.flatMap((shape) =>
+    (["no payload.send", "an empty payload.send"] as const).flatMap((stated) =>
+      (["one-off", "recurring"] as const).map((run) => ({
+        ...shape,
+        stated,
+        run,
+      })),
+    ),
+  ),
+)(
+  "a helper stating $stated is not sent its half: flag $advertised, $helperRole, $run run",
+  async ({ advertised, helperRole, stated, run }) => {
+    const filled: Array<ReadonlyArray<string>> = [];
+    const shapes: Array<ResolvedRunShape> = [];
+    const { receiver, helper, helperInbound } = await runOneSidedSinglePass({
+      helperDiscloses: false,
+      helperIsInitiator: helperRole === "initiator",
+      advertiseHelperDisclosure: advertised,
+      helperReadsPastTable: true,
+      ...(stated === "no payload.send"
+        ? { helperStatesNoSend: true }
+        : { helperPayload: { send: [] } }),
+      receiverOptions: {
+        onProtocolConfirmed: (_terms, _role, shape) => {
+          shapes.push(shape);
+        },
+        ...(run === "recurring"
+          ? {
+              onPayloadReceiveFilled: (columns) => {
+                filled.push(columns);
+              },
+            }
+          : {}),
+      },
+    });
+
+    expect(helperInbound.some(isResolvedTable)).toBe(false);
+    expect(receiver.resolvedRole).toBe("receiver");
+    expect(helper.resolvedRole).toBe("sender");
+    expect(receiver.associationTable?.[0]).toHaveLength(2);
+    expect(receiver.partnerPayload.columns).toEqual([]);
+    // What the front ends read of the run agrees with what was sent.
+    expect(
+      shapes.map((shape) => shape.partnerAssociationTableWithheld),
+    ).toEqual([true]);
+    expect(filled).toEqual(run === "recurring" ? [[]] : []);
+  },
+);
+
+test.for(ADVERTISED_IN_EACH_ROLE)(
+  "a helper stating a column gets its half and the column arrives: flag $advertised, $helperRole",
+  async ({ advertised, helperRole }) => {
+    const { receiver, helper, helperInbound } = await runOneSidedSinglePass({
+      helperDiscloses: true,
+      helperIsInitiator: helperRole === "initiator",
+      advertiseHelperDisclosure: advertised,
+    });
+
+    expect(helper.resolvedRole).toBe("sender");
+    expect(helperInbound.some(isResolvedTable)).toBe(true);
+    expect(receiver.partnerPayload.columns).toEqual(["note"]);
+    expect(sortByIndex(receiver.partnerPayload)).toEqual([
+      { idx: 2, row: ["h-c"] },
+      { idx: 3, row: ["h-e"] },
+    ]);
+  },
+);
+
+test("a run set to send a column the helper's terms do not state does not complete", async () => {
+  // The stated limit in docs/spec/PROTOCOL.md: a modified helper set to send a
+  // column its terms leave out waits for a half the receiver withholds, and
+  // the terms exchange refuses neither.
+  for (const helperIsInitiator of [false, true]) {
+    const { receiver, helper, helperInbound } = await settleOneSidedSinglePass({
+      helperDiscloses: true,
+      helperIsInitiator,
+      helperStatesNoSend: true,
+      inactivityTimeoutMs: 2000,
+    });
+
+    expect(helperInbound.some(isResolvedTable)).toBe(false);
+    expect(receiver.status).toBe("rejected");
+    expect(helper.status).toBe("rejected");
+    // As the responder the helper reads the receiver's payload message where
+    // it awaits its half and fails on it, so the receiver is the one waiting.
+    const waiting = helperIsInitiator ? helper : receiver;
+    expect(
+      failureCauseOf((waiting as PromiseRejectedResult).reason)?.kind,
+    ).toBe("inactivity-limit-reached");
+    if (!helperIsInitiator)
+      expect((helper as PromiseRejectedResult).reason).toMatchObject({
+        message: expect.stringContaining("inbound resolved association table"),
+      });
+  }
+});
+
+test("a column the helper's terms do not state is refused when it arrives", async () => {
+  // The same helper, sending without waiting for its half. The rows it picks
+  // are the ones a conforming run of the same data hands it, so the refusal
+  // rests on the column alone.
+  const conforming = await runOneSidedSinglePass({
+    helperDiscloses: true,
+    helperIsInitiator: false,
+  });
+  const table = conforming.helperInbound.find(isResolvedTable);
+  for (const helperIsInitiator of [false, true]) {
+    const { receiver, helperInbound } = await settleOneSidedSinglePass({
+      helperDiscloses: true,
+      helperIsInitiator,
+      helperStatesNoSend: true,
+      helperSuppliesOwnTable: table,
+      inactivityTimeoutMs: 1000,
+    });
+
+    expect(helperInbound.some(isResolvedTable)).toBe(false);
+    expect(receiver.status).toBe("rejected");
+    expect((receiver as PromiseRejectedResult).reason).toMatchObject({
+      message: expect.stringContaining(
+        "the columns the partner sent differ from the columns the agreed " +
+          "linkage terms state it sends",
+      ),
+    });
+  }
 });
 
 test("a helper owed no result may declare an empty payload.receive", async () => {
@@ -1011,4 +1183,32 @@ test("both parties resolve every direction of every conforming pair alike", () =
   expect(pairs).toBe(
     COMPATIBLE_OUTPUT_PAIRS.length * PAYLOAD_SHAPES.length ** 2 * 4,
   );
+});
+
+test("the stated columns alone decide a direction that is not refused", () => {
+  // The assertion can refuse a direction and never decides one, so either
+  // value resolves to whether the disclosing party's `payload.send` names a
+  // column, over every declaration shape and entitlement.
+  for (const [disclosingOutput, receivingOutput] of COMPATIBLE_OUTPUT_PAIRS)
+    for (const disclosingPayload of PAYLOAD_SHAPES)
+      for (const receivingPayload of PAYLOAD_SHAPES)
+        for (const asserts of [false, true]) {
+          const outcome = settleDirection(
+            asserts,
+            matrixTerms(disclosingOutput, disclosingPayload),
+            matrixTerms(receivingOutput, receivingPayload),
+          );
+          if (outcome === "refused") {
+            expect(asserts).toBe(true);
+            expect(receivingPayload?.receive).toEqual([]);
+            continue;
+          }
+          expect(
+            outcome,
+            JSON.stringify({ disclosingPayload, receivingPayload, asserts }),
+          ).toBe(
+            receivingOutput.expectsOutput &&
+              (disclosingPayload?.send ?? []).length > 0,
+          );
+        }
 });

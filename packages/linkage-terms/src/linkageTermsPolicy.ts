@@ -117,9 +117,10 @@ export function assertCountOnlyTermsShape(terms: LinkageTerms): void {
 
 /**
  * Whether one `payload` direction is declared present and empty: no column
- * moves this way. An absent direction declares nothing and is treated as
- * disclosure. The one reading the consent summary and the run's disclosure
- * resolution share (`resolveDirectionDisclosesPayload`).
+ * moves this way. An absent direction declares nothing. The consent summary,
+ * read before the partner's terms are known, treats it as disclosure; a run
+ * holds the terms the partner sent, where an absent `send` discloses nothing
+ * (`resolveDirectionDisclosesPayload`).
  */
 export function declaresNoPayloadColumn(
   direction: ReadonlyArray<PayloadColumn> | undefined,
@@ -452,12 +453,13 @@ export type LinkageCardinality =
  * Whether the single-pass receiver withholds the sender's association-table
  * half ({@link linkViaSinglePassPSI}'s message 3) entirely, never sending it
  * empty: exactly when the sender is a non-receiving helper (`expectsOutput:
- * false`) that also discloses no payload.
+ * false`) that also discloses no payload, which a run reads from whether the
+ * sender's agreed `payload.send` names a column.
  *
- * Stated limit: a sender advertising `disclosesPayload` false while its
- * metadata discloses a column, against a receiver declaring no
- * `payload.receive` at all, leaves the receiver suppressing the frame and the
- * sender awaiting it until the peer-inactivity budget runs out.
+ * Stated limit: a sender set to send a column its terms do not state is not
+ * refused at the terms exchange. The receiver suppresses the frame the sender
+ * awaits, and waits for the payload until the peer-inactivity budget runs out
+ * or the sender's connection closes. Only modified software does this.
  *
  * The rule, how both parties derive it, and the limit: docs/spec/PROTOCOL.md,
  * Withholding the sender's table from a blind helper. The deduplicating

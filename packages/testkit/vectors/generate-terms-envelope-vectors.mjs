@@ -172,7 +172,7 @@ const scenarios = [
       hostKey: responderHostKey,
       // Explicitly false rather than omitted: the flag is spread whenever the
       // caller supplies it, so a no-payload party still has an explicit
-      // `disclosesPayload` the partner's withhold gate reads.
+      // `disclosesPayload` the partner's disclosure refusal reads.
       disclosesPayload: false,
     },
   },
