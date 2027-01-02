@@ -397,6 +397,44 @@ test("a card's edit warns of an unusable setting it leaves alone, and is refused
   });
 });
 
+test("a key store the edit drops is named only where the file said its place", async () => {
+  const before = fs.readFileSync(configPath, "utf8");
+  const block = (name: string, address: string, secret: string) =>
+    stringifyYaml({
+      [name]: {
+        backend: "vault",
+        address,
+        path: secret,
+        auth: { method: "kubernetes", role: "alcove" },
+      },
+    });
+  const correct = (text: string) => {
+    fs.writeFileSync(configPath, before + text);
+    return editOwnSettings(configPath, {
+      settings: {},
+      otherSettings: { "key_store.address": "https://vault.example" },
+    });
+  };
+  const mistyped = block("key_store", "vault.example", "alcove/a");
+  expect(await correct(mistyped)).toMatchObject({
+    kind: "set",
+    warnings: [],
+  });
+  expect(
+    await correct(
+      mistyped + block("keyStore", "https://vault.example", "alcove/b"),
+    ),
+  ).toMatchObject({
+    kind: "set",
+    warnings: [
+      "Runs now read the shared secret from the key store that key_store now " +
+        "names. The file also named the Vault secret secret/alcove/b at " +
+        "https://vault.example, and if the secret was kept there, it is still " +
+        "there. To run with it again, set key_store back.",
+    ],
+  });
+});
+
 test("a cleaning step no run can use does not stop an edit, which warns of it", async () => {
   fs.appendFileSync(
     configPath,

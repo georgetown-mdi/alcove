@@ -14,7 +14,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";
 
 import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
-import type { Document, Node } from "yaml";
+import type { Document, Node, Pair } from "yaml";
 
 import { writeFileInPlace } from "./fileUtils.ts";
 import {
@@ -282,15 +282,30 @@ export function refuseAnchoredWrite(
 ): RemovedSpelling[] {
   const { keyPath, label } =
     "keyPath" in write ? write : { keyPath: write, label: write.join(".") };
-  const removed = normalizeKeyPathSpelling(configPath, doc, keyPath);
+  const removed = normalizeKeyPathSpelling(
+    configPath,
+    doc,
+    source,
+    keyPath,
+    refusal,
+  );
   const line = anchorLineAlong(doc, source, keyPath);
   if (line !== undefined)
-    throw configFileRefusal(
-      configPath,
-      `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
-        `so ${refusal}`,
-    );
+    throw anchorRefusalAt(configPath, label, line, refusal);
   return removed;
+}
+
+function anchorRefusalAt(
+  configPath: string,
+  label: string,
+  line: number,
+  refusal: string,
+): UsageError {
+  return configFileRefusal(
+    configPath,
+    `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
+      `so ${refusal}`,
+  );
 }
 
 /**
@@ -320,11 +335,7 @@ export function refuseAnchorsWithin(
     !isAlias(found) && found.anchor !== undefined
       ? anchorStart(source, found.anchor, content)
       : content;
-  throw configFileRefusal(
-    configPath,
-    `uses a YAML anchor, alias, or merge key for ${label} at line ` +
-      `${source.slice(0, start).split("\n").length}, so ${refusal}`,
-  );
+  throw anchorRefusalAt(configPath, label, lineAt(source, start), refusal);
 }
 
 /**
@@ -343,50 +354,66 @@ function anchorLineAlong(
   source: string,
   keyPath: readonly string[],
 ): number | undefined {
-  const lineAt = (offset: number): number =>
-    source.slice(0, offset).split("\n").length;
   const startOf = (node: unknown, fallback: number): number =>
     (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
-  const startOfAnchored = (node: Node & { anchor: string }): number =>
-    anchorStart(source, node.anchor, startOf(node, 0));
   let node: unknown = doc.contents;
   let offset =
     isNode(node) && node.anchor !== undefined
-      ? startOfAnchored(node as Node & { anchor: string })
+      ? anchorStart(source, node.anchor, startOf(node, 0))
       : startOf(node, 0);
   for (const segment of keyPath) {
-    if (isAliasOrAnchored(node)) return lineAt(offset);
+    if (isAliasOrAnchored(node)) return lineAt(source, offset);
     if (!isMap(node)) return undefined;
     const marked = node.items.find(
       (pair) => isAlias(pair.key) || isMergeKey(pair.key),
     );
-    if (marked !== undefined) return lineAt(startOf(marked.key, offset));
+    if (marked !== undefined)
+      return lineAt(source, startOf(marked.key, offset));
     const pair = node.items.find(
       (item) => isScalar(item.key) && item.key.value === segment,
     );
     if (pair === undefined) return undefined;
     offset = startOf(pair.key, startOf(pair.value, offset));
-    if (isAliasOrAnchored(pair.key)) return lineAt(offset);
+    if (isAliasOrAnchored(pair.key)) return lineAt(source, offset);
     node = pair.value;
   }
-  if (isAliasOrAnchored(node)) return lineAt(offset);
-  if (!isCollection(node)) return undefined;
+  if (isAliasOrAnchored(node)) return lineAt(source, offset);
+  return isCollection(node)
+    ? lineOfAnchorUsedOutside(doc, source, node)
+    : undefined;
+}
+
+/** The 1-based line in `source` of the first anchor defined in `part` of
+ * `doc` that an alias outside `part` uses, or `undefined`. */
+function lineOfAnchorUsedOutside(
+  doc: Document,
+  source: string,
+  part: Node | Pair,
+): number | undefined {
   const defined = new Set<Node>();
-  visit(node, (_key, inner) => {
+  // `visit` takes a pair at run time, which its type leaves out.
+  visit(part as Node, (_key, inner) => {
     if (isNode(inner) && inner.anchor !== undefined) defined.add(inner);
   });
   if (defined.size === 0) return undefined;
-  const value = node;
   let used: (Node & { anchor: string }) | undefined;
   visit(doc, (_key, outer) => {
-    if (outer === value) return visit.SKIP;
+    if (outer === part) return visit.SKIP;
     if (!isAlias(outer)) return undefined;
     const target = outer.resolve(doc);
     if (target === undefined || !defined.has(target)) return undefined;
     used = target as Node & { anchor: string };
     return visit.BREAK;
   });
-  return used === undefined ? undefined : lineAt(startOfAnchored(used));
+  return (
+    used &&
+    lineAt(source, anchorStart(source, used.anchor, used.range?.[0] ?? 0))
+  );
+}
+
+/** The 1-based line of `source` that `offset` is on. */
+function lineAt(source: string, offset: number): number {
+  return source.slice(0, offset).split("\n").length;
 }
 
 /** Where in `source` the `&anchor` of a node whose content starts at `content`
@@ -477,13 +504,17 @@ export interface RemovedSpelling {
  * key the file holds instead of missing it or writing a second spelling the
  * next load refuses. Where the file already holds the snake_case spelling, the
  * other spellings are removed and returned; where it holds two others and no snake_case
- * one, it is refused, since renaming both would write one key twice. Stops at
- * the first segment that is not a mapping.
+ * one, it is refused, since renaming both would write one key twice. A
+ * spelling that defines an anchor an alias outside it uses is not removed but
+ * refused, naming the anchor's line and ending with `refusal`. Stops at the
+ * first segment that is not a mapping.
  */
 export function normalizeKeyPathSpelling(
   configPath: string,
   doc: Document,
+  source: string,
   keyPath: readonly string[],
+  refusal: string = WRITER_ANCHOR_REFUSAL,
 ): RemovedSpelling[] {
   const removed: RemovedSpelling[] = [];
   let node: unknown = doc.contents;
@@ -515,8 +546,12 @@ export function normalizeKeyPathSpelling(
       const spelling = spellingOf(pair.key);
       if (spelling === undefined || spelling === segment) return true;
       if (holdsSnakeCase) {
+        const written = [...keyPath.slice(0, depth), spelling];
+        const line = lineOfAnchorUsedOutside(doc, source, pair);
+        if (line !== undefined)
+          throw anchorRefusalAt(configPath, written.join("."), line, refusal);
         removed.push({
-          written: [...keyPath.slice(0, depth), spelling],
+          written,
           setting: keyPath.slice(0, depth + 1),
           value: isNode(pair.value) ? pair.value.toJS(doc) : pair.value,
         });

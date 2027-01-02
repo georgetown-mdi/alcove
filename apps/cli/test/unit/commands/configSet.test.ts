@@ -933,6 +933,33 @@ describe("a refused value", () => {
     },
     240_000,
   );
+
+  test.each([
+    ["filedrop", () => FILEDROP],
+    ["sftp", sftpConfig],
+    ["webrtc", () => WEBRTC],
+  ])(
+    "that is a fixed choice keeps its reason, for any setting of a %s file",
+    async (_channel, text) => {
+      const choices = changeableSettings().flatMap(({ name, forms }) =>
+        forms.flatMap(({ values = [] }) =>
+          values.map((value) => `${name}=${value}`),
+        ),
+      );
+      expect(choices).toEqual(
+        expect.arrayContaining([
+          "connection.channel=filedrop",
+          "key_store.backend=vault",
+        ]),
+      );
+      for (const choice of choices) {
+        seed(text());
+        const { stderr } = await runSet([choice]);
+        expect(stderr, choice).not.toContain("a value you gave");
+        expect(stderr, choice).not.toContain("the value you gave");
+      }
+    },
+  );
 });
 
 test.each([
@@ -943,6 +970,12 @@ test.each([
     "every entry of this list must be text",
   ],
   ["connection.path=PATH", FILEDROP, "path must be an absolute path"],
+  [
+    "connection.channel=filedrop",
+    WEBRTC,
+    "(connection: filedrop requires a directory: set path, or both " +
+      "inbound_path and outbound_path)",
+  ],
 ])("%s is refused with the reason", async (setting, text, reason) => {
   expect(await runRefused(text, [setting])).toContain(reason);
 });
@@ -1109,12 +1142,6 @@ describe("a file with one key in two spellings", () => {
       [],
       `${secretAt("alcove/a")} or ${secretAt("alcove/b")}`,
     ],
-    [
-      "a block that names no secret",
-      `${FILEDROP}key_store: vault\n`,
-      [],
-      "the key store it named before",
-    ],
   ])(
     "removing a key store says where the secret still is: %s",
     async (_label, text, also, place) => {
@@ -1124,6 +1151,43 @@ describe("a file with one key in two spellings", () => {
       expect(stderr).toContain(`secret is still in ${place}. To run`);
     },
   );
+
+  test.each([
+    ["with no scheme", "  address: vault.example.org:8200\n"],
+    ["left out", ""],
+  ])(
+    "a key store address %s is corrected or removed with no warning",
+    async (_label, address) => {
+      const text =
+        FILEDROP +
+        keyStore("key_store", "alcove/a").replace(/  address: .*\n/, address);
+      for (const change of [
+        ["key_store.address=https://vault.example.org:8200"],
+        ["--unset", "key_store"],
+      ]) {
+        seed(text);
+        const { exit, stderr } = await runSet(change);
+        expect(exit, stderr).toBe("");
+        expect(stderr).toContain("Changed config file");
+        expect(stderr).not.toMatch(/still|shared secret/);
+      }
+    },
+  );
+
+  test("a key store corrected beside another names only the other", async () => {
+    seed(
+      FILEDROP +
+        keyStore("key_store", "alcove/a").replace("https://", "") +
+        keyStore("keyStore", "alcove/b"),
+    );
+    const { exit, stderr } = await runSet([
+      "key_store.address=https://vault.example.org:8200",
+    ]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain(
+      `The file also named ${secretAt("alcove/b")}, and`,
+    );
+  });
 
   test("keeping one of two key stores says the secret may be in the other", async () => {
     seed(
@@ -1137,8 +1201,14 @@ describe("a file with one key in two spellings", () => {
       "keyStore: removed, another spelling of key_store",
     );
     expect(stderr).toContain(
-      `still in ${secretAt("alcove/a")} or ${secretAt("alcove/b")}`,
+      `the configuration names ${secretAt("alcove/a")}, so its runs read the ` +
+        `key from there. The file also named ${secretAt("alcove/b")}, and if ` +
+        "the shared secret was kept there, it is still there. To run from that " +
+        "secret again, set key_store back to it with 'alcove config set'; to " +
+        "start over, run 'alcove accept INVITATION' with a new invitation from " +
+        `your partner, which writes the key to ${secretAt("alcove/a")}.`,
     );
+    expect(stderr).not.toContain("still in");
   });
 });
 
@@ -1922,6 +1992,23 @@ describe("a YAML anchor or alias on the edited key's path", () => {
       ["connection.options.peer_timeout_ms=300000"],
       "connection.options.peer_timeout_ms",
     ],
+    [
+      "a removed second spelling another removed one aliases",
+      withOptions(
+        "\n    locklessRendezvous: &on true\n    lockless_rendezvous: true\n" +
+          "    timestampInFilename: *on\n    timestamp_in_filename: true\n",
+      ),
+      "&on",
+      ["connection.options.retain_files=true"],
+      "connection.options.locklessRendezvous",
+    ],
+    [
+      "a removed second spelling another key aliases",
+      `csvDelimiter: &d ";"\ncsv_delimiter: ","\nretention_disposition: *d\n${FILEDROP}`,
+      "&d",
+      ["csv_delimiter=|"],
+      "csvDelimiter",
+    ],
   ])("%s is refused at its line", async (_name, text, fragment, args, name) => {
     seed(text);
     const line =
@@ -1953,6 +2040,18 @@ describe("a YAML anchor or alias on the edited key's path", () => {
       locklessRendezvous: true,
       timestampInFilename: true,
     });
+  });
+
+  test("a removed second spelling with an alias, or an anchor nothing uses, is removed", async () => {
+    for (const twice of ['csvDelimiter: &d ";"\n', "csvDelimiter: *kept\n"]) {
+      const rest = `retention_disposition: &kept Filed\n${FILEDROP}`;
+      seed(
+        rest.replace("connection:", `${twice}csv_delimiter: ","\nconnection:`),
+      );
+      const { exit, stderr } = await runSet(["csv_delimiter=,"]);
+      expect(exit, stderr).toBe("");
+      expect(fs.readFileSync(configFile, "utf8")).not.toContain("csvDelimiter");
+    }
   });
 
   test("an anchor and alias off the path are left as written", async () => {

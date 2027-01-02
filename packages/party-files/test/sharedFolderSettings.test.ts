@@ -146,20 +146,44 @@ test.each([
   expect(outsideQuotes(message)).toBe(outsideQuotes(plain));
 });
 
-test("a file naming one folder and two is refused with no command", () => {
-  const full = path.resolve("/mnt/x");
-  for (const folders of [
+const FULL = path.resolve("/mnt/x");
+
+test.each([
+  [
     { path: "share", inbound_path: "in", outbound_path: "out" },
-    { path: "share", inboundPath: full, outboundPath: full },
-    { path: full, inbound_path: "in", outbound_path: "out" },
-  ]) {
-    const { message, command } = refusal(folders);
+    "each direction (connection.inbound_path and connection.outbound_path)",
+  ],
+  [
+    { path: "share", inboundPath: FULL, outboundPath: FULL },
+    "each direction (connection.inbound_path and connection.outbound_path)",
+  ],
+  [
+    { path: FULL, inbound_path: "in", outbound_path: "out" },
+    "each direction (connection.inbound_path and connection.outbound_path)",
+  ],
+  [
+    { path: "share", inbound_path: "in" },
+    "a direction (connection.inbound_path)",
+  ],
+  [
+    { path: "share", outbound_path: FULL },
+    "a direction (connection.outbound_path)",
+  ],
+])(
+  "a file naming both forms of folder, %j, is refused with no command",
+  (folders, directions) => {
+    const fault =
+      "names one shared folder (connection.path) and also one for " +
+      `${directions}. Remove one of the two forms, and give each folder you ` +
+      "keep its full path.";
+    const alone = refusal(folders);
+    expect(alone.message.endsWith(fault)).toBe(true);
+    expect(alone.command).toBeUndefined();
+    const { message, command } = refusal(folders, { unknown_setting: 1 });
     expect(message).toContain(
-      "names one shared folder (connection.path) and also one for each " +
-        "direction (connection.inbound_path and connection.outbound_path). " +
-        "Remove one of the two forms, and give each folder you keep its " +
-        "full path.",
+      `${fault} The file has another problem to correct: Unrecognized key: ` +
+        '"unknown_setting".',
     );
     expect(command).toBeUndefined();
-  }
-});
+  },
+);

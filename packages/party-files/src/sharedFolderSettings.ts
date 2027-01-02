@@ -89,6 +89,16 @@ function folderRefusedBy(
   return typeof written === "string" ? { key, written } : undefined;
 }
 
+/** Whether `issue` is about which of the folder settings the connection names
+ * together, which a file naming both forms has to choose first. */
+function isOfFolderForms({ code, path, message }: SchemaIssue): boolean {
+  return (
+    code === "custom" &&
+    path?.join(".") === "connection" &&
+    message?.includes("inbound_path") === true
+  );
+}
+
 /**
  * The refusal of a configuration whose `filedrop` connection names a folder
  * without its full path, as an acceptance writes it from an invitation: the
@@ -105,12 +115,16 @@ export function foldersNotSetRefusal(
 ): OperatorConfigError | undefined {
   const { issues = [] } = err as { issues?: ReadonlyArray<SchemaIssue> };
   const inFile = foldersStated(document);
+  const directions = FOLDER_KEYS.filter(
+    (key) => key !== "path" && inFile.has(key),
+  );
+  const bothForms = inFile.has("path") && directions.length > 0;
   const folders = new Map<FolderKey, string>();
   const others: SchemaIssue[] = [];
   for (const issue of issues) {
     const folder = folderRefusedBy(issue, inFile);
-    if (folder === undefined) others.push(issue);
-    else folders.set(folder.key, folder.written);
+    if (folder !== undefined) folders.set(folder.key, folder.written);
+    else if (!bothForms || !isOfFolderForms(issue)) others.push(issue);
   }
   if (folders.size === 0) return undefined;
   const one = folders.size === 1;
@@ -120,21 +134,18 @@ export function foldersNotSetRefusal(
         `${FOLDER_SETTINGS[key]} is ${quotedFolderName(written)}`,
     )
     .join(" and ");
-  const directions = FOLDER_KEYS.filter(
-    (key) => key !== "path" && inFile.has(key),
-  );
-  const bothForms = inFile.has("path") && directions.length > 0;
   const fault = bothForms
-    ? `names one shared folder (${named(["path"])}) and also one for each ` +
-      `direction (${named(directions)}). Remove one of the two forms, and ` +
-      "give each folder you keep its full path."
+    ? `names one shared folder (${named(["path"])}) and also one for ` +
+      `${directions.length > 1 ? "each" : "a"} direction ` +
+      `(${named(directions)}). Remove one of the two forms, and give each ` +
+      "folder you keep its full path."
     : one
       ? `does not say where your shared folder is: ${stated}, not a full path. ` +
         "Set it to the full path of your own folder."
       : `does not say where your shared folders are: ${stated}, not full ` +
         "paths. Set each to the full path of your own folder.";
   const other =
-    others.length === 0 || bothForms
+    others.length === 0
       ? ""
       : ` The file has another problem to correct: ${describeConfigSchemaError({ issues: others })}.`;
   const message = messageWithOperatorText`config file ${operatorSuppliedText(

@@ -436,8 +436,9 @@ function exchangeFileVersionIssues(
   );
 }
 
-// Matched by identity in exchangeFileRefusedAsNewer; its toJSON keeps it out of
-// the ZodError's message, which the CLI prints.
+// The `toJSON` of the newer-version issue's params, which keeps them out of the
+// ZodError's message, which the CLI prints; exchangeFileRefusedAsNewer matches
+// it by identity.
 const newerFormatVersion = () => undefined;
 
 /**

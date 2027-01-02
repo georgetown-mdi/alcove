@@ -29,7 +29,7 @@ import {
   keyStoreLocation,
   type KeyStoreConfig,
 } from "@alcove/exchange-file/keyStore";
-import { keepsKeyStore } from "@alcove/party-files/settingsEdit";
+import { keepsKeyStore, keyStoresLeft } from "@alcove/party-files/settingsEdit";
 import type {
   SettingChange,
   SettingsBefore,
@@ -261,16 +261,6 @@ function shownLocation(keyStore: KeyStoreConfig): string {
   return shownPath(keyStoreLocation(keyStore));
 }
 
-/** The places `before` names, for a sentence about where the secret is. */
-function shownLocationsBefore(before: SettingsBefore["keyStores"]): string {
-  const places = before.map((location) =>
-    location === undefined
-      ? "the key store it named before"
-      : shownPath(location),
-  );
-  return [...new Set(places)].join(" or ");
-}
-
 /**
  * Tell the operator where the shared secret is once the edit sets, removes, or
  * points the `key_store` block at another secret. The edit reads no store.
@@ -290,6 +280,7 @@ function reportKeyStoreChange(
       );
     return;
   }
+  const left = keyStoresLeft(before, after).map(shownPath);
   const startOver =
     "set key_store back to it with 'alcove config set'; to start over, run " +
     "'alcove accept INVITATION' with a new invitation from your partner";
@@ -297,14 +288,19 @@ function reportKeyStoreChange(
     log.warn(
       "the configuration names no key store, so its runs read the key " +
         `file (--key-file, ${DEFAULT_KEY_FILE_HELP} by default), and the shared ` +
-        `secret is still in ${shownLocationsBefore(before)}. To run from that ` +
+        `secret is still in ${left.join(" or ")}. To run from that ` +
         `secret again, ${startOver}.`,
     );
   else
     log.warn(
       `the configuration names ${shownLocation(after)}, so its runs read ` +
-        "the key from there, and the shared secret is still in " +
-        `${shownLocationsBefore(before)}. To run from that secret again, ` +
+        "the key from there" +
+        // A file stating two blocks did not load, so no run read from either.
+        (before.length > 1
+          ? `. The file also named ${left.join(" and ")}, and if the shared ` +
+            "secret was kept there, it is still there"
+          : `, and the shared secret is still in ${left.join(" or ")}`) +
+        ". To run from that secret again, " +
         `${startOver}, which writes the key to ${shownLocation(after)}.`,
     );
 }

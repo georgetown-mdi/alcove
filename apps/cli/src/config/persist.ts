@@ -130,8 +130,11 @@ export function persistHostKeyFingerprint(
   const field = ["connection", "server", "host_key_fingerprint"];
   editConfigInPlace(
     configPath,
-    (doc) => {
-      normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
+    (doc, source) => {
+      normalizeKeyPathSpelling(configPath, doc, source, [
+        "connection",
+        "channel",
+      ]);
       // Read off the parsed document, not a schema-loaded spec.
       requireScalarAt(
         configPath,
@@ -293,7 +296,8 @@ export function persistPartnerFingerprint(
   try {
     editConfigInPlace(
       configPath,
-      (doc) => recordPartnerFingerprint(configPath, doc, fingerprint),
+      (doc, source) =>
+        recordPartnerFingerprint(configPath, doc, source, fingerprint),
       { writes: [["signing", "partner_fingerprint"]] },
     );
   } catch (err) {
@@ -355,9 +359,10 @@ const PARTNER_PIN_UNRECORDED_PREAMBLE =
 function recordPartnerFingerprint(
   configPath: string,
   doc: Document,
+  source: string,
   fingerprint: string,
 ): void {
-  normalizeKeyPathSpelling(configPath, doc, ["signing", "mode"]);
+  normalizeKeyPathSpelling(configPath, doc, source, ["signing", "mode"]);
   // Read off the parsed document, not a schema-loaded spec.
   requireScalarAt(
     configPath,
@@ -587,7 +592,10 @@ export function persistInvitationRelay(
   const serialized = editConfigInPlace(
     configPath,
     (doc, source) => {
-      normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
+      normalizeKeyPathSpelling(configPath, doc, source, [
+        "connection",
+        "channel",
+      ]);
       if (resolvedValueAt(doc, ["connection", "channel"]) !== "webrtc") return;
       if (relay === undefined && resolvedValueAt(doc, field) === undefined) {
         outcome = "absent";
@@ -638,8 +646,11 @@ export function invitationRelayWrites(
   let writesRelay = false as boolean;
   editConfigInPlace(
     configPath,
-    (doc) => {
-      normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
+    (doc, source) => {
+      normalizeKeyPathSpelling(configPath, doc, source, [
+        "connection",
+        "channel",
+      ]);
       writesRelay =
         resolvedValueAt(doc, ["connection", "channel"]) === "webrtc" &&
         (relay !== undefined ||

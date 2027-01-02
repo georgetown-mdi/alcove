@@ -25,12 +25,12 @@ import {
   settingToChange,
   warnOfIdentityChange,
 } from "@alcove/party-files/ownSettings";
+import { keepsKeyStore, keyStoresLeft } from "@alcove/party-files/settingsEdit";
 import {
   messageWithOperatorText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { keepsKeyStore } from "@alcove/party-files/settingsEdit";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
@@ -297,7 +297,14 @@ function keyStoreChangeNotice(
       ? "Runs now read the shared secret from the key file"
       : "Runs now read the shared secret from the key store that key_store " +
         "now names") +
-    ". The secret was not moved: it is still in the key store named before. " +
+    (after !== undefined && before.length > 1
+      ? ". The file also named " +
+        redactAndFitUnescaped(
+          keyStoresLeft(before, after).join(" and "),
+          DEFAULT_MAX_DISPLAY_LENGTH,
+        ) +
+        ", and if the secret was kept there, it is still there. "
+      : ". The secret was not moved: it is still in the key store named before. ") +
     "To run with it again, set key_store back."
   );
 }

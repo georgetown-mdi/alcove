@@ -6,6 +6,7 @@ import {
   safeParseExchangeSpec,
 } from "@alcove/exchange-file/exchangeSpec";
 import { keyStoreLocation } from "@alcove/exchange-file/keyStore";
+import { settingForms } from "@alcove/exchange-file/settingKinds";
 import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import {
   type UnusableSetting,
@@ -302,9 +303,13 @@ export function persistOwnSettings(
       if (setsRetain)
         for (const keyPath of RETAIN_MODE_IMPLIED) {
           changes.push(
-            ...normalizeKeyPathSpelling(configPath, doc, keyPath).map(
-              removedSpellingChange,
-            ),
+            ...normalizeKeyPathSpelling(
+              configPath,
+              doc,
+              source,
+              keyPath,
+              anchorRefusal,
+            ).map(removedSpellingChange),
           );
           const stated = resolvedValueAt(doc, keyPath);
           if (stated !== undefined && stated !== false) continue;
@@ -398,8 +403,8 @@ function keyStoreNamedBy(block: unknown): string | undefined {
   if (
     backend !== "vault" ||
     typeof address !== "string" ||
-    !/^https?:/i.test(address) ||
     !URL.canParse(address) ||
+    !/^https?:$/.test(new URL(address).protocol) ||
     typeof path !== "string" ||
     !(mount === undefined || typeof mount === "string")
   )
@@ -421,16 +426,37 @@ function settingsBefore(raw: unknown): SettingsBefore {
   };
 }
 
-/** Whether `after` keeps the secret where the file did before an edit
- * ({@link SettingsBefore.keyStores}). */
+/** Each place of `before` other than the one `after` names. A block that did not
+ * say its place is left out: no run read from it. */
+export function keyStoresLeft(
+  before: SettingsBefore["keyStores"],
+  after: KeyStoreConfig | undefined,
+): string[] {
+  const inUse = after && keyStoreLocation(after);
+  return [...new Set(before)].filter(
+    (location) => location !== undefined && location !== inUse,
+  ) as string[];
+}
+
+/** Whether an edit leaves the secret in no place that `after` does not name,
+ * and gives no key store to a file that stated none. */
 export function keepsKeyStore(
   before: SettingsBefore["keyStores"],
   after: KeyStoreConfig | undefined,
 ): boolean {
-  return after === undefined
-    ? before.length === 0
-    : before.length > 0 &&
-        before.every((location) => location === keyStoreLocation(after));
+  return (
+    keyStoresLeft(before, after).length === 0 &&
+    (after === undefined || before.length > 0)
+  );
+}
+
+/** Whether `edit` gives one of the fixed words its setting takes, such as a
+ * channel, which is no secret and no person's text. */
+function givesFixedChoice({ keyPath, value }: SettingEdit): boolean {
+  return (
+    typeof value === "string" &&
+    settingForms(keyPath).some(({ values }) => values?.includes(value))
+  );
 }
 
 /** The path of `issue` as the file spells it in snake_case. */
@@ -441,8 +467,9 @@ function issuePathWritten({ path = [] }: SchemaIssue): string[] {
 /**
  * `issue`, worded without a value `edits` give, which may be a secret pasted by
  * mistake. A schema message that says it holds a value gives its other form; any
- * other that repeats one is replaced, wherever its path is. A mapping in a given
- * list can be named by its own keys, so an issue there is replaced whole.
+ * other that repeats one is replaced, wherever its path is, unless the value is
+ * a fixed choice of its setting. A mapping in a given list can be named by its
+ * own keys, so an issue there is replaced whole.
  */
 function withoutGivenValue(
   issue: SchemaIssue,
@@ -464,7 +491,12 @@ function withoutGivenValue(
   const message = messageWithoutValue(issue);
   const worded = message === undefined ? issue : { ...issue, message };
   const { reason } = schemaIssueLocation(worded, "camelized");
-  if (!edits.some(({ value }) => repeatsValue(reason, value))) return worded;
+  if (
+    !edits.some(
+      (each) => repeatsValue(reason, each.value) && !givesFixedChoice(each),
+    )
+  )
+    return worded;
   return {
     path: issue.path,
     message:
