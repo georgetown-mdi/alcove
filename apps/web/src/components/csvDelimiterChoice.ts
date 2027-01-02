@@ -62,7 +62,8 @@ export const INITIAL_CSV_DELIMITER_CHOICE: CsvDelimiterChoice = {
 
 /** Whether an intake shows the separator control: with the file it reads, and
  * without one where the choice is not the comma it starts on, so that no other
- * choice, a refused one included, is in effect out of view. */
+ * choice, a refused one included, is in effect out of view. A control a person
+ * has changed stays shown too ({@link ChosenFileDelimiterField}). */
 export function csvDelimiterShown(
   choice: CsvDelimiterChoice,
   fileChosen: boolean,

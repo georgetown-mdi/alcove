@@ -347,10 +347,10 @@ export function InviterExchangeSection({
             </p>
           ) : (
             <p>
-              Send this link to your partner over a trusted channel (for
+              Send this message to your partner over a trusted channel (for
               example, secure email). It contains a one-time secret, so treat it
-              as confidential. If the link arrives broken, your partner can
-              paste it on Alcove&apos;s start page.
+              as confidential. If the link in it arrives broken, your partner
+              can paste the whole link on Alcove&apos;s start page.
             </p>
           )}
           <div className={styles.shareInvitation}>

@@ -4068,4 +4068,67 @@ describe("console acceptor's own delimiter", () => {
       true,
     );
   });
+
+  /** The accept screen at its file step, with `cohort.csv` open. */
+  async function openCohortFile() {
+    stubServerJobAccept();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await page
+      .getByRole("button", { name: "Continue: consent & your file" })
+      .click();
+    await page.getByRole("button", { name: "Select cohort.csv" }).click();
+    await expect
+      .element(page.getByRole("heading", { name: "Confirm this file" }))
+      .toBeInTheDocument();
+    return page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+  }
+
+  test("the separator sits between the open file's details and its buttons, and keeps the focus while the file is read again", async () => {
+    const separator = await openCohortFile();
+    const select = separator.element() as HTMLSelectElement;
+    const follows = (earlier: Element, later: Element) =>
+      (earlier.compareDocumentPosition(later) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+      0;
+    const use = page.getByRole("button", { name: "Use this file" });
+    const another = page.getByRole("button", { name: "Choose another file" });
+    expect(
+      follows(
+        page.getByRole("table", { name: "About this file" }).element(),
+        select,
+      ),
+    ).toBe(true);
+    expect(follows(select, use.element())).toBe(true);
+    expect(follows(use.element(), another.element())).toBe(true);
+    select.focus();
+    await userEvent.tab();
+    await expect.element(use).toHaveFocus();
+    await userEvent.tab();
+    await expect.element(another).toHaveFocus();
+
+    select.focus();
+    await separator.selectOptions(";");
+    await expect.element(use).toBeVisible();
+    expect(separator.element()).toBe(select);
+    expect(document.activeElement).toBe(select);
+  });
+
+  test("the separator changed back to the comma with no file chosen stays, with the focus", async () => {
+    const separator = await openCohortFile();
+    const select = separator.element() as HTMLSelectElement;
+    await separator.selectOptions("\t");
+    await page.getByRole("button", { name: "Choose another file" }).click();
+    await expect
+      .element(page.getByRole("button", { name: "Select cohort.csv" }))
+      .toBeInTheDocument();
+    select.focus();
+
+    await separator.selectOptions(",");
+    await expect.element(separator).toHaveValue(",");
+    expect(separator.element()).toBe(select);
+    expect(document.activeElement).toBe(select);
+  });
 });

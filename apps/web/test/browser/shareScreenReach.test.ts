@@ -78,6 +78,13 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
   );
 }
 
+/** What a share screen offering a message says to do with it. */
+const SEND_THE_MESSAGE =
+  "Send this message to your partner over a trusted channel (for example, " +
+  "secure email). It contains a one-time secret, so treat it as " +
+  "confidential. If the link in it arrives broken, your partner can paste " +
+  "the whole link on Alcove's start page.";
+
 /** Expect each of `texts` on the page, after the one before it. */
 function expectInOrder(...texts: Array<string>): void {
   const places = texts.map((text) => app.container.textContent.indexOf(text));
@@ -207,9 +214,7 @@ describe("share screen message", () => {
         .element().parentElement,
     ).toBe(copyLink.element().parentElement);
     expect(page.getByText("Invitation as a link").query()).toBeNull();
-    expect(app.container.textContent).toContain(
-      "If the link arrives broken, your partner can paste it on Alcove's start page.",
-    );
+    expect(app.container.textContent).toContain(SEND_THE_MESSAGE);
   });
 
   test("a browser partner's invitation offers a message holding the link", async () => {
@@ -246,6 +251,7 @@ describe("share screen message", () => {
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("A message to send");
+    expect(app.container.textContent).not.toContain("Send this message");
   });
 });
 
@@ -383,6 +389,9 @@ describe("an unanswered coordination server the invitation names", () => {
       )
       .toBeEnabled();
     expect(app.container.querySelector('a[href="/relay"]')).toBeNull();
+    // The invitation is still shown, with the message to send.
+    await expect.element(page.getByText("A message to send")).toBeVisible();
+    await expect.element(page.getByText(SEND_THE_MESSAGE)).toBeVisible();
   });
 });
 

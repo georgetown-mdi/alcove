@@ -648,8 +648,9 @@ describe("inviter screen", () => {
       ),
     );
 
-    // The file card and the default-terms callout appear on read, and the
-    // ledger fills in while still on step 1: derivation happens at read time.
+    // The file card appears on read, with the default-terms text for a screen
+    // reader only, and the ledger fills in while still on step 1: derivation
+    // happens at read time.
     await expect
       .element(page.getByText("clients.csv", { exact: true }))
       .toBeInTheDocument();
@@ -1813,7 +1814,8 @@ describe("inviter screen", () => {
       app.render(createElement(InviterScreen));
 
       // The seed lands on step 1 with the sample file read, the sample name
-      // filled, and the default-terms callout showing -- Continue is enabled.
+      // filled, and the default-terms text there for a screen reader only --
+      // Continue is enabled.
       await expect
         .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
