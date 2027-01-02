@@ -1270,7 +1270,7 @@ For the SFTP channel this map is **not** a verbatim passthrough: it is filtered 
 
 - `keepaliveInterval`, `keepaliveCountMax` -- SSH-level keepalive cadence.
 - `strictVendor` -- ssh2's server-vendor strictness toggle.
-- `algorithms` -- accepted, but filtered to its `cipher`, `hmac`, `kex`, and `compress` sub-categories; the `serverHostKey` sub-category is dropped, as host-key-type negotiation is a host-key-trust decision and not operator-overridable here. Each takes a list of algorithm names, which replaces `ssh2`'s defaults, or a map of `append`, `prepend`, and `remove`, which changes them. A name in a list that `ssh2` does not know fails the run before it reaches the server, with an error naming this setting and the name.
+- `algorithms` -- accepted, but filtered to its `cipher`, `hmac`, `kex`, and `compress` sub-categories; the `serverHostKey` sub-category is dropped, as host-key-type negotiation is a host-key-trust decision and not operator-overridable here. Each takes a list of algorithm names, which replaces `ssh2`'s defaults, or a map of `append`, `prepend`, and `remove`, which changes them. A name in a list, or under `append` or `prepend`, that `ssh2` does not know fails the run before it reaches the server, with an error naming this setting and the name.
 
 Any other key is [not used](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), and a value of the wrong type is [refused](spec/EXCHANGE_FILE.md#settings-no-run-can-use). The first includes `readyTimeout`, which Alcove sets from [`connection.options.server_connect_timeout_ms`](#shared-options) and applies again to the subsystem-open phase that follows authentication.
 

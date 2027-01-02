@@ -510,7 +510,7 @@ describe("connection.provider_options", () => {
     ["cipher", "cipher: [aes256-gcm@openssh.com, aes256-ctr]"],
     ["hmac", "hmac: [hmac-sha2-256, hmac-sha2-512]"],
     ["kex", "kex: [ecdh-sha2-nistp256, ecdh-sha2-nistp384]"],
-    ["compress", "compress: [zlib@openssh.com, none]"],
+    ["compress", "compress: [none, zlib@openssh.com]"],
   ])("algorithms.%s", (kind, example) => {
     const foundFor = (value: unknown) =>
       found(withOptions("sftp", { algorithms: { [kind]: value } }));

@@ -77,8 +77,8 @@ When the negotiation selects an AES-GCM cipher, the MAC list is not used: those 
 ### What a mistake in a list does
 
 - **A misspelled name in a list fails the run.** A name the SSH library does not know is refused when the connection is dialed, rather than dropped from the list: the error names `connection.provider_options.algorithms` and gives `Unsupported algorithm: <name>` as its cause. `alcove check` does not report it.
-- **A value that is not a list is refused when the file is read.** One name written without its leading `- `, one `@path`, or a blank value is a problem in `alcove check`, and the run ends before it connects. The message names the setting and shows the list form.
-- **An empty list narrows nothing.** The run goes on and offers the SSH library's default algorithms of that kind, which on an ordinary runtime include ones that are not approved. `alcove check` and the run each give a warning naming the setting.
+- **A value that is neither a list nor a map is refused when the file is read.** One name written without its leading `- `, one `@path`, or a blank value is a problem in `alcove check`, and the run ends before it connects. The message names the setting and shows the list form.
+- **An empty list, or a map with none of `append`, `prepend`, and `remove`, narrows nothing.** The run goes on and offers the SSH library's default algorithms of that kind, which on an ordinary runtime include ones that are not approved. `alcove check` and the run each give a warning naming the setting.
 
 Use lists for this profile. A kind of algorithm also takes a map of `append`, `prepend`, and `remove`, which changes the SSH library's defaults rather than replacing them. A misspelled name under `remove` removes nothing, and neither `alcove check` nor the run reports it.
 

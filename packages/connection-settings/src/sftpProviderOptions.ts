@@ -61,7 +61,7 @@ const ALGORITHM_KIND_EXAMPLES: ReadonlyMap<string, string> = new Map([
   ["cipher", "aes256-gcm@openssh.com, aes256-ctr"],
   ["hmac", "hmac-sha2-256, hmac-sha2-512"],
   ["kex", "ecdh-sha2-nistp256, ecdh-sha2-nistp384"],
-  ["compress", "zlib@openssh.com, none"],
+  ["compress", "none, zlib@openssh.com"],
 ]);
 
 /**
@@ -107,8 +107,9 @@ export function mistypedSftpProviderOptions(
   ];
 }
 
-/** The kinds under `algorithms` whose list or map is well formed and leaves
- * ssh2's default algorithms of that kind as they are. */
+/** The kinds under `algorithms` whose value is an empty list, or a map with none
+ * of `append`, `prepend` and `remove`: ssh2's default algorithms of that kind
+ * stay as they are. The value under one of the three is not checked. */
 export function unrestrictedSftpAlgorithmKinds(
   providerOptions: Record<string, unknown> = {},
 ): string[] {
