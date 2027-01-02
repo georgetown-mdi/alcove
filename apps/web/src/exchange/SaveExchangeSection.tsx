@@ -292,7 +292,7 @@ function SavedExchangeSteps({
   saved: SavedExchange;
 }) {
   const { invitation, fileName, fields } = saved;
-  const { docker, notice, installed } = savedRunCommands(
+  const { docker, dockerWindows, notice, installed } = savedRunCommands(
     transport,
     fields,
     fileName,
@@ -354,10 +354,14 @@ function SavedExchangeSteps({
         <p className={styles.small}>
           Download the invitation, or save its text in a file named{" "}
           <span className={styles.mono}>{INVITATION_FILE_NAME}</span>, and put
-          it in one folder with the exchange file and your data file. The
-          command reads it from there, which keeps it out of your shell history.
-          Replace <span className={styles.mono}>your-data.csv</span> with the
-          name of your data file.
+          it in{" "}
+          {transport === "filedrop"
+            ? "a folder of your own, not the shared folder,"
+            : "one folder"}{" "}
+          with the exchange file and your data file. The command reads it from
+          there, which keeps it out of your shell history. Replace{" "}
+          <span className={styles.mono}>your-data.csv</span> with the name of
+          your data file.
         </p>
         {docker !== undefined && (
           <>
@@ -371,11 +375,23 @@ function SavedExchangeSteps({
             />
           </>
         )}
+        {dockerWindows !== undefined && (
+          <>
+            <p className={styles.small}>
+              Windows (in PowerShell), running Alcove from its Docker image.{" "}
+              {dockerWindows.replace}
+            </p>
+            <CopyableCode
+              code={dockerWindows.command}
+              ariaLabel="exchange command for Docker for Windows"
+            />
+          </>
+        )}
         {notice !== undefined && <p className={styles.small}>{notice}</p>}
         {installed !== undefined && (
           <>
             <p className={styles.small}>
-              With Alcove installed, run from that folder:
+              With Alcove installed, run from the folder that holds those files:
             </p>
             <CopyableCode
               code={installed}

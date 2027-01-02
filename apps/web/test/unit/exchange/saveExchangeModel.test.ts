@@ -11,7 +11,7 @@ import {
 } from "@exchange/hostedSftpConnection";
 import {
   EMPTY_SAVE_FIELDS,
-  WINDOWS_FOLDER_NEEDS_INSTALL,
+  WINDOWS_PATH_NOT_OPENED_BY_IMAGE,
   credentialAlertCopy,
   endpointRequestFor,
   exchangeFileInputFor,
@@ -468,7 +468,9 @@ describe("the commands that run a saved file", () => {
           "--mount type=bind,src=/exchanges/alcove,dst=/exchanges/alcove " +
           `${IMAGE} exchange your-data.csv ./ --config-file ${FILE} ` +
           "--invitation @invitation.txt",
-        replace: "Replace /path/to/your/exchange-folder with that folder.",
+        replace:
+          "Replace /path/to/your/exchange-folder with the folder that holds " +
+          "those files.",
       },
       installed: INSTALLED,
     });
@@ -480,26 +482,60 @@ describe("the commands that run a saved file", () => {
     );
   });
 
-  test("the container's own shared folder path is mounted from a folder to fill in", () => {
-    const { docker } = commandsFor("/rendezvous");
+  test("the image's shared folder path has a command for Linux and macOS and one for Windows", () => {
+    const { docker, dockerWindows, notice } = commandsFor("/rendezvous");
+    expect(notice).toBeUndefined();
     expect(docker?.command).toContain(
       '"type=bind,src=/path/to/your/shared-directory,dst=/rendezvous"',
     );
     expect(docker?.replace).toBe(
-      "Replace /path/to/your/exchange-folder with that folder, and " +
-        "/path/to/your/shared-directory with the shared folder.",
+      "Replace /path/to/your/exchange-folder with the folder that holds " +
+        "those files, and /path/to/your/shared-directory with the shared " +
+        "folder.",
     );
+    expect(dockerWindows).toEqual({
+      command:
+        "docker run --rm " +
+        '--mount "type=bind,src=C:\\path\\to\\your\\exchange-folder,dst=/work" ' +
+        '--mount "type=bind,src=C:\\path\\to\\your\\shared-directory,dst=/rendezvous" ' +
+        `${IMAGE} exchange your-data.csv ./ --config-file ${FILE} ` +
+        '--invitation "@invitation.txt"',
+      replace:
+        "Replace C:\\path\\to\\your\\exchange-folder with the folder that " +
+        "holds those files, and C:\\path\\to\\your\\shared-directory with " +
+        "the shared folder.",
+    });
+  });
+
+  test.each([
+    "/exchanges/alcove",
+    "/rendezvous-out",
+    "/rendezvous/agency",
+    "/mnt/rendezvous",
+  ])("another path, %s, has no command for Windows", (folder) => {
+    const { docker, dockerWindows } = commandsFor(folder);
+    expect(docker).toBeDefined();
+    expect(dockerWindows).toBeUndefined();
   });
 
   test.each(["C:\\Shared\\alcove", "C:/Shared/alcove", "\\\\server\\share"])(
     "a folder on Windows, %s, has the installed form alone, and the reason",
     (folder) => {
       expect(commandsFor(folder)).toEqual({
-        notice: WINDOWS_FOLDER_NEEDS_INSTALL,
+        notice: WINDOWS_PATH_NOT_OPENED_BY_IMAGE,
         installed: INSTALLED,
       });
     },
   );
+
+  test("the reason on Windows says how to use the image", () => {
+    expect(WINDOWS_PATH_NOT_OPENED_BY_IMAGE).toBe(
+      "Alcove's Docker image cannot open a folder by its Windows path. To " +
+        "use the image, choose Change, enter /rendezvous as the shared " +
+        "folder, and save again: the command then has a place for your " +
+        "folder. Send your partner the new invitation.",
+    );
+  });
 
   test("a folder Docker cannot mount has the installed form alone, and the reason", () => {
     const { docker, notice, installed } = commandsFor("/exchanges/a,b");

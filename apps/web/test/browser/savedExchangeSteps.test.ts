@@ -6,7 +6,10 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
-import { EMPTY_SAVE_FIELDS } from "@exchange/saveExchangeModel";
+import {
+  EMPTY_SAVE_FIELDS,
+  WINDOWS_PATH_NOT_OPENED_BY_IMAGE,
+} from "@exchange/saveExchangeModel";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 
 import { createAppMount } from "./renderApp";
@@ -100,15 +103,24 @@ const save = () => page.getByRole("button", { name: "Save exchange file" });
 const folder = () => page.getByRole("textbox", { name: "Shared folder" });
 const change = () => page.getByRole("button", { name: "Change shared folder" });
 const copyDocker = () =>
-  page.getByRole("button", { name: "Copy exchange command for Docker" });
+  page.getByRole("button", {
+    name: "Copy exchange command for Docker",
+    exact: true,
+  });
 const copyInstalled = () =>
   page.getByRole("button", {
     name: "Copy exchange command for an installed Alcove",
   });
-const commandShown = (start: string) =>
-  [...document.querySelectorAll("pre")].find((block) =>
-    block.textContent.startsWith(start),
-  )?.textContent;
+const copyWindows = () =>
+  page.getByRole("button", {
+    name: "Copy exchange command for Docker for Windows",
+  });
+const commandsShown = (start: string) =>
+  [...document.querySelectorAll("pre")]
+    .map((block) => block.textContent)
+    .filter((text) => text.startsWith(start));
+const commandShown = (start: string) => commandsShown(start)[0];
+const pageText = () => document.querySelector("main")?.textContent ?? "";
 
 describe("a saved shared-folder exchange", () => {
   test("is one list: the file, the invitation with its expiry, the command", async () => {
@@ -119,7 +131,7 @@ describe("a saved shared-folder exchange", () => {
     await expect.element(save()).not.toBeInTheDocument();
     await expect.element(folder()).not.toBeInTheDocument();
 
-    const shown = document.querySelector("main")?.textContent ?? "";
+    const shown = pageText();
     const inOrder = [
       "Shared folder: /exchanges/alcove",
       FILE,
@@ -158,16 +170,54 @@ describe("a saved shared-folder exchange", () => {
       expect(getComputedStyle(block).whiteSpace).toBe("pre");
   });
 
-  test("on Windows has the installed command alone, and says why", async () => {
+  test("names a folder of the operator's own to run from, and one Docker command at another path", async () => {
+    renderPage("filedrop", { sharedDirectory: "/exchanges/alcove" });
+    await save().click();
+    await expect.element(copyDocker()).toBeVisible();
+    for (const said of [
+      "put it in a folder of your own, not the shared folder, with the exchange file and your data file.",
+      "Linux/macOS, running Alcove from its Docker image. Replace /path/to/your/exchange-folder with the folder that holds those files.",
+      "With Alcove installed, run from the folder that holds those files:",
+    ])
+      expect(pageText()).toContain(said);
+    expect(pageText()).not.toContain("Windows");
+    expect(commandsShown("docker run")).toHaveLength(1);
+    expect(copyWindows().query()).toBeNull();
+  });
+
+  test("on Windows says how to use the image, and then has both its commands", async () => {
     renderPage("filedrop", { sharedDirectory: "C:\\Shared\\alcove" });
     await save().click();
     await expect.element(copyInstalled()).toBeVisible();
     await expect
       .element(
-        page.getByText("this run needs Alcove installed", { exact: false }),
+        page.getByText(WINDOWS_PATH_NOT_OPENED_BY_IMAGE, { exact: true }),
       )
       .toBeVisible();
     expect(copyDocker().query()).toBeNull();
+    expect(copyWindows().query()).toBeNull();
+
+    await change().click();
+    await userEvent.fill(folder(), "/rendezvous");
+    await save().click();
+    await expect.element(page.getByText("INVITATION_2")).toBeInTheDocument();
+    await expect.element(copyDocker()).toBeVisible();
+    await expect.element(copyWindows()).toBeVisible();
+    await expect.element(copyInstalled()).toBeVisible();
+    const commands = commandsShown("docker run");
+    expect(commands).toHaveLength(2);
+    expect(commands[0]).toContain(
+      "src=/path/to/your/shared-directory,dst=/rendezvous",
+    );
+    expect(commands[1]).toContain(
+      "src=C:\\path\\to\\your\\shared-directory,dst=/rendezvous",
+    );
+    for (const said of [
+      "Linux/macOS, running Alcove from its Docker image. Replace /path/to/your/exchange-folder with the folder that holds those files, and /path/to/your/shared-directory with the shared folder.",
+      "Windows (in PowerShell), running Alcove from its Docker image. Replace C:\\path\\to\\your\\exchange-folder with the folder that holds those files, and C:\\path\\to\\your\\shared-directory with the shared folder.",
+    ])
+      expect(pageText()).toContain(said);
+    expect(pageText()).not.toContain("cannot open a folder");
   });
 
   test("gives the focus to the page's heading, and says where the invitation is", async () => {
@@ -233,6 +283,13 @@ describe("a saved shared-folder exchange", () => {
 test("a saved SFTP exchange closes to its server, and keeps what is left to add", async () => {
   renderPage("sftp", { host: "sftp.example.org", username: "ana" });
   await save().click();
+  await expect.element(copyInstalled()).toBeVisible();
+  for (const said of [
+    "put it in one folder with the exchange file and your data file.",
+    "With Alcove installed, run from the folder that holds those files:",
+  ])
+    expect(pageText()).toContain(said);
+  expect(pageText()).not.toContain("not the shared folder");
   const changeSftp = page.getByRole("button", {
     name: "Change SFTP connection",
   });
