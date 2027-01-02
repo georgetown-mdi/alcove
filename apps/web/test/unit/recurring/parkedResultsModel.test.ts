@@ -9,7 +9,9 @@ import {
   PARKED_RESULTS_SCHEDULE_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
   heldRunNote,
+  keptFilesClause,
   parkedResultsRows,
+  parkedRowPlaces,
   projectedResultSizeWarning,
   withoutNotesOfRuns,
 } from "../../../src/recurring/parkedResultsModel.js";
@@ -862,5 +864,78 @@ describe("what the operator is told about keeping results here", () => {
     expect(NO_PARKED_RESULTS_NOTE).toContain(
       "No scheduled run has left results here",
     );
+  });
+});
+
+describe("the runs that have a file to download", () => {
+  const runAt = (day: number) =>
+    `2026-03-${String(day).padStart(2, "0")}T09:00:00.000Z`;
+  const receipt = {
+    kind: "kept",
+    fileName: "alcove-receipt.json",
+    receipt: new Blob(["{}"], { type: "application/json" }),
+  } as const;
+  const file = { fileName: "alcove-record.json", content: "{}" };
+  const written = {
+    kind: "written",
+    fileName: "alcove-results.csv",
+    directoryName: "Riverbend results",
+  } as const;
+  const withNone: ParkedResults["entries"] = [
+    { ...written, runAt: runAt(1) },
+    { kind: "storage-refused", runAt: runAt(2) },
+    { kind: "too-large", runAt: runAt(3), resultBytes: 900_000_000 },
+    {
+      kind: "record-not-written",
+      runAt: runAt(4),
+      recordNotWritten: "ungranted",
+    },
+    { kind: "files-not-kept", runAt: runAt(5), resultsNotKept: true },
+    { kind: "files-not-downloaded", runAt: runAt(6), files: ["result"] },
+  ];
+  const withOne: ParkedResults["entries"] = [
+    { kind: "receipt", runAt: runAt(7), receipt },
+    {
+      ...written,
+      runAt: runAt(8),
+      recordNotWritten: "write-failed",
+      recordFiles: { record: file, keys: file },
+    },
+    { kind: "storage-refused", runAt: runAt(9), receipt },
+    {
+      kind: "too-large",
+      runAt: runAt(10),
+      resultBytes: 900_000_000,
+      receipt,
+    },
+  ];
+  const read = (entries: ParkedResults["entries"]) =>
+    ({
+      kind: "parked",
+      results: { version: PARKED_RESULTS_VERSION, entries },
+    }) as const;
+
+  test("are shown at the top of the page, and every other run below", () => {
+    const { kept, earlier } = parkedRowPlaces(
+      read([...withNone, ...results().entries.slice(0, 1), ...withOne]),
+    );
+    expect(kept.map((row) => row.runAt)).toEqual([
+      ...withOne.map((entry) => entry.runAt).reverse(),
+      EARLIER,
+    ]);
+    expect(earlier.map((row) => row.entry)).toEqual([...withNone].reverse());
+  });
+
+  test("are the ones the list speaks of, as results where they are", () => {
+    expect(keptFilesClause(read(withNone))).toBeUndefined();
+    for (const entry of withOne)
+      expect(keptFilesClause(read([entry]))).toBe(
+        "files from a run are waiting on the exchange's page",
+      );
+    expect(
+      keptFilesClause(read([...withOne, ...results().entries.slice(0, 1)])),
+    ).toBe("results are waiting on the exchange's page");
+    for (const kind of ["none", "unavailable", "unreadable"] as const)
+      expect(keptFilesClause({ kind })).toBeUndefined();
   });
 });

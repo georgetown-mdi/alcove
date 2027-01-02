@@ -543,6 +543,17 @@ function holdsFile(entry: ParkedResultsEntry): boolean {
   );
 }
 
+/** What an exchange's row in the list adds to its status where a run left files
+ * here to download, or `undefined` where none did. */
+export function keptFilesClause(read: ParkedResultsRead): string | undefined {
+  const entries = read.kind === "parked" ? read.results.entries : [];
+  if (entries.some(({ kind }) => kind === "results"))
+    return "results are waiting on the exchange's page";
+  return entries.some(holdsFile)
+    ? "files from a run are waiting on the exchange's page"
+    : undefined;
+}
+
 /** The rows of `read` by where the exchange's page shows them: those with a file
  * to download at its top, the rest in the section of earlier runs. */
 export function parkedRowPlaces(read: ParkedResultsRead | undefined): {

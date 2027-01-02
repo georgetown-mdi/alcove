@@ -77,6 +77,7 @@ import { WebLobby } from "@web/WebLobby";
 import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
 import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { parkRunResults } from "@psi/parkedResultsStore";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -86,6 +87,7 @@ import { storedSignIn } from "../utils/sftpSignInFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
+import { expectConsole } from "./expectedConsole";
 import { expectLayoutHolds } from "./reflowChecks";
 import { listenForStatus } from "./spokenStatus";
 
@@ -95,6 +97,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { MissCause } from "../utils/repeatedMisses";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { ParkedRunResults } from "@psi/parkedResults";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run
@@ -176,6 +179,22 @@ vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
 );
 
+// The list reads what each exchange keeps through this module. It is mocked so
+// that a test can hold the read back or fail it.
+let parkedReadHeld: Promise<void> | undefined;
+let parkedReadFails = false;
+vi.mock("@psi/parkedResultsStore", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const realRead = actual.readParkedResults as (id: string) => Promise<unknown>;
+  return {
+    ...actual,
+    readParkedResults: async (id: string) => {
+      await parkedReadHeld;
+      return parkedReadFails ? { kind: "unavailable" } : realRead(id);
+    },
+  };
+});
+
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
 
 function newExchange(
@@ -222,6 +241,8 @@ beforeEach(async () => {
 afterEach(async () => {
   app.unmount();
   deleteOverride = undefined;
+  parkedReadHeld = undefined;
+  parkedReadFails = false;
   await clearManagedExchanges();
 });
 
@@ -635,6 +656,63 @@ describe("saved list route: the always-list surface", () => {
     await expect
       .element(page.getByText("You accepted", { exact: false }))
       .toBeInTheDocument();
+  });
+});
+
+describe("saved list route: files a run left here", () => {
+  const WAITING = "; results are waiting on the exchange's page";
+
+  /** A stored exchange, with the results of a run of yesterday kept here. */
+  async function saveWithResults(
+    entry: Partial<ParkedRunResults> = {},
+  ): Promise<string> {
+    const { id } = await createManagedExchange(newExchange());
+    await parkRunResults(id, {
+      kind: "results",
+      runAt: new Date(Date.now() - 86_400_000).toISOString(),
+      fileName: "alcove-results.csv",
+      csv: new Blob(["id\n1\n"], { type: "text/csv" }),
+      ...entry,
+    });
+    return id;
+  }
+
+  test("adds a clause to that row alone, once the read ends, and draws the list before", async () => {
+    await saveWithResults();
+    await createManagedExchange(newExchange({ label: "Lakeside monthly" }));
+    let release!: () => void;
+    parkedReadHeld = new Promise((resolve) => {
+      release = resolve;
+    });
+    app.render(createElement(SavedExchanges));
+
+    await expect
+      .element(page.getByRole("heading", { name: "Lakeside monthly" }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Riverbend quarterly" }))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(WAITING);
+
+    release();
+    await expect
+      .element(page.getByText(WAITING, { exact: false }))
+      .toMatchTextContent(/^You sent the invitation - .*; results are waiting/);
+    expect(page.getByText(WAITING, { exact: false }).elements()).toHaveLength(
+      1,
+    );
+  });
+
+  test("says nothing of them where the read fails, and logs it", async () => {
+    await saveWithResults();
+    parkedReadFails = true;
+    expectConsole("warn", /its kept files were not read: unavailable/);
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("heading", { name: "Riverbend quarterly" }))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(app.container.textContent).not.toContain("waiting");
   });
 });
 

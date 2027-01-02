@@ -17,7 +17,10 @@ import {
 } from "@mantine/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { getLogger } from "@alcove/untrusted-text/logger";
+
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
   MAX_IMPORT_FILE_BYTES,
@@ -43,6 +46,7 @@ import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineD
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
+import { readParkedResults } from "@psi/parkedResultsStore";
 
 import { HOSTED_RELAY_POINTER, WebLobby } from "@web/WebLobby";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
@@ -114,6 +118,7 @@ import {
 } from "./managedImportFiles";
 import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
+import { keptFilesClause } from "./parkedResultsModel";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedBackupImportedNotices } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -134,6 +139,8 @@ import type { ManagedPairSftpAnswer } from "@psi/managed/managedCommandLineImpor
 import type { RecoveryRow } from "./savedExchangesRecovery";
 import type { SavedExchangeRow } from "./savedExchangesModel";
 import type { SavedExchangesLoad } from "./savedExchangesLoad";
+
+const log = getLogger("SavedExchanges");
 
 /** Run the managed-exchange home load on mount and on demand, cancelling its state
  * write if the component unmounts before the reads settle. Returns the current
@@ -372,9 +379,7 @@ function SavedExchangesList({
                 </p>
               )}
               <NameExchangeLink row={row} />
-              <p className={`${styles.small} ${styles.sub}`}>
-                {row.sideLabel} - {row.status}
-              </p>
+              <StatusLine row={row} />
               {underWay.includes(row.id) && (
                 <p className={styles.small}>Running now.</p>
               )}
@@ -454,6 +459,35 @@ function SavedExchangesList({
       <p className={`${styles.sub} ${styles.small}`}>{HOSTED_RELAY_POINTER}</p>
       <ImportExchangeFile />
     </>
+  );
+}
+
+/** The row's side and last run, and a clause where a run left files here to
+ * download. That is read for each row once it shows, and again with each load of
+ * the list. */
+function StatusLine({ row }: { row: SavedExchangeRow }) {
+  const [waiting, setWaiting] = useState<string>();
+  useEffect(() => {
+    if (row.configurationOnly) return;
+    let live = true;
+    void readParkedResults(row.id).then((read) => {
+      if (read.kind === "unavailable" || read.kind === "unreadable")
+        whenDiagnostic(() =>
+          log.warn(
+            `saved exchange ${row.id}: its kept files were not read: ${read.kind}`,
+          ),
+        );
+      if (live) setWaiting(keptFilesClause(read));
+    });
+    return () => {
+      live = false;
+    };
+  }, [row]);
+  return (
+    <p className={`${styles.small} ${styles.sub}`}>
+      {row.sideLabel} - {row.status}
+      {waiting !== undefined && `; ${waiting}`}
+    </p>
   );
 }
 
