@@ -81,8 +81,9 @@ describe("connection.sftp_relay", () => {
         linkage_terms: linkageTerms,
       });
       if (!parsed.success) throw parsed.error;
-      expect(parsed.data.connection).toMatchObject({ sftpRelay: RELAY });
-      expect(endpointFromConnection(parsed.data.connection)).toMatchObject({
+      const connection = parsed.data.connection as SFTPConnectionConfig;
+      expect(connection.sftpRelay).toBe(RELAY);
+      expect(endpointFromConnection(connection)).toMatchObject({
         relayUrl: RELAY,
       });
     },

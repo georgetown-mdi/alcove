@@ -216,8 +216,8 @@ describe("readEnteredSftpRelayUrl", () => {
     expect(new URL(form).href).toBe(new URL(text).href);
   });
 
-  // Each text the URL parser rewrites to an accepted url, `to`, and the
-  // refusal it meets all the same.
+  // Each text the URL parser rewrites to an accepted url, and the refusal it
+  // meets all the same.
   test.each([
     ["a tab in the host", "wss://sf\ttp.example.org/sftp", HAS_SPACE],
     ["a line break in the path", "wss://sftp.example.org/s\nftp", HAS_SPACE],
