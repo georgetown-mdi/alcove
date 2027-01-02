@@ -23,7 +23,13 @@ import {
   replaySinglePassCascade,
   singlePassCascadeReplaySteps,
 } from "../src/internal/singlePassReplay.ts";
+import { resolveRunGroupedReturn } from "../src/internal/partnerIndices.ts";
 import { PSIParticipant } from "../src/participant.ts";
+import { RETURNED_ELEMENT_LAYOUT } from "../src/uint32ListParts.ts";
+import {
+  partFrame,
+  readPartFrame,
+} from "../src/testing/matchedListPartFrames.ts";
 import {
   resolveRoundCandidatePairs,
   roundCandidatePairSweep,
@@ -319,6 +325,8 @@ interface StrategyRun {
   readonly receiver: Array<KeyCandidates>;
   /** Called once the receiver holds the one key's matched values. */
   readonly onReceiverMatches?: () => void;
+  /** What the receiver is handed in place of each message it receives. */
+  readonly alterReceived?: (message: unknown) => unknown;
   /** Called as each of the receiver's messages is sent or has arrived. */
   readonly onReceiverMessage?: () => void;
   readonly onReceiverClusters?: (summary: EntityClusterSummary) => void;
@@ -358,7 +366,9 @@ async function startRun(run: StrategyRun): Promise<{
       value: async (timeoutMs?: number) => {
         const message = await receiverConn.receive(timeoutMs);
         run.onReceiverMessage?.();
-        return message;
+        return run.alterReceived === undefined
+          ? message
+          : run.alterReceived(message);
       },
     },
     terminated: { value: () => receiverConn.terminated!() },
@@ -618,6 +628,55 @@ test("the event loop runs while a cascade's entity closure is checked", async ()
   expect(turnsAtClusters! - turnsAtLastMessage).toBeGreaterThanOrEqual(
     6 * stretches,
   );
+});
+
+test("the check of a returned list yields in each pass over its entries", () => {
+  const stretches = 3;
+  const rows = stretches * PACED_STRETCH_RECORDS;
+  const identity = Array.from({ length: rows }, (_, row) => row);
+  const steps = stepCount(
+    resolveRunGroupedReturn("client", "the list", identity, rows, {
+      rounds: identity.map(() => 0),
+      runLengths: identity.map(() => 1),
+      ownerStarts: [...identity, rows],
+      owners: identity,
+    }),
+  );
+  // The range check, the count of the ranks, the runs, their ranks, and the
+  // grouping of the rows.
+  expect(steps).toBeGreaterThanOrEqual(5 * stretches);
+});
+
+test("a returned list at fault is refused as the partner's after the connection has ended", async () => {
+  let altered = false;
+  const run = await startRun({
+    strategy: "cascade",
+    cardinality: "many-to-many",
+    sender: SHARED_KEY,
+    receiver: SHARED_KEY,
+    onReceiverMatches: everyPacerReadingIsDue,
+    // The receiver sends its own returned list, then checks the one it got.
+    onReceiverMessage: () => {
+      if (altered) setImmediate(() => void run.receiverConn.close());
+    },
+    alterReceived: (message) => {
+      const part = readPartFrame(message);
+      if (part?.layout !== RETURNED_ELEMENT_LAYOUT) return message;
+      altered = true;
+      const list = part.body as Array<unknown>;
+      return partFrame(
+        [...list.slice(0, -1), list[0]],
+        part.header,
+        RETURNED_ELEMENT_LAYOUT,
+      );
+    },
+  });
+  const sender = run.sender.catch(() => undefined);
+  await expect(run.receiver).rejects.toMatchObject({
+    kind: "protocol",
+    message: expect.stringMatching(/names one partner row twice/),
+  });
+  await sender;
 });
 
 test("a single-pass receiver paces its replay and its entity closure check", async () => {

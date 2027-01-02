@@ -3,6 +3,8 @@ import type { ClosureBlock } from "../entityClosure.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { manyToManyIsImplementedForStrategy } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { InternalConsistencyError } from "@alcove/errors/errors";
+import { groupOf } from "./int32Groups.ts";
+import { setOfAcceptedRank, type ReturnedRows } from "./partnerIndices.ts";
 
 // One block of a round: for one matched value, the local rows that contributed
 // it and the partner ranks that did, whose whole product a both-sided round
@@ -17,26 +19,29 @@ export interface RoundBlock {
 // ranks resolved into its rows by the returned list's own check.
 export function closureBlocks(
   blocksByIter: ReadonlyArray<ReadonlyArray<RoundBlock>>,
-  rowsOfRankByIter: ReadonlyMap<number, ReadonlyMap<number, Array<number>>>,
+  returned: ReturnedRows,
 ): Array<ClosureBlock> {
   const blocks: Array<ClosureBlock> = [];
+  // How many blocks there were once the latest one naming each set was built:
+  // ranks accepted with one set share its rows, and no row is in two sets, so
+  // a block takes each set once to name each of its rows once.
+  const takenAt = new Int32Array(returned.placesOfSet.starts.length - 1);
   for (let j = 0; j < blocksByIter.length; ++j) {
-    const rowsOfRank = rowsOfRankByIter.get(j);
     for (const block of blocksByIter[j]) {
-      const partnerRows = new Set<number>();
+      const partnerRows: Array<number> = [];
       for (const rank of block.partnerRanks) {
-        const rows = rowsOfRank?.get(rank);
-        if (rows === undefined)
+        const set = setOfAcceptedRank(returned, j, rank);
+        if (set === 0)
           throw new InternalConsistencyError(
             "a linkage round matched a value whose partner records the " +
               "returned mapped-element list left without a row",
           );
-        for (const row of rows) partnerRows.add(row);
+        if (takenAt[set] === blocks.length + 1) continue;
+        takenAt[set] = blocks.length + 1;
+        for (const place of groupOf(returned.placesOfSet, set))
+          partnerRows.push(returned.rows[place]);
       }
-      blocks.push({
-        localRows: block.localRows,
-        partnerRows: [...partnerRows],
-      });
+      blocks.push({ localRows: block.localRows, partnerRows });
     }
   }
   return blocks;

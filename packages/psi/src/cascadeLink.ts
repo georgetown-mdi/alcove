@@ -1126,7 +1126,6 @@ export async function linkViaPSI(
             `record than the ${positionCeiling} that round admits`,
         );
       const groupRows: Array<number> = [];
-      const inGroups = new Set<number>();
       const namedPositions = namedPositionsByIter[e.iteration]!;
       for (const position of positions) {
         const refusal = refusalOfNamedPosition(e.iteration, position);
@@ -1139,13 +1138,11 @@ export async function linkViaPSI(
           indexInSorted(matchedPositionsByIter[e.iteration]!, position)
         ] = 1;
         const [from, to] = positionRowRange(candidates, position);
-        for (let r = from; r < to; ++r)
-          if (!inGroups.has(candidates.rows[r])) {
-            inGroups.add(candidates.rows[r]);
-            groupRows.push(candidates.rows[r]);
-          }
+        for (let r = from; r < to; ++r) groupRows.push(candidates.rows[r]);
       }
-      rows = groupRows.sort((a, b) => a - b);
+      rows = groupRows
+        .sort((a, b) => a - b)
+        .filter((row, at, sorted) => at === 0 || row !== sorted[at - 1]);
     }
     if (returnedEntriesPerRecord) {
       for (const row of rows) ++returnedEntriesPerRecord[row];
@@ -1230,21 +1227,26 @@ export async function linkViaPSI(
   // with, which resolves each of those ranks to one of the partner's rows; the
   // table and its blocks are then read through that resolution. Every other
   // shape returns one row per entry and takes the rule above.
-  const rowsOfRankByIter = bothSided
-    ? resolveRunGroupedReturn(
-        participant.id,
-        "the returned mapped-element list",
-        returnedRows,
-        partnerRecordCount,
-        sentOwnerRuns(
-          identifiedIndexIterationMap,
-          originalIndices,
-          acceptedPartnerRanks,
-          returnedEntriesPerRecord!,
+  const resolvedReturn = bothSided
+    ? await runPaced(
+        resolveRunGroupedReturn(
+          participant.id,
+          "the returned mapped-element list",
+          returnedRows,
+          partnerRecordCount,
+          sentOwnerRuns(
+            identifiedIndexIterationMap,
+            originalIndices,
+            acceptedPartnerRanks,
+            returnedEntriesPerRecord!,
+          ),
         ),
+        // The whole list is in hand, so a fault in it is reported as the
+        // partner's even where the connection has since ended.
+        new EventLoopPacer(),
       )
     : undefined;
-  if (rowsOfRankByIter === undefined)
+  if (resolvedReturn === undefined)
     assertPartnerIndices(
       participant.id,
       "the returned mapped-element list",
@@ -1286,13 +1288,13 @@ export async function linkViaPSI(
       roundOfPair?.push(identifiedIndexIterationMap[i].iteration);
     }
   }
-  if (roundOfPair && rowsOfRankByIter) {
+  if (roundOfPair && resolvedReturn) {
     const clusters = await runPaced(
       roundDiagonalClosureSteps(
         participant.id,
         table,
         roundOfPair,
-        closureBlocks(blocksByIter, rowsOfRankByIter),
+        closureBlocks(blocksByIter, resolvedReturn),
       ),
       pacer,
     );

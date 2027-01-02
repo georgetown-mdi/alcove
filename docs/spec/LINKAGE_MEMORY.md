@@ -53,11 +53,16 @@ On SFTP or a synced folder, a first round over one message file and within the p
 
 The refusal (`RoundSetLimitError`, a usage error, CLI exit 64) states the count, the bound, and the remedy: split the input into smaller files and run one exchange for each. Its `reason` is `"over-set-maximum"`, or `"uncounted"` where the count failed.
 
-**One round's matched records, and the entity closure's records and pairs.** A V8 `Map` or `Set` holds at most 2^24 entries: on Node 26.10, inserting the 16,777,217th throws `RangeError: Map maximum size exceeded` (or `Set`). A cascade round and the `many-to-many` entity closure therefore keep no `Map` or `Set` entry per record or per pair. Each per-record structure is a typed array indexed by a dense ordinal -- a record's rank in the round, a slot, a position -- or a list grouped by one (`packages/psi/src/internal/int32Groups.ts`), so a round holds as many matched records as memory admits:
+**One round's matched records, and the entity closure's records and pairs.** A V8 `Map` or `Set` holds at most 2^24 entries: on Node 26.10, inserting the 16,777,217th throws `RangeError: Map maximum size exceeded` (or `Set`). A cascade round, the check of the list the partner returns under `many-to-many`, and the `many-to-many` entity closure therefore keep no `Map` or `Set` entry per record or per pair. Each per-record structure is a typed array indexed by a dense ordinal -- a record's rank in the round, a slot, a position -- or a list grouped by one (`packages/psi/src/internal/int32Groups.ts`), so a round holds as many matched records as memory admits:
 
 - **This party's records owning one round's matched positions**: their rows, ranks and slots in `describeLocalRoundGrouping` (`packages/psi/src/internal/roundGrouping.ts`), each record's rank read off the sorted distinct rows.
 - **Either party's records matched in one round**: the round's incidence, its accepted pairs and the positions each accepted record's pairs rest on, grouped by rank in `linkViaPSI` (`packages/psi/src/cascadeLink.ts`), and the sweep's removal set and once-only rule, kept against the sorted distinct receivers in `roundCandidatePairSweep` (`packages/psi/src/internal/roundResolution.ts`). A party that keeps its duplicates sends one value for a group of its records, so a round whose values fit one set can match more than 2^24 records.
+- **The returned list under `many-to-many`**: the partner's rows it names, the accepted ranks they stand for, and the sets of this party's records each was claimed for, in `resolveRunGroupedReturn` (`packages/psi/src/internal/partnerIndices.ts`). The rows are sorted and distinct, held as 64-bit floating-point numbers because a partner's row index can pass 2^32, and everything else refers to a row by its place among them. `closureBlocks` (`packages/psi/src/internal/linkageCardinality.ts`) reads the blocks' partner rows from the same lists.
 - **The entity closure's records on either side, and its pairs**: the disjoint-set forest of `entityClusters` and the pair coverage of `roundDiagonalClosureSteps` (`packages/psi/src/entityClosure.ts`), over each party's sorted distinct rows.
+
+The check that an index list repeats no entry (`assertPartnerIndices`, `packages/psi/src/internal/partnerIndices.ts`) marks a bitmap over the indexes the list may name, where that takes at most 32 bytes for each entry of the list, and otherwise marks the list's own sorted distinct entries. Neither is sized by the partner's declared record count alone.
+
+Limit: one record of a party's own can be matched with at most 16,777,216 of the partner's. The check of the finished table (`assertMatchedPairsWellFormed`, `packages/exchange/src/exchange.ts`) holds the partner rows of one record at a time in a `Set`, so a cascade that pairs more with one record ends with a `RangeError`. Single-pass refuses such a table by name ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md)).
 
 The round's deduplication stores its values in shards and holds any number of distinct values ([FILE_SYNC_MEMORY.md, Round set size limits](FILE_SYNC_MEMORY.md#round-set-size-limits)), and the lists naming the matched records go in parts, below.
 
@@ -70,6 +75,10 @@ The round's deduplication stores its values in shards and holds any number of di
 | one `one-to-many` round, the partner's records | 34 s, 3.6 GB | not run |
 | `entityClusters`, one pair per record | 17 s, 4.4 GB | not run |
 | `assertRoundDiagonalClosure`, two records a side per cluster | 17 s, 1.6 GB | 57 s, 4.3 GB |
+| one whole `many-to-many` link, four of the partner's records to each of this party's, through the returned list, the table and the closure check | 63 s, 4.9 GB | no case |
+| `assertPartnerIndices` on a list against a declared count 256 times as long, called twice | 5 s, 0.6 GB | no case |
+
+The last two rows were measured on 2027-01-02, on Node 26.15 in the same kind of container, shared with other work. The link's PSI round and its partner's messages were simulated.
 
 The cases not run at 50 million need about 11 to 13 GB by their figures at 2^24, more than the measuring host had free; the stress test skips a case when the host's free memory is under its need. `packages/psi/test/stress/perRowMaps.stress.test.ts` holds every case in the opt-in stress tier (`npm run test:stress -w packages/psi`), each run in its own process.
 

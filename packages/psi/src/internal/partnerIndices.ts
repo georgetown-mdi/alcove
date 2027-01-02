@@ -17,6 +17,17 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { formatCount } from "@alcove/failure-causes/formatCount";
+import {
+  PACED_STRETCH_RECORDS,
+  type PaceableSteps,
+} from "@alcove/large-collections/eventLoop";
+import {
+  groupDistinctByKey,
+  groupOf,
+  indexInSorted,
+  sortedDistinct,
+  type Int32Groups,
+} from "./int32Groups.ts";
 
 /**
  * A partner-frame violation, tagged `"protocol"` so it is classified exactly like
@@ -67,31 +78,22 @@ export function assertPartnerIndexCount(
     );
 }
 
-// A V8 Set entry costs about 21 bytes retained and about 40 bytes at the
-// transient rehash peak -- 2M integer entries on the pinned runtime (node
-// v26.7.0) measure ~42 MB retained after a forced gc and ~80 MB at the peak
-// -- where a Uint8Array bitmap costs one byte per addressable slot however
-// short the list is. Below this ratio the bitmap allocates less; the
-// constant sits between the retained and peak cost, so the comparison stays
-// conservative whichever binds, moving the allocation by a constant factor
-// rather than by the partner's bound if it errs.
-const SET_ENTRY_BYTES = 32;
+// The most bytes of bitmap the repeat detector allocates for each entry of the
+// list it reads, an arbitrary working value. The sorted form takes 9 bytes an
+// entry and a binary search at each one, where the bitmap takes one access.
+const BITMAP_BYTES_PER_ENTRY = 32;
 
-// Duplicate detection over `[0, exclusiveBound)`, backed by whichever of the
-// two forms allocates less for the list at hand: the bitmap wins at the
-// call sites whose bound is one of this party's own counts, where honest
-// lists run to millions of entries. The ratio is critical rather than a
-// tuning choice: a bound may be the partner's row count or a per-message
-// element bound, authenticated but as large as MAX_RECORD_COUNT, and a
-// bitmap sized by that unconditionally would let a three-entry frame demand
-// a terabyte -- which V8 answers by aborting the process, not by throwing.
-// Choosing by ratio caps the allocation at
-// min(exclusiveBound, SET_ENTRY_BYTES * length) bytes.
+// Duplicate detection over `[0, exclusiveBound)`: a bitmap where the bound is
+// within a fixed ratio of the list's own length, and otherwise a mark on each
+// of the list's distinct values, sorted. Neither may be sized by the bound
+// alone: it may be the partner's row count, as large as MAX_RECORD_COUNT, and
+// V8 answers an allocation that size by aborting the process. The entries of
+// `indices` need not have been checked before.
 function createRepeatDetector(
-  length: number,
+  indices: ReadonlyArray<number>,
   exclusiveBound: number,
 ): (index: number) => boolean {
-  if (exclusiveBound <= length * SET_ENTRY_BYTES) {
+  if (exclusiveBound <= indices.length * BITMAP_BYTES_PER_ENTRY) {
     const seen = new Uint8Array(exclusiveBound);
     return (index) => {
       const repeated = seen[index] === 1;
@@ -99,10 +101,12 @@ function createRepeatDetector(
       return repeated;
     };
   }
-  const seen = new Set<number>();
+  const distinct = sortedDistinct(indices);
+  const seen = new Uint8Array(distinct.length);
   return (index) => {
-    const repeated = seen.has(index);
-    seen.add(index);
+    const place = indexInSorted(distinct, index);
+    const repeated = seen[place] === 1;
+    seen[place] = 1;
     return repeated;
   };
 }
@@ -244,7 +248,7 @@ export function assertPartnerIndices(
   const repeats =
     rules.repeats === true
       ? () => false
-      : createRepeatDetector(indices.length, exclusiveBound);
+      : createRepeatDetector(indices, exclusiveBound);
   // Which index each group has taken so far, by round and then by partner
   // record. Only the first entry of a group consults the repeat
   // detector, so a legitimate repeat within one group is never treated as
@@ -325,11 +329,116 @@ export interface PartnerIndexOwnerRuns {
   readonly owners: ArrayLike<number>;
 }
 
-// The records of this party that claim one partner row, or that one rank was
-// accepted with, as a comparable key. Both lists are built in ascending
-// outbound-entry order, so no sort is needed to compare them.
-function claimantKey(entries: ReadonlyArray<number>): string {
-  return entries.join(",");
+/**
+ * A run-grouped returned list, resolved: which of the partner's rows each
+ * accepted rank stands for. Every list is a typed array sized by the entries
+ * and the accepted ranks in hand, so they hold as many as memory admits.
+ *
+ * A SET here is a distinct set of this party's outbound entries that the
+ * return claims a row for, or that a rank was accepted with; sets are numbered
+ * from 1, and two rows, or a row and a rank, share a number exactly where they
+ * share the set.
+ */
+export interface ReturnedRows {
+  /**
+   * The distinct rows the list names, ascending. Held as doubles, since a
+   * partner's row index can pass 2^32.
+   */
+  readonly rows: Float64Array;
+  /** The places in `rows` of the rows claimed for each set, ascending. */
+  readonly placesOfSet: Int32Groups;
+  /** The set of round `j`'s rank `r`, at `rankStarts[j] + r`; 0 for none. */
+  readonly setOfRank: Int32Array;
+  /** Where each round's ranks start in `setOfRank`, and the total after. */
+  readonly rankStarts: ReadonlyArray<number>;
+}
+
+/**
+ * The set of this party's entries rank `rank` of round `round` was accepted
+ * with, or 0 where the round accepted no such rank.
+ */
+export function setOfAcceptedRank(
+  returned: ReturnedRows,
+  round: number,
+  rank: number,
+): number {
+  const at = returned.rankStarts[round] + rank;
+  return at < returned.rankStarts[round + 1] ? returned.setOfRank[at] : 0;
+}
+
+/** @internal */
+export function rowsOfAcceptedRank(
+  returned: ReturnedRows,
+  round: number,
+  rank: number,
+): Array<number> {
+  const set = setOfAcceptedRank(returned, round, rank);
+  return Array.from(
+    groupOf(returned.placesOfSet, set),
+    (place) => returned.rows[place],
+  );
+}
+
+// Where each round's ranks start once every round's are laid end to end: a
+// rank is dense within its round, so a round takes its highest rank plus one.
+function* rankStartsByRound(
+  runs: PartnerIndexOwnerRuns,
+): PaceableSteps<Array<number>> {
+  const ranksOfRound: Array<number> = [];
+  for (let run = 0; run < runs.rounds.length; ++run) {
+    if ((run + 1) % PACED_STRETCH_RECORDS === 0) yield;
+    const round = runs.rounds[run];
+    while (ranksOfRound.length <= round) ranksOfRound.push(0);
+    for (let k = runs.ownerStarts[run]; k < runs.ownerStarts[run + 1]; ++k) {
+      if ((k + 1) % PACED_STRETCH_RECORDS === 0) yield;
+      if (runs.owners[k] >= ranksOfRound[round])
+        ranksOfRound[round] = runs.owners[k] + 1;
+    }
+  }
+  const starts = [0];
+  for (const ranks of ranksOfRound) starts.push(starts.at(-1)! + ranks);
+  return starts;
+}
+
+// The distinct sets of runs that a list's rows and the accepted ranks are
+// claimed by, numbered as the runs are read in order. A set is the one it was
+// before this run with this run added, so one number per set says which runs
+// it holds: set 0 is the empty one, and everything a run claims out of one set
+// moves to one and the same set.
+class ClaimedSets {
+  // How many sets there are, set 0 included.
+  count = 1;
+  // The round each set's runs are in.
+  readonly rounds: Int32Array;
+  // The set the latest run to claim something out of each set moved it to.
+  private readonly extended: Int32Array;
+  private round = 0;
+  private firstOfRun = 1;
+
+  // `claims` is how many claims all the runs make: each adds at most one set.
+  constructor(claims: number) {
+    this.rounds = new Int32Array(claims + 1);
+    this.extended = new Int32Array(claims + 1);
+  }
+
+  startRun(round: number): void {
+    this.round = round;
+    this.firstOfRun = this.count;
+  }
+
+  // Whether the current run is in `set` already.
+  holdsRun(set: number): boolean {
+    return set >= this.firstOfRun;
+  }
+
+  // `set` with the current run added.
+  withRun(set: number): number {
+    if (this.extended[set] < this.firstOfRun) {
+      this.extended[set] = this.count;
+      this.rounds[this.count++] = this.round;
+    }
+    return this.extended[set];
+  }
 }
 
 /**
@@ -371,19 +480,20 @@ function claimantKey(entries: ReadonlyArray<number>): string {
  * @param exclusiveBound - The partner's row count, declared on the terms
  *   exchange.
  * @param runs - What this party sent and what it resolved each entry against.
- * @returns The partner rows each accepted rank stands for, by round, ascending.
+ * @returns As steps the caller paces, the partner rows each accepted rank
+ *   stands for.
  * @throws A `"protocol"` {@link ConnectionError} on a non-integer or
  *   out-of-range entry, on a run naming one row twice, on a row named in two
  *   key rounds, or on a round whose rows fall into other sets of this party's
  *   records than the ones it accepted.
  */
-export function resolveRunGroupedReturn(
+export function* resolveRunGroupedReturn(
   participantId: string,
   what: string,
   indices: ReadonlyArray<number>,
   exclusiveBound: number,
   runs: PartnerIndexOwnerRuns,
-): Map<number, Map<number, Array<number>>> {
+): PaceableSteps<ReturnedRows> {
   const runCount = runs.rounds.length;
   if (
     runs.runLengths.length !== runCount ||
@@ -395,7 +505,9 @@ export function resolveRunGroupedReturn(
         `${runs.ownerStarts.length - 1} for ${runCount} run(s)`,
     );
 
-  for (const index of indices) {
+  for (let entry = 0; entry < indices.length; ++entry) {
+    if ((entry + 1) % PACED_STRETCH_RECORDS === 0) yield;
+    const index = indices[entry];
     if (!Number.isInteger(index))
       throw partnerProtocolError(
         participantId,
@@ -408,63 +520,61 @@ export function resolveRunGroupedReturn(
       );
   }
 
+  const rankStarts = yield* rankStartsByRound(runs);
+  const roundCount = rankStarts.length - 1;
+  // The sort runs in one stretch.
+  const rows = sortedDistinct(indices);
+  yield;
+
   // The two partitions of this party's own matched records that have to agree:
   // the one its resolution states, a set per accepted rank, and the one the
   // return states, a set per partner row it names.
-  const ranksByRound = new Map<number, Map<number, Array<number>>>();
-  const claimantsByRound = new Map<number, Map<number, Array<number>>>();
-  // The round each row was first named in, read over the whole list rather than
-  // one run: the per-round partition below cannot see a row the return puts in
-  // two rounds, and a record accepted in one round leaves candidacy for every
-  // later one (docs/spec/FAN_OUT_MATCHING.md, Removal on a potential match), so such a
-  // row is the partner joining clusters this party's resolution kept apart.
-  const roundOfRow = new Map<number, number>();
-  const claimed = (
-    of: Map<number, Map<number, Array<number>>>,
-    round: number,
-    key: number,
-  ): Array<number> => {
-    let byKey = of.get(round);
-    if (byKey === undefined) {
-      byKey = new Map<number, Array<number>>();
-      of.set(round, byKey);
-    }
-    let entries = byKey.get(key);
-    if (entries === undefined) {
-      entries = [];
-      byKey.set(key, entries);
-    }
-    return entries;
-  };
+  const sets = new ClaimedSets(indices.length + runs.ownerStarts[runCount]);
+  const setOfRank = new Int32Array(rankStarts[roundCount]);
+  const setOfRow = new Int32Array(rows.length);
+  // The rounds holding an accepted rank, in the order the runs name them.
+  const roundsHeld: Array<number> = [];
+  const roundIsHeld = new Uint8Array(roundCount);
 
   let entry = 0;
   for (let run = 0; run < runCount; ++run) {
     const round = runs.rounds[run];
-    for (let k = runs.ownerStarts[run]; k < runs.ownerStarts[run + 1]; ++k)
-      claimed(ranksByRound, round, runs.owners[k]).push(run);
-    const seen = new Set<number>();
+    sets.startRun(round);
+    const ownersTo = runs.ownerStarts[run + 1];
+    for (let k = runs.ownerStarts[run]; k < ownersTo; ++k) {
+      if ((k + 1) % PACED_STRETCH_RECORDS === 0) yield;
+      if (roundIsHeld[round] === 0) {
+        roundIsHeld[round] = 1;
+        roundsHeld.push(round);
+      }
+      const at = rankStarts[round] + runs.owners[k];
+      setOfRank[at] = sets.withRun(setOfRank[at]);
+    }
     for (let k = 0; k < runs.runLengths[run]; ++k, ++entry) {
+      if ((entry + 1) % PACED_STRETCH_RECORDS === 0) yield;
       if (entry >= indices.length)
         throw new InternalConsistencyError(
           `${what}: a run-grouped return needs its runs to cover the list, ` +
             `given runs running past ${entryCount(indices.length)}`,
         );
-      const index = indices[entry];
-      if (seen.has(index))
+      const place = indexInSorted(rows, indices[entry]);
+      const claimedBy = setOfRow[place];
+      if (sets.holdsRun(claimedBy))
         throw partnerProtocolError(
           participantId,
           `${what} names one partner row twice for one record this side ` +
             "matched",
         );
-      seen.add(index);
-      const namedIn = roundOfRow.get(index);
-      if (namedIn === undefined) roundOfRow.set(index, round);
-      else if (namedIn !== round)
+      // Read over the whole list, since a partition read round by round cannot
+      // see a row in two rounds: a record accepted in one leaves candidacy for
+      // every later one (docs/spec/FAN_OUT_MATCHING.md, Removal on a potential
+      // match), so such a row joins clusters this party's resolution kept apart.
+      if (claimedBy !== 0 && sets.rounds[claimedBy] !== round)
         throw partnerProtocolError(
           participantId,
           `${what} names one partner row in two key rounds`,
         );
-      claimed(claimantsByRound, round, index).push(run);
+      setOfRow[place] = sets.withRun(claimedBy);
     }
   }
   if (entry !== indices.length)
@@ -473,43 +583,41 @@ export function resolveRunGroupedReturn(
         `runs totalling ${entry} for ${entryCount(indices.length)}`,
     );
 
-  const rowsOfRank = new Map<number, Map<number, Array<number>>>();
-  for (const [round, byRank] of ranksByRound) {
-    const rowsByClaimants = new Map<string, Array<number>>();
-    for (const [row, claimants] of claimantsByRound.get(round) ?? []) {
-      const key = claimantKey(claimants);
-      const rows = rowsByClaimants.get(key);
-      if (rows === undefined) rowsByClaimants.set(key, [row]);
-      else rows.push(row);
-    }
-    const accepted = new Set<string>();
-    for (const claimants of byRank.values())
-      accepted.add(claimantKey(claimants));
-    for (const key of rowsByClaimants.keys())
-      if (!accepted.has(key))
-        throw partnerProtocolError(
-          participantId,
-          `${what} names one partner row for a set of this side's records ` +
-            "the round did not accept together",
-        );
-    const byRankRows = new Map<number, Array<number>>();
-    for (const [rank, claimants] of byRank) {
-      const rows = rowsByClaimants.get(claimantKey(claimants));
-      if (rows === undefined)
-        throw partnerProtocolError(
-          participantId,
-          `${what} leaves a group of the partner's records this side matched ` +
-            "without a row",
-        );
-      byRankRows.set(
-        rank,
-        [...rows].sort((a, b) => a - b),
+  const accepted = new Uint8Array(sets.count);
+  for (let at = 0; at < setOfRank.length; ++at) {
+    if ((at + 1) % PACED_STRETCH_RECORDS === 0) yield;
+    accepted[setOfRank[at]] = 1;
+  }
+  const places = new Int32Array(rows.length);
+  for (let place = 0; place < places.length; ++place) places[place] = place;
+  const placesOfSet = yield* groupDistinctByKey(setOfRow, places, sets.count);
+
+  // Whether each round's rows are claimed for a set it did not accept, and
+  // whether a set it accepted has no row.
+  const holdsUnaccepted = new Uint8Array(roundCount);
+  const leavesRowless = new Uint8Array(roundCount);
+  for (let set = 1; set < sets.count; ++set) {
+    if (set % PACED_STRETCH_RECORDS === 0) yield;
+    const hasRows = placesOfSet.starts[set + 1] > placesOfSet.starts[set];
+    if (hasRows && accepted[set] === 0) holdsUnaccepted[sets.rounds[set]] = 1;
+    if (!hasRows && accepted[set] === 1) leavesRowless[sets.rounds[set]] = 1;
+  }
+  for (const round of roundsHeld) {
+    if (holdsUnaccepted[round] === 1)
+      throw partnerProtocolError(
+        participantId,
+        `${what} names one partner row for a set of this side's records ` +
+          "the round did not accept together",
       );
-    }
-    rowsOfRank.set(round, byRankRows);
+    if (leavesRowless[round] === 1)
+      throw partnerProtocolError(
+        participantId,
+        `${what} leaves a group of the partner's records this side matched ` +
+          "without a row",
+      );
   }
 
-  return rowsOfRank;
+  return { rows, placesOfSet, setOfRank, rankStarts };
 }
 
 // Neither grouped rule is offered here: each replaces distinctness with a

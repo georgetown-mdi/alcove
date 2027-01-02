@@ -22,6 +22,7 @@ import {
 } from "../../src/singlePassReplyCodec.ts";
 import { mappedElementEntryBytes } from "../../src/cascadeLink.ts";
 import { receiveResolvedTable } from "../../src/singlePassLink.ts";
+import { runUnpaced } from "@alcove/large-collections/eventLoop";
 import { receivePsiSet, receivePsiSetInPieces } from "../../src/psiSetParts.ts";
 import { readPartnerRoundGrouping } from "../../src/internal/roundGrouping.ts";
 import {
@@ -40,6 +41,7 @@ import {
   assertPartnerPairTable,
   partnerProtocolError,
   resolveRunGroupedReturn,
+  rowsOfAcceptedRank,
 } from "../../src/internal/partnerIndices.ts";
 import {
   EDGE_WORDS,
@@ -761,18 +763,19 @@ const returnedRuns: FuzzTarget = {
     for (const { ranks } of entries)
       ownerStarts.push(ownerStarts.at(-1)! + ranks.length);
     const ending = await settle(8 * length, () => {
-      const read = resolveRunGroupedReturn(ID, "a returned list", list, bound, {
-        rounds: entries.map((entry) => entry.round),
-        runLengths: runs.map((run) => run.length),
-        ownerStarts,
-        owners: entries.flatMap((entry) => entry.ranks),
-      });
-      return [...read]
-        .flatMap(([round, byRank]) =>
-          [...byRank].map(
-            ([rank, rows]) => [`${round}:${rank}`, rows] as const,
-          ),
-        )
+      const read = runUnpaced(
+        resolveRunGroupedReturn(ID, "a returned list", list, bound, {
+          rounds: entries.map((entry) => entry.round),
+          runLengths: runs.map((run) => run.length),
+          ownerStarts,
+          owners: entries.flatMap((entry) => entry.ranks),
+        }),
+      );
+      return [...new Set(named)]
+        .map((key) => {
+          const [round, rank] = key.split(":").map(Number);
+          return [key, rowsOfAcceptedRank(read, round!, rank!)] as const;
+        })
         .sort((a, b) => (a[0] < b[0] ? -1 : 1));
     });
     expectEnding(ending, expected);
