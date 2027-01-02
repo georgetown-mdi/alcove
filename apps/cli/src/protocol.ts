@@ -2594,7 +2594,10 @@ export async function runProtocol(
         build,
         run,
         log,
-        ceilingMs: transportTeardownCeilingMs(connection.channel),
+        ceilingMs: transportTeardownCeilingMs(
+          connection.channel,
+          build.fileSync?.lastFileWaitExtensionMs(),
+        ),
       });
       // The one bounded obligation reached its bound. Cleanup runs after the
       // terminal event, so this goes to the operator log alone -- at error
@@ -2672,7 +2675,10 @@ export async function runProtocol(
   async function cleanUpAfterInterrupt(): Promise<void> {
     if (connection.channel === "webrtc") return doCleanup();
     const notice = teardownWaitNotice(
-      transportTeardownCeilingMs(connection.channel),
+      transportTeardownCeilingMs(
+        connection.channel,
+        build.fileSync?.lastFileWaitExtensionMs(),
+      ),
       connection.options?.retainFiles === true,
     );
     const timer = setTimeout(

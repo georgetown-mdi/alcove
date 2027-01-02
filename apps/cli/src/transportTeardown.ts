@@ -26,11 +26,16 @@ export const TRANSPORT_TEARDOWN_CEILING_MS: Record<
   filedrop: 3 * 60_000,
 };
 
-/** The teardown ceiling for `channel`; see {@link TRANSPORT_TEARDOWN_CEILING_MS}. */
+/**
+ * The teardown ceiling for `channel`; see {@link TRANSPORT_TEARDOWN_CEILING_MS}.
+ * A file channel's grows by what its close waits beyond its usual limit for a
+ * partner that looks at the folder less often.
+ */
 export function transportTeardownCeilingMs(
   channel: ConnectionConfig["channel"],
+  lastFileWaitExtensionMs = 0,
 ): number {
-  return TRANSPORT_TEARDOWN_CEILING_MS[channel];
+  return TRANSPORT_TEARDOWN_CEILING_MS[channel] + lastFileWaitExtensionMs;
 }
 
 /**

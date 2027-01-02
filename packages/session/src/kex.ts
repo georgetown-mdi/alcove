@@ -367,22 +367,20 @@ const GENERIC_FAILURE = "key exchange authentication failed";
 export const KEX_HANDSHAKE_TIMEOUT_MESSAGE = "key exchange handshake timed out";
 
 // 30 s is a generous ceiling for a single handshake round-trip on any realistic
-// network; exceeding it almost certainly means the peer is gone.
+// network that pushes frames; exceeding it almost certainly means the peer is
+// gone.
 const HANDSHAKE_TIMEOUT_MS = 30_000;
 
-// A polling transport adds up to one poll interval on each leg of a round
-// trip: the peer finding this party's message, then this party finding the
-// reply.
-const HANDSHAKE_POLL_INTERVALS_PER_ROUND_TRIP = 2;
-
-// The bound on one handshake receive over `conn`. The connection's own
-// inactivity budget still caps the wait (MessageConnection.receive).
-function handshakeReceiveTimeoutMs(conn: MessageConnection): number {
-  const pollIntervalMs = conn.inboundPollIntervalMs?.() ?? 0;
-  return (
-    HANDSHAKE_TIMEOUT_MS +
-    HANDSHAKE_POLL_INTERVALS_PER_ROUND_TRIP * pollIntervalMs
-  );
+// The bound on one handshake receive over `conn`, or undefined for the
+// connection's own inactivity limit. A transport that polls takes that limit:
+// this party knows neither how often the partner looks at the folder nor how
+// late a sync service delivers a file.
+function handshakeReceiveTimeoutMs(
+  conn: MessageConnection,
+): number | undefined {
+  return conn.inboundPollIntervalMs?.() === undefined
+    ? HANDSHAKE_TIMEOUT_MS
+    : undefined;
 }
 
 const EMPTY = new Uint8Array(0);

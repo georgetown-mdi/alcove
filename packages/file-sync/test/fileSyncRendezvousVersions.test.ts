@@ -22,6 +22,7 @@ import {
   PROTOCOL_VERSION,
 } from "@alcove/connection/versionHello";
 import {
+  FIXTURE_POLL_INTERVAL_MS,
   LOCK_HELLO_BODY,
   helloBodyFor,
   helloName,
@@ -43,6 +44,11 @@ function bodyOf(files: Map<string, Buffer>, name: string): unknown {
   const body = files.get(`/test/${name}`);
   if (body === undefined) throw new Error(`no file ${name}`);
   return JSON.parse(body.toString());
+}
+
+function partnerPollInterval(conn: FileSyncConnection): number | undefined {
+  return (conn as unknown as { rendezvous: { partnerPollIntervalMs?: number } })
+    .rendezvous.partnerPollIntervalMs;
 }
 
 function helloNamesIn(files: Map<string, Buffer>): string[] {
@@ -301,7 +307,11 @@ describe("a run with a key exchange", () => {
           helloBodyFor({ locklessRendezvous: true, retainFiles: false }),
         ),
       ),
-    ).toEqual({ locklessRendezvous: true, retainFiles: false });
+    ).toEqual({
+      locklessRendezvous: true,
+      retainFiles: false,
+      pollIntervalMs: FIXTURE_POLL_INTERVAL_MS,
+    });
   });
 
   test("completes against a peer hello offering versions this build does not hold", async () => {
@@ -321,6 +331,60 @@ describe("a run with a key exchange", () => {
     expect(conn.peerId).toBe(ID_LOW);
     expect(conn.selectedVersions).toBeUndefined();
   });
+});
+
+// An earlier build's hello has no poll interval; that build reads past the
+// field, as the test of members a later build adds shows.
+describe("a party whose build states no poll interval", () => {
+  const noInterval = (
+    conn: FileSyncConnection,
+    flags: { locklessRendezvous: boolean; retainFiles: boolean },
+  ) => {
+    const { rendezvous } = conn as unknown as {
+      rendezvous: { helloBody: () => Buffer };
+    };
+    rendezvous.helloBody = () => serializeEnvelope(helloEnvelope(flags));
+  };
+
+  test.each([
+    ["lock", { locklessRendezvous: false, retainFiles: false }],
+    ["lockless", { locklessRendezvous: true, retainFiles: false }],
+    [
+      "retain",
+      {
+        locklessRendezvous: true,
+        retainFiles: true,
+        timestampInFilename: true,
+      },
+    ],
+  ])(
+    "completes the %s rendezvous with one that does, whichever arrives first",
+    async (_mode, opts) => {
+      for (const [earlier, later] of [
+        [0, 1],
+        [1, 0],
+      ] as const) {
+        const { connA, connB } = makeRendezvousPair(
+          ID_LOW,
+          opts,
+          ID_HIGH,
+          opts,
+        );
+        const conns = [connA, connB];
+        noInterval(conns[earlier], {
+          locklessRendezvous: opts.locklessRendezvous,
+          retainFiles: opts.retainFiles,
+        });
+        await Promise.all([connA.synchronize(), connB.synchronize()]);
+        expect(connA.peerId).toBe(ID_HIGH);
+        expect(connB.peerId).toBe(ID_LOW);
+        expect(partnerPollInterval(conns[later])).toBeUndefined();
+        expect(partnerPollInterval(conns[earlier])).toBe(
+          FIXTURE_POLL_INTERVAL_MS,
+        );
+      }
+    },
+  );
 });
 
 describe("the hello's versions member", () => {
@@ -366,6 +430,7 @@ describe("the hello's versions member", () => {
       helloEnvelope(
         { locklessRendezvous: false, retainFiles: false },
         { protocol: longest, envelope: longest },
+        Number.MAX_SAFE_INTEGER,
       ),
     );
     expect(body.length).toBeLessThanOrEqual(HELLO_MAX_BYTES);

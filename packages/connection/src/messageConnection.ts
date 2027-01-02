@@ -98,9 +98,9 @@ export interface MessageConnection {
   /**
    * Optional: the interval at which the underlying transport polls for inbound
    * frames, or `undefined` for a transport that pushes them. A frame the peer
-   * sends reaches {@link receive} up to one interval after it was written, so
-   * a request/response wait on a polling transport spans up to two intervals
-   * beyond network time.
+   * sends reaches {@link receive} up to one interval after it was written. The
+   * key exchange waits on a polling transport to the connection's own
+   * inactivity limit, since the partner's interval can be longer than this one.
    */
   inboundPollIntervalMs?(): number | undefined;
   /**

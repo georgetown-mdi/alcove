@@ -51,8 +51,8 @@ export type Connection = {
   // way (WebRTC). See
   // docs/spec/TRANSPORT_BOUNDS.md#single-pass-per-exchange-cap.
   setInboundFrameCap?: (maxBytes: number | undefined) => void;
-  // The inbound poll interval, which a request/response wait adds to its
-  // bound. Omitted by a transport that pushes frames (WebRTC).
+  // The inbound poll interval. Omitted by a transport that pushes frames
+  // (WebRTC), which the key exchange gives a shorter wait.
   inboundPollIntervalMs?: () => number;
   // The partner's read-gate bound on a message file, which a PSI round checks
   // an outgoing set's file against. Omitted by a transport with no such bound.
