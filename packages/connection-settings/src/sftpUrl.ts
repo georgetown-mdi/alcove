@@ -109,14 +109,15 @@ export interface SftpServerAddress {
 
 /**
  * Read only the host and port of an `sftp://` or `ssh://` URL, the same way
- * {@link parseSftpUrl} reads them. The userinfo, path, query and fragment are
- * neither decoded nor checked, so a URL whose credential is still a
- * placeholder still names its server.
+ * {@link parseSftpUrl} reads them. The userinfo and path are neither decoded
+ * nor checked, so a URL whose credential is still a placeholder still names
+ * its server.
  *
  * @throws {UsageError} when the input is not a URL, not an sftp or ssh URL,
  *   names no host or a host that is not a bare address, names port 0, or
- *   holds a malformed percent-escape in the host. No message repeats the URL:
- *   a mistyped one can hold a password outside its userinfo.
+ *   holds a malformed percent-escape in the host, a query, or a fragment: a
+ *   `?` or `#` in a password can leave a piece of it as the host. No message
+ *   repeats the URL: a mistyped one can hold a password outside its userinfo.
  */
 export function parseSftpServerAddress(input: string | URL): SftpServerAddress {
   const url = urlFromInput(input);
@@ -132,6 +133,11 @@ export function parseSftpServerAddress(input: string | URL): SftpServerAddress {
   const port = url.port === "" ? undefined : Number(url.port);
   if (port !== undefined && !isSftpPort(port))
     throw new UsageError("sftp URL port must be from 1 to 65535");
+  if (url.search !== "" || url.hash !== "")
+    throw new UsageError(
+      "sftp URL must not include a query (?) or fragment (#); write a ? or # " +
+        "in the directory or the password as %3F or %23",
+    );
   return { host, ...(port !== undefined ? { port } : {}) };
 }
 
@@ -143,17 +149,12 @@ export function parseSftpServerAddress(input: string | URL): SftpServerAddress {
  * directory.
  *
  * @throws {UsageError} for anything {@link parseSftpServerAddress} refuses,
- *   and when the URL holds a query or fragment, a malformed percent-escape, or
- *   an encoded slash (`%2F`) in a path segment. No message repeats the URL.
+ *   and when the URL holds a malformed percent-escape, or an encoded slash
+ *   (`%2F`) in a path segment. No message repeats the URL.
  */
 export function parseSftpUrl(input: string | URL): SftpUrlFields {
   const url = urlFromInput(input);
   const address = parseSftpServerAddress(url);
-  if (url.search !== "" || url.hash !== "")
-    throw new UsageError(
-      "sftp URL must not include a query (?) or fragment (#); write a ? or # " +
-        "in the directory or the password as %3F or %23",
-    );
   const path = remoteDirectoryFromUrlPath(url);
   return {
     ...address,

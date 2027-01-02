@@ -34,6 +34,7 @@ import { errnoClause } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
+import { mayHoldSecret } from "./util/dataIo";
 import { classifyProbeFailure, uncheckedReason } from "./writeProbeFailure";
 
 /** Basename stem of the result file a run names itself. */
@@ -250,9 +251,10 @@ function outputFolderError(
   problem: string | MessageWithOperatorText,
   remedy: string,
 ): UsageError {
-  const message = messageWithOperatorText`the output folder ${operatorSuppliedText(
-    output,
-  )} ${problem}. ${remedy} Nothing was sent to your partner.`;
+  const named = mayHoldSecret(output)
+    ? "the output folder"
+    : messageWithOperatorText`the output folder ${operatorSuppliedText(output)}`;
+  const message = messageWithOperatorText`${named} ${problem}. ${remedy} Nothing was sent to your partner.`;
   return operatorUsageError(message);
 }
 
@@ -292,7 +294,8 @@ export function preflightOutputFolder(
       );
     }
     log.info(
-      `created the output folder ${shownPath(output)} (left in place if the exchange fails)`,
+      `created the output folder${mayHoldSecret(output) ? "" : ` ${shownPath(output)}`} ` +
+        "(left in place if the exchange fails)",
     );
   } else if (!stat.isDirectory())
     throw outputFolderError(

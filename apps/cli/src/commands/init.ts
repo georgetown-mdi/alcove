@@ -47,7 +47,7 @@ import {
   commandLineLiteralCredentials,
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
-import { openInputSource } from "../util/dataIo";
+import { mayHoldSecret, openInputSource } from "../util/dataIo";
 import { InputNotFoundError, runOrExit } from "../util/exit";
 import {
   assertNoUnknownOptions,
@@ -480,6 +480,8 @@ export async function buildTemplateData(
     // file: init authors a configuration from the file the operator named, so
     // there is no scheduled run to wait for it.
     if (err instanceof UsageError) throw err;
+    if (mayHoldSecret(input))
+      throw new UsageError(err instanceof Error ? err.message : String(err));
     const message = messageWithOperatorText`could not read input file ${operatorSuppliedText(
       input,
     )}: ${

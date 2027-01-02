@@ -119,9 +119,10 @@ describe("parseSftpUrl", () => {
 
 describe("parseSftpServerAddress", () => {
   test("reads the host and port without decoding the userinfo", () => {
-    expect(
-      parseSftpServerAddress("sftp://us%er:50%@[::1]:2222/x%zz?q#f"),
-    ).toEqual({ host: "::1", port: 2222 });
+    expect(parseSftpServerAddress("sftp://us%er:50%@[::1]:2222/x%zz")).toEqual({
+      host: "::1",
+      port: 2222,
+    });
     expect(parseSftpServerAddress("ssh://host")).toEqual({ host: "host" });
   });
 
@@ -131,6 +132,23 @@ describe("parseSftpServerAddress", () => {
     expect(() => parseSftpServerAddress("sftp://a%2Fb")).toThrow(/server name/);
     expect(() => parseSftpServerAddress("https://h")).toThrow(/sftp:\/\//);
   });
+
+  test.each(["sftp://user:P@ss#word1@host/x", "sftp://user:P@ss?word1@host/x"])(
+    "refuses %s, whose host is a piece of the password, without repeating it",
+    (url) => {
+      let message = "";
+      try {
+        parseSftpServerAddress(url);
+      } catch (err) {
+        expect(err).toBeInstanceOf(UsageError);
+        message = (err as UsageError).message;
+      }
+      expect(message).toBe(
+        "sftp URL must not include a query (?) or fragment (#); write a ? " +
+          "or # in the directory or the password as %3F or %23",
+      );
+    },
+  );
 });
 
 describe("isBareSftpHost", () => {

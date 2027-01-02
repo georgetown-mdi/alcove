@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { openInputSource } from "../../../src/util/dataIo";
+import { mayHoldSecret, openInputSource } from "../../../src/util/dataIo";
 import { InputNotFoundError } from "../../../src/util/exit";
 
 test("openInputSource: a missing input that is a URL is not repeated", () => {
@@ -24,6 +24,41 @@ test("openInputSource: a missing input that is a URL is not repeated", () => {
   );
   expect(rendered).not.toContain("alice");
   expect(rendered).not.toContain("hunter2");
+});
+
+test.each([
+  " sftp://user:SECRETZ@host:99999999/x",
+  "<sftp://user:SECRETZ@host/x>",
+  "sftp:/user:SECRETZ@host/x",
+  "sftp//user:SECRETZ@host/x",
+  "user:SECRETZ@host/x",
+  "user:SEC\nRETZ@host/x",
+  "a".repeat(200),
+])("mayHoldSecret: %j may hold one", (input) => {
+  expect(mayHoldSecret(input)).toBe(true);
+});
+
+test.each([
+  "C:\\Users\\me@agency\\data.csv",
+  "C:/Users/me@agency/data.csv",
+  "me@agency/data.csv",
+  "me@agency/2026:data.csv",
+  "data:2026.csv",
+  "a".repeat(199),
+])("mayHoldSecret: the file name %j does not", (input) => {
+  expect(mayHoldSecret(input)).toBe(false);
+});
+
+test("openInputSource: a missing Windows path holding an @ is named", () => {
+  const input = "C:\\Users\\me@agency\\data.csv";
+  let thrown: unknown;
+  try {
+    openInputSource(input);
+  } catch (err) {
+    thrown = err;
+  }
+  expect(thrown).toBeInstanceOf(InputNotFoundError);
+  expect(sanitizeErrorForDisplay(thrown)).toContain("data.csv");
 });
 
 test("openInputSource: a missing file is named with the folder it belongs in", () => {

@@ -120,7 +120,7 @@ The property is pinned at the rendered boundary by a marker planted so the wrap 
 The private-key strip finds key material by its armor, and a password has none.
 So where the command line refuses a value that can hold one, the refusal leaves the value out instead:
 
-- An address Alcove cannot read, given to a quick exchange, `invite`, `accept`, `init` or `doctor host-key`: the refusal shows no part of the address.
+- An address Alcove cannot read, given to a quick exchange, `invite`, `accept`, `init` or `doctor host-key`: the refusal shows no part of the address. Text given as an input file, an output folder, a record to verify, or the folder of `doctor mount` is left out in the same way when it may hold an address, which is when it holds a `://`, a leading scheme such as `sftp:/`, `name:text@` with a name of two or more characters, or 200 characters of base64url on end.
 - An address that reads and is refused, for having no host, a port of 0, a query or a fragment, an encoded slash, or malformed percent-encoding: the refusal shows no part of it, since a `#` or `?` in a password moves the rest of it out of the user's part.
 - An `@` reference with nothing at its path: a command that reads it names the setting or argument and not the path, since a password can start with `@`. An invitation argument that ends in a file extension and holds no `#` and no scheme is named.
 - Text given to `alcove config set` for a setting that takes only a number, or only true or false: the refusal names the setting and not the text.

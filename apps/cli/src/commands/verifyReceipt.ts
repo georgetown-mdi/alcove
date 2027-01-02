@@ -119,7 +119,11 @@ import {
 } from "../optionDefinitions";
 import { agreedTermsPathFor, keysPathFor } from "../recordFile";
 import { parseSensitiveJson } from "../sensitiveFile";
-import { openInputSource } from "../util/dataIo";
+import {
+  mayHoldSecret,
+  openInputSource,
+  unnamedFileMessage,
+} from "../util/dataIo";
 import {
   runOrExit,
   withCommandsToCopyBeneath,
@@ -215,6 +219,8 @@ function readTextFile(pathValue: string, kind: string): string {
   try {
     return fs.readFileSync(expandTilde(pathValue), "utf8");
   } catch (err: unknown) {
+    if (mayHoldSecret(pathValue))
+      throw new UsageError(unnamedFileMessage(`${kind} file`, err));
     if (isMissing(err) && !somethingIsAt(expandTilde(pathValue)))
       throw operatorUsageError(missingFileMessage(pathValue));
     const message = messageWithOperatorText`${kind} file ${operatorSuppliedText(

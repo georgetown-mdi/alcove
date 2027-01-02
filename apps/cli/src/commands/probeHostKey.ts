@@ -123,8 +123,8 @@ const PROBE_USERNAME = "alcove-host-key-probe";
  * the host-key verifier refuses before authenticating, so none is ever sent,
  * and only the host and port are read (@alcove/connection-settings's `parseSftpServerAddress`), so an
  * unresolved credential or path does not block the probe. A non-sftp scheme,
- * an unparseable URL, or a host or port that reader refuses is a
- * {@link UsageError} (exit 64), never a transport failure.
+ * an unparseable URL, or a host, a port, a query, or a fragment that reader
+ * refuses is a {@link UsageError} (exit 64), never a transport failure.
  *
  * @internal exported for testing
  */

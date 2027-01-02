@@ -123,6 +123,19 @@ describe("runArtifactFolder", () => {
 });
 
 describe("preflightOutputFolder", () => {
+  test("creates a folder whose path may hold a password without naming it", () => {
+    const info = vi.fn();
+    const output = path.join(dir, "sftp:/user:SECRETZ@host/x");
+    preflightOutputFolder(output, {
+      ...quietLog,
+      info,
+    } as unknown as typeof quietLog);
+    expect(fs.statSync(output).isDirectory()).toBe(true);
+    expect(info.mock.calls).toEqual([
+      ["created the output folder (left in place if the exchange fails)"],
+    ]);
+  });
+
   test("a missing folder is created, parents included, and left empty", () => {
     const missing = path.join(dir, "a", "b");
     preflightOutputFolder(missing, quietLog);

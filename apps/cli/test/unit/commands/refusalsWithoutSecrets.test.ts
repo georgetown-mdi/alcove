@@ -20,6 +20,8 @@ import { captureStdio } from "../../loggingTestSupport";
 const SECRET = "S3cretPw";
 const UNREADABLE_ADDRESS = `sftp://user:${SECRET}@host:99999999/x`;
 const UNREADABLE_WITH_HASH = `sftp://user:S3#${SECRET}@host/x`;
+const PASSWORD_WITH_AT_AND_HASH = `sftp://user:P@ss#${SECRET}@host/x`;
+const EXAMPLE_ADDRESS = "e.g. sftp://user@host/path --server-password";
 const NOT_AN_ADDRESS = "The first argument is not an address Alcove can read.";
 
 let dir: string;
@@ -230,6 +232,96 @@ test.each<[string, string[], number, string]>([
     ["config", "set", `${SECRET}=3`],
     64,
     "NAME=VALUE argument 1 names no setting.",
+  ],
+  [
+    "init's input that is an address after a space",
+    ["init", ` ${UNREADABLE_ADDRESS}`, "--config-file", "new.yaml"],
+    64,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "init's input that is an address in angle brackets",
+    ["init", `<sftp://user:${SECRET}@host/x>`, "--config-file", "new.yaml"],
+    64,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "init's input that is an address in quotes",
+    ["init", `"sftp://user:${SECRET}@host/x"`, "--config-file", "new.yaml"],
+    64,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "init's input that is a second address",
+    [
+      "init",
+      "sftp://user@host/x",
+      UNREADABLE_ADDRESS,
+      "--config-file",
+      "new.yaml",
+    ],
+    64,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "init's input that is an address without its colon",
+    ["init", `sftp//user:${SECRET}@host/x`, "--config-file", "new.yaml"],
+    64,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "init's input that is an address without its scheme",
+    ["init", `user:${SECRET}@host/x`, "--config-file", "new.yaml"],
+    64,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "a quick exchange's input that is an address without its colon",
+    ["SHARE", `sftp//user:${SECRET}@host/x`, ...QUICK],
+    66,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "a quick exchange's input that is an address without its scheme",
+    ["SHARE", `user:${SECRET}@host/x`, ...QUICK],
+    66,
+    "The input given is not the name of a file Alcove can read.",
+  ],
+  [
+    "a quick exchange's password holding an @ and a #",
+    [PASSWORD_WITH_AT_AND_HASH, "in.csv", ...QUICK],
+    64,
+    EXAMPLE_ADDRESS,
+  ],
+  [
+    "invite's password holding an @ and a #",
+    ["invite", PASSWORD_WITH_AT_AND_HASH, "in.csv", "--identity", "Test Party"],
+    64,
+    EXAMPLE_ADDRESS,
+  ],
+  [
+    "accept's password holding an @ and a #",
+    ["accept", PASSWORD_WITH_AT_AND_HASH, "@invitation.txt", "in.csv"],
+    64,
+    EXAMPLE_ADDRESS,
+  ],
+  [
+    "doctor host-key's password holding an @ and a #",
+    ["doctor", "host-key", PASSWORD_WITH_AT_AND_HASH],
+    64,
+    "write a ? or # in the directory or the password as %3F or %23",
+  ],
+  [
+    "record verify's record that is an address",
+    ["record", "verify", `sftp://user:${SECRET}@host/x`],
+    64,
+    "The record file given is not the name of a file Alcove can read.",
+  ],
+  [
+    "an output folder that is an address",
+    ["SHARE", "in.csv", `in.csv/user:${SECRET}@host/x`, ...QUICK],
+    64,
+    "the output folder cannot be checked (not a directory, ENOTDIR).",
   ],
 ])(
   "%s is refused with no part of it repeated",

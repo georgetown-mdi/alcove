@@ -97,23 +97,35 @@ export function openInputSource(
 }
 
 /**
- * Whether `input` may be a URL, which can hold a password, or a pasted
- * invitation: 200 characters of base64url on end, unlikely in a file name.
+ * Whether `input`, given as a file or folder, may be a URL, which can hold a
+ * password, or a pasted invitation: 200 characters of base64url on end,
+ * unlikely in a file name. `name:text@` counts as a URL whose scheme was
+ * mistyped or left out; the one-letter drive of a Windows path does not.
  */
-function mayHoldSecret(input: string): boolean {
+export function mayHoldSecret(input: string): boolean {
   return (
     input.includes("://") ||
     startsWithUrlScheme(input) ||
+    /[^/\\:]{2,}:.*@/s.test(input) ||
     /[\w-]{200}/.test(input)
+  );
+}
+
+/**
+ * The refusal of a path that {@link mayHoldSecret}, without the path. `what`
+ * names the argument, such as `input`.
+ */
+export function unnamedFileMessage(what: string, err: unknown): string {
+  return (
+    `The ${what} given is not the name of a file Alcove can read` +
+    `${isMissing(err) ? "" : errnoClause(err)}. Name a file on this computer.`
   );
 }
 
 function inputStatError(input: string, err: unknown): Error {
   const missing = isMissing(err);
   if (mayHoldSecret(input)) {
-    const unnamed =
-      "The input given is not the name of a file Alcove can read" +
-      `${missing ? "" : errnoClause(err)}. Name a file on this computer.`;
+    const unnamed = unnamedFileMessage("input", err);
     return missing
       ? new InputNotFoundError(unnamed)
       : withExitCode(new Error(unnamed), UNAVAILABLE_EXIT_CODE);
