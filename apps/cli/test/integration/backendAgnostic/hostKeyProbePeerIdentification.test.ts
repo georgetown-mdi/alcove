@@ -132,9 +132,12 @@ test(
         () => undefined,
         (err: unknown) => err,
       );
-      expect(displayLinks(raised)).toContain(
-        failureCauseSentence({ kind: "sftp-connections-refused" }),
-      );
+      const sentence = failureCauseSentence({
+        kind: "sftp-connections-refused",
+      });
+      expect(
+        displayLinks(raised).filter((link) => link.includes(sentence)),
+      ).toEqual([`could not read the server's host key: ${sentence}`]);
       expect(failureRemedy(raised)).toBe(SFTP_CONNECTIONS_REFUSED_REMEDY);
       expect(
         probeDiagnosisJsonLine(peerIdentificationDiagnosisOf(raised)!),

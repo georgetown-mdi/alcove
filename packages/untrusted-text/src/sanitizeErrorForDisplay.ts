@@ -1,5 +1,10 @@
 import { errorMessage } from "@alcove/errors/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+  MAX_ERROR_CAUSE_DEPTH,
+} from "@alcove/errors/failureAnnotation";
 import { BIDI_CONTROL_PATTERN } from "./nameControls.ts";
 import {
   displaySpansOf,
@@ -322,6 +327,27 @@ export function keepFirstPartyLineBreaks<E extends Error>(
   return error;
 }
 
+const STATES_CAUSE = annotationKey<true>("message states its cause");
+
+/**
+ * An error whose message is `frame`, a colon and the whole message of `cause`,
+ * which is its cause. {@link sanitizeErrorForDisplay} shows that message once.
+ * It acts on this mark alone: a text comparison would let a partner hide a
+ * cause by sending its text ahead of it.
+ */
+export function errorStatingItsCause(frame: string, cause: unknown): Error {
+  return annotate(
+    new Error(`${frame}: ${errorMessage(cause)}`, { cause }),
+    STATES_CAUSE,
+    true,
+  );
+}
+
+/** Whether {@link errorStatingItsCause} made `link`, read off it alone. */
+function statesItsCause(link: unknown): boolean {
+  return annotationOf(link, STATES_CAUSE, { ownOnly: true }) === true;
+}
+
 /** The text {@link ERROR_CAUSE_SEPARATOR} puts behind its newline. */
 const CAUSE_SEPARATOR_LINE_OPENING = ERROR_CAUSE_SEPARATOR.slice("\n".length);
 
@@ -573,6 +599,9 @@ function renderKeptLines(
  *   cycle guard has no marker;
  * - suppresses a link whose raw message repeats the one before it (as
  *   `asConnectionError` makes a wrapper repeat its cause);
+ * - leaves out the cause of an {@link errorStatingItsCause} where that error,
+ *   as shown, ends with the whole of it; a cause shown in any other form, or
+ *   one the cap cut, keeps its link;
  * - never throws: an unreadable link renders as `[unreadable error]`.
  *
  * An unmarked error with no `cause` renders as `errorMessage(err)` escaped at
@@ -584,6 +613,7 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     message: string;
     kept: string | undefined;
     spans: ReadonlyArray<DisplaySpan> | undefined;
+    statesCause: boolean;
   }> = [];
   const seen = new Set<unknown>();
   let current: unknown = err;
@@ -617,8 +647,11 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     // one of the two so an unmarked wrapper over a marked cause of the same
     // text still renders as written.
     const previous = rawLinks[rawLinks.length - 1];
-    if (previous?.message !== message) rawLinks.push({ message, kept, spans });
+    const statesCause = statesItsCause(current);
+    if (previous?.message !== message)
+      rawLinks.push({ message, kept, spans, statesCause });
     else {
+      previous.statesCause ||= statesCause;
       if (previous.kept === undefined) previous.kept = kept;
       if (previous.spans === undefined) previous.spans = spans;
     }
@@ -644,7 +677,7 @@ export function sanitizeErrorForDisplay(err: unknown): string {
     }
     current = next;
   }
-  const links: string[] = rawLinks.map(({ message, kept, spans }) =>
+  const rendered: string[] = rawLinks.map(({ message, kept, spans }) =>
     kept !== undefined
       ? renderKeptLines(message, kept, spans)
       : spans !== undefined
@@ -653,6 +686,14 @@ export function sanitizeErrorForDisplay(err: unknown): string {
             maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
           }),
   );
+  const links = rendered.filter((link, i) => {
+    const wrapper = rawLinks[i - 1];
+    return !(
+      wrapper?.statesCause === true &&
+      wrapper.message.endsWith(`: ${rawLinks[i]!.message}`) &&
+      rendered[i - 1]!.endsWith(`: ${link}`)
+    );
+  });
   // Appended after the escape and the cap, so a link that spent its budget can
   // still say the chain went on.
   if (elided)

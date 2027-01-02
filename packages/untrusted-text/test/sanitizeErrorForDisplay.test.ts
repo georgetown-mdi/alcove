@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   createPrivateKeyStreamRedactor,
+  errorStatingItsCause,
   joinErrorCauseChain,
   joinRawErrorCauseChain,
   keepFirstPartyLineBreaks,
@@ -149,6 +150,60 @@ describe("sanitizeErrorForDisplay", () => {
     const out = sanitizeErrorForDisplay(wrapper);
     // wrapper == mid == root in message, so the chain collapses to one line.
     expect(out).toBe(sanitizeForDisplay("EROFS: read-only file system"));
+  });
+
+  test("shows once a cause that the error made for it states", () => {
+    const cause = new Error("connection \x1b[31mlost", {
+      cause: new Error("socket closed"),
+    });
+    const stated = errorStatingItsCause("could not read the key", cause);
+    expect(stated.message).toBe(`could not read the key: ${cause.message}`);
+    expect(stated.cause).toBe(cause);
+    const once =
+      "could not read the key: connection \\x1b[31mlost" +
+      "\ncaused by: socket closed";
+    expect(sanitizeErrorForDisplay(stated)).toBe(once);
+    expect(
+      sanitizeErrorForDisplay(new Error("no key", { cause: stated })),
+    ).toBe(`no key\ncaused by: ${once}`);
+    // A wrapper that copies the message keeps the mark's effect.
+    expect(
+      sanitizeErrorForDisplay(new Error(stated.message, { cause: stated })),
+    ).toBe(once);
+  });
+
+  test("keeps a cause that another error's message happens to end with", () => {
+    const cause = new Error("the partner's words");
+    expect(
+      sanitizeErrorForDisplay(
+        new Error("refused: the partner's words", { cause }),
+      ),
+    ).toBe("refused: the partner's words\ncaused by: the partner's words");
+  });
+
+  test("keeps a stated cause whose text was cut, or is laid out in its own way", () => {
+    const long = new Error(
+      `reason ${"x".repeat(2 * COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH)}`,
+    );
+    expect(sanitizeErrorForDisplay(errorStatingItsCause("no", long))).toContain(
+      "\ncaused by: reason ",
+    );
+    const lines = keepFirstPartyLineBreaks(new Error("one\ntwo"), [
+      "one",
+      "two",
+    ]);
+    expect(sanitizeErrorForDisplay(errorStatingItsCause("no", lines))).toBe(
+      "no: one\\x0atwo\ncaused by: one\ntwo",
+    );
+  });
+
+  test("keeps the cause of a stated cause, whatever text it holds", () => {
+    const inner = new Error("2. reason: same", {
+      cause: new Error("3. reason: same"),
+    });
+    expect(sanitizeErrorForDisplay(errorStatingItsCause("no key", inner))).toBe(
+      "no key: 2. reason: same\ncaused by: 3. reason: same",
+    );
   });
 
   test("renders multiple distinct links joined by 'caused by:'", () => {
