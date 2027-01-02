@@ -9,6 +9,10 @@ import {
   FileSyncConnection,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
 } from "@alcove/file-sync/fileSyncConnection";
+import {
+  FIXTURE_POLL_INTERVAL_MS,
+  helloName,
+} from "@alcove/file-sync/testing/fileSyncConnectionFixture";
 import { PeerAbortError, UsageError } from "@alcove/errors/errors";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
@@ -45,14 +49,6 @@ const BOUNDARY_TEST_TIMEOUT_MS = 120_000;
 // never transcript, so no run of either mode may end with one on the server.
 const isProtocolTemp = (name: string): boolean =>
   name.startsWith("temp-") && name.endsWith(".tmp");
-
-const LOCK_HELLO_BODY = JSON.stringify({
-  locklessRendezvous: false,
-  retainFiles: false,
-});
-
-const lockHelloName = (id: string): string =>
-  `${id}-hello-${Buffer.byteLength(LOCK_HELLO_BODY)}.json`;
 
 const abortMarkerNameFor = (id: string, token: Uint8Array): string => {
   const body = JSON.stringify({
@@ -546,7 +542,7 @@ inProcessOnly(
     });
     const waiter = new FileSyncConnection(waiterAdapter, {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     const failures: unknown[] = [];
     joiner.on("error", (err: unknown) => failures.push(err));
@@ -666,10 +662,10 @@ inProcessOnly(
       // asserted here: this snapshot is taken while the waiter is still the sole
       // party, so neither can exist yet and their absence would prove nothing.
       // The assertion that includes them is the post-rendezvous one below.
-      expect(outcome.acrossTheCuts).toContain(lockHelloName(waiter.id));
+      expect(outcome.acrossTheCuts).toContain(helloName(waiter.id));
       expect(
         outcome.acrossTheCuts.filter((name) => /-hello-\d+\.json$/.test(name)),
-      ).toEqual([lockHelloName(waiter.id)]);
+      ).toEqual([helloName(waiter.id)]);
       // And the joiner's arrival consumed its sentinel rather than losing it: the
       // rendezvous leaves neither hello, no lock, and no sentinel behind.
       expect(

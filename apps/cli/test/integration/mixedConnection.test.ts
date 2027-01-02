@@ -3,6 +3,11 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import {
+  FIXTURE_POLL_INTERVAL_MS,
+  LOCK_HELLO_BODY,
+  helloName,
+} from "@alcove/file-sync/testing/fileSyncConnectionFixture";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -17,15 +22,6 @@ import {
 import log from "loglevel";
 
 log.setLevel(log.levels.DEBUG);
-
-// Both parties in this file run default lock mode, so both mode flags are false.
-const LOCK_HELLO_BODY = JSON.stringify({
-  locklessRendezvous: false,
-  retainFiles: false,
-});
-
-const lockHelloName = (id: string): string =>
-  `${id}-hello-${Buffer.byteLength(LOCK_HELLO_BODY)}.json`;
 
 // This file mixes a real SFTP party with a filedrop party sharing one rendezvous
 // directory: SFTP_LOCAL_DIRECTORY is the host directory the SFTP server serves,
@@ -57,11 +53,11 @@ function desynchronize(conn: FileSyncConnection) {
 const sftpAdapter = new SSH2SFTPClientAdapter();
 const sftpConn = new FileSyncConnection(sftpAdapter, {
   verbose: -1,
-  pollingFrequency: 10,
+  pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
 });
 const localConn = new FileSyncConnection(new LocalFSClient(), {
   verbose: -1,
-  pollingFrequency: 10,
+  pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
 });
 
 sftpConn.on("error", (err: unknown) => {
@@ -140,8 +136,8 @@ test("joiner rendezvous recovers from a transient rename failure", async () => {
   // adapter and a real server so an adapter<->file-sync wiring regression (e.g.
   // the predicate stops matching the real numeric code) is caught here.
   await sftpAdapter.put(
-    Buffer.from(LOCK_HELLO_BODY),
-    `${SFTP_PATH}/${lockHelloName(localConn.id)}`,
+    LOCK_HELLO_BODY,
+    `${SFTP_PATH}/${helloName(localConn.id)}`,
   );
 
   // Inject one status-4 failure at the ssh2-sftp-client layer -- below the
@@ -166,7 +162,7 @@ test("joiner rendezvous recovers from a transient rename failure", async () => {
   }
 
   const currentFiles = await sftpAdapter.list(SFTP_PATH);
-  await sftpAdapter.safeDelete(`${SFTP_PATH}/${lockHelloName(sftpConn.id)}`);
+  await sftpAdapter.safeDelete(`${SFTP_PATH}/${helloName(sftpConn.id)}`);
 
   // The failure path was actually exercised (guards against a false green), and
   // the rendezvous still completed.
@@ -174,7 +170,7 @@ test("joiner rendezvous recovers from a transient rename failure", async () => {
   expect(sftpConn.peerId).toBe(localConn.id);
   expect(sftpConn.handshakeRole).toBe("initiator");
   expect(currentFiles.length).toBe(1);
-  expect(currentFiles[0].name).toBe(lockHelloName(sftpConn.id));
+  expect(currentFiles[0].name).toBe(helloName(sftpConn.id));
 
   desynchronize(sftpConn);
 });
