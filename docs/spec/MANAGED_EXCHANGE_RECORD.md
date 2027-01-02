@@ -516,13 +516,15 @@ enforcement.
 A backup file's document was composed by this app, but the file is in the
 operator's hands before it is imported, so the backup import measures its
 document against the same allowlist a command-line import applies
-(`refuseDocumentNotHeld`, `apps/web/src/psi/managed/managedCommandLineImport.ts`):
+(`refuseProviderOptionsNotPlain` and `refuseDocumentNotHeld`,
+`apps/web/src/psi/managed/managedCommandLineImport.ts`):
 a connection field outside its channel's locator subset, a literal credential,
 an ordered map or a set under `provider_options`, or a top-level field this app
 does not keep is refused, naming the fields a
 command-line import of that document names, and nothing is installed. The
 refusal tells the operator to remove them from the configuration inside the
-backup file, since a backup holds that configuration as text. A `turn` entry
+backup file, or to write an ordered map or a set there as a plain map or list,
+since a backup holds that configuration as text. A `turn` entry
 stating a `username` or `credential` is refused here, where a command-line
 import [leaves it out](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write).
 
@@ -577,8 +579,9 @@ reference, never as a value:
 - **The limits of the check.** The check for a credential covers the
   positions listed above only. Text in these other settings is held, backed up,
   and exported as written, even where it holds a credential: `server.host`,
-  `server.path`, `server.username`, the
-  `host` and `path` of `server.provision`, any other `provider_options` key
+  `server.path`, `server.inbound_path`, `server.outbound_path`,
+  `server.username`, the `host`, `path`, and `auth.username` of
+  `server.provision`, any other `provider_options` key
   (`private_key_passphrase` among them), and the `about` block. An import with
   the key file refuses an sftp `server.host` that is not a plain address.
 

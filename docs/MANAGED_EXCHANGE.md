@@ -1470,9 +1470,9 @@ collapsed **Run this from the command line** panel beside the backup panel. It
 downloads two files for `alcove exchange` to run under the host's own scheduler:
 
 - `alcove.yaml`: the agreed terms and the connection settings. It does not hold
-  the exchange's shared secret. If the configuration you imported has a key
-  written in the address of its wake call (`connection.server.provision`), the
-  key stays in this file.
+  the exchange's shared secret. If the configuration you imported has a key or
+  a password in a setting the import does not check, such as the address of its
+  wake call (`connection.server.provision`), it stays in this file.
 - `alcove.key`: the exchange's shared secret, in plain text, under the key
   file's custody rules ([Key file
   security](SECURITY_DESIGN.md#key-file-security)).
