@@ -110,7 +110,11 @@ import {
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
-import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
+import {
+  configFileArgument,
+  shownPath,
+  shownWholePath,
+} from "@alcove/party-files/commandLine";
 import {
   assertPathsSavable,
   resolveConfigFilePath,
@@ -847,11 +851,11 @@ function inputMintPreflightMessaging(
 
 /**
  * Everything an invitation needs that is fallible but free of the gating side
- * effects (printing the token, writing files, opening a connection): conflict
+ * effects (giving out the token, writing files, opening a connection): conflict
  * detection, URL validation (online), input reading, and minting+encoding the
  * invitation. The caller's commit step performs the side effects from this
- * bundle, so a failure here aborts before the live token reaches stdout or a
- * config is written. Diagnostics are logged here, before the token print.
+ * bundle, so a failure here aborts before the live token is given out or a
+ * config is written. Diagnostics are logged here, before it is given out.
  */
 type InviteReady =
   | {
@@ -2177,13 +2181,14 @@ export function persistedPeerBudgetNotice(
 }
 
 /**
- * The notice logged once an online invitation has been printed and the inviter
+ * The notice logged once an online invitation is given out and the inviter
  * begins waiting: it states the invitation's validity contract -- accepted only
  * while this command waits at the rendezvous -- and, where that wait ends before
  * the expiry `expires` the partner is shown, tells the two apart. Cancelling
  * (Ctrl-C), the connection timing out, or the wait ending all leave the rendezvous
- * and discard the one-time setup secret (held only in memory until a handshake
- * succeeds), so the invitation can no longer be accepted afterward. The
+ * and discard the one-time setup secret (no key file holds it until a handshake
+ * succeeds, though a saved invitation file keeps a copy), so the invitation can
+ * no longer be accepted afterward. The
  * user-facing half of the early-revocation guarantee the inviter's exit already
  * enforces (see docs/CLI.md, "Online invitation").
  *
@@ -2360,7 +2365,7 @@ function giveInvitation(
   if (webAppOrigin === undefined && process.stdout.isTTY === true) {
     const savedPath = saveInvitationFileOrWarn(configPath, invitation, log);
     if (savedPath !== undefined) {
-      console.log(`Invitation saved to ${shownPath(savedPath)}`);
+      console.log(`Invitation saved to ${shownWholePath(savedPath)}`);
       log.info(SEND_INVITATION_FILE);
       log.info(partnerAcceptInstructions(online, path.basename(savedPath)));
       return;

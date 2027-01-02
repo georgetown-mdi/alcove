@@ -12,7 +12,7 @@ import {
 import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 
 import {
   DEFAULT_CONFIG_PATH,
@@ -69,7 +69,7 @@ export function builder(cmd: Argv): Argv {
         default: false,
         describe:
           "print the update and the name of the file it was saved to as one " +
-          "JSON line on stdout, instead of the update alone",
+          "JSON line on stdout",
       }),
   );
 }
@@ -192,7 +192,7 @@ export async function handler(argv: Arguments): Promise<void> {
         };
         console.log(json ? JSON.stringify(output) : update);
       } else {
-        console.log(`Terms update saved to ${shownPath(savedPath)}`);
+        console.log(`Terms update saved to ${shownWholePath(savedPath)}`);
         log.info(
           "Send this file to your partner unchanged. It holds your linkage " +
             "terms and the names of the columns you disclose, and no secret.",
