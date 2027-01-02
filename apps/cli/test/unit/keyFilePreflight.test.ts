@@ -767,9 +767,12 @@ describe.skipIf(process.platform === "win32")("the access-list step", () => {
   );
 });
 
-test.each(["ENOTSUP", "EPERM"])(
+test.each([
+  ["ENOTSUP", "operation not supported"],
+  ["EPERM", "operation not permitted"],
+])(
   "a volume with no hard links (%s) is refused only where the run saves exclusively",
-  (code) => {
+  (code, words) => {
     const { log } = makeLogger();
     const keyFilePath = path.join(dir, "key.json");
     const key = { sharedSecret: "A".repeat(43) };
@@ -784,7 +787,7 @@ test.each(["ENOTSUP", "EPERM"])(
       thrownBy(() =>
         preflightKeyFilePath(keyFilePath, log, { exclusive: true }),
       ),
-      `a hard link could not be made there (${code})`,
+      `a hard link could not be made there (${words}, ${code})`,
     );
 
     expect(preflightKeyFilePath(keyFilePath, log, { exclusive: false })).toBe(

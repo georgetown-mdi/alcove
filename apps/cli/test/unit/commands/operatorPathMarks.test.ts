@@ -1609,7 +1609,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "payload columns not recorded: a configuration it could not write",
-    says: "caused by: config file PATH could not be written (EROFS)",
+    says: "caused by: config file PATH could not be written (read-only file system, EROFS)",
     drive: (target) => {
       configHolding(target, FILLABLE_CONFIG);
       failNext("openSync", "EROFS", "open");
@@ -1822,7 +1822,7 @@ test.skipIf(process.platform === "win32")(
       await raised(() => persistFilledPayloadReceive(link, ["program"])),
     );
     expect(rendered).toContain(
-      `caused by: config file ${link}, a link to ${target}, could not be written (EROFS)`,
+      `caused by: config file ${link}, a link to ${target}, could not be written (read-only file system, EROFS)`,
     );
     expect(rendered.split(FAILED_ON)).toHaveLength(2);
     expect(rendered.split("real")).toHaveLength(2);

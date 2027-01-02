@@ -170,7 +170,7 @@ export function writeConfigInPlace(
       );
     }
     const { code } = err;
-    const fault = messageWithOperatorText`${unwritten} (${code})`;
+    const fault = messageWithOperatorText`${unwritten}${errnoClause(err)}`;
     const message = messageWithOperatorText`${fault}. Make that file and its folder writable by this user, then ${again}.`;
     throw keepOperatorSuppliedText(
       new ConfigWriteError(message.text, code, fault, named),

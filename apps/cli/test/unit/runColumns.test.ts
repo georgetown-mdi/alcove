@@ -488,7 +488,7 @@ describe("what a completed run saves and prints", () => {
           printed: [],
           warnings: [
             "This exchange is complete, but the columns and the cleaning it " +
-              `used could not be saved in ${configPath} (EACCES), so a later ` +
+              `used could not be saved in ${configPath} (permission denied, EACCES), so a later ` +
               "run may choose other columns. " +
               ways("metadata and standardization blocks"),
           ],
@@ -503,7 +503,7 @@ describe("what a completed run saves and prints", () => {
         expect(save({ stated: { metadata } }).warnings).toEqual([
           "This exchange is complete, but how it cleaned its columns could " +
             `not be saved in ${configPath}, a link to ` +
-            `${fs.realpathSync(target)} (EACCES), so a later run may clean ` +
+            `${fs.realpathSync(target)} (permission denied, EACCES), so a later run may clean ` +
             `them another way. ${ways("standardization block")}`,
         ]);
       });
@@ -1088,7 +1088,7 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       expect(printed).toEqual([]);
       expect(warnings).toEqual([
         "This exchange is complete, but the column it found by its name, date " +
-          `of birth (dob), could not be saved in ${configPath} (EACCES), so ` +
+          `of birth (dob), could not be saved in ${configPath} (permission denied, EACCES), so ` +
           "a later run may choose other columns. To stop this warning, make the file and its folder " +
           "writable, or, if you keep it read-only, add the lines in " +
           `${PROPOSED()} to it, each part where its note says.`,

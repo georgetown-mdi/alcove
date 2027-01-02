@@ -7,10 +7,12 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
-/** The system's words for each error code, by the code's name. */
-const SYSTEM_ERROR_WORDS: ReadonlyMap<string, string> = new Map(
-  getSystemErrorMap().values(),
-);
+/** The system's words for each error code, by the code's name. Those for
+ * `ENOTSUP` say "on socket", which a file or folder is not. */
+const SYSTEM_ERROR_WORDS: ReadonlyMap<string, string> = new Map([
+  ...getSystemErrorMap().values(),
+  ["ENOTSUP", "operation not supported"],
+]);
 
 /**
  * The system's words for an error and its code, as a message states them after

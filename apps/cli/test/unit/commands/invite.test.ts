@@ -4452,7 +4452,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         } as unknown as Arguments),
       ).rejects.toThrow("exit:64");
       expect(stdio.stderrWrites.join("")).toContain(
-        `config file ${configPath} could not be written (EACCES)`,
+        `config file ${configPath} could not be written (permission denied, EACCES)`,
       );
       expect(fs.readFileSync(configPath, "utf8")).toBe(before);
       expect(fs.existsSync(keyPath)).toBe(false);

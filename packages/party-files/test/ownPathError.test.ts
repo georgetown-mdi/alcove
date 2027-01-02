@@ -83,6 +83,7 @@ describe("errnoClause", () => {
     ["EACCES", " (permission denied, EACCES)"],
     ["ENOENT", " (no such file or directory, ENOENT)"],
     ["EROFS", " (read-only file system, EROFS)"],
+    ["ENOTSUP", " (operation not supported, ENOTSUP)"],
     ["ERR_FS_FILE_TOO_LARGE", " (ERR_FS_FILE_TOO_LARGE)"],
   ])("states %s as%s, taking nothing from the message", (code, clause) => {
     const error = Object.assign(new Error(`${code}: in words, open 'a\\b'`), {

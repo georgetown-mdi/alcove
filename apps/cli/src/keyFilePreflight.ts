@@ -175,7 +175,7 @@ function probeFailureError(
   probePath: string,
   err: unknown,
 ): UsageError {
-  const { syscall, code, path: failedPath } = err as NodeJS.ErrnoException;
+  const { syscall, path: failedPath } = err as NodeJS.ErrnoException;
   const parentText = operatorSuppliedText(parent);
   if (syscall === "open" && failedPath === path.dirname(probePath))
     return operatorUsageError(
@@ -196,13 +196,12 @@ function probeFailureError(
       messageWithOperatorText`key file parent directory ${parentText} could not be checked${uncheckedReason(command ?? err, probePath)}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
     );
   // The writer's own access-list error is no system error, and its text gives
-  // steps for a file that exists, which the probe's does not. A refused hard
-  // link states its code alone: the system's words for ENOTSUP name a socket.
+  // steps for a file that exists, which the probe's does not.
   const reason =
     syscall === undefined
       ? messageWithOperatorText`access to a file there could not be limited to its owner`
       : syscall === "link"
-        ? messageWithOperatorText`a hard link could not be made there (${code ?? "no error code"})`
+        ? messageWithOperatorText`a hard link could not be made there${errnoClause(err)}`
         : messageWithOperatorText`a file could not be saved there${errnoClause(err)}`;
   return operatorUsageError(
     messageWithOperatorText`key file parent directory ${parentText} is on a volume that cannot hold the key file safely: ${reason}. Choose a key file path on another volume before running the exchange; ${FAILS_AT_SAVE}.`,
