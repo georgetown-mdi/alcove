@@ -44,11 +44,6 @@ const TYPES_EVERY_VERSION_READS = [
 
 const ORDINALS = Array.from({ length: 20 }, (_, index) => `${index + 1}`);
 
-const ordersOf = (isRelative: boolean) =>
-  HELD_BACK_NAME_ROWS.filter(
-    ({ type }) => (type === "relative_detail") === isRelative,
-  ).flatMap(({ orders }) => orders);
-
 /** Two names of a form: one with each part's last word, which the tables do
  * not match on, and one with the fewest parts. */
 const longestAndShortest = (tokens: string[]) =>
@@ -57,7 +52,7 @@ const longestAndShortest = (tokens: string[]) =>
   );
 
 /** Names of each form about the person, without the word for the person. */
-const HELD = ordersOf(false)
+const HELD = HELD_BACK_NAME_ROWS.flatMap(({ orders }) => orders)
   .map((order) =>
     order
       .replace("matched", "identifying")
@@ -67,20 +62,10 @@ const HELD = ordersOf(false)
   .filter((tokens) => !tokens.includes("held"))
   .flatMap(longestAndShortest);
 
-/** What is held back of a relative and sent of the person. */
-const RELATIVE_WORK = ["work", "business", "office"].flatMap((word) =>
-  ["city", "zip", "address_city", "address_zip_code"].map(
-    (place) => `${word}_${place}`,
-  ),
-);
-
 function wordsOf(token: string): ReadonlyArray<string> {
   const part = token.replace("?", "");
   if (part === "ordinal") return ORDINALS;
-  if (part === "held") return HELD;
-  return part === "relative_held"
-    ? [...HELD, ...RELATIVE_WORK]
-    : HELD_BACK_NAME_PARTS[part];
+  return part === "held" ? HELD : HELD_BACK_NAME_PARTS[part];
 }
 
 /** Every name of a form, its words joined by `_`, with the first and last word
@@ -133,12 +118,7 @@ const namesOf = (order: string): string[] => {
 const inTable = (name: string) => Object.hasOwn(ALIAS_TYPE_META_MAP, name);
 
 // The types whose own name is no name a column has.
-const TYPES_NOT_NAMES = [
-  "other_name",
-  "person_detail",
-  "relative_detail",
-  "id_number",
-];
+const TYPES_NOT_NAMES = ["other_name", "person_detail", "id_number"];
 
 // Two names of each form, and the types' own names.
 const HELD_BACK_NAMES = [
@@ -354,6 +334,29 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Married Name",
     "Last Name (Maiden)",
     "prev_last_name",
+    "maiden_name",
+    "Maiden Name (Mother)",
+    "mothers_maiden_name",
+    "Mother's Maiden Name",
+    "Mother\u2019s Maiden Name",
+    "Mothers Maiden Name",
+    "mother_maiden_name",
+    "MothersMaidenName",
+    "MOTHER_MAIDEN_NM",
+    "MOTHERS_MAIDEN_NM",
+    "Mother Maiden",
+    "Mother's Maiden Last Name",
+    "Maternal Maiden Name",
+    "Maiden Name of Mother",
+    "Mother's Maiden Surname",
+    "Mother Maiden Surname",
+    "mother_maiden_lname",
+    "Maiden Name Mother",
+    "Maiden Name - Mother",
+    "maiden_name_mother",
+    "maiden_lname_mother",
+    "Patient Mother's Maiden Name",
+    "MMN",
   ],
   other_name: [
     "Alias",
@@ -437,105 +440,13 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Child Record ID 1",
     "visits #ssn",
     "DOB (mm/dd/yyyy)",
-    "State (Mother)",
-  ],
-  relative_detail: [
-    "Mother's Maiden Name",
-    "Mother\u2019s Maiden Name",
-    "Mothers Maiden Name",
-    "mother_maiden_name",
-    "MothersMaidenName",
-    "MOTHER_MAIDEN_NM",
-    "Mother Maiden",
-    "Mother's Maiden Last Name",
-    "Mom's Maiden Name",
-    "Maternal Maiden Name",
-    "Maiden Name of Mother",
-    "Patient Mother's Maiden Name",
-    "Mother's Last Name at Birth",
-    "Mother's Name Prior to First Marriage",
-    "MMN",
-    "Mother's Birth Last Name",
-    "Mother Birth Surname",
-    "Mother Previous Last Name",
-    "Mother Married Name",
-    "Spouse Former Last Name",
-    "Father Full Legal Name",
-    "Parent Name Last, First",
-    "Father AKA",
-    "Spouse Preferred First Name",
-    "Mother",
-    "Next of Kin",
-    "Guardian",
-    "Legal Guardian",
-    "Parent/Guardian",
-    "Parent(s)",
-    "Dependent",
-    "Spouse",
-    "EMERG_CONTACT_1",
-    "Patient Next of Kin",
-    "Parent Name",
-    "MOTHERS_NAME",
-    "Father's Name",
-    "Mother_First",
-    "Guardian_FN",
-    "Mother MI",
-    "Spouse Last, First",
-    "Name of Mother",
-    "Foster Parent Name",
-    "Sibling Name",
-    "Dependent 2 Name",
-    "Emergency Contact Name",
-    "Emergency Contact (Name)",
-    "Student Mother Name",
-    "Guardian Address",
-    "Guardian Address Home",
-    "Guardian Address Mailing",
-    "Guardian Work Address",
-    "Mother Address (Work)",
-    "Mother Work City",
-    "Mother Work Zip",
-    "Guardian Work Address City",
-    "Father Business City",
-    "Spouse Office Zip Code",
-    "Guardian 2 Work Zip",
-    "Work City (Mother)",
-    "Guardian 1 Home Address",
-    "Parent Mailing Address 2",
-    "Address of Guardian",
-    "Parent Zip",
-    "Guardian Mailing City",
-    "Next of Kin City State Zip",
-    "Guardian Phone",
-    "dayphone_mother",
-    "NOK Phone",
-    "Spouse DOB",
+    "Phone (Patient) Home",
     "Phone (Mother)",
-    "Phone (Mother) Home",
-    "guardian_phone_num",
-    "Parent/Guardian 2 Phone",
-    "Emerg_Phone_1",
-    "Emergency Contact 2 Cell",
-    "GuardianEmail",
-    "Parent1_Email",
-    "Guardian SSID",
-    "MotherID",
-    "MOM_MRN",
-    "Mother Case ID 2",
-    "Account ID Guardian",
-    "Father's Driver's License",
-    "Primary Legal Guardian",
-    "Primary Legal Guardian Phone",
-    "Secondary Legal Guardian Email",
-    "Former Foster Parent Name",
-    "Primary Custodial Parent Address",
-    "Phone (Primary Legal Guardian)",
-    "Driver's License Number Father",
-    "Driver's License Number of Father",
-    "Passport Number Mother",
-    "SSID Number Mother",
-    "email_num_mother",
-    "Mother Email Num 2",
+    "State (Mother)",
+    "mother_dob",
+    "Mother (DOB)",
+    "Guardian DOB (mm/dd/yyyy)",
+    "mother_ssn",
   ],
   id_number: [
     "Clients Unique Identifier",
@@ -623,13 +534,29 @@ test.each<[string, SemanticType]>([
   ["Parent Company", "other"],
   ["Emergency Unit", "other"],
   ["Emergency", "other"],
-  ["guardian_relationship", "other"],
-  ["Next of Kin Relationship", "other"],
+  ["Mother Name", "other"],
+  ["guardian_phone", "other"],
+  ["guardian_phone_num", "other"],
+  ["Guardian Phone (if known)", "other"],
+  ["parent_address", "other"],
+  ["Parent/Guardian Email", "other"],
+  ["spouse_name", "other"],
+  ["Spouse Last Name", "other"],
+  ["emergency_contact_name", "other"],
+  ["Emergency Contact Phone", "other"],
+  ["Patient/Guardian Phone", "other"],
+  ["Guarantor Phone", "other"],
+  ["Next of Kin", "other"],
   ["mother_age", "other"],
-  ["guardian_county", "other"],
-  ["Mother Birth Country", "other"],
-  ["Parent Education Level", "other"],
-  ["Lives With Mother", "other"],
+  // Sent, though each hints at what is held back.
+  ["Mother (DOB mm/dd/yyyy)", "other"],
+  ["MotherID", "other"],
+  ["SSN Mother", "other"],
+  ["Dependent SSN 1", "other"],
+  ["Guardian SSID", "other"],
+  ["Mother's Last Name at Birth", "other"],
+  ["Mother's Name (Maiden)", "other"],
+  ["Mother's Maiden Name 1", "other"],
   ["Dependents", "other"],
   ["Siblings", "other"],
   ["num_dependents", "other"],
@@ -643,17 +570,6 @@ test.each<[string, SemanticType]>([
   ["Child Care Provider ID 1", "other"],
   ["child_care_center_id_2", "other"],
   ["Child School ID 1", "other"],
-  ["Provider ID Mother", "other"],
-  ["Case Manager ID Guardian", "other"],
-  ["Mother Provider ID 1", "other"],
-  ["Provider ID Number Mother", "other"],
-  ["Provider Phone Num Mother", "other"],
-  ["Mother County Number", "other"],
-  ["#mother_county_number", "other"],
-  ["MotherStateNumber", "other"],
-  ["County Number Mother", "other"],
-  ["Primary Legal Guardian County", "other"],
-  ["Sister School ID 2", "other"],
   ["Child 1 Work City", "other"],
   ["Has Passport", "other"],
   ["passport_expiration_date", "other"],
@@ -703,6 +619,9 @@ test.each<[string, SemanticType]>([
   ["address_id", "identifier"],
   ["pat_phone_number", "identifier"],
   ["employee_id", "identifier"],
+  ["Guardian ID", "identifier"],
+  ["Mother Medicaid ID", "identifier"],
+  ["guardian_phone_number", "identifier"],
   ["residential_zip", "zip_code"],
   ["residence_city", "city"],
   ["patient_ssn", "ssn"],
@@ -722,9 +641,9 @@ test("a held back name gets an unrecognized name's entry outside direct mode", (
   );
 });
 
-describe("a relative's detail or an ID number", () => {
+describe("a former name or an ID number", () => {
   const HEADERS = [
-    ...HELD_BACK_HEADERS.relative_detail,
+    ...HELD_BACK_HEADERS.former_name,
     ...HELD_BACK_HEADERS.id_number,
   ];
 
@@ -748,148 +667,27 @@ describe("a relative's detail or an ID number", () => {
   });
 });
 
-const isSent = (name: string) => directEntry(name).isPayload;
-
-describe("a column about a relative", () => {
-  const RELATIVES = wordsOf("relative");
-
-  test("is held back wherever the same column about the person is", () => {
-    const names = [...HELD, "case_id", "visit_number"];
-    const everyName = [
-      ...names,
-      ...wordsOf("identifying"),
-      ...wordsOf("short_name"),
-    ];
-    expect(everyName.filter((name) => isSent(`client_${name}`))).toEqual([]);
-    for (const relative of RELATIVES)
-      expect(
-        (relative === RELATIVES[0] ? everyName : names)
-          .flatMap((name) => [
-            `${relative}_${name}`,
-            `${relative}'s ${name}`,
-            `second ${relative} 7 ${name}`,
-          ])
-          .concat(HELD.map((name) => `${relative}_${name}_12`))
-          .filter(isSent),
-        relative,
-      ).toEqual([]);
-  }, 60_000);
-
-  test("is held back with the word for the relative at the end, and with nothing else", () => {
-    for (const relative of RELATIVES)
-      expect(
-        [
-          relative,
-          ...HELD.flatMap((name) => [
-            `${name}_${relative}`,
-            `${name} of ${relative} 7`,
-            `${name} (${relative})`,
-          ]),
-        ].filter(isSent),
-        relative,
-      ).toEqual([]);
-  }, 60_000);
-
-  test("is held back after any two words for the kind of relative", () => {
-    const kinds = wordsOf("kind");
-    const names = kinds
-      .flatMap((kind) => kinds.map((other) => `${kind}_${other}_guardian`))
-      .flatMap((relative) => [
-        relative,
-        `${relative}_phone`,
-        `${relative}_id`,
-        `phone_${relative}`,
-      ]);
+test("a child's detail is held back under any number from 1 to 20", () => {
+  for (const ordinal of ORDINALS)
     expect(
-      names.filter((name) => directEntry(name).role !== "ignored"),
+      [
+        `Child ${ordinal} Name`,
+        `Child${ordinal}_Name`,
+        `Child Name ${ordinal}`,
+        `Child's Case ID #${ordinal}`,
+        `Kid ${ordinal} Phone`,
+      ].filter((name) => directEntry(name).isPayload),
     ).toEqual([]);
-  });
+});
 
-  test("is held back with a number ending wherever the relative stands", () => {
-    const names = wordsOf("number_ending").flatMap((ending) =>
-      HELD.flatMap((name) => [
-        `mother_${name}_${ending}_2`,
-        `${name}_${ending}_mother`,
-        `${name}_${ending}_2_of_mother_2`,
-      ]),
-    );
-    expect(names.filter(isSent)).toEqual([]);
-  });
-
-  test("is sent where it is a state, a county or another fact", () => {
-    const facts = [
-      "state",
-      "county",
-      "state_num",
-      "county_num_2",
-      "state_number",
-      "county_number",
-      "age",
-      "relationship",
-      "education",
-    ];
-    const names = RELATIVES.flatMap((relative) =>
-      facts.map((fact) => `${relative}_${fact}`),
-    );
-    expect(names.filter((name) => !isSent(name))).toEqual([]);
-  });
-
-  test("is held back under any number from 1 to 20", () => {
-    for (const ordinal of ORDINALS)
-      expect(
-        [
-          `Dependent ${ordinal}`,
-          `Dependent ${ordinal} Name`,
-          `Dependent${ordinal}_Name`,
-          `Dependent Name ${ordinal}`,
-          `Dependent #${ordinal} Phone`,
-          `Phone Dependent ${ordinal}`,
-          `Child ${ordinal} Name`,
-          `Child${ordinal}_Name`,
-          `Child Name ${ordinal}`,
-          `Kid ${ordinal} Phone`,
-        ].filter(isSent),
-      ).toEqual([]);
-  });
-
-  test.each([
-    "mother_id",
-    "#mother_id",
-    "Guardian #2 ID",
-    "guardian_phone_number",
-    "Emergency Contact Number",
-    "Emergency Phone Number",
-    "Dependent Number",
-    "Mother Visit Number",
-    "MotherVisitNo",
-    "MotherCaseNumber",
-    "Parent Medicaid ID",
-    "Mother Provider ID",
-    "Primary Legal Guardian ID",
-  ])("%j labels no row in direct mode", (header) => {
-    expect(directEntry(header)).toEqual(heldBackEntry(header));
-  });
-
-  test.each(["mother_id", "Primary Legal Guardian ID", "Mother County Number"])(
-    "labels the rows outside direct mode, where %j is an identifier name",
-    (name) => {
-      expect(inferMetadata(["notes", name], [])).toEqual([
-        { name, type: "identifier", role: "identifier", isPayload: false },
-      ]);
-    },
-  );
-
-  test.each(["MOTHERVISITNUMBER", "motherprovider_id", "enrolled_mother_id"])(
-    "is not read from %j, which labels the rows",
-    (name) => {
-      expect(directEntry(name).role).toBe("identifier");
-    },
-  );
-
-  test("is not one whose first letters only spell a relative", () => {
-    for (const header of ["sonoma_case_number", "MomentumID_No", "dadeno_id"])
-      expect(directEntry(header).role, header).toBe("identifier");
-  });
+test("an ID column about a relative labels the rows as any other does", () => {
+  const labelOf = (header: string[]) =>
+    inferMetadata(header, [], { mode: "direct" }).find(
+      ({ role }) => role === "identifier",
+    )?.name;
+  expect(labelOf(["Guardian Phone", "Guardian ID"])).toBe("Guardian ID");
+  expect(labelOf(["Guardian ID", "case_id"])).toBe("Guardian ID");
+  expect(labelOf(["guardian_phone_number", "case_id"])).toBe("case_id");
 });
 
 // Headers as agencies' systems export them. The first list identifies the

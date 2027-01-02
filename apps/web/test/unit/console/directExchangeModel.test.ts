@@ -274,20 +274,22 @@ describe("previewInferredTerms", () => {
     expect(preview.refusal).toBeUndefined();
   });
 
-  test("the confirm notice names examples that are never sent, and states no rule", () => {
+  test("the confirm notice names examples that are never sent and one that is, and states no rule", () => {
     expect(DIRECT_RECOGNIZED_COLUMNS_NOTICE).toBe(
       "This run never sends a column whose name Alcove recognizes, " +
-        "such as client_name, home_address, guardian_phone, ssn, id, or " +
-        "case_number. Every other column is sent for each matched record.",
+        "such as client_name, home_address, phone, ssn, id, or case_number. " +
+        "Every other column, such as guardian_phone, is sent for each matched " +
+        "record.",
     );
     const metadata = inferMetadata(
       [
         "client_name",
         "home_address",
-        "guardian_phone",
+        "phone",
         "ssn",
         "id",
         "case_number",
+        "guardian_phone",
         "caseworker_name",
         "school_address",
         "provider_phone",
@@ -296,6 +298,7 @@ describe("previewInferredTerms", () => {
       { mode: "direct" },
     );
     expect(disclosedColumnNames(metadata)).toEqual([
+      "guardian_phone",
       "caseworker_name",
       "school_address",
       "provider_phone",
@@ -327,6 +330,7 @@ describe("previewInferredTerms", () => {
         ...LINKABLE_COLUMNS,
         "Mother's Maiden Name",
         "SSID",
+        "Guardian Phone",
         "provider_name",
         "case_num",
       ]),

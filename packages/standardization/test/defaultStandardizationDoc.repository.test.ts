@@ -473,28 +473,22 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
 
   test("list the parts of a held back name and the forms of each type", () => {
     // The document states these parts as the tables above it.
-    const { matched, identifying, phone_or_email, ...parts } =
-      HELD_BACK_NAME_PARTS;
-    for (const names of [matched, identifying, phone_or_email])
+    const { matched, identifying, ...parts } = HELD_BACK_NAME_PARTS;
+    for (const names of [matched, identifying])
       expect(names.length).toBeGreaterThan(0);
-    expect(heldBackPartRows.slice(-6)).toEqual([
+    expect(heldBackPartRows.slice(-4)).toEqual([
       ["`matched`", "each name the tables above list for a matched type"],
       [
         "`identifying`",
         "each name the tables above list for a matched type but `state` and `county`",
       ],
-      [
-        "`phone_or_email`",
-        "each name the tables above list for `phone_number` or `email_address`",
-      ],
       ["`ordinal`", expect.any(String)],
       ["`held`", expect.any(String)],
-      ["`relative_held`", expect.any(String)],
     ]);
     expect(
       Object.fromEntries(
         heldBackPartRows
-          .slice(0, -6)
+          .slice(0, -4)
           .map(([part, words]) => [unwrapCodeSpan(part), namesIn(words)]),
       ),
     ).toEqual(parts);
