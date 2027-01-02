@@ -1,4 +1,9 @@
-import YAML, { type Document, type ErrorCode, YAMLParseError } from "yaml";
+import YAML, {
+  type Document,
+  type ErrorCode,
+  LineCounter,
+  YAMLParseError,
+} from "yaml";
 
 import { UsageError } from "@alcove/errors/errors";
 import {
@@ -6,6 +11,7 @@ import {
   parseBoundedJson,
 } from "@alcove/untrusted-text/boundedJson";
 import { mergeUntouchedLines } from "./internal/mergeUntouchedLines.ts";
+import { repeatedKeyCheck } from "./internal/repeatedYamlKeys.ts";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -164,6 +170,27 @@ function yamlParseFailure(
 }
 
 /**
+ * `YAML.parseDocument` under {@link SAFE_YAML_OPTIONS}, refusing a repeated key
+ * as the library does ({@link repeatedKeyCheck}). Only the first error gets its
+ * `linePos`, the one a failure names: `prettyErrors` would also quote the
+ * source line in every error.
+ */
+function parseYamlDocument(source: string): Document.Parsed {
+  const lineCounter = new LineCounter();
+  const { uniqueKeys, realErrors } = repeatedKeyCheck();
+  const doc = YAML.parseDocument(source, {
+    ...SAFE_YAML_OPTIONS,
+    uniqueKeys,
+    prettyErrors: false,
+    lineCounter,
+  });
+  doc.errors = realErrors(doc.errors);
+  const first = doc.errors.at(0);
+  if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
+  return doc;
+}
+
+/**
  * Parse YAML that may contain secrets. On any failure throws a
  * {@link SensitiveYamlParseError} naming `fileLabel` and, for a syntax error,
  * its line, column and kind.
@@ -173,7 +200,9 @@ export function parseSensitiveYaml(
   fileLabel: SensitiveFileLabel,
 ): unknown {
   try {
-    return YAML.parse(source, SAFE_YAML_OPTIONS);
+    const doc = parseYamlDocument(source);
+    if (doc.errors.length > 0) throw doc.errors[0];
+    return doc.toJS({ maxAliasCount: SAFE_YAML_OPTIONS.maxAliasCount });
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
   }
@@ -194,7 +223,7 @@ export function editSensitiveYamlDocument(
 ): string {
   let doc: Document;
   try {
-    doc = YAML.parseDocument(source, SAFE_YAML_OPTIONS);
+    doc = parseYamlDocument(source);
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
   }
@@ -217,10 +246,10 @@ export function editSensitiveYamlDocument(
  */
 function keepUntouchedSourceLines(source: string, edited: string): string {
   try {
-    const roundTrip = YAML.parseDocument(source, SAFE_YAML_OPTIONS).toString();
+    const roundTrip = parseYamlDocument(source).toString();
     const merged = mergeUntouchedLines(source, roundTrip, edited);
     if (merged === undefined) return edited;
-    const check = YAML.parseDocument(merged, SAFE_YAML_OPTIONS);
+    const check = parseYamlDocument(merged);
     return check.errors.length === 0 && check.toString() === edited
       ? merged
       : edited;
