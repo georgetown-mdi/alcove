@@ -1,5 +1,6 @@
 import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.ts";
 import { recordTermsContradictions } from "./recordTermsContradictions.ts";
+import { recordedRunFacts } from "./recordedRunFacts.ts";
 import { readRowColumn } from "@alcove/csv/file";
 import { readableFormatVersions } from "@alcove/document-schema/formatMigration";
 import {
@@ -25,6 +26,7 @@ import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { AgreedTermsDifference } from "./verificationTerms.ts";
 import type { RecordTermsContradiction } from "./recordTermsContradictions.ts";
+import type { RecordedRunFacts } from "./recordedRunFacts.ts";
 
 // The verification consumer for the self-attested exchange record: it reads
 // a stored record and its verification keys, re-derives the record's
@@ -117,8 +119,9 @@ export type ResultSizeStatus =
  */
 export type RecordVerificationOutcome = "verified" | "incomplete" | "failed";
 
-/** The structured result of {@link verifyExchangeRecord}. */
-export interface RecordVerificationReport {
+/** The structured result of {@link verifyExchangeRecord}. The facts of the
+ * recorded run stand beside the checks and change no outcome. */
+export interface RecordVerificationReport extends RecordedRunFacts {
   outcome: RecordVerificationOutcome;
   termsHash: TermsHashStatus;
   /** Per-commitment status, one entry per commitment present in the record (plus a
@@ -447,6 +450,7 @@ export async function verifyExchangeRecord(
     ...(contradictions.length > 0
       ? { recordTermsContradictions: contradictions }
       : {}),
+    ...recordedRunFacts(record),
   };
 }
 

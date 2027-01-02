@@ -1057,6 +1057,7 @@ export function VerifyReceiptScreen() {
               focusRef={outcomeRef}
             />
             <div className={styles.stateInset}>
+              <HowTheExchangeEnded sentences={verdict.howTheExchangeEnded} />
               <h2 className={styles.stateLabel}>What was checked</h2>
               <Stack gap="xs">
                 {verdict.commitments.map((row) => (
@@ -1095,6 +1096,9 @@ export function VerifyReceiptScreen() {
               focusRef={verdict === undefined ? outcomeRef : undefined}
             />
             <div className={styles.stateInset}>
+              <HowTheExchangeEnded
+                sentences={signedVerdict.howTheExchangeEnded}
+              />
               <h2 className={styles.stateLabel}>
                 What the signatures and certificates show
               </h2>
@@ -1328,6 +1332,27 @@ function VerdictHeadline({
     >
       {detail}
     </Alert>
+  );
+}
+
+/** The facts a record states of its run, where it states any. */
+function HowTheExchangeEnded({
+  sentences,
+}: {
+  sentences: VerdictViewModel["howTheExchangeEnded"];
+}) {
+  if (sentences.length === 0) return null;
+  return (
+    <>
+      <h2 className={styles.stateLabel}>How the exchange ended</h2>
+      <Stack gap="xs" mb="md">
+        {sentences.map((sentence) => (
+          <Text key={sentence} size="sm">
+            {sentence}
+          </Text>
+        ))}
+      </Stack>
+    </>
   );
 }
 

@@ -30,6 +30,10 @@ import {
   recordedVersionMatches,
   recordedVersionReadable,
 } from "@alcove/records/recordVerification";
+import {
+  recordedRunFacts,
+  recordedRunSentences,
+} from "@alcove/records/recordedRunFacts";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
@@ -370,6 +374,9 @@ export interface VerdictRow {
 /** The full verdict view-model the page renders. */
 export interface VerdictViewModel {
   headline: VerdictHeadline;
+  /** What the record states of a run that ended early or could not confirm the
+   * partner; empty for any other run. */
+  howTheExchangeEnded: ReadonlyArray<Displayable>;
   commitments: Array<VerdictRow>;
   /** The recorded result size's row, absent when the record has no result
    * size (only a both-output exchange records one, and that absence is not a
@@ -497,6 +504,14 @@ const COMMITMENT_ROWS: Record<
       "shows no problem with the record.",
   },
 };
+
+// A run that ended early wrote no result file, so neither row asks for one.
+const ENDED_EARLY_COMMITMENT_EXPLANATION =
+  "This run has no result file to open this commitment with. It is not " +
+  "checked, which is not a failure.";
+const ENDED_EARLY_RESULT_SIZE_EXPLANATION =
+  "This run has no result file to recount the matched pairs from. The " +
+  "recorded number is not checked, which is not a failure.";
 
 // The recorded result size counts the matched-pairs table, and no commitment
 // covers it, so the row reports a recount of the table that did open. Its
@@ -712,6 +727,7 @@ export function verdictViewModel(
   receiptTermsSetAside = false,
   copySource: AgreedTermsCopySource = "file",
 ): VerdictViewModel {
+  const endedEarly = report.endedEarly === true;
   const commitments: Array<VerdictRow> = [];
   for (const name of COMMITMENT_ORDER) {
     const status = report.commitments[name];
@@ -721,7 +737,10 @@ export function verdictViewModel(
       label: COMMITMENT_LABELS[name],
       status: row.status,
       tone: row.tone,
-      explanation: row.explanation,
+      explanation:
+        endedEarly && status === "not-supplied"
+          ? ENDED_EARLY_COMMITMENT_EXPLANATION
+          : row.explanation,
     });
   }
   const termsRow = TERMS_ROWS[report.termsHash];
@@ -739,6 +758,7 @@ export function verdictViewModel(
       : RESULT_SIZE_ROWS[report.resultSize];
   return {
     headline: headlineFor(report, copySource === "record"),
+    howTheExchangeEnded: recordedRunSentences(report),
     commitments,
     ...(sizeRow !== undefined
       ? {
@@ -746,7 +766,10 @@ export function verdictViewModel(
             label: "The recorded result size",
             status: sizeRow.status,
             tone: sizeRow.tone,
-            explanation: sizeRow.explanation,
+            explanation:
+              endedEarly && report.resultSize === "not-supplied"
+                ? ENDED_EARLY_RESULT_SIZE_EXPLANATION
+                : sizeRow.explanation,
           },
         }
       : {}),
@@ -928,6 +951,9 @@ interface SignedPartyViewModel {
 /** The signed verdict view-model the page renders. */
 export interface SignedVerdictViewModel {
   headline: VerdictHeadline;
+  /** What a record loaded without its keys states of its run, as the record
+   * verdict shows it; empty when there is nothing. */
+  howTheExchangeEnded: ReadonlyArray<Displayable>;
   parties: Array<SignedPartyViewModel>;
   termsHash: VerdictRow;
   /** One row per half the run's own copy of the terms states differently from
@@ -1436,6 +1462,7 @@ export function signedVerdictViewModel(
   partnerSource: PartnerAnchorSource = "entered",
   copySource: AgreedTermsCopySource = "file",
   contradictions: ReadonlyArray<RecordTermsContradiction> = [],
+  howTheExchangeEnded: ReadonlyArray<Displayable> = [],
 ): SignedVerdictViewModel {
   const verdict = decideSignedReceiptVerdict(report);
   const termsRow = verdictRow(
@@ -1457,6 +1484,7 @@ export function signedVerdictViewModel(
                 verdict.termsHash.status === "mismatch")
             ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
             : signedHeadline(verdict.headline, partnerSource),
+    howTheExchangeEnded,
     parties: verdict.parties.map((party) =>
       signedPartyViewModel(party, partnerSource),
     ),
@@ -1527,6 +1555,7 @@ export async function pageSignedVerdict(sources: {
     )
       copyFailures.push({ source: "record-hash" });
   }
+  const recordOnItsOwn = recordReport === undefined ? record : undefined;
   return signedVerdictViewModel(
     report,
     {
@@ -1538,8 +1567,11 @@ export async function pageSignedVerdict(sources: {
     copyFailures,
     partnerAnchorSource(anchors),
     agreedTermsCopySource(record),
-    record !== undefined && recordReport === undefined
-      ? recordTermsContradictions(record)
-      : [],
+    recordOnItsOwn === undefined
+      ? []
+      : recordTermsContradictions(recordOnItsOwn),
+    recordOnItsOwn === undefined
+      ? []
+      : recordedRunSentences(recordedRunFacts(recordOnItsOwn)),
   );
 }

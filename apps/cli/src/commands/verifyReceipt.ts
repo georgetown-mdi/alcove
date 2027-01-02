@@ -13,7 +13,6 @@ import {
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_RECORD_MIGRATIONS,
-  EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
@@ -31,7 +30,6 @@ import {
 import {
   readDualSignedRecord,
   SIGNED_RECEIPT_MIGRATIONS,
-  SIGNED_RECEIPT_VERSION,
 } from "@alcove/records/signedReceipt";
 import {
   anchorsPhrase,
@@ -40,8 +38,11 @@ import {
   verifyDualSignedRecord,
 } from "@alcove/records/signedReceiptVerification";
 import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
+import { readableFormatVersions } from "@alcove/document-schema/formatMigration";
+import { recordedRunSentences } from "@alcove/records/recordedRunFacts";
 import { verificationTerms } from "@alcove/records/verificationTerms";
 import {
+  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
@@ -221,25 +222,57 @@ const RECEIPT_VERSION_FAMILY = SIGNED_RECEIPT_MIGRATIONS.current.slice(
   SIGNED_RECEIPT_MIGRATIONS.current.lastIndexOf("/") + 1,
 );
 
-// A signed receipt of another format is refused rather than read, and the
-// run it attests is still verifiable from its exchange record, so the refusal
-// says where to go rather than stopping at the version.
+// The next step after an unrecognized version. A signed receipt of another
+// format is not read, and the run it attests is still verifiable from its
+// exchange record.
 const OTHER_RECEIPT_FORMAT_REMEDY =
-  ". A signed receipt of another format is not read: verify that run from " +
+  "A signed receipt of another format is not read: verify that run from " +
   "its exchange record";
+const OTHER_VERSION_REMEDY =
+  "Check that it is the file you meant, or verify it with the version of " +
+  "Alcove that wrote it";
 
-function otherReceiptFormatRemedy(version: unknown): string {
+function unrecognizedVersionRemedy(version: unknown): string {
   return typeof version === "string" &&
-    !recordedVersionReadable({ version }, SIGNED_RECEIPT_MIGRATIONS) &&
     version.startsWith(RECEIPT_VERSION_FAMILY)
     ? OTHER_RECEIPT_FORMAT_REMEDY
-    : "";
+    : OTHER_VERSION_REMEDY;
 }
 
 function recordedVersionValue(raw: unknown): unknown {
   return raw !== null && typeof raw === "object"
     ? (raw as Record<string, unknown>)["version"]
     : undefined;
+}
+
+function recognizedVersions(migrations: FormatMigrations<string>): string {
+  return readableFormatVersions(migrations).join(" or ");
+}
+
+/** The refusal of a file whose version this build does not read. The version
+ * is the file's own text and can be of any length, so it stands on a cause
+ * link of its own, where the display cap cuts it and nothing else. */
+function unrecognizedVersionError(
+  raw: unknown,
+  pathValue: string,
+  kind: string,
+  recognized: string,
+): UsageError {
+  const version = recordedVersionValue(raw);
+  const message = messageWithOperatorText`${kind} file ${operatorSuppliedText(
+    pathValue,
+  )} has an unrecognized version; this build recognizes ${recognized}. ${unrecognizedVersionRemedy(
+    version,
+  )}`;
+  const cause = new Error(
+    typeof version === "string"
+      ? `the version the file states: ${version}`
+      : "the file states no version",
+  );
+  return keepOperatorSuppliedText(
+    new UsageError(message.text, { cause }),
+    message,
+  );
 }
 
 // Reject an unrecognized version with a specific message BEFORE the schema
@@ -252,21 +285,18 @@ function assertRecognizedVersion(
   pathValue: string,
   kind: string,
 ): void {
-  if (!recordedVersionReadable(raw, migrations)) {
-    const expected = migrations.current;
-    const version = recordedVersionValue(raw);
-    const message = messageWithOperatorText`${kind} file ${operatorSuppliedText(
+  if (!recordedVersionReadable(raw, migrations))
+    throw unrecognizedVersionError(
+      raw,
       pathValue,
-    )} has an unrecognized version (${
-      typeof version === "string" ? version : "missing"
-    }); this build recognizes ${expected}${otherReceiptFormatRemedy(version)}`;
-    throw operatorUsageError(message);
-  }
+      kind,
+      recognizedVersions(migrations),
+    );
 }
 
-// parseSensitiveJson routes through the bounded-JSON chokepoint (so an oversized
-// hostile artifact is refused before parse) and reports path-only on a syntax
-// error (so no source bytes leak).
+// parseSensitiveJson bounds the nesting and the number of members of each
+// object and array before the parse, not the size of the file, and reports
+// path-only on a syntax error (so no source bytes leak).
 function readJsonFile(pathValue: string, kind: string): unknown {
   return parseSensitiveJson(
     readTextFile(pathValue, kind),
@@ -329,9 +359,6 @@ export type VerifiableArtifact =
   | { kind: "record"; record: ExchangeRecord }
   | { kind: "signed"; signed: ReadDualSignedRecord };
 
-/** What the version refusal states behind the signed receipt's version. */
-const SIGNED_RECEIPT_VERSION_NOTE = " (a signed receipt)";
-
 /**
  * Read the positional artifact, dispatching on its format `version`: the
  * self-attested exchange record, or the signed receipt an auditor may hold on
@@ -344,15 +371,13 @@ export function readVerifiableArtifact(pathValue: string): VerifiableArtifact {
     return { kind: "record", record: parseRecord(raw, pathValue) };
   if (recordedVersionReadable(raw, SIGNED_RECEIPT_MIGRATIONS))
     return { kind: "signed", signed: parseSignedRecord(raw, pathValue) };
-  const version = recordedVersionValue(raw);
-  const message = messageWithOperatorText`record file ${operatorSuppliedText(
+  throw unrecognizedVersionError(
+    raw,
     pathValue,
-  )} has an unrecognized version (${
-    typeof version === "string" ? version : "missing"
-  }); this build recognizes ${EXCHANGE_RECORD_VERSION} (an exchange record) and ${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}${SIGNED_RECEIPT_VERSION_NOTE}${otherReceiptFormatRemedy(
-    version,
-  )}`;
-  throw operatorUsageError(message);
+    "record",
+    `${recognizedVersions(EXCHANGE_RECORD_MIGRATIONS)} (an exchange record) ` +
+      `and ${recognizedVersions(SIGNED_RECEIPT_MIGRATIONS)} (a signed receipt)`,
+  );
 }
 
 /** @internal exported for testing */
@@ -407,6 +432,12 @@ const RESULT_SIZE_WORD: Record<ResultSizeStatus, string> = {
     "table that opened but is not shaped as a pairing has no count to " +
     "recount; a count-only exchange records no such table at all)",
 };
+
+// A run that ended early wrote no result file, so neither line asks for one.
+const ENDED_EARLY_COMMITMENT_WORD =
+  "not opened (this run has no result file to open it with)";
+const ENDED_EARLY_RESULT_SIZE_WORD =
+  "not checked (this run has no result file to recount it from)";
 
 /**
  * What this run supplied, so a "not checked" line names an input that is still
@@ -599,6 +630,14 @@ export const RESULT_FROM_ANOTHER_RUN_HEADLINE =
   "each run's result there as alcove-results-<time>.csv, under the same " +
   "timestamp as its record.";
 
+/** The headline where files were supplied for a run that ended early: such a
+ * run wrote no result file, so the one supplied is from another run. */
+const ENDED_EARLY_FILES_HEADLINE =
+  "VERIFICATION FAILED: the result file is not from this exchange record's " +
+  "run, which ended early and has no result file. The agreed terms match the " +
+  "record; only the checks against your input and result files failed. Check " +
+  "the record again without those files.";
+
 /** The headline where the record contradicts itself
  * ({@link recordTermsContradictions}). */
 const RECORD_CONTRADICTS_ITSELF_HEADLINE =
@@ -625,7 +664,9 @@ export function formatVerificationReport(
             "disagrees with the matched pairs the record itself commits to, " +
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
-          ? RESULT_FROM_ANOTHER_RUN_HEADLINE
+          ? report.endedEarly === true
+            ? ENDED_EARLY_FILES_HEADLINE
+            : RESULT_FROM_ANOTHER_RUN_HEADLINE
           : recordTermsDoNotGiveItsHash(
                 supplied.recordHoldsTerms === true,
                 report,
@@ -647,14 +688,28 @@ export function formatVerificationReport(
     );
   else lines.push("VERIFIED: every check below passed.");
 
+  for (const sentence of recordedRunSentences(report))
+    lines.push(`  how the exchange ended: ${sentence}`);
   for (const [name, status] of Object.entries(report.commitments) as Array<
     [string, CommitmentStatus]
   >)
-    lines.push(`  commitment ${name}: ${COMMITMENT_WORD[status]}`);
+    lines.push(
+      `  commitment ${name}: ${
+        report.endedEarly === true && status === "not-supplied"
+          ? ENDED_EARLY_COMMITMENT_WORD
+          : COMMITMENT_WORD[status]
+      }`,
+    );
   // Omitted when the record has no result size: only a both-output exchange
   // records one, and a line reporting the absence would be treated as a gap.
   if (report.resultSize !== undefined)
-    lines.push(`  result size: ${RESULT_SIZE_WORD[report.resultSize]}`);
+    lines.push(
+      `  result size: ${
+        report.endedEarly === true && report.resultSize === "not-supplied"
+          ? ENDED_EARLY_RESULT_SIZE_WORD
+          : RESULT_SIZE_WORD[report.resultSize]
+      }`,
+    );
   lines.push(
     `  agreed-terms hash: ${termsWord(report.termsHash, supplied, signedRecordSupplied)}`,
   );

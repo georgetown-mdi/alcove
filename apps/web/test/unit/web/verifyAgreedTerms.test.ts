@@ -267,6 +267,35 @@ describe("the agreed-terms file on the Verify page", () => {
   });
 });
 
+describe("a record of a run that ended early, beside a signed receipt", () => {
+  test("says how the run ended on the one verdict the page shows", async () => {
+    const { record, keys } = await buildExchangeRecord({
+      ...inputs,
+      outcome: "receipt-swap-terminated",
+      certificateMismatchObserved: true,
+    });
+    const { receipt, anchors } = await signedReceipt(record);
+    const terms = await verificationTerms({ receipt, record });
+    const shown = { receipt, carriedTermsSetAside: false, anchors, terms };
+
+    const withoutKeys = await pageSignedVerdict({ ...shown, record });
+    const recordReport = await verifyExchangeRecord(record, keys, terms);
+    expect(withoutKeys.howTheExchangeEnded).toHaveLength(2);
+    expect(withoutKeys.howTheExchangeEnded).toEqual(
+      verdictViewModel(recordReport, []).howTheExchangeEnded,
+    );
+    // Neither fact is an input to the receipt's own verdict.
+    expect(withoutKeys.headline.tone).toBe("verified");
+
+    const withKeys = await pageSignedVerdict({
+      ...shown,
+      record,
+      recordReport,
+    });
+    expect(withKeys.howTheExchangeEnded).toEqual([]);
+  });
+});
+
 describe("the agreed-terms file beside a signed receipt with no record", () => {
   // What the page runs when a receipt and an agreed-terms file are loaded and
   // no record verdict is produced to name the file's differences.

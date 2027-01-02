@@ -27,6 +27,7 @@ import {
   displayText,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { CERTIFICATE_NOT_PINNED_CLAUSE } from "@alcove/records/recordedRunFacts";
 import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/consent/invitationSummary";
 import { displayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import { recordFileStamp } from "@alcove/records/recordFileStamp";
@@ -168,7 +169,7 @@ const OUTCOME_DISCLOSURE: Record<ExchangeRecordOutcome, Displayable> = {
  * read as a confirmation the exchange never made (see
  * docs/spec/EXCHANGE_RECORD.md, "When a record is owed").
  */
-const CERTIFICATE_MISMATCH_DISCLOSURE = displayText`Your partner presented a certificate other than the one pinned for them, so this run did not confirm who they are. The name under Partner is the one they gave`;
+const CERTIFICATE_MISMATCH_DISCLOSURE = displayText`Your partner ${CERTIFICATE_NOT_PINNED_CLAUSE}. The name under Partner is the one they gave`;
 
 /** The values the outcome fact holds: how the run ended, and -- on the one arm
  * that has it -- what the run observed about the partner's certificate. */
