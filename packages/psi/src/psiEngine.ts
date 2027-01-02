@@ -51,7 +51,6 @@ const ENGINE_STATUS: typeof PackedStatusCode = {
   FAILED_PRECONDITION: 9,
   INTERNAL: 13,
 };
-const ENGINE_STATUS_CODES = new Set<unknown>(Object.values(ENGINE_STATUS));
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
 interface SetupInProgress {
@@ -120,31 +119,51 @@ export function knownEngineMode(mode: PsiEngineMode): PsiEngineMode {
   );
 }
 
-// What to throw for an `error` raised while the engine handled a partner's
-// frame. The engine's refusal of the data is tagged, which the frame boundary
-// reports as the frame failing to decode (decodePsiBinaryFrame,
-// psiBinaryFrame.ts). Any other engine error, a stopped engine's included, is
-// a fault on this computer, raised as this party's own sentence with the
-// engine's error as its cause. What the engine did not raise is unchanged.
-function partnerFrameError(error: unknown): unknown {
-  if (!(error instanceof Error)) return error;
-  const { code, engineStopped } = error as Partial<PackedEngineError>;
-  if (code === ENGINE_STATUS.INVALID_ARGUMENT && engineStopped === false)
-    return markPsiLibraryFailure(error);
-  if (engineStopped !== true && !ENGINE_STATUS_CODES.has(code)) return error;
-  return new Error(
-    `The encryption stopped on this computer, which may be out of memory (${error.message.replace(/\.$/, "")}). Close other programs, or use a computer with more memory, and run the exchange again.`,
-    { cause: error },
-  );
+// Whether the engine raised `error`. The bundles export its class as a type
+// only, so its name decides.
+function isEngineError(error: unknown): error is PackedEngineError {
+  return error instanceof Error && error.name === "PackedEngineError";
 }
 
-// Runs a PSI library call over a partner's frame, throwing what
-// partnerFrameError makes of its error.
+// `error`, tagged where it is the engine's refusal of a partner's data, which
+// the frame boundary reports as the frame failing to decode
+// (decodePsiBinaryFrame, psiBinaryFrame.ts).
+function taggedDataRefusal(error: unknown): unknown {
+  return isEngineError(error) &&
+    error.code === ENGINE_STATUS.INVALID_ARGUMENT &&
+    !error.engineStopped
+    ? markPsiLibraryFailure(error)
+    : error;
+}
+
+// Runs a PSI library call over a partner's frame, tagging its refusal of the
+// data.
 function fromLibrary<T>(call: () => T): T {
   try {
     return call();
   } catch (error) {
-    throw partnerFrameError(error);
+    throw taggedDataRefusal(error);
+  }
+}
+
+// Runs the whole of one public operation, its cleanup included: a stopped
+// engine throws from free() and delete() too. An engine error that leaves it
+// is a fault on this computer, raised as this party's own sentence, unless it
+// is a tagged refusal or names a call this party made wrongly.
+function engineOperation<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (
+      !isEngineError(error) ||
+      isPsiLibraryFailure(error) ||
+      (error.code === ENGINE_STATUS.FAILED_PRECONDITION && !error.engineStopped)
+    )
+      throw error;
+    throw new Error(
+      `The encryption stopped on this computer, which may be out of memory (${error.message.replace(/\.$/, "")}). Close other programs, or use a computer with more memory, and run the exchange again.`,
+      { cause: error },
+    );
   }
 }
 
@@ -236,7 +255,7 @@ export interface PsiFrameHandOff {
  * operations refuse. The PSI library's refusal of the data in a partner's
  * frame is tagged with `markPsiLibraryFailure` (`errors.ts`), and only that
  * failure, so the caller can report it as the frame failing to decode. A fault
- * of the library on this party's computer over that frame, such as a lack of
+ * of the library on this party's computer in any operation, such as a lack of
  * memory, is not tagged and is raised as an error that says the encryption
  * stopped on this computer.
  */
@@ -530,10 +549,11 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     // reject.
     if (role !== "starter" && role !== "joiner") return;
     const secretKey = options.secretKey;
-    const key =
+    const key = engineOperation(() =>
       secretKey === undefined
         ? library.generateKey(PSI_ENGINE_SUITE)
-        : library.keyFromBytes(PSI_ENGINE_SUITE, secretKey);
+        : library.keyFromBytes(PSI_ENGINE_SUITE, secretKey),
+    );
     if (role === "starter") this.server = key;
     else this.client = key;
   }
@@ -654,7 +674,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
       throw new InternalConsistencyError(
         `${this.id}: a PSI engine with no role, or a disposed one, holds no secret key`,
       );
-    return holder.exportBytes();
+    return engineOperation(() => holder.exportBytes());
   }
 
   observeProcessedElements(report: PsiProcessedElementsReporter): void {
@@ -733,7 +753,9 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   ): Promise<{ setup: Uint8Array; permutation: Array<number> }> {
     const server = this.requireServer("createServerSetup");
     this.requireMode("createServerSetup", "identifier-revealing");
-    return Promise.resolve(this.maskSetup(server, values));
+    return Promise.resolve(
+      engineOperation(() => this.maskSetup(server, values)),
+    );
   }
 
   // The setup is the masked points sorted ascending by their bytes, and the
@@ -813,10 +835,14 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
           `${this.id} protocol error: the partner's PSI request has ${String(elements)} elements for its ${String(declaredElements)} declared records${atWidth(width)}`,
         );
       return Promise.resolve(
-        this.permutedResponse(server, requestBytes, declaredElements, width),
+        engineOperation(() =>
+          this.permutedResponse(server, requestBytes, declaredElements, width),
+        ),
       );
     }
-    return Promise.resolve(this.reMask(server, requestBytes, elements));
+    return Promise.resolve(
+      engineOperation(() => this.reMask(server, requestBytes, elements)),
+    );
   }
 
   // The partner's request re-masked under `server`, chunk by chunk, the
@@ -883,7 +909,9 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.requireWidth("createClientRequest", width);
     if (this.mode === "count-only-permuted")
       this.recordPermutedRequest("createClientRequest", values, width);
-    return Promise.resolve(this.maskRequest(client, values));
+    return Promise.resolve(
+      engineOperation(() => this.maskRequest(client, values)),
+    );
   }
 
   createRequestFirstPart(
@@ -952,15 +980,16 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   discardServerSetup(): Promise<void> {
-    // A discarded setup is a round that never completes, so in the
-    // count-only-permuted mode it latches as an aborted round would.
-    if (
-      this.mode === "count-only-permuted" &&
-      (this.receivingSetup !== undefined || this.heldSetup !== undefined)
-    )
-      this.latchFailedRound("local");
-    else this.freeSetup();
-    return Promise.resolve();
+    return settled(() => {
+      // A discarded setup is a round that never completes, so in the
+      // count-only-permuted mode it latches as an aborted round would.
+      if (
+        this.mode === "count-only-permuted" &&
+        (this.receivingSetup !== undefined || this.heldSetup !== undefined)
+      )
+        this.latchFailedRound("local");
+      else this.freeSetup();
+    });
   }
 
   // A streamed match holds its own copy of the client key in engine memory,
@@ -990,7 +1019,10 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
         throw new Error(
           `${this.id}: receiveServerSetupPiece requires the client role`,
         );
-      receiving = { match: fromLibrary(() => client.createMatch()), bytes: 0 };
+      receiving = {
+        match: fromLibrary(() => client.createMatch()),
+        bytes: 0,
+      };
       this.receivingSetup = receiving;
     }
     const match = receiving.match;
@@ -1015,7 +1047,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   // A failure frees the setup and raises a protocol error for the condition
-  // the engine names, or else what partnerFrameError makes of it.
+  // the engine names, or else the failure, tagged where it refuses the data.
   private setupStep(receiving: SetupInProgress, step: () => void): void {
     try {
       step();
@@ -1027,7 +1059,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
         throw setupNotStrictlyAscendingError(this.id);
       if (ENGINE_SETUP_PARTIAL_POINT.test(message))
         throw setupNotWholePointsError(this.id);
-      throw partnerFrameError(error);
+      throw taggedDataRefusal(error);
     }
   }
 
@@ -1288,11 +1320,13 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.#pi = undefined;
     this.#sigma = undefined;
     this.#replay = undefined;
-    this.freeSetup();
-    // The key object holds the secret key in engine memory, which garbage
-    // collection does not reclaim; only delete() frees it.
-    this.server?.delete();
-    this.client?.delete();
+    engineOperation(() => {
+      this.freeSetup();
+      // The key object holds the secret key in engine memory, which garbage
+      // collection does not reclaim; only delete() frees it.
+      this.server?.delete();
+      this.client?.delete();
+    });
   }
 }
 
@@ -1304,11 +1338,11 @@ function blocksOf(count: number, width: number, noun = "values"): string {
     : `${String(count / width)} blocks of ${String(width)} ${noun}`;
 }
 
-// `run`'s outcome as a promise, a throw included, so a caller chaining on it
-// sees every refusal as a rejection.
+// The outcome of `run`, one engine operation, as a promise, a throw included,
+// so a caller chaining on it sees every refusal as a rejection.
 function settled<T>(run: () => T | PromiseLike<T>): Promise<T> {
   try {
-    return Promise.resolve(run());
+    return Promise.resolve(engineOperation(run));
   } catch (error) {
     return Promise.reject(error);
   }

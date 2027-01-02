@@ -503,7 +503,8 @@ describe.each([
 });
 
 describe("an engine failure over a partner's frame", () => {
-  // The round up to the step that fails, over the partner's own frames.
+  // The round up to the step that fails, over the partner's own frames, and
+  // the engine's disposal, as a run ends.
   const runTo = async (
     step: PartnerFrameStep,
     failure: Error,
@@ -518,25 +519,25 @@ describe("an engine failure over a partner's frame", () => {
         "identifier-revealing",
         { secretKey: SERVER_KEY },
       );
-      try {
-        return await caught(async () =>
-          sender.processClientRequest(
+      return caught(async () => {
+        try {
+          await sender.processClientRequest(
             maskedSet(wasm, CLIENT_KEY, clientValues),
-          ),
-        );
-      } finally {
-        sender.dispose();
-      }
+          );
+        } finally {
+          sender.dispose();
+        }
+      });
     }
     const engine = joiner(library);
-    try {
-      return await caught(async () => {
+    return caught(async () => {
+      try {
         await engine.receiveServerSetup(round.setup);
         await match(engine, round.response);
-      });
-    } finally {
-      engine.dispose();
-    }
+      } finally {
+        engine.dispose();
+      }
+    });
   };
 
   describe.each<PartnerFrameStep>([

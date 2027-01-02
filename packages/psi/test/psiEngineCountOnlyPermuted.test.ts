@@ -888,7 +888,15 @@ describe("the count-only-permuted engine refuses", () => {
           } finally {
             sender.dispose();
             probe.dispose();
-            receiver.dispose();
+            // An engine that stopped refuses its cleanup with the same fault.
+            try {
+              receiver.dispose();
+            } catch (error) {
+              expect(engineStopped).toBe(true);
+              expect(error).toMatchObject({
+                message: stoppedEncryptionMessage(failure.message),
+              });
+            }
           }
         },
       );

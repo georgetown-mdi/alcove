@@ -337,6 +337,33 @@ test.each(LOCAL_ENGINE_FAULTS)(
   },
 );
 
+test.each(
+  (["allocateBytes", "maskValues", "sortPoints"] as const).flatMap((call) =>
+    LOCAL_ENGINE_FAULTS.map(
+      ([name, code, engineStopped]) =>
+        [name, call, code, engineStopped] as const,
+    ),
+  ),
+)(
+  "%s in the worker's %s over this party's own values reaches the host as the one sentence",
+  async (_name, call, code, engineStopped) => {
+    const failure = engineError(code, engineStopped);
+    const engine = inProcessWorkerEngine(
+      "starter",
+      "sender",
+      {},
+      failingPsiLibrary(psiLibrary, call, failure),
+    );
+
+    const raised = await rejection(engine.createServerSetup(["a", "b"]));
+
+    const sentence = stoppedEncryptionMessage(failure.message);
+    expect(raised?.message).toBe(sentence);
+    expect(isPsiLibraryFailure(raised)).toBe(false);
+    expect(sanitizeErrorForDisplay(raised)).toBe(sentence);
+  },
+);
+
 describe("an engine failure keeps the engine's own status message", () => {
   // A request element that is no curve point passes every check this side runs
   // and fails inside the engine, so what is raised is the engine's status.
