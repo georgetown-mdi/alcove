@@ -2058,7 +2058,7 @@ export function missingDeclaredPayloadColumns(
 }
 
 const MISSING_COLUMNS_LISTED_MAX = 10;
-const MISSING_COLUMN_NAME_BUDGET = 48;
+const MISSING_COLUMN_NAME_BUDGET = 32;
 
 /**
  * What a refusal says the file lacks: `a column you send to your partner:

@@ -35,6 +35,7 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -5105,6 +5106,21 @@ describe("prepareDataset: a file without a column the configuration sends", () =
         "its entry in the metadata block of " +
         `${path.join(dir, "alcove.yaml")}.`,
     );
+  });
+
+  test("leaves room for both paths when many long names are missing", async () => {
+    const input = writeInput("ssn\tprogram\n123456789\tNorth\n");
+    const configFile = path.join(dir, "alcove.yaml");
+    const names = Array.from(
+      { length: 300 },
+      (_, index) => `${index}_${"n".repeat(240)}`,
+    );
+    const error = (await refusal(sending(...names), input)) as Error;
+    expect(error.message).toContain(", and 290 more. ");
+    expect(error.message).toContain(`metadata block of ${configFile}.`);
+    expect(
+      error.message.length - input.length - configFile.length,
+    ).toBeLessThanOrEqual(COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH - 200);
   });
 
   test("is refused for its separator where that is what hid the columns", async () => {
