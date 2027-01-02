@@ -595,7 +595,7 @@ function wrappedHandshake(connection: MessageConnection) {
 
 function acquireResources(side: RendezvousRole = "acceptor") {
   const peer = { disconnect: vi.fn(), destroy: vi.fn() };
-  const conn = { close: vi.fn() };
+  const conn = { close: vi.fn(), once: vi.fn(), off: vi.fn() };
   mockedRendezvous.mockResolvedValue(
     side === "inviter"
       ? { side: "inviter", peer: peer as unknown as Peer }

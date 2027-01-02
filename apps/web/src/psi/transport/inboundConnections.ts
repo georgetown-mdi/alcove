@@ -4,11 +4,12 @@ import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
 /**
- * PeerJS answers every `OFFER` that reaches a registered peer and emits the
- * new connection on `connection`, and its binary connection class unpacks
- * whatever arrives on it. Only the one connection a run takes has the
- * inbound bound installed (`./boundedReassembly.ts`), so every other one is
- * closed the moment it is handed out, before its channel can open.
+ * PeerJS builds a connection for every `OFFER` that reaches a registered peer:
+ * a data connection, emitted on `connection`, whose binary class unpacks
+ * whatever arrives on it, or a media connection, emitted on `call`. Only the
+ * one connection a run takes has the inbound bound installed
+ * (`./boundedReassembly.ts`), so every other one is closed the moment it is
+ * handed out, before its channel can open.
  */
 interface InboundConnectionGuard {
   /** The one remote id a run takes a connection from; none on the acceptor,
@@ -50,8 +51,9 @@ function closeRefused(conn: unknown): void {
  * one a run takes ({@link takeInboundConnection}): every other connection is
  * closed as PeerJS hands it out -- one arriving while no run waits, one after
  * the run took its own, one whose remote id is not `remoteId`, and one whose
- * `serialization` is not `binary`. Installed once per peer, as the rendezvous
- * constructs it; `remoteId` undefined closes every inbound connection.
+ * `serialization` is not `binary`. A media connection is always closed, since
+ * no run takes one. Installed once per peer, as the rendezvous constructs it;
+ * `remoteId` undefined closes every inbound connection.
  *
  * @throws {Error} if `peer` already has a guard.
  */
@@ -77,6 +79,7 @@ export function guardInboundConnections(
     }
     closeRefused(conn);
   });
+  peer.on("call", closeRefused);
 }
 
 /**
