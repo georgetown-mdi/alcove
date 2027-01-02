@@ -2,9 +2,11 @@
 // its result file part-way, as a folder that stops responding does: once
 // ALCOVE_TEST_HOLD_RESULT_WRITE_AFTER bytes of it are written, no later write
 // to it is answered until a file is at ALCOVE_TEST_RELEASE_RESULT_WRITE. With a
-// FIFO at ALCOVE_TEST_BLOCK_FIFO, what ALCOVE_TEST_BLOCK names, "write" or
-// "removal", never returns from a system call: it writes to that FIFO, full.
+// FIFO at ALCOVE_TEST_BLOCK_FIFO, what ALCOVE_TEST_BLOCK names, that "write",
+// the file's "removal", or the "lookup" of the name localhost, never returns
+// from a system call: it writes to that FIFO, full.
 
+import dns from "node:dns";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import workerThreads from "node:worker_threads";
@@ -27,6 +29,14 @@ function fullFifo() {
   return fs.openSync(fifo, O_RDWR);
 }
 const blockingFd = fifo === undefined ? undefined : fullFifo();
+
+if (blocked === "lookup") {
+  const lookup = dns.lookup;
+  dns.lookup = (name, ...rest) =>
+    name === "localhost"
+      ? fs.write(blockingFd, Buffer.alloc(65_536), () => {})
+      : lookup(name, ...rest);
+}
 
 if (blocked === "removal") {
   const unlinkSync = fs.unlinkSync;

@@ -35,13 +35,13 @@ export function slowRecordBuild(delayMs: number): Record<string, string> {
 /**
  * The environment of a run whose result file stops taking rows after `bytes`,
  * until a file is at `releasedBy`. With `blocked`, the write of the rows after
- * those, or the removal of that file, never returns from a system call: it
- * waits on the FIFO at `fifo`.
+ * those, the removal of that file, or the lookup of the name localhost never
+ * returns from a system call: it waits on the FIFO at `fifo`.
  */
 export function heldResultWrite(
   bytes: number,
   releasedBy: string,
-  blocked?: { call: "write" | "removal"; fifo: string },
+  blocked?: { call: "write" | "removal" | "lookup"; fifo: string },
 ): Record<string, string> {
   const preload = pathToFileURL(path.join(here, "heldResultWrite.mjs")).href;
   return {

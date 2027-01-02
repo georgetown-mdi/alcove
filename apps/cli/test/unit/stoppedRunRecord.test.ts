@@ -327,21 +327,29 @@ test(
 );
 
 test(
-  "a run stopped as its last step waits on a server states its outcome, its result event last, before it exits",
+  "a run stopped as its last step waits on a server gives that step up at the limit, then states its outcome, its result event last",
   async () => {
     const stated: string[] = [];
     const ends: { code: unknown; stated: number }[] = [];
     exitSpy.mockImplementation(((code: unknown) => {
       ends.push({ code, stated: stated.length });
     }) as never);
+    // The step given up may be inside a system call, so the process is
+    // replaced; with both stood in for, the exit still gets its code.
+    const replace = vi
+      .spyOn(process as unknown as { execve: () => void }, "execve")
+      .mockImplementation(() => {});
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
     const { lines } = await captureFd3(async () => {
       const { settled } = await runBoth(true, {
         writeOutcomeLine: (line) => stated.push(line),
         fileSyncRuntime: {
           eventStream: true,
-          onRemoteFollowUp: () => {
+          onRemoteFollowUp: (givenUp) => {
             process.emit("SIGINT");
-            return new Promise(() => {});
+            return new Promise((resolve) => {
+              givenUp.addEventListener("abort", () => resolve());
+            });
           },
         },
       });
@@ -350,6 +358,9 @@ test(
         { timeout: BUDGET_MS },
       );
       await settled;
+    }).finally(() => {
+      replace.mockRestore();
+      kill.mockRestore();
     });
     expect(stated[0]).toContain("exchange complete: 1 record matched");
     expect(lines.at(-1)).toMatchObject({ type: "result" });

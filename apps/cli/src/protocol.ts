@@ -436,10 +436,12 @@ export interface FileSyncRuntimeOptions {
    * same fully-completed path and before the terminal events. It reports its
    * own failures; the frame never reports it as a local persistence loss, and
    * a run whose result failed leaves it to the caller. A run stopped by a
-   * signal before this step leaves it out, and one stopped during it goes on
-   * without waiting for it.
+   * signal gives it what is left of the time its saves have. `givenUp` aborts
+   * at the end of that time: the step then reports its loss and settles
+   * without waiting on anything further, since the process ends one turn of
+   * the event loop later.
    */
-  onRemoteFollowUp?: () => void | Promise<void>;
+  onRemoteFollowUp?: (givenUp: AbortSignal) => void | Promise<void>;
   /**
    * Called once a run no signal cut short has delivered `result` and written
    * its other files, before the terminal events. What it does is no part of
@@ -1827,9 +1829,10 @@ const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
 /**
  * How long a run stopped by a signal gives what it still has to save once its
- * exchange completed: the result, then what the caller saves after it. Counted
- * from the signal, or from the exchange completing where that came later. Below
- * the console's second signal, as {@link STOPPED_RUN_MARKER_BUDGET_MS} is.
+ * exchange completed: the result, what the caller saves after it, then the
+ * caller's remote step. Counted from the signal, or from the exchange
+ * completing where that came later. Below the console's second signal, as
+ * {@link STOPPED_RUN_MARKER_BUDGET_MS} is.
  */
 const STOPPED_RUN_SAVE_LIMIT_MS = 3_000;
 
@@ -2591,11 +2594,14 @@ export async function runProtocol(
     undeliveredResult: undefined,
     completedAt: undefined,
   };
-  // Resolved once the run has saved all it will, or has failed.
-  let savesSettled: () => void = () => {};
-  const saves = new Promise<void>((resolve) => {
-    savesSettled = resolve;
+  // Resolved once the run has emitted its result event, or has failed.
+  let outcomeSettled: () => void = () => {};
+  const outcomeStated = new Promise<void>((resolve) => {
+    outcomeSettled = resolve;
   });
+  // Aborted where a stopped run reaches its limit before the remote step ends.
+  const followUpGivenUp = new AbortController();
+  let followUpUnfinished = false;
   // Cancels work still in flight when a signal arrives, which doCleanup
   // cannot reach: it closes what the run already holds, and a webrtc
   // rendezvous holds its broker socket and half-negotiated peer connection
@@ -2689,7 +2695,10 @@ export async function runProtocol(
     if (run.undeliveredResult !== undefined)
       log.error(undeliveredResultNotice(run.undeliveredResult));
     warnOfUntoldPartner?.();
-    endProcess(exitCode, removeOpenTempFiles());
+    // The remote step can be inside a name lookup the system does not answer.
+    // On Windows the exit waits for it, since ending at once loses exitCode.
+    const lookupOpen = followUpUnfinished && process.platform !== "win32";
+    endProcess(exitCode, removeOpenTempFiles() || lookupOpen);
   }
   const sends = sendLog(
     writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
@@ -2786,10 +2795,14 @@ export async function runProtocol(
       if (run.completedAt !== undefined) {
         const endsAt =
           Math.max(signalledAt, run.completedAt) + STOPPED_RUN_SAVE_LIMIT_MS;
-        // One turn past the last save, in which the run states its outcome.
-        await settleWithinCeiling(Math.max(0, endsAt - performance.now()), () =>
-          saves.then(() => nextTurn()),
+        await settleWithinCeiling(
+          Math.max(0, endsAt - performance.now()),
+          () => outcomeStated,
         );
+        followUpGivenUp.abort();
+        // One turn, in which the run reports a remote step given up and states
+        // its outcome.
+        await nextTurn();
       }
       try {
         endStoppedProcess(exitCode);
@@ -2983,19 +2996,11 @@ export async function runProtocol(
         run.undeliveredResult = undefined;
       },
       onOutputComplete: fileSyncRuntime.onOutputComplete,
-      onSaved: savesSettled,
-      // A stopped run does not start it, or wait for one it has begun.
-      onRemoteFollowUp: () =>
-        run.signalReceived === undefined
-          ? Promise.race([
-              new Promise<void>((resolve) => {
-                interrupted.signal.addEventListener("abort", () => resolve(), {
-                  once: true,
-                });
-              }),
-              fileSyncRuntime.onRemoteFollowUp?.(),
-            ])
-          : undefined,
+      onRemoteFollowUp: async () => {
+        followUpUnfinished = fileSyncRuntime.onRemoteFollowUp !== undefined;
+        await fileSyncRuntime.onRemoteFollowUp?.(followUpGivenUp.signal);
+        followUpUnfinished = followUpGivenUp.signal.aborted;
+      },
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;
     if (run.signalReceived === undefined)
@@ -3056,6 +3061,7 @@ export async function runProtocol(
         run.keyExchangeSuite,
       ),
     );
+    outcomeSettled();
     // A close that throws past its own per-layer catch is logged at debug, as
     // the failure path below does with it: the run's result, record and
     // receipt are on disk and its outcome is already on the stream, so a
@@ -3535,7 +3541,7 @@ export async function runProtocol(
     throw terminal;
   } finally {
     sends.recordSettled();
-    savesSettled();
+    outcomeSettled();
     await doCleanup();
   }
 }

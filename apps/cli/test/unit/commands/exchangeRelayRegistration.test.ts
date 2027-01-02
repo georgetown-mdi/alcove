@@ -249,7 +249,9 @@ test("after the run, the rotated key is registered signed with the pre-rotation 
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
     expect(options.auth?.onRotatedSecretStoring).toBeDefined();
     rotateLikeTheKeyExchange(options);
-    await options.fileSyncRuntime?.onRemoteFollowUp?.();
+    await options.fileSyncRuntime?.onRemoteFollowUp?.(
+      new AbortController().signal,
+    );
     return { outcome: "completed" };
   });
   await runHandler();
@@ -265,7 +267,9 @@ test("a refused registration after a completed run reports 73, keeps the rotated
   useRegistrar([jsonResponse(409, { error: "not enrolled" })]);
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
     rotateLikeTheKeyExchange(options);
-    await options.fileSyncRuntime?.onRemoteFollowUp?.();
+    await options.fileSyncRuntime?.onRemoteFollowUp?.(
+      new AbortController().signal,
+    );
     return { outcome: "completed" };
   });
   await runHandler();
@@ -344,7 +348,9 @@ test("a run listing the invitation's relay beside its own still retries and regi
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
     expect(options.auth?.onRotatedSecretStoring).toBeDefined();
     rotateLikeTheKeyExchange(options);
-    await options.fileSyncRuntime?.onRemoteFollowUp?.();
+    await options.fileSyncRuntime?.onRemoteFollowUp?.(
+      new AbortController().signal,
+    );
     return { outcome: "completed" };
   });
   await runHandler();
