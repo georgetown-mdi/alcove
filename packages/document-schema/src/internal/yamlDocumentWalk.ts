@@ -24,8 +24,8 @@ export class RefusedKeyError extends YAMLParseError {
 
 /** What one walk of a parsed document finds. */
 export interface YamlDocumentWalk {
-  /** The first key that is a list or a map, or an alias of one, or, where
-   * merges are refused, a merge key. */
+  /** The first key that is a list or a map, or an alias of one, or, with
+   * `plainKeysOnly`, a merge key or a key of a special value such as a date. */
   readonly refusedKey: RefusedKeyError | undefined;
   /**
    * Give every alias the node it names, so resolving it does not search the
@@ -33,6 +33,15 @@ export interface YamlDocumentWalk {
    * refuses too many. Nothing may edit the document afterwards.
    */
   readonly bindAliases: () => void;
+}
+
+/** Whether `key` is a scalar read as no string, number, boolean or null. */
+function isSpecial(key: unknown): boolean {
+  return (
+    isScalar(key) &&
+    key.value !== null &&
+    !["string", "number", "boolean"].includes(typeof key.value)
+  );
 }
 
 /** The start of `key`, as the library starts a block map at its first colon. */
@@ -53,7 +62,7 @@ function startOf(key: ParsedNode): number {
  */
 export function walkYamlDocument(
   doc: Document.Parsed,
-  refuseMerges: boolean,
+  plainKeysOnly: boolean,
 ): YamlDocumentWalk {
   const anchored = new Map<string, AliasTarget>();
   // Under `undefined`, the aliases that name no anchor before them.
@@ -100,9 +109,12 @@ export function walkYamlDocument(
       let kind: string | undefined;
       if (isCollection(key))
         kind = "a key that is a list or map instead of plain text";
-      else if (refuseMerges && isMerge(node.key))
+      else if (plainKeysOnly && isMerge(node.key))
         kind =
           "an unsupported merge key (<<) instead of settings written out in full";
+      else if (plainKeysOnly && isSpecial(key))
+        kind =
+          "a key that reads as a date or other special value instead of plain text";
       if (kind !== undefined)
         refusedKey ??= new RefusedKeyError(
           startOf(node.key as ParsedNode),

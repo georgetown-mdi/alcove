@@ -187,7 +187,7 @@ function yamlParseFailure(
  */
 function parseYamlDocument(
   source: string,
-  { refuseMerges = false }: SensitiveYamlOptions = {},
+  { plainKeysOnly = false }: SensitiveYamlOptions = {},
 ): {
   doc: Document.Parsed;
   bindAliases: YamlDocumentWalk["bindAliases"];
@@ -204,7 +204,7 @@ function parseYamlDocument(
   });
   dropUnused(doc);
   doc.errors = realErrors(doc.errors);
-  const { refusedKey, bindAliases } = walkYamlDocument(doc, refuseMerges);
+  const { refusedKey, bindAliases } = walkYamlDocument(doc, plainKeysOnly);
   if (refusedKey !== undefined) doc.errors.push(refusedKey);
   const first = doc.errors.at(0);
   if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
@@ -214,11 +214,12 @@ function parseYamlDocument(
 /** How {@link parseSensitiveYaml} reads a document. */
 export interface SensitiveYamlOptions {
   /**
-   * Refuse a merge key (`<<`) the library would apply. Set it for a document a
+   * Refuse a merge key (`<<`) the library would apply, and a key it reads as no
+   * string, number, boolean or null, such as a date. Set it for a document a
    * partner may have written. Off by default: an operator's own configuration
    * may merge.
    */
-  readonly refuseMerges?: boolean;
+  readonly plainKeysOnly?: boolean;
 }
 
 /**

@@ -12,12 +12,12 @@ const KIND =
   "an unsupported merge key (<<) instead of settings written out in full";
 const YAML_1_1 = "%YAML 1.1\n---\n";
 
-const readRefusingMerges = (source: string): unknown =>
-  parseSensitiveYaml(source, LABEL, { refuseMerges: true });
+const readPlainKeysOnly = (source: string): unknown =>
+  parseSensitiveYaml(source, LABEL, { plainKeysOnly: true });
 
 function refusalOf(source: string): SensitiveYamlParseError {
   try {
-    readRefusingMerges(source);
+    readPlainKeysOnly(source);
   } catch (err) {
     expect(err).toBeInstanceOf(SensitiveYamlParseError);
     return err as SensitiveYamlParseError;
@@ -53,14 +53,35 @@ test.each(merging)(
   },
 );
 
+const SPECIAL =
+  "a key that reads as a date or other special value instead of plain text";
+
+test.each<[name: string, source: string, at: [number, number]]>([
+  ["a date", `${YAML_1_1}a: 1\n2026-01-15: 2\n`, [4, 1]],
+  ["a tagged date", "{!!timestamp 2026-01-15: 1}\n", [1, 14]],
+  ["binary data", "{!!binary c2VjcmV0: 1}\n", [1, 11]],
+  ["an alias of a date", `${YAML_1_1}a: &x 2026-01-15\n*x : 1\n`, [4, 1]],
+  ["an alias of a merge tag's value", "a: &x !!merge b\n*x : 1\n", [2, 1]],
+  ["a date in a set", "!!set {a, !!timestamp 2026-01-15}\n", [1, 23]],
+])("refused: a key that is %s", (_name, source, [line, column]) => {
+  expect(() => parseSensitiveYaml(source, LABEL)).not.toThrow();
+  const refusal = refusalOf(source);
+  expect(refusal.message).toBe(
+    `${LABEL} could not be parsed as YAML: ${SPECIAL} at line ${line}, column ${column}`,
+  );
+  expect(refusal.position).toEqual({ line, column, kind: SPECIAL });
+});
+
 test.each([
+  ["numbers, booleans and null as keys", "1: a\n-2.5: b\ntrue: c\nnull: d\n"],
+  ["a date as text, and as a value", `${YAML_1_1}"2026-01-15": 2026-01-15\n`],
   ["plain text", "a: &x {b: 1}\n<<: *x\n"],
   ["quoted text", `${YAML_1_1}"<<": {b: 1}\n`],
   ["a value", `${YAML_1_1}a: <<\n`],
   ["an alias of the text", `${YAML_1_1}a: &x <<\n*x : {b: 1}\n`],
   ["nothing of it, under YAML 1.1", `${YAML_1_1}a: &x {b: 1}\nc: *x\n`],
 ])("read as without the option: %s", (_name, source) => {
-  expect(readRefusingMerges(source)).toEqual(parseSensitiveYaml(source, LABEL));
+  expect(readPlainKeysOnly(source)).toEqual(parseSensitiveYaml(source, LABEL));
 });
 
 test("the first refused key is the one named", () => {
