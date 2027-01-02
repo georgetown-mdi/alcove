@@ -856,6 +856,7 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "mother_maiden_name",
     "mother_s_maiden_name",
     "mother_maiden_nm",
+    "mother_s_maiden_nm",
     "mother_maiden_last_name",
     "mother_s_maiden_last_name",
     "maternal_maiden_name",

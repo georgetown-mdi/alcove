@@ -343,6 +343,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "mother_maiden_name",
     "MothersMaidenName",
     "MOTHER_MAIDEN_NM",
+    "MOTHERS_MAIDEN_NM",
     "Mother Maiden",
     "Mother's Maiden Last Name",
     "Maternal Maiden Name",
@@ -543,6 +544,8 @@ test.each<[string, SemanticType]>([
   // Sent, though each hints at what is held back.
   ["Mother (DOB mm/dd/yyyy)", "other"],
   ["MotherID", "other"],
+  ["SSN Mother", "other"],
+  ["Dependent SSN 1", "other"],
   ["Guardian SSID", "other"],
   ["Mother's Last Name at Birth", "other"],
   ["Dependents", "other"],
