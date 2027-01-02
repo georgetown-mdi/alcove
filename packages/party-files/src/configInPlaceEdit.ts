@@ -14,7 +14,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";
 
 import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
-import type { Document, Node } from "yaml";
+import type { Document, Node, Pair, Scalar } from "yaml";
 
 import { writeFileInPlace } from "./fileUtils.ts";
 import {
@@ -190,6 +190,23 @@ function linkTarget(configPath: string): string | undefined {
   }
 }
 
+/** The values of `doc` the file leaves empty, as in `key:`. The parser holds
+ * the comment lines below such a value as the value's own. */
+function emptyValues(doc: Document): Scalar[] {
+  const empty: Scalar[] = [];
+  visit(doc, {
+    Scalar(key, node) {
+      if (
+        key !== "key" &&
+        node.value === null &&
+        node.range?.[0] === node.range?.[1]
+      )
+        empty.push(node);
+    },
+  });
+  return empty;
+}
+
 /**
  * Read the configuration file at `configPath`, apply `edit` to its YAML
  * document, and write the result back in place: the operator's comments, key
@@ -217,6 +234,11 @@ function linkTarget(configPath: string): string | undefined {
  * leaves a path out of `writes` checks it with {@link refuseAnchoredWrite}
  * once its own read has decided a write happens.
  *
+ * With `keepBelowEmpty`, comment lines below an empty value that `edit` fills
+ * or removes are kept, as they are below any other value. `edit` then runs
+ * twice where there is such a value, the second time on the file's text with
+ * `null` written for it, so it must start afresh each time.
+ *
  * Throws if the file cannot be read ({@link ConfigReadError}) or parsed, or a
  * write is refused: every caller edits a file it has just loaded, and a silent
  * failure would leave the operator believing the change was recorded.
@@ -228,13 +250,13 @@ export function editConfigInPlace(
     writes: readonly ConfigWrite[];
     write?: boolean;
     anchorRefusal?: string;
+    keepBelowEmpty?: boolean;
   },
 ): string {
-  const source = readConfigText(configPath);
-  const serialized = editSensitiveYamlDocument(
-    source,
-    configFileLabel(configPath),
-    (doc) => {
+  let changedEmpty: number[] = [];
+  const edited = (source: string): string =>
+    editSensitiveYamlDocument(source, configFileLabel(configPath), (doc) => {
+      const empty = emptyValues(doc);
       for (const write of options.writes)
         refuseAnchoredWrite(
           configPath,
@@ -244,8 +266,22 @@ export function editConfigInPlace(
           options.anchorRefusal,
         );
       edit(doc, source);
-    },
-  );
+      const left = new Set(emptyValues(doc));
+      changedEmpty = empty.flatMap((node) =>
+        left.has(node) || node.range == null ? [] : [node.range[0]],
+      );
+    });
+  const source = readConfigText(configPath);
+  let serialized = edited(source);
+  if (options.keepBelowEmpty === true && changedEmpty.length > 0)
+    serialized = edited(
+      changedEmpty
+        .sort((a, b) => b - a)
+        .reduce(
+          (text, at) => `${text.slice(0, at)} null ${text.slice(at)}`,
+          source,
+        ),
+    );
   if (options.write !== false) writeConfigInPlace(configPath, serialized);
   return serialized;
 }
@@ -269,7 +305,7 @@ const WRITER_ANCHOR_REFUSAL = `alcove does not change it. ${ANCHOR_REMEDY}`;
 /**
  * Normalize the spelling of `write`'s key path in `doc`, then refuse it where
  * the path meets a YAML anchor, alias, or merge key, naming the line and
- * ending with `refusal`.
+ * ending with `refusal`. Returns what the normalizing removed.
  *
  * @throws {UsageError} for a refused write.
  */
@@ -279,17 +315,33 @@ export function refuseAnchoredWrite(
   source: string,
   write: ConfigWrite,
   refusal: string = WRITER_ANCHOR_REFUSAL,
-): void {
+): RemovedSpelling[] {
   const { keyPath, label } =
     "keyPath" in write ? write : { keyPath: write, label: write.join(".") };
-  normalizeKeyPathSpelling(configPath, doc, keyPath);
+  const removed = normalizeKeyPathSpelling(
+    configPath,
+    doc,
+    source,
+    keyPath,
+    refusal,
+  );
   const line = anchorLineAlong(doc, source, keyPath);
   if (line !== undefined)
-    throw configFileRefusal(
-      configPath,
-      `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
-        `so ${refusal}`,
-    );
+    throw anchorRefusalAt(configPath, label, line, refusal);
+  return removed;
+}
+
+function anchorRefusalAt(
+  configPath: string,
+  label: string,
+  line: number,
+  refusal: string,
+): UsageError {
+  return configFileRefusal(
+    configPath,
+    `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
+      `so ${refusal}`,
+  );
 }
 
 /**
@@ -319,11 +371,7 @@ export function refuseAnchorsWithin(
     !isAlias(found) && found.anchor !== undefined
       ? anchorStart(source, found.anchor, content)
       : content;
-  throw configFileRefusal(
-    configPath,
-    `uses a YAML anchor, alias, or merge key for ${label} at line ` +
-      `${source.slice(0, start).split("\n").length}, so ${refusal}`,
-  );
+  throw anchorRefusalAt(configPath, label, lineAt(source, start), refusal);
 }
 
 /**
@@ -342,50 +390,66 @@ function anchorLineAlong(
   source: string,
   keyPath: readonly string[],
 ): number | undefined {
-  const lineAt = (offset: number): number =>
-    source.slice(0, offset).split("\n").length;
   const startOf = (node: unknown, fallback: number): number =>
     (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
-  const startOfAnchored = (node: Node & { anchor: string }): number =>
-    anchorStart(source, node.anchor, startOf(node, 0));
   let node: unknown = doc.contents;
   let offset =
     isNode(node) && node.anchor !== undefined
-      ? startOfAnchored(node as Node & { anchor: string })
+      ? anchorStart(source, node.anchor, startOf(node, 0))
       : startOf(node, 0);
   for (const segment of keyPath) {
-    if (isAliasOrAnchored(node)) return lineAt(offset);
+    if (isAliasOrAnchored(node)) return lineAt(source, offset);
     if (!isMap(node)) return undefined;
     const marked = node.items.find(
       (pair) => isAlias(pair.key) || isMergeKey(pair.key),
     );
-    if (marked !== undefined) return lineAt(startOf(marked.key, offset));
+    if (marked !== undefined)
+      return lineAt(source, startOf(marked.key, offset));
     const pair = node.items.find(
       (item) => isScalar(item.key) && item.key.value === segment,
     );
     if (pair === undefined) return undefined;
     offset = startOf(pair.key, startOf(pair.value, offset));
-    if (isAliasOrAnchored(pair.key)) return lineAt(offset);
+    if (isAliasOrAnchored(pair.key)) return lineAt(source, offset);
     node = pair.value;
   }
-  if (isAliasOrAnchored(node)) return lineAt(offset);
-  if (!isCollection(node)) return undefined;
+  if (isAliasOrAnchored(node)) return lineAt(source, offset);
+  return isCollection(node)
+    ? lineOfAnchorUsedOutside(doc, source, node)
+    : undefined;
+}
+
+/** The 1-based line in `source` of the first anchor defined in `part` of
+ * `doc` that an alias outside `part` uses, or `undefined`. */
+function lineOfAnchorUsedOutside(
+  doc: Document,
+  source: string,
+  part: Node | Pair,
+): number | undefined {
   const defined = new Set<Node>();
-  visit(node, (_key, inner) => {
+  // `visit` takes a pair at run time, which its type leaves out.
+  visit(part as Node, (_key, inner) => {
     if (isNode(inner) && inner.anchor !== undefined) defined.add(inner);
   });
   if (defined.size === 0) return undefined;
-  const value = node;
   let used: (Node & { anchor: string }) | undefined;
   visit(doc, (_key, outer) => {
-    if (outer === value) return visit.SKIP;
+    if (outer === part) return visit.SKIP;
     if (!isAlias(outer)) return undefined;
     const target = outer.resolve(doc);
     if (target === undefined || !defined.has(target)) return undefined;
     used = target as Node & { anchor: string };
     return visit.BREAK;
   });
-  return used === undefined ? undefined : lineAt(startOfAnchored(used));
+  return (
+    used &&
+    lineAt(source, anchorStart(source, used.anchor, used.range?.[0] ?? 0))
+  );
+}
+
+/** The 1-based line of `source` that `offset` is on. */
+function lineAt(source: string, offset: number): number {
+  return source.slice(0, offset).split("\n").length;
 }
 
 /** Where in `source` the `&anchor` of a node whose content starts at `content`
@@ -459,24 +523,39 @@ export function resolvedValueAt(
   return value;
 }
 
+/** A key {@link normalizeKeyPathSpelling} removed beside the setting it also
+ * names. */
+export interface RemovedSpelling {
+  /** The key's path, its last segment as the file wrote it. */
+  written: readonly string[];
+  /** The setting's path in snake_case, which the file keeps. */
+  setting: readonly string[];
+  value: unknown;
+}
+
 /**
  * Rewrite, along `keyPath`, every mapping key the exchange schema reads as the
  * path's snake_case segment -- a camelCase or mixed spelling -- to that
  * segment, so a following `setIn`/`deleteIn` on the snake_case path edits the
  * key the file holds instead of missing it or writing a second spelling the
  * next load refuses. Where the file already holds the snake_case spelling, the
- * other spellings are dropped; where it holds two others and no snake_case
- * one, it is refused, since renaming both would write one key twice. Stops at
- * the first segment that is not a mapping.
+ * other spellings are removed and returned; where it holds two others and no snake_case
+ * one, it is refused, since renaming both would write one key twice. A
+ * spelling that defines an anchor an alias outside it uses is not removed but
+ * refused, naming the anchor's line and ending with `refusal`. Stops at the
+ * first segment that is not a mapping.
  */
 export function normalizeKeyPathSpelling(
   configPath: string,
   doc: Document,
+  source: string,
   keyPath: readonly string[],
-): void {
+  refusal: string = WRITER_ANCHOR_REFUSAL,
+): RemovedSpelling[] {
+  const removed: RemovedSpelling[] = [];
   let node: unknown = doc.contents;
   for (const [depth, segment] of keyPath.entries()) {
-    if (!isMap(node)) return;
+    if (!isMap(node)) return removed;
     const spellingOf = (key: unknown): string | undefined => {
       const text = isScalar(key) ? key.value : key;
       return typeof text === "string" && snakeizeKey(text) === segment
@@ -502,11 +581,23 @@ export function normalizeKeyPathSpelling(
     node.items = node.items.filter((pair) => {
       const spelling = spellingOf(pair.key);
       if (spelling === undefined || spelling === segment) return true;
-      if (holdsSnakeCase) return false;
+      if (holdsSnakeCase) {
+        const written = [...keyPath.slice(0, depth), spelling];
+        const line = lineOfAnchorUsedOutside(doc, source, pair);
+        if (line !== undefined)
+          throw anchorRefusalAt(configPath, written.join("."), line, refusal);
+        removed.push({
+          written,
+          setting: keyPath.slice(0, depth + 1),
+          value: isNode(pair.value) ? pair.value.toJS(doc) : pair.value,
+        });
+        return false;
+      }
       if (isScalar(pair.key)) pair.key.value = segment;
       else pair.key = doc.createNode(segment);
       return true;
     });
     node = node.get(segment, true);
   }
+  return removed;
 }

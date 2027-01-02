@@ -29,8 +29,10 @@ import {
   keyStoreLocation,
   type KeyStoreConfig,
 } from "@alcove/exchange-file/keyStore";
+import { keepsKeyStore, keyStoresLeft } from "@alcove/party-files/settingsEdit";
 import type {
   SettingChange,
+  SettingsBefore,
   SettingValue,
 } from "@alcove/party-files/settingsEdit";
 
@@ -217,6 +219,7 @@ function requestsOf(argv: Arguments): OwnSettingRequest[] {
 
 function shownValue(value: unknown): string {
   if (value === undefined) return "(not set)";
+  if (value === null) return "(no value)";
   return typeof value === "string" || Array.isArray(value)
     ? JSON.stringify(value)
     : String(value);
@@ -228,18 +231,30 @@ function holdsSettings(value: unknown): boolean {
   return typeof value === "object" && value !== null;
 }
 
-function changeLine({ keyPath, before, after }: SettingChange): string {
+function changeLine({
+  keyPath,
+  before,
+  after,
+  spellingOf,
+}: SettingChange): string {
   const name = keyPath.join(".");
-  const change =
-    isCredentialSetting(keyPath) || holdsSettings(before)
-      ? after === undefined
-        ? "removed"
-        : "set (value not shown)"
-      : `${shownValue(before)} -> ${
-          after === undefined
-            ? "(not set; the default applies)"
-            : shownValue(after)
-        }`;
+  const hidden =
+    isCredentialSetting(spellingOf ?? keyPath) || holdsSettings(before);
+  if (spellingOf !== undefined) {
+    const removed = `removed, another spelling of ${spellingOf.join(".")}`;
+    return sanitizeForDisplay(
+      `  ${name}: ${hidden ? removed : `${shownValue(before)} -> (${removed})`}`,
+    );
+  }
+  const change = hidden
+    ? after === undefined
+      ? "removed"
+      : "set (value not shown)"
+    : `${shownValue(before)} -> ${
+        after === undefined
+          ? "(not set; the default applies)"
+          : shownValue(after)
+      }`;
   return sanitizeForDisplay(`  ${name}: ${change}`);
 }
 
@@ -252,11 +267,12 @@ function shownLocation(keyStore: KeyStoreConfig): string {
  * points the `key_store` block at another secret. The edit reads no store.
  */
 function reportKeyStoreChange(
-  before: KeyStoreConfig | undefined,
+  before: SettingsBefore["keyStores"],
   after: KeyStoreConfig | undefined,
   log: { info: (text: string) => void; warn: (text: string) => void },
 ): void {
-  if (before === undefined) {
+  if (keepsKeyStore(before, after)) return;
+  if (before.length === 0) {
     if (after !== undefined)
       log.info(
         "Runs with this configuration keep the shared secret in " +
@@ -265,6 +281,7 @@ function reportKeyStoreChange(
       );
     return;
   }
+  const left = keyStoresLeft(before, after).map(shownPath);
   const startOver =
     "set key_store back to it with 'alcove config set'; to start over, run " +
     "'alcove accept INVITATION' with a new invitation from your partner";
@@ -272,14 +289,19 @@ function reportKeyStoreChange(
     log.warn(
       "the configuration names no key store, so its runs read the key " +
         `file (--key-file, ${DEFAULT_KEY_FILE_HELP} by default), and the shared ` +
-        `secret is still in ${shownLocation(before)}. To run from that ` +
+        `secret is still in ${left.join(" or ")}. To run from that ` +
         `secret again, ${startOver}.`,
     );
-  else if (keyStoreLocation(before) !== keyStoreLocation(after))
+  else
     log.warn(
       `the configuration names ${shownLocation(after)}, so its runs read ` +
-        "the key from there, and the shared secret is still in " +
-        `${shownLocation(before)}. To run from that secret again, ` +
+        "the key from there" +
+        // A file stating two blocks did not load, so no run read from either.
+        (before.length > 1
+          ? `. The file also named ${left.join(" and ")}, and if the shared ` +
+            "secret was kept there, it is still there"
+          : `, and the shared secret is still in ${left.join(" or ")}`) +
+        ". To run from that secret again, " +
         `${startOver}, which writes the key to ${shownLocation(after)}.`,
     );
 }
@@ -414,7 +436,7 @@ export async function handler(argv: Arguments): Promise<void> {
       );
       if (signingKey !== undefined) reportSigningKey(signingKey, log);
       await warnOfIdentityChange(configPath, change, identityLog);
-      reportKeyStoreChange(change.before.keyStore, change.spec.keyStore, log);
+      reportKeyStoreChange(change.before.keyStores, change.spec.keyStore, log);
       const { channel } = change.spec.connection;
       const options = change.spec.connection.options as
         FileSyncOptions | undefined;

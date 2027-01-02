@@ -12,6 +12,7 @@ import {
 } from "./fileSyncDirectories.ts";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { boundedArray } from "@alcove/document-schema/boundedArray";
+import { quotesValue } from "@alcove/document-schema/quotedValue";
 import { MAX_TIMER_MS } from "./promise.ts";
 import { TURN_PROVIDERS } from "./turnProviders.ts";
 import { DialPortSchema } from "./dialPort.ts";
@@ -84,6 +85,8 @@ export type ServerProvisionMode = "start" | "create";
 
 const AcceptedProvisionModeSchema = z.enum(["start", "create"]);
 
+const USE_START_MODE = "use start, which wakes a server at a fixed address";
+
 // Raised ahead of the enum, whose own refusal would offer `create` too: the web
 // app and console tell the operator to set a value the issue names.
 const ServerProvisionModeSchema = z.preprocess((mode, ctx) => {
@@ -92,9 +95,8 @@ const ServerProvisionModeSchema = z.preprocess((mode, ctx) => {
       code: "invalid_value",
       values: ["start"],
       input: mode,
-      message:
-        `unknown mode ${JSON.stringify(mode)}; use start, which wakes a ` +
-        "server at a fixed address",
+      message: `unknown mode ${JSON.stringify(mode)}; ${USE_START_MODE}`,
+      params: quotesValue(`unknown mode; ${USE_START_MODE}`),
     });
   return mode;
 }, AcceptedProvisionModeSchema);
@@ -1494,11 +1496,16 @@ function checkPeerIdTemplate(
   ctx: z.RefinementCtx,
 ): void {
   if (opts.peerId === undefined) return;
-  const issue = (message: string) =>
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ["peerId"] });
+  const issue = (message: string, withoutValue?: string) =>
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message,
+      path: ["peerId"],
+      ...(withoutValue !== undefined && { params: quotesValue(withoutValue) }),
+    });
   const parsed = parsePeerIdTemplate(opts.peerId);
   if (!parsed.ok) {
-    issue(parsed.problem);
+    issue(parsed.problem, parsed.withoutValue);
     return;
   }
   const bytes = peerIdTemplateBytes(parsed.parts);
@@ -1582,7 +1589,9 @@ const WEBSOCKET_RELAY_URL_FORM =
 // is repeated only once a user is ruled out, since a user may hold a password.
 // A url that differs from its parsed href would display one host and dial
 // another, so it is refused, the empty path's trailing slash aside.
-function webSocketRelayUrlProblem(url: string): string | undefined {
+function webSocketRelayUrlProblem(
+  url: string,
+): string | { problem: string; withoutUrl: string } | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -1601,7 +1610,12 @@ function webSocketRelayUrlProblem(url: string): string | undefined {
   const omitsEmptyPathSlash =
     parsed.pathname === "/" && `${url}/` === canonical;
   if (url !== canonical && !omitsEmptyPathSlash)
-    return `is not in canonical form; write it as ${canonical}`;
+    return {
+      problem: `is not in canonical form; write it as ${canonical}`,
+      withoutUrl:
+        `is not in canonical form; write it as ${WEBSOCKET_RELAY_URL_FORM}, ` +
+        "with the host in lowercase and no port 443",
+    };
   return undefined;
 }
 
@@ -1623,9 +1637,15 @@ export function webSocketRelayUrlSchema(name: string): z.ZodType<string> {
       ),
     )
     .superRefine((url, ctx) => {
-      const problem = webSocketRelayUrlProblem(url);
-      if (problem !== undefined)
-        ctx.addIssue({ code: "custom", message: `${name} ${problem}` });
+      const refused = webSocketRelayUrlProblem(url);
+      if (typeof refused === "string")
+        ctx.addIssue({ code: "custom", message: `${name} ${refused}` });
+      else if (refused !== undefined)
+        ctx.addIssue({
+          code: "custom",
+          message: `${name} ${refused.problem}`,
+          params: quotesValue(`${name} ${refused.withoutUrl}`),
+        });
     });
 }
 

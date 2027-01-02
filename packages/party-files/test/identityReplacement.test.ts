@@ -83,7 +83,7 @@ test("a missing identity file given through a missing folder is refused naming w
   expect(() =>
     refuseUnloadedReplacement({
       configPath: path.join(dir, "alcove.yaml"),
-      stated: path.join(dir, "old.json"),
+      stated: [path.join(dir, "old.json")],
       given,
       read: { kind: "missing" },
     }),

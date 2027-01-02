@@ -80,13 +80,13 @@ export async function readGivenIdentity(
 }
 
 /**
- * Refuse the identity file `given` in place of `stated`, the signing identity
+ * Refuse the identity file `given` in place of `stated`, each signing identity
  * file the configuration file `configPath` states, where no identity loaded
  * from `given` (`read`), with the refusal of `words`.
  */
 export function refuseUnloadedReplacement(params: {
   configPath: string;
-  stated: string | undefined;
+  stated: readonly string[];
   given: string;
   read: IdentityRead;
   words?: EditWords;
@@ -94,8 +94,7 @@ export function refuseUnloadedReplacement(params: {
   const { configPath, stated, given, read, words = CONFIG_SET_WORDS } = params;
   if (
     read.kind === "found" ||
-    stated === undefined ||
-    pathsNameOneFile(stated, configPath, given)
+    stated.every((file) => pathsNameOneFile(file, configPath, given))
   )
     return;
   throw words.unloadedIdentity({

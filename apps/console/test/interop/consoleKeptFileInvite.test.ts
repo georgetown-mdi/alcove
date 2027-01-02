@@ -180,7 +180,7 @@ test("over a kept file that is not a configuration, it is refused with the reaso
   const error: unknown = await mint().catch((thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(KeptConfigurationRefusedError);
   expect((error as KeptConfigurationRefusedError).detail).toContain(
-    "path must be an absolute path",
+    'connection.path is "not/absolute", not a full path',
   );
   expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   expect(fs.readFileSync(configPath)).toEqual(before);

@@ -364,31 +364,45 @@ describe("alcove config set", () => {
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
 
-  test("refuses every edit of a file the schema refuses, the correction included", async () => {
-    for (const [setting, value] of [
-      ["poll_interval", 5000],
-      ["poll_interval_ms", "soon"],
-    ] as const) {
+  const KEEP = ["retention_disposition=Kept 7 years"];
+  const UNSET = ["--unset", "connection.options.poll_interval_ms"];
+
+  test.each([
+    ["an unknown setting", "poll_interval", 5000, KEEP],
+    ["an unknown setting", "poll_interval", 5000, UNSET],
+    ["a value of the wrong kind", "poll_interval_ms", "soon", KEEP],
+  ])(
+    "refuses an edit that leaves the file with %s (%s: %s, %j)",
+    async (_label, setting, value, edit) => {
       const config = sftpConfig({}) as { connection: object };
       Object.assign(config.connection, { options: { [setting]: value } });
       writeConfig(config);
       const before = fs.readFileSync(configFile, "utf8");
-      for (const edit of [
-        ["retention_disposition=Kept 7 years"],
-        ["--unset", "connection.options.poll_interval_ms"],
-      ]) {
-        const { exit, stderr } = await run(
-          "config",
-          "set",
-          `--config-file=${configFile}`,
-          ...edit,
-        );
-        expect(exit).toBe("exit:64");
-        expect(stderr).toContain("does not load");
-        expect(stderr).toContain(setting);
-        expect(fs.readFileSync(configFile, "utf8")).toBe(before);
-      }
-    }
+      const { exit, stderr } = await run(
+        "config",
+        "set",
+        `--config-file=${configFile}`,
+        ...edit,
+      );
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain("still would not load");
+      expect(stderr).toContain(setting);
+      expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+    },
+  );
+
+  test("removes a value of the wrong kind from a file that did not load", async () => {
+    const config = sftpConfig({}) as { connection: object };
+    Object.assign(config.connection, { options: { poll_interval_ms: "soon" } });
+    writeConfig(config);
+    const { exit } = await run(
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      ...UNSET,
+    );
+    expect(exit).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).not.toContain("soon");
   });
 
   test("corrects one beside a cleaning step it cannot, and names the step", async () => {

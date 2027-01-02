@@ -8,6 +8,7 @@
 import { z } from "zod";
 
 import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
+import { quotesValue } from "./quotedValue.ts";
 import { unreadKeyIssues, unrecognizedKeysAsWritten } from "./unreadKeys.ts";
 
 /** A {@link FormatFeature.path} segment naming each element of an array. */
@@ -193,14 +194,19 @@ export function declaredFormatVersion(value: unknown): number | undefined {
 
 /**
  * The refusal of a file declaring a version above `current`. Names the
- * versions only.
+ * versions only, and `current` alone where `declared` is left out.
  */
 export function newerFormatVersionMessage(
   fileName: string,
-  declared: number,
+  declared: number | undefined,
   current: number,
   remedy: string,
 ): string {
+  if (declared === undefined)
+    return (
+      `${fileName} was made by a newer version of Alcove than this one, ` +
+      `which reads up to format version ${current}. ${remedy}`
+    );
   return (
     `${fileName} is format version ${declared}, made by a newer version of ` +
     `Alcove than this one, which reads up to version ${current}. ${remedy}`
@@ -229,15 +235,16 @@ export function newerFormatMemberMessage(
   );
 }
 
-/** The refusal of a field used under a declared version that predates it. */
+/** The refusal of a field used under a declared version that predates it, which
+ * is not named where `declared` is left out. */
 export function formatVersionBelowNeededMessage(
   fileName: string,
   versionField: string,
   feature: FormatFeature,
-  declared: number,
+  declared: number | undefined,
 ): string {
   return (
-    `${fileName} declares format version ${declared}, but its field ` +
+    `${fileName} declares ${declared === undefined ? "an earlier format version" : `format version ${declared}`}, but its field ` +
     `"${feature.name}" needs version ${feature.version}. Set ` +
     `${versionField} to ${feature.version}, or remove the field.`
   );
@@ -273,6 +280,14 @@ export function formatVersionBelowNeededIssues(
         versionField,
         needed.feature,
         declared,
+      ),
+      params: quotesValue(
+        formatVersionBelowNeededMessage(
+          fileName,
+          versionField,
+          needed.feature,
+          undefined,
+        ),
       ),
     },
   ];

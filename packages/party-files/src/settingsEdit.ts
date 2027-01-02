@@ -1,13 +1,27 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import {
+  parseExchangeSpec,
+  safeParseExchangeSpec,
+} from "@alcove/exchange-file/exchangeSpec";
+import {
+  keyStoreLocation,
+  safeParseKeyStoreConfig,
+} from "@alcove/exchange-file/keyStore";
+import { settingForms } from "@alcove/exchange-file/settingKinds";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import {
   type UnusableSetting,
   unusableSettings,
   unusableSettingsError,
 } from "@alcove/exchange-file/unusableSettings";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { camelizeKey, snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import {
+  messageWithoutValue,
+  repeatsValue,
+} from "@alcove/document-schema/quotedValue";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";
@@ -24,6 +38,8 @@ import { takeInjectedAuth } from "./configAsWritten.ts";
 import {
   describeConfigSchemaError,
   readConfigDocument,
+  schemaIssueLocation,
+  type SchemaIssue,
 } from "./configDocument.ts";
 import {
   configFileLabel,
@@ -33,8 +49,10 @@ import {
   refuseAnchoredWrite,
   resolvedValueAt,
   writeConfigInPlace,
+  type RemovedSpelling,
 } from "./configInPlaceEdit.ts";
 import { CONFIG_SET_WORDS } from "./editWords.ts";
+import { foldersNotSet } from "./sharedFolderSettings.ts";
 import { applyTurnEntriesEdit } from "./turnEntriesEdit.ts";
 import type { TurnEntriesEdit } from "./turnEntriesEdit.ts";
 
@@ -66,10 +84,14 @@ export interface SettingEdit {
 /** A setting {@link persistOwnSettings} changed, with its values either side. */
 export interface SettingChange {
   keyPath: readonly string[];
-  /** `undefined` where the file did not state the setting. */
+  /** `undefined` where the file did not hold the setting's key, and `null`
+   * where its key had no value. */
   before: unknown;
   /** `undefined` where the setting was removed. */
   after: SettingValue | undefined;
+  /** Where `keyPath` was removed as a second spelling of a setting the file
+   * keeps, that setting's path. */
+  spellingOf?: readonly string[];
 }
 
 /** The terms blocks an edit replaces whole, as `alcove.yaml` spells them, and
@@ -133,11 +155,27 @@ function changedTermsBlocks(
   );
 }
 
+/**
+ * What a file stated before an edit of the settings that the edit's checks and
+ * warnings compare, each read from its own block, so that no other fault in the
+ * file makes it look absent.
+ */
+export interface SettingsBefore {
+  /** The channel as the file wrote it, which may be none Alcove has. */
+  channel?: string;
+  /** Each `signing.identity_file` stated: two where the file states it in two
+   * spellings. */
+  identityFiles: readonly string[];
+  /** Where each `key_store` block stated keeps the secret, by
+   * {@link keyStoreLocation}, and `undefined` for one that does not say. */
+  keyStores: ReadonlyArray<string | undefined>;
+}
+
 /** What {@link persistOwnSettings} changed, and the file either side of it. */
 export interface OwnSettingsWrite {
   changes: SettingChange[];
   blockChanges: TermsBlockChange[];
-  before: ExchangeSpec;
+  before: SettingsBefore;
   spec: ExchangeSpec;
   /** Each setting no run can use that the file still holds, by
    * {@link settingsLeftUnusable}: its name, what is wrong and the form it takes.
@@ -160,14 +198,16 @@ const RETAIN_MODE_IMPLIED = [
  * through {@link editConfigInPlace}: lines it does not change keep their
  * bytes and comments, and a value equal to the file's is left as written.
  *
- * The file is read and loaded through the schema `alcove exchange` loads it
- * with first, and `editsFor` is given what it loaded, so a caller can refuse a
- * setting the file's channel does not take. A shared secret or expiry a run
- * ignores is left as written, whatever its form. The edited document is loaded
- * again before anything is written; a document that would not load is
- * refused and the file is left unchanged. With `options.refuseUnusable`, so is
- * one that {@link settingsLeftUnusable} refuses; an acceptance leaves the option
- * out, having judged the file under its flags. Setting
+ * The file is read first, and `editsFor` is given what it stated, so a caller
+ * can refuse a setting the file's channel does not take. A shared secret or
+ * expiry a run ignores is left as written, whatever its form. The edited
+ * document is loaded through the schema `alcove exchange` loads it with before
+ * anything is written; a document that would not load is refused
+ * ({@link editedFileRefusal}) and the file is left unchanged. With
+ * `options.refuseUnusable`, so is one that {@link settingsLeftUnusable} refuses;
+ * an acceptance leaves the option out, having judged the file under its flags.
+ * So an edit of settings can repair a file that does not load; `blocks` and
+ * `options.turn` need one that does. Setting
  * `connection.options.retain_files` to true also sets the two options it
  * needs to true where the file leaves them absent or false (as `alcove init`
  * writes them) and the edits do not name them. An edit whose key
@@ -175,19 +215,20 @@ const RETAIN_MODE_IMPLIED = [
  * ({@link refuseAnchoredWrite}): `setIn` changes an anchored scalar in place,
  * so every alias of it would follow. Each of `blocks` replaces the file's
  * block whole, or removes it where `null`, only where the two differ once
- * loaded ({@link changedTermsBlocks}). `options.turn` changes the entries of
+ * loaded ({@link changedTermsBlocks}). A second spelling of a key along an
+ * edit's path is removed, which is a change. `options.turn` changes the entries of
  * `connection.turn` one by one ({@link applyTurnEntriesEdit}). Nothing is written where nothing
  * changed; otherwise the write is {@link writeConfigInPlace}'s. A saved path
  * that is not portable is warned of through `options.log`, the `config` logger
  * unless given. With `options.write` false, every check runs and what would
  * change is returned, and nothing is written.
  *
- * @throws {UsageError} for a file that cannot be read or does not load, a
- *   refused edit, or an edited document that would not load.
+ * @throws {UsageError} for a file that cannot be read, a refused edit, or an
+ *   edited document that would not load.
  */
 export function persistOwnSettings(
   configPath: string,
-  editsFor: (loaded: ExchangeSpec) => readonly SettingEdit[],
+  editsFor: (before: SettingsBefore) => readonly SettingEdit[],
   blocks: TermsBlocks = {},
   options: SavedPathWarningOptions & {
     write?: boolean;
@@ -201,20 +242,32 @@ export function persistOwnSettings(
   const ignoredAuthentication = takeInjectedAuth(raw).map(
     ({ key, written }) => ({ key, written }),
   );
-  const loaded = loadOrRefuse(
-    configPath,
-    raw,
-    "does not load",
-    `Fix it in the file, then ${words.again}.`,
-  );
-  const edits = editsFor(loaded);
-  const changedBlocks = changedTermsBlocks(raw, loaded, blocks);
-  const changes: SettingChange[] = [];
-  const blockChanges: TermsBlockChange[] = [];
-  const nonPortable: NonPortableSavedPath[] = [];
+  const read = safeParseExchangeSpec(raw);
+  const loaded = read.success ? read.data : undefined;
+  if (
+    !read.success &&
+    (!isMapping(raw) ||
+      Object.keys(blocks).length > 0 ||
+      options.turn !== undefined)
+  )
+    throw configFileRefusal(
+      configPath,
+      `does not load (${describeConfigSchemaError(read.error)}). Fix it in ` +
+        `the file, then ${words.again}.`,
+    );
+  const before = settingsBefore(raw);
+  const edits = editsFor(before);
+  const changedBlocks =
+    loaded === undefined ? [] : changedTermsBlocks(raw, loaded, blocks);
+  let changes: SettingChange[] = [];
+  let blockChanges: TermsBlockChange[] = [];
+  let nonPortable: NonPortableSavedPath[] = [];
   const serialized = editConfigInPlace(
     configPath,
     (doc, source) => {
+      changes = [];
+      blockChanges = [];
+      nonPortable = [];
       for (const name of changedBlocks) {
         const value = blocks[name];
         refuseAnchoredWrite(configPath, doc, source, [name], anchorRefusal);
@@ -230,9 +283,10 @@ export function persistOwnSettings(
         blockChanges.push({ name, removed: value === null });
       }
       for (const edit of edits) {
-        const change = applyEdit(configPath, doc, source, edit, anchorRefusal);
-        if (change === undefined) continue;
-        changes.push(change);
+        const made = applyEdit(configPath, doc, source, edit, anchorRefusal);
+        changes.push(...made.removed);
+        if (made.change === undefined) continue;
+        changes.push(made.change);
         if (edit.savedPathProblem !== undefined && edit.value !== undefined)
           nonPortable.push({
             setting: edit.keyPath.join("."),
@@ -241,12 +295,12 @@ export function persistOwnSettings(
           });
       }
       if (options.turn !== undefined) {
-        const { connection } = loaded;
+        const connection = loaded?.connection;
         const change = applyTurnEntriesEdit(
           configPath,
           doc,
           source,
-          connection.channel === "webrtc" ? (connection.turn ?? []) : [],
+          connection?.channel === "webrtc" ? (connection.turn ?? []) : [],
           options.turn,
           anchorRefusal,
         );
@@ -257,11 +311,19 @@ export function persistOwnSettings(
       );
       if (setsRetain)
         for (const keyPath of RETAIN_MODE_IMPLIED) {
-          normalizeKeyPathSpelling(configPath, doc, keyPath);
+          changes.push(
+            ...normalizeKeyPathSpelling(
+              configPath,
+              doc,
+              source,
+              keyPath,
+              anchorRefusal,
+            ).map(removedSpellingChange),
+          );
           const stated = resolvedValueAt(doc, keyPath);
           if (stated !== undefined && stated !== false) continue;
           if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
-          const change = applyEdit(
+          const { change } = applyEdit(
             configPath,
             doc,
             source,
@@ -272,16 +334,18 @@ export function persistOwnSettings(
         }
     },
     // Each edit is checked where applyEdit makes it, in the order given.
-    { writes: [], write: false },
+    { writes: [], write: false, keepBelowEmpty: true },
   );
   const unusableIn = (after: ExchangeSpec, document: unknown): string[] =>
     options.refuseUnusable === true
       ? settingsLeftUnusable({
           configPath,
-          before: unusableSettings(loaded, {
-            document: raw,
-            usernameMayBeAbsent: true,
-          }),
+          before:
+            loaded &&
+            unusableSettings(loaded, {
+              document: raw,
+              usernameMayBeAbsent: true,
+            }),
           left: unusableSettings(after, {
             document,
             usernameMayBeAbsent: true,
@@ -290,53 +354,243 @@ export function persistOwnSettings(
           again: words.again,
         })
       : [];
-  if (changes.length === 0 && blockChanges.length === 0)
+  const changed = changes.length > 0 || blockChanges.length > 0;
+  if (loaded !== undefined && !changed)
     return {
       changes,
       blockChanges,
-      before: loaded,
+      before,
       spec: loaded,
       unusable: unusableIn(loaded, raw),
       ignoredAuthentication,
     };
   const document = parseSensitiveYaml(serialized, configFileLabel(configPath));
   takeInjectedAuth(document);
-  const spec = loadOrRefuse(
-    configPath,
-    document,
-    "was left unchanged: with these settings it would not load",
-    "",
-  );
+  const edited = safeParseExchangeSpec(document);
+  if (!edited.success)
+    throw editedFileRefusal({
+      configPath,
+      before: raw,
+      document,
+      issues: edited.error.issues,
+      edits,
+      loadedBefore: loaded !== undefined,
+      again: words.again,
+    });
+  const spec = edited.data;
   const unusable = unusableIn(spec, document);
-  if (options.write !== false) {
+  if (changed && options.write !== false) {
     writeConfigInPlace(configPath, serialized, words.again);
     warnOfNonPortableSavedPaths(configPath, nonPortable, options);
   }
   return {
     changes,
     blockChanges,
-    before: loaded,
+    before,
     spec,
     unusable,
     ignoredAuthentication,
   };
 }
 
-function loadOrRefuse(
-  configPath: string,
-  raw: unknown,
-  what: string,
-  remedy: string,
-): ExchangeSpec {
-  try {
-    return parseExchangeSpec(raw);
-  } catch (err) {
-    throw configFileRefusal(
-      configPath,
-      `${what} (${describeConfigSchemaError(err)}).` +
-        (remedy === "" ? "" : ` ${remedy}`),
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Each value `block` states at `key`, its camelCase name: two where the file
+ * spells the key in two ways. */
+function valuesStated(block: unknown, key: string): unknown[] {
+  if (!isMapping(block)) return [];
+  return Object.entries(block).flatMap(([written, value]) =>
+    camelizeKey(written) === key && value !== null ? [value] : [],
+  );
+}
+
+/** Where the `key_store` block `block` keeps the secret, whatever else in it is
+ * wrong; `undefined` where it does not say. */
+function keyStoreNamedBy(block: unknown): string | undefined {
+  if (!isMapping(block)) return undefined;
+  const { backend, address, path, mount } = block;
+  const named = safeParseKeyStoreConfig({
+    backend,
+    address,
+    path,
+    mount,
+    // Stands in for the block's own, which does not name the secret.
+    auth: { method: "kubernetes", role: "unread" },
+  });
+  return named.success ? keyStoreLocation(named.data) : undefined;
+}
+
+/** The {@link SettingsBefore} of the document `raw`. */
+function settingsBefore(raw: unknown): SettingsBefore {
+  const statedIn = (block: string, key: string): unknown[] =>
+    valuesStated(raw, block).flatMap((each) => valuesStated(each, key));
+  const channel = statedIn("connection", "channel").at(0);
+  return {
+    channel: typeof channel === "string" ? channel : undefined,
+    identityFiles: statedIn("signing", "identityFile").map((file) =>
+      typeof file === "string" ? file : JSON.stringify(file),
+    ),
+    keyStores: valuesStated(raw, "keyStore").map(keyStoreNamedBy),
+  };
+}
+
+/** Each place of `before` other than the one `after` names. A block that did not
+ * say its place is left out: no run read from it. */
+export function keyStoresLeft(
+  before: SettingsBefore["keyStores"],
+  after: KeyStoreConfig | undefined,
+): string[] {
+  const inUse = after && keyStoreLocation(after);
+  return [...new Set(before)].filter(
+    (location) => location !== undefined && location !== inUse,
+  ) as string[];
+}
+
+/** Whether an edit leaves the secret in no place that `after` does not name,
+ * and gives no key store to a file that stated none. */
+export function keepsKeyStore(
+  before: SettingsBefore["keyStores"],
+  after: KeyStoreConfig | undefined,
+): boolean {
+  return (
+    keyStoresLeft(before, after).length === 0 &&
+    (after === undefined || before.length > 0)
+  );
+}
+
+/** Whether `edit` gives one of the fixed words its setting takes, such as a
+ * channel, which is no secret and no person's text. */
+function givesFixedChoice({ keyPath, value }: SettingEdit): boolean {
+  return (
+    typeof value === "string" &&
+    settingForms(keyPath).some(({ values }) => values?.includes(value))
+  );
+}
+
+/** Whether `text` repeats a value `edits` give, other than a fixed choice of
+ * its setting. */
+function repeatsGivenValue(
+  text: string,
+  edits: readonly SettingEdit[],
+): boolean {
+  return edits.some(
+    (each) => repeatsValue(text, each.value) && !givesFixedChoice(each),
+  );
+}
+
+/** The path of `issue` as the file spells it in snake_case. */
+function issuePathWritten({ path = [] }: SchemaIssue): string[] {
+  return path.map((key) => snakeizeKey(String(key)));
+}
+
+/**
+ * `issue`, worded without a value `edits` give, which may be a secret pasted by
+ * mistake. A schema message that says it holds a value gives its other form; any
+ * other that repeats one is replaced, wherever its path is, unless the value is
+ * a fixed choice of its setting. A mapping in a given list can be named by its
+ * own keys, so an issue there is replaced whole.
+ */
+function withoutGivenValue(
+  issue: SchemaIssue,
+  edits: readonly SettingEdit[],
+): SchemaIssue {
+  const at = issuePathWritten(issue);
+  const edit = edits.find(
+    ({ keyPath, value }) =>
+      value !== undefined && samePath(keyPath, at.slice(0, keyPath.length)),
+  );
+  if (
+    Array.isArray(edit?.value) &&
+    edit.value.some((entry) => typeof entry === "object")
+  )
+    return {
+      path: edit.keyPath,
+      message: "every entry of this list must be text",
+    };
+  const message = messageWithoutValue(issue);
+  const worded = message === undefined ? issue : { ...issue, message };
+  const { reason } = schemaIssueLocation(worded, "camelized");
+  if (!repeatsGivenValue(reason, edits)) return worded;
+  return {
+    path: issue.path,
+    message:
+      edit === undefined
+        ? "the reason repeats a value you gave, so it is not shown"
+        : "the value you gave is not one this setting takes",
+  };
+}
+
+/**
+ * The refusal of an edit whose `document` would not load, for `issues`. A
+ * shared folder the file had not set (`before`) and the edit leaves so is
+ * refused as a run refuses it ({@link foldersNotSet}). Otherwise, where the
+ * file loaded before the edit, the edit made every issue. Where it did not, the
+ * edit made those at the settings it gives or removes, which come first, and
+ * the rest are stated without saying what made them: a problem the schema
+ * reports only once another is corrected was in the file all along.
+ */
+function editedFileRefusal(params: {
+  configPath: string;
+  before: unknown;
+  document: unknown;
+  issues: readonly SchemaIssue[];
+  edits: readonly SettingEdit[];
+  loadedBefore: boolean;
+  again: string;
+}): Error {
+  const { configPath, before, document, issues, edits, loadedBefore, again } =
+    params;
+  const atAnEdit = (issue: SchemaIssue): boolean => {
+    const at = issuePathWritten(issue);
+    return edits.some(({ keyPath }) =>
+      samePath(keyPath, at.slice(0, keyPath.length)),
+    );
+  };
+  const inWords = (found: readonly SchemaIssue[]): string =>
+    describeConfigSchemaError({
+      issues: found.map((issue) => withoutGivenValue(issue, edits)),
+    });
+  const unchanged = "was left unchanged: with these settings it";
+  const folders = foldersNotSet(configPath, document, issues, {
+    before,
+    gave: (setting, value) =>
+      edits.some(
+        (edit) =>
+          edit.value !== undefined && edit.keyPath.join(".") === setting,
+      ) || repeatsGivenValue(String(value), edits),
+  });
+  if (folders !== undefined) {
+    const { fault, others, commands } = folders;
+    const other =
+      others.length === 0
+        ? ""
+        : ` There is another problem (${inWords(others)}). Correct that too, ` +
+          `then ${again}.`;
+    return withCommandsToCopy(
+      configFileRefusal(configPath, `${unchanged} ${fault}${other}`),
+      commands,
     );
   }
+  const made = loadedBefore ? issues : issues.filter(atAnEdit);
+  const rest = issues.filter((issue) => !made.includes(issue));
+  if (rest.length === 0)
+    return configFileRefusal(
+      configPath,
+      `${unchanged} would not load (${inWords(made)}).`,
+    );
+  if (made.length === 0)
+    return configFileRefusal(
+      configPath,
+      `${unchanged} still would not load (${inWords(rest)}). Correct that in ` +
+        `the same change or in the file, then ${again}.`,
+    );
+  return configFileRefusal(
+    configPath,
+    `${unchanged} would not load (${inWords(made)}). There is another ` +
+      `problem (${inWords(rest)}). Correct both, then ${again}.`,
+  );
 }
 
 /** Whether `alcove config set` cannot change the setting at `path`: a cleaning
@@ -365,11 +619,12 @@ function pathsOverlap(a: readonly string[], b: readonly string[]): boolean {
  * words. The edit is refused, naming each of them that `alcove config set` can
  * change and that is either at a path of `edited`, even where the file held the
  * same value, or not among those unusable `before` the edit. So each of several
- * is corrected in an edit of its own.
+ * is corrected in an edit of its own. `before` is `undefined` for a file that
+ * did not load, where only the settings at a path of `edited` are refused.
  */
 function settingsLeftUnusable(params: {
   configPath: string;
-  before: readonly UnusableSetting[];
+  before: readonly UnusableSetting[] | undefined;
   left: readonly UnusableSetting[];
   edited: ReadonlyArray<readonly string[]>;
   again: string;
@@ -382,7 +637,8 @@ function settingsLeftUnusable(params: {
     const at = writtenPath(setting);
     return (
       edited.some((keyPath) => pathsOverlap(keyPath, at)) ||
-      !before.some((held) => samePath(writtenPath(held), at))
+      (before !== undefined &&
+        !before.some((held) => samePath(writtenPath(held), at)))
     );
   });
   if (refused.length === 0) return left.map(inWords);
@@ -408,21 +664,46 @@ function samePath(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((segment, i) => segment === b[i]);
 }
 
+function removedSpellingChange({
+  written,
+  setting,
+  value,
+}: RemovedSpelling): SettingChange {
+  return {
+    keyPath: written,
+    before: value,
+    after: undefined,
+    spellingOf: setting,
+  };
+}
+
+/** Make `edit`, returning what it changed and each second spelling removed on
+ * the way to its setting. */
 function applyEdit(
   configPath: string,
   doc: Document,
   source: string,
   edit: SettingEdit,
   anchorRefusal: string,
-): SettingChange | undefined {
+): { change?: SettingChange; removed: SettingChange[] } {
   const { keyPath, value } = edit;
-  refuseAnchoredWrite(configPath, doc, source, edit, anchorRefusal);
+  const removed = refuseAnchoredWrite(
+    configPath,
+    doc,
+    source,
+    edit,
+    anchorRefusal,
+  ).map(removedSpellingChange);
   const node: unknown = doc.getIn(keyPath);
   const before: unknown = isCollection(node) ? node.toJSON() : node;
   const stated = before !== undefined && before !== null;
-  if (isDeepStrictEqual(before, value) || (value === undefined && !stated))
-    return undefined;
-  if (stated && edit.namesStatedValue?.(before) === true) return undefined;
+  const withoutValue = doc.hasIn(keyPath) ? null : undefined;
+  const unchanged =
+    value === undefined
+      ? !doc.hasIn(keyPath)
+      : isDeepStrictEqual(before, value);
+  if (unchanged) return { removed };
+  if (stated && edit.namesStatedValue?.(before) === true) return { removed };
   try {
     if (value === undefined) {
       doc.deleteIn(keyPath);
@@ -441,7 +722,10 @@ function applyEdit(
         `${keyPath.slice(0, -1).join(".")} must be a mapping.`,
     );
   }
-  return { keyPath, before: stated ? before : undefined, after: value };
+  return {
+    change: { keyPath, before: stated ? before : withoutValue, after: value },
+    removed,
+  };
 }
 
 /**

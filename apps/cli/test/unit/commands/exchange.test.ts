@@ -637,7 +637,8 @@ test("loadConfig names a refused connection field once", () => {
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(
-    "is not a valid exchange spec: connection: path must be an absolute path",
+    "does not say where your shared folder is: " +
+      'connection.path is "relative/drop", not a full path.',
   );
 });
 
@@ -1164,7 +1165,7 @@ test("loadConfig refuses a relative shared-folder path", () => {
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig(baseOptions())).toThrow(
-    "path must be an absolute path",
+    'connection.path is "drop", not a full path',
   );
 });
 

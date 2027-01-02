@@ -41,6 +41,10 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   InvitationRefusalReason,
   ReviewedKeptConfiguration,
@@ -82,6 +86,12 @@ import {
   type SettingEdit,
 } from "@alcove/party-files/settingsEdit";
 import { shownPath } from "@alcove/party-files/commandLine";
+import {
+  FOLDER_KEYS,
+  quotedFolderName,
+  setFoldersCommand,
+  type FolderKey,
+} from "@alcove/party-files/sharedFolderSettings";
 
 import {
   allowBlankColumnNoEffect,
@@ -3453,13 +3463,47 @@ const RUN_EXCHANGE_NEXT =
 /** The `input` of a standardization entry whose column the operator names. */
 const PLACEHOLDER_INPUT_COLUMN = "REPLACE_WITH_YOUR_COLUMN";
 
-/** Whether a filedrop connection names any of its folders by name alone. */
-function holdsFiledropFolderName(connection: ConnectionConfig): boolean {
+/** The folders a filedrop connection names by name alone, with each name. */
+function foldersNotSet(
+  connection: ConnectionConfig,
+): Array<{ key: FolderKey; name: string }> {
+  if (connection.channel !== "filedrop") return [];
+  return FOLDER_KEYS.flatMap((key) => {
+    const name = connection[key];
+    return name !== undefined && isFiledropFolderName(name)
+      ? [{ key, name }]
+      : [];
+  });
+}
+
+/**
+ * The next step of an acceptance that wrote `folders` without their paths to
+ * `configPath`. A name is the partner's, escaped here at the log sink, and is
+ * no part of the command.
+ */
+function foldersNotSetNote(
+  configPath: string,
+  folders: ReadonlyArray<{ key: FolderKey; name: string }>,
+): string {
+  const one = folders.length === 1;
+  const named = folders.map(({ key, name }) => {
+    const shown = sanitizeForDisplay(quotedFolderName(name), {
+      maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    });
+    return key === "path"
+      ? `it ${shown}`
+      : `the one you ${key === "inboundPath" ? "read from" : "write to"} ${shown}`;
+  });
   return (
-    connection.channel === "filedrop" &&
-    [connection.path, connection.inboundPath, connection.outboundPath].some(
-      (folder) => folder !== undefined && isFiledropFolderName(folder),
-    )
+    `wrote config to ${shownPath(configPath)}. ` +
+    `Your shared ${one ? "folder is" : "folders are"} not set yet: the ` +
+    `invitation names ${named.join(" and ")}, without ` +
+    `${one ? "its path" : "their paths"}. Before running 'alcove exchange', ` +
+    `run this with the full path of your own folder in place of ${one ? "" : "each "}PATH:\n` +
+    `  ${setFoldersCommand(
+      configPath,
+      folders.map(({ key }) => key),
+    )}`
   );
 }
 
@@ -4517,13 +4561,8 @@ async function writeAcceptedFiles(
       `wrote config to ${shownPath(configPath)}, with the connection from the invitation's endpoint and your ` +
         "connection flags; review it before running 'alcove exchange'.",
     );
-  else if (ready.seeded && holdsFiledropFolderName(ready.connection))
-    log.info(
-      `wrote config to ${shownPath(configPath)}, seeding the connection block from the invitation's endpoint, ` +
-        "which names each folder without its path; set each path in the " +
-        "connection block to the absolute path of your own folder of " +
-        "that name before running 'alcove exchange'.",
-    );
+  else if (ready.seeded && foldersNotSet(ready.connection).length > 0)
+    log.info(foldersNotSetNote(configPath, foldersNotSet(ready.connection)));
   else if (ready.seeded)
     log.info(
       `wrote config to ${shownPath(configPath)}, seeding the connection block from the ` +

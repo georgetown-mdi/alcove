@@ -26,6 +26,7 @@ import type { GivenIdentityRead } from "./identityReplacement.ts";
 import type {
   OwnSettingsWrite,
   SettingEdit,
+  SettingsBefore,
   SettingValue,
   TermsBlocks,
 } from "./settingsEdit.ts";
@@ -205,8 +206,8 @@ export function ownSettingEdit(
 /** The channel `requests` set, else `stated`, the one the file has. */
 function channelAfter(
   requests: readonly OwnSettingRequest[],
-  stated: Channel,
-): SettingValue {
+  stated: string | undefined,
+): SettingValue | undefined {
   const set = requests
     .filter(({ setting }) => setting.keyPath.join(".") === CHANNEL)
     .at(-1)?.value;
@@ -220,8 +221,8 @@ function channelAfter(
 function refuseOffChannel(
   configPath: string,
   { setting, label, value }: OwnSettingRequest,
-  channel: SettingValue,
-  stated: Channel,
+  channel: SettingValue | undefined,
+  stated: string | undefined,
 ): void {
   if (value === undefined || !isChannel(channel)) return;
   if (setting.channels.includes(channel)) return;
@@ -234,8 +235,8 @@ function refuseOffChannel(
   );
 }
 
-function isChannel(value: SettingValue): value is Channel {
-  return (EVERY_CHANNEL as readonly SettingValue[]).includes(value);
+function isChannel(value: SettingValue | undefined): value is Channel {
+  return (EVERY_CHANNEL as readonly unknown[]).includes(value);
 }
 
 function refusePartSecond({ setting, label, value }: OwnSettingRequest): void {
@@ -303,16 +304,16 @@ export async function changeOwnSettings(params: {
     typeof file === "string"
       ? { file, read: await readGivenIdentity(file) }
       : undefined;
-  const editsFor = (loaded: ExchangeSpec): SettingEdit[] => {
+  const editsFor = (before: SettingsBefore): SettingEdit[] => {
     if (givenIdentity !== undefined)
       refuseUnloadedReplacement({
         configPath,
-        stated: loaded.signing?.identityFile,
+        stated: before.identityFiles,
         given: givenIdentity.file,
         read: givenIdentity.read,
         words,
       });
-    const stated = loaded.connection.channel;
+    const stated = before.channel;
     const channel = channelAfter(requests, stated);
     return requests.map((request) => {
       refuseOffChannel(configPath, request, channel, stated);
@@ -344,9 +345,10 @@ export async function warnOfIdentityChange(
   log: { warn: (message: string) => void },
   words?: EditWords,
 ): Promise<void> {
-  const stated = before.signing?.identityFile;
-  if (spec.signing?.identityFile === stated) return;
-  if (stated !== undefined) {
+  const after = spec.signing?.identityFile;
+  const replaced = before.identityFiles.filter((file) => file !== after);
+  if (replaced.length === 0 && before.identityFiles.length > 0) return;
+  for (const stated of replaced) {
     const notice = await identityFileChangeNotice({
       configPath,
       before: stated,

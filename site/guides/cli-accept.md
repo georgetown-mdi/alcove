@@ -131,13 +131,13 @@ If your partner's server or directory has another address for your account, chan
 
 == Shared folder
 
-The invitation gives only your partner's name for the folder. Change `path`, so that the block reads:
+The invitation gives only your partner's name for the folder. Set the path to your own:
 
-```yaml
-connection:
-  channel: filedrop
-  path: /rendezvous
+```sh
+alcove config set connection.path=/rendezvous
 ```
+
+If the invitation names two folders, accepting prints one command that sets both paths.
 
 The path is read inside the container, where the shared folder goes at `/rendezvous`: add `-v /mnt/share/exchanges/plan-coc:/rendezvous` before the image name on every command, with your own folder before the colon (on Windows, `-v "D:\shares\plan-coc:/rendezvous"`).
 

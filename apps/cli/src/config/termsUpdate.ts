@@ -202,7 +202,7 @@ function termsUpdateDocument(
   return editConfigInPlace(
     configPath,
     (doc, source) => {
-      normalizeKeyPathSpelling(configPath, doc, [
+      normalizeKeyPathSpelling(configPath, doc, source, [
         "expected_partner_deduplicate",
       ]);
       doc.setIn(

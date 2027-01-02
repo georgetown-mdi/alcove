@@ -46,6 +46,7 @@ import {
 } from "@alcove/untrusted-text/logger";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import {
+  redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -152,6 +153,7 @@ import { captureStdio } from "../../loggingTestSupport";
 import { ttyStream } from "../../stdinStream";
 import {
   pathAsDisplayed,
+  pathAsShellWord,
   platformAbsolutePath,
   platformFileUrl,
 } from "../../platformPaths";
@@ -3454,11 +3456,14 @@ describe("reconciling a pre-existing config", () => {
 // --- online accept: invitation-endpoint split directories --------------------
 
 // The split endpoint an offline filedrop invitation mints: folder names, not paths.
-const FOLDER_NAME_SPLIT_ENDPOINT: ConnectionEndpoint = {
+const FOLDER_NAME_SPLIT_ENDPOINT = {
   channel: "filedrop",
   inboundPath: "to-agency-a",
   outboundPath: "to-agency-b",
-};
+} as const satisfies ConnectionEndpoint;
+
+/** A folder name a partner wrote to be run by a shell. */
+const HOSTILE_FOLDER_NAME = `x'; touch evil #" $(touch evil)\\`;
 
 const RETAIN_TRIO = {
   retainFiles: true,
@@ -4570,11 +4575,30 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
   });
 
   test.each([
-    ["a shared folder", { channel: "filedrop", path: "agency-exchange" }],
-    ["a split pair", FOLDER_NAME_SPLIT_ENDPOINT],
+    [
+      "a shared folder",
+      { channel: "filedrop", path: "agency-exchange" },
+      'Your shared folder is not set yet: the invitation names it "agency-exchange", without its path. ',
+      "connection.path=PATH",
+    ],
+    [
+      "a split pair",
+      FOLDER_NAME_SPLIT_ENDPOINT,
+      "Your shared folders are not set yet: the invitation names the one you " +
+        `read from "${FOLDER_NAME_SPLIT_ENDPOINT.outboundPath}" and the one ` +
+        `you write to "${FOLDER_NAME_SPLIT_ENDPOINT.inboundPath}", without their paths. `,
+      "connection.inbound_path=PATH connection.outbound_path=PATH",
+    ],
+    [
+      "a hostile name",
+      { channel: "filedrop", path: HOSTILE_FOLDER_NAME },
+      "Your shared folder is not set yet: the invitation names it " +
+        `"${redactAndSanitizeForDisplay(HOSTILE_FOLDER_NAME.replaceAll('"', '""'))}", without its path. `,
+      "connection.path=PATH",
+    ],
   ] as const)(
-    "handler: a filedrop acceptance seeded with %s by name asks for the folder paths",
-    async (_label, endpoint) => {
+    "handler: a filedrop acceptance seeded with %s by name prints the command that sets its path",
+    async (_label, endpoint, stated, settings) => {
       const { dir, configFile, keyFile } = offlineAcceptFixture();
       const acceptLog = getLogger("accept");
       const priorLevel = acceptLog.getLevel();
@@ -4601,13 +4625,10 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
         } as unknown as Arguments);
         expect(exit).not.toHaveBeenCalled();
         const stderr = stdio.stderrWrites.join("");
-        expect(stderr).toContain(
-          `wrote config to ${configFile}, seeding the connection block ` +
-            "from the invitation's endpoint, " +
-            "which names each folder without its path; set each path in the " +
-            "connection block to the absolute path of your own folder of " +
-            "that name before running 'alcove exchange'.",
-        );
+        expect(stderr).toContain(`wrote config to ${configFile}. ${stated}`);
+        expect(stderr.match(/^ {2}alcove config set.*$/gm)).toEqual([
+          `  alcove config set --config-file=${pathAsShellWord(configFile)} ${settings}`,
+        ]);
         expect(stderr).not.toContain("credentials");
       } finally {
         stdio.restore();

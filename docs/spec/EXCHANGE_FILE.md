@@ -628,9 +628,22 @@ anything, except a `key_store` it reads first where a bullet below says so.
   `standardization` step or output, an entry of `connection.turn`, and a
   provider option, which `alcove config set` cannot change, are only ever warned
   of, also where a console save itself writes the step.
-- **What an edit cannot correct.** A file the schema refuses, such as one with an
-  unknown key or a value of the wrong type, is refused by every edit, the one
-  that would correct it included. Correct it in the file.
+- **A file the schema refuses.** An edit of settings is written where the edited
+  file loads, so it can correct such a file: a missing folder path, or a value of
+  the wrong type. Of the settings no run can use, it is then refused only for one
+  it gives, and the others are warned of. Where the edited file would not load,
+  nothing is written, and the refusal tells a problem at a setting the edit gives
+  or removes from any other. An unknown key, which no edit can name, is corrected
+  in the file. An edit of the terms, or of the `connection.turn` list, needs a
+  file that loads.
+- **A setting stated in two spellings.** An edit of a setting the file states as
+  both `csv_delimiter` and `csvDelimiter` keeps the snake_case line and removes
+  the other, which counts as a change: it is written only where the file then
+  loads, and it is listed. The checks of `signing.identity_file` and `key_store`
+  take every value stated, in either spelling, whatever else in the file is
+  wrong. A `key_store` block that does not say which secret it names, or whose
+  address, mount, or path the schema refuses, is left out, since no run read
+  from it.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** A refusal under this rule never holds a host, a
@@ -739,7 +752,27 @@ parsed name back to snake_case would name a line the file does not hold. When
 the reason itself opens with the key, the refusal names the block path and
 leaves the key to the reason (`connection: path must be an absolute path`), so a
 key is named once. A name is all that is named -- a setting's VALUE can be a
-credential and stays out of both.
+credential and stays out of both, with the exceptions below.
+
+- **A shared folder that is not a full path.** The refusal names the setting, the
+  folder name the file holds there, escaped and cut, and the `alcove config set`
+  command that sets it. A partner's invitation can have given that name, so a
+  quote inside it is doubled, which keeps it from ending its quotation, and the
+  command never holds it: it shows `PATH` in its place. Where the file names one
+  shared folder and also one for a direction, the refusal says so, with no
+  folder name and no command, and names the file's other problems. Where the
+  file's shared folder is not set, an edit that leaves one without a full path
+  is refused in the same words, without a folder name the edit gave or one that
+  repeats a value it gave. Its command works on the file as it is: it sets every
+  folder that is not a full path there, and removes each folder setting the edit
+  removes.
+- **A `format_version`, `provision.mode`, `peer_id` field, or WebSocket relay
+  url the schema's own message repeats.** The refusal of a file as it stands
+  repeats it. The refusal of an edit gives the same reason without it, since a value the edit
+  gave may be a secret pasted by mistake. Any other reason that repeats a given
+  value of four characters or more is replaced by one that does not, unless the
+  value is true, false, or a word its setting takes as one of a fixed set, such
+  as a channel.
 
 ## Payload-disclosure consent
 
