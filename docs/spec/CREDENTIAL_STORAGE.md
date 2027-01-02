@@ -553,13 +553,16 @@ write (`ls -le` to inspect, `chmod -N` to clear) is in
 Before the handshake of a recurring exchange or an online setup, Alcove
 validates that the key file can be written, because a write of the rotated
 shared secret that fails at the terms exchange can desynchronize the two
-parties' tokens and force a re-invitation. A quick exchange with `--save` is not
-checked: on a volume that cannot hold the key file, it completes, and says that
-the configuration and key were not saved. On POSIX the key file's parent directory must be both writable
-and readable by the owner: the post-write parent-directory `fsync` opens the
-parent for reading, so a write-only (mode `0o300`) parent that passes a naive
-writability check would still fail the durability flush after rotation. The
-pre-flight therefore rejects a writable-but-not-readable parent up front.
+parties' tokens and force a re-invitation.
+
+A quick exchange with `--save` is not checked: on a volume that cannot hold the
+key file, it completes, and says that the configuration and key were not saved.
+
+On POSIX the key file's parent directory must be both writable and readable by
+the owner: the post-write parent-directory `fsync` opens the parent for reading,
+so a write-only (mode `0o300`) parent that passes a naive writability check
+would still fail the durability flush after rotation. The pre-flight therefore
+rejects a writable-but-not-readable parent up front.
 
 The parent's permissions are the last of what it establishes, and not all of it.
 Every command trims surrounding whitespace from `--key-file` where it reads the
@@ -596,9 +599,9 @@ writes with. In order:
    there. The temp name's final component is longer than the key's own, so a
    name within a few bytes of the limit fits and would fail at the write.
 7. **An empty probe file is written through the save's own writer**
-   (`writeFileOwnerOnly`) and removed, not an access check made: `access()`
-   reports only the read-only attribute on Windows and can misreport under Linux
-   capabilities such as `CAP_DAC_OVERRIDE`.
+   (`writeFileOwnerOnly`) and then removed. An access check is not enough:
+   `access()` reports only the read-only attribute on Windows and can misreport
+   under Linux capabilities such as `CAP_DAC_OVERRIDE`.
    - The probe takes each step the save takes: the exclusive create of the temp
      file, its owner-only mode, the macOS access-list strip or the Windows
      `icacls` narrowing, the file's flush, the rename or link into place, and on
@@ -609,9 +612,18 @@ writes with. In order:
      run's probe is renamed into place, so a recurring exchange runs on a volume
      with no hard links.
    - A `mkdir`, `unlink`, `open`, or `rename` that fails is refused as a parent
-     that is not writable. Any other step that fails is refused as a volume that
-     cannot hold the key file safely, with the remedy to choose a key file path
-     on another volume.
+     that is not writable, except the `open` of the parent for its flush (step
+     8), refused as not readable.
+   - What the volume refused is refused as a volume that cannot hold the key
+     file safely, with the remedy to choose a key file path on another volume:
+     any other failed system call except a program start (`link`, `fsync`,
+     `fchmod`, `write`, `close` and the like), and an access-list step whose
+     `/bin/chmod` or `icacls` ran and exited with a non-zero status.
+   - Any other failure (a program that did not start or was ended by its time
+     limit or a signal, `whoami` however it failed, or an error of a kind not
+     foreseen) is refused as a parent that could not be checked, with what
+     failed and the remedy to run the command again and, if it fails again, to
+     choose a key file path in another folder.
    - The probe is named `.alcove-write-probe-<pid>-<8 hex>`, and its temp file
      has `.tmp.<pid>` after that. Both are removed whether or not the probe
      passes. A probe left by an interrupted run is swept first, its temp file
@@ -632,9 +644,12 @@ writes with. In order:
 
 Each rejection is a usage error (exit 64) that says what is wrong with the key
 path, its parent, or its volume, states the remedy to apply before running the
-exchange, and ends with the one consequence every rejection shares: otherwise
-saving the rotated key would fail after the key exchange and both parties would
-need to re-invite. That failure is what the pre-flight exists to prevent.
+exchange, and ends with its consequence: otherwise saving the rotated key would
+fail after the key exchange and both parties would need to re-invite. That
+failure is what the pre-flight exists to prevent. The volume refusal and the
+could-not-be-checked refusal end "otherwise the run could not save the key
+file" instead, since an `exchange --invitation` run saves before the key
+exchange.
 
 ## Windows write discipline and load check
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -20,6 +21,12 @@ const strip = vi.hoisted(() => ({
   failure: undefined as unknown,
 }));
 
+// Windows' `whoami` and `icacls`, answered the same way.
+const windows = vi.hoisted(() => ({
+  whoami: undefined as unknown,
+  icacls: undefined as unknown,
+}));
+
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return {
@@ -29,6 +36,14 @@ vi.mock("node:child_process", async (importOriginal) => {
       args: readonly string[],
       options?: Parameters<typeof actual.execFileSync>[2],
     ) => {
+      if (file.endsWith("whoami.exe")) {
+        if (windows.whoami !== undefined) throw windows.whoami;
+        return "host\\user\n";
+      }
+      if (file.endsWith("icacls.exe")) {
+        if (windows.icacls !== undefined) throw windows.icacls;
+        return "";
+      }
       if (file !== "/bin/chmod")
         return actual.execFileSync(file, args, options);
       strip.operands.push(args[args.length - 1]);
@@ -69,18 +84,25 @@ afterEach(() => {
   vi.restoreAllMocks();
   strip.operands.length = 0;
   strip.failure = undefined;
+  windows.whoami = undefined;
+  windows.icacls = undefined;
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** Run `body` with `process.platform` set to macOS. */
-function onDarwin(body: () => void): void {
+/** Run `body` with `process.platform` set to `platform`. */
+function onPlatform(platform: NodeJS.Platform, body: () => void): void {
   const real = Object.getOwnPropertyDescriptor(process, "platform")!;
-  Object.defineProperty(process, "platform", { ...real, value: "darwin" });
+  Object.defineProperty(process, "platform", { ...real, value: platform });
   try {
     body();
   } finally {
     Object.defineProperty(process, "platform", real);
   }
+}
+
+/** Run `body` with `process.platform` set to macOS. */
+function onDarwin(body: () => void): void {
+  onPlatform("darwin", body);
 }
 
 /** A system error as Node throws it for `syscall`. */
@@ -683,9 +705,12 @@ function expectVolumeRefusal(error: Error, reason: string): void {
   expect(error.message).toContain(
     `key file parent directory ${dir} is on a volume that cannot hold the ` +
       `key file safely: ${reason}. Choose a key file path on another volume ` +
-      "before running the exchange; otherwise saving the rotated key would fail",
+      "before running the exchange; otherwise the run could not save the key " +
+      "file.",
   );
   const shown = sanitizeErrorForDisplay(error);
+  expect(shown).not.toContain("key exchange");
+  expect(shown).not.toContain("invit");
   expect(shown).not.toContain("not writable");
   expect(shown).not.toContain("chmod");
   expect(fs.readdirSync(dir)).toEqual([]);
@@ -787,6 +812,111 @@ test.skipIf(process.platform === "win32").each([
     );
   },
 );
+
+// --- a check that could not be made ------------------------------------------
+
+/** What `execFileSync` really throws for this Node run with `args`. */
+function commandFailure(
+  file: string,
+  args: string[],
+  timeout?: number,
+): NodeJS.ErrnoException {
+  return thrownBy(() => execFileSync(file, args, { stdio: "ignore", timeout }));
+}
+
+const missingProgram = () => commandFailure(path.join(dir, "no-program"), []);
+const timedOut = () =>
+  commandFailure(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], 100);
+const exitedOne = () =>
+  commandFailure(process.execPath, ["-e", "process.exit(1)"]);
+
+/** Assert `error` says the check could not be made, not that the volume failed. */
+function expectUncheckedRefusal(error: Error, failure: unknown): void {
+  expect(error).toBeInstanceOf(UsageError);
+  expect(exitCodeForError(error)).toBe(64);
+  expect(sanitizeErrorForDisplay(error)).toBe(
+    `key file parent directory ${dir} could not be checked: ` +
+      `${(failure as Error).message}. Run the command again. If it fails ` +
+      "again, choose a key file path in another folder; otherwise the run " +
+      "could not save the key file.",
+  );
+  expect(fs.readdirSync(dir)).toEqual([]);
+}
+
+describe.skipIf(process.platform === "win32")(
+  "an access-list command that did not run to its end",
+  () => {
+    test.each([
+      ["a missing program", missingProgram, "ENOENT"],
+      ["a time limit", timedOut, "ETIMEDOUT"],
+    ])("%s is not blamed on the volume (macOS)", (_case, fail, code) => {
+      const { log } = makeLogger();
+      const failure = fail();
+      expect(failure.code).toBe(code);
+      strip.failure = failure;
+      onDarwin(() =>
+        expectUncheckedRefusal(
+          thrownBy(() => preflightKeyFilePath(path.join(dir, "key.json"), log)),
+          failure,
+        ),
+      );
+    });
+  },
+);
+
+describe.skipIf(process.platform === "win32")("on Windows", () => {
+  const preflight = () => {
+    const { log } = makeLogger();
+    return thrownBy(() =>
+      preflightKeyFilePath(path.join(dir, "key.json"), log),
+    );
+  };
+
+  // The writer keeps the first `whoami` answer, so these run before any
+  // case in which it succeeds.
+  test.each([
+    ["a missing program", missingProgram],
+    ["a non-zero exit", exitedOne],
+  ])("a whoami failure (%s) is not blamed on the volume", (_case, fail) => {
+    const failure = fail();
+    windows.whoami = failure;
+    onPlatform("win32", () => expectUncheckedRefusal(preflight(), failure));
+  });
+
+  test.each([
+    ["a missing program", missingProgram],
+    ["a time limit", timedOut],
+  ])("icacls with %s is not blamed on the volume", (_case, fail) => {
+    const failure = fail();
+    windows.icacls = failure;
+    onPlatform("win32", () => expectUncheckedRefusal(preflight(), failure));
+  });
+
+  test("a non-zero exit of icacls refuses the volume", () => {
+    windows.icacls = exitedOne();
+    onPlatform("win32", () =>
+      expectVolumeRefusal(
+        preflight(),
+        "access to a file there could not be limited to its owner",
+      ),
+    );
+  });
+
+  test("a failed save shows the access-list refusal alone", () => {
+    const keyFilePath = path.join(dir, "key.json");
+    windows.icacls = exitedOne();
+    onPlatform("win32", () => {
+      const error = thrownBy(() =>
+        saveKeyFile(keyFilePath, { sharedSecret: "A".repeat(43) }),
+      );
+      expect(sanitizeErrorForDisplay(error)).toBe(
+        `Could not restrict ACLs on ${keyFilePath}; no content was written ` +
+          "and that path is unchanged; restrict manually to owner-read-only " +
+          "via icacls or File Properties",
+      );
+    });
+  });
+});
 
 test("a refused rename is reported as a folder that is not writable", () => {
   const { log } = makeLogger();

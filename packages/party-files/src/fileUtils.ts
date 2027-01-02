@@ -533,6 +533,18 @@ const ACL_RESTRICT_DESTINATION_UNTOUCHED =
 const ACL_RESTRICT_REMEDY =
   "; restrict manually to owner-read-only via icacls or File Properties";
 
+// The failed command behind each Windows refusal above, held off `cause`,
+// which the display would print under the refusal.
+const aclRestrictCommandFailures = new WeakMap<Error, unknown>();
+
+/**
+ * The failed command behind a writer's access-list refusal, on macOS or
+ * Windows, or `undefined` where the error holds none.
+ */
+export function accessListCommandFailure(err: Error): unknown {
+  return aclRestrictCommandFailures.get(err) ?? err.cause;
+}
+
 // (M) includes the DELETE right MoveFileEx needs to rename a temp file into
 // place.
 function restrictAclToOwner(filePath: string, owner: string): void {
@@ -886,11 +898,13 @@ function createTempFile(
     );
     try {
       restrictAclToOwner(tmp, owner);
-    } catch {
+    } catch (err) {
       closeBestEffort(fd);
       removeBestEffort(tmp);
       const message = aclRestrictFailureMessage(destPath);
-      throw keepOperatorSuppliedText(new Error(message.text), message);
+      const refusal = new Error(message.text);
+      aclRestrictCommandFailures.set(refusal, err);
+      throw keepOperatorSuppliedText(refusal, message);
     }
     return fd;
   }

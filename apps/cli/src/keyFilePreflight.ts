@@ -15,6 +15,7 @@ import {
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
+  accessListCommandFailure,
   ownerOnlyTempPath,
   warnIfHardLinked,
   writeFileOwnerOnly,
@@ -29,6 +30,12 @@ import { missingDrive, noDriveSentences } from "./missingDrive";
 const FAILS_AFTER_KEY_EXCHANGE =
   "otherwise saving the rotated key would fail after the key exchange and " +
   "both parties would need to re-invite";
+
+/**
+ * The consequence of a probe failure that is not about the folder's
+ * permissions: an `exchange --invitation` run saves before the key exchange.
+ */
+const FAILS_AT_SAVE = "otherwise the run could not save the key file";
 
 /**
  * What follows the folder to mount, in the instruction to mount the folder
@@ -136,10 +143,20 @@ const FOLDER_WRITE_CALLS: ReadonlySet<string> = new Set([
   "rename",
 ]);
 
+/** Whether `failure` is a command that ran and exited with a non-zero status. */
+function exitedNonZero(failure: unknown): boolean {
+  const { status, syscall } = (failure ?? {}) as {
+    status?: unknown;
+    syscall?: unknown;
+  };
+  // A command ended by its time limit has the `syscall` of its start.
+  return typeof status === "number" && status !== 0 && syscall === undefined;
+}
+
 /**
  * The refusal for the write probe's failure: a folder that cannot be written,
- * or read for the writer's directory flush, or else a volume on which a step
- * of the save does not work.
+ * or read for the writer's directory flush; a volume that refused another step
+ * of the save; or else a check that could not be made.
  */
 function probeFailureError(
   parent: string,
@@ -159,6 +176,21 @@ function probeFailureError(
     return operatorUsageError(
       messageWithOperatorText`key file parent directory ${parentText} is not writable: ${errorText}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
+  const command =
+    err instanceof Error ? accessListCommandFailure(err) : undefined;
+  const volumeRefused =
+    syscall === undefined
+      ? exitedNonZero(command)
+      : !syscall.startsWith("spawnSync");
+  if (!volumeRefused) {
+    const failure = command ?? err;
+    const failureText = operatorSuppliedText(
+      failure instanceof Error ? failure.message : String(failure),
+    );
+    return operatorUsageError(
+      messageWithOperatorText`key file parent directory ${parentText} could not be checked: ${failureText}. Run the command again. If it fails again, choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
+    );
+  }
   // The writer's own access-list error is no system error, and its text gives
   // steps for a file that exists, which the probe's does not.
   const reason =
@@ -168,7 +200,7 @@ function probeFailureError(
         ? messageWithOperatorText`a hard link could not be made there (${code ?? "no error code"})`
         : messageWithOperatorText`${errorText}`;
   return operatorUsageError(
-    messageWithOperatorText`key file parent directory ${parentText} is on a volume that cannot hold the key file safely: ${reason}. Choose a key file path on another volume before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+    messageWithOperatorText`key file parent directory ${parentText} is on a volume that cannot hold the key file safely: ${reason}. Choose a key file path on another volume before running the exchange; ${FAILS_AT_SAVE}.`,
   );
 }
 
@@ -235,6 +267,7 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
  *   or (on POSIX) read;
  * - the parent's volume refuses another step of the save, such as the macOS
  *   access-list strip or, with `exclusive`, the hard link;
+ * - the check itself could not be made, such as a command that did not start;
  * - on Linux, the key file is a mount point of its own.
  *
  * Where the path is a symbolic link, the checks after the first two test the
