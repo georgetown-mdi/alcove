@@ -54,7 +54,7 @@ afterEach(async () => {
   await manager?.shutdown();
   await partner;
   rmSync(root, { recursive: true, force: true });
-});
+}, CLI_DEADLINE_MS);
 
 /** One party's run of a one-row file that sends its partner `note`. */
 function runOf(identity: string, note: string) {
