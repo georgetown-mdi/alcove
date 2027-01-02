@@ -26,10 +26,10 @@ import { captureStdio } from "../../loggingTestSupport";
 const PEER_TIMEOUT_SECONDS = 30;
 
 const SENDER_CSV =
-  "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id,CaseID,Full Name,Home Address,Guardian Phone,SSID,provider_name\n" +
-  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1,C-1,JOHN SMITH,1 ELM ST,555-0101,S1,DR A\n" +
-  "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2,C-2,MARY JONES,2 ELM ST,555-0102,S2,DR B\n" +
-  "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3,C-3,ROBERT BROWN,3 ELM ST,555-0103,S3,DR C\n";
+  "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id,CaseID,Full Name,Home Address,Guardian Phone,guardian_phone_number,mother_id,SSID,provider_name\n" +
+  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1,C-1,JOHN SMITH,1 ELM ST,555-0101,555-0201,m-1,S1,DR A\n" +
+  "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2,C-2,MARY JONES,2 ELM ST,555-0102,555-0202,m-2,S2,DR B\n" +
+  "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3,C-3,ROBERT BROWN,3 ELM ST,555-0103,555-0203,m-3,S3,DR C\n";
 const RECEIVER_CSV =
   "ssn,last_name,first_name,date_of_birth,CaseID\n" +
   "223456789,SMITH,JOHN,19900115,R-1\n" +
@@ -143,17 +143,22 @@ test("a quick exchange sends every column whose name is not recognized", async (
   }
 
   // dob is a second date-of-birth column, so it is not sent, and the keys read
-  // the first; the id columns, the whole name, the address, and the guardian's
-  // phone are not sent either. Each party's display names its own.
+  // the first; the id columns, the mother's included, the whole name, and the
+  // address are not sent either. Each party's display names its own.
   const shown = stdio.stderrWrites.join("");
   expect(shown).toContain(
     "\n  held back (enforced): dob, case_id, household_id, CaseID, " +
-      "Full Name, Home Address, Guardian Phone, SSID\n",
+      "Full Name, Home Address, mother_id, SSID\n",
   );
   expect(shown).toContain("\n  held back (enforced): CaseID\n");
   expect(shown.match(/held back/g)).toHaveLength(2);
 
-  const sent = ["program_code", "provider_name"];
+  const sent = [
+    "program_code",
+    "Guardian Phone",
+    "guardian_phone_number",
+    "provider_name",
+  ];
   expect(recordPayloadNames(senderOut, "payloadSent")).toEqual(sent);
   expect(recordPayloadNames(receiverOut, "payloadReceived")).toEqual(sent);
   expect(recordPayloadNames(receiverOut, "payloadSent")).toEqual([]);
@@ -166,7 +171,7 @@ test("a quick exchange sends every column whose name is not recognized", async (
     "household_id",
     "Full Name",
     "Home Address",
-    "Guardian Phone",
+    "mother_id",
     "SSID",
   ])
     expect(header).not.toContain(column);
@@ -246,6 +251,8 @@ test("a recurring exchange with no metadata block withholds the columns inferenc
     "Full Name",
     "Home Address",
     "Guardian Phone",
+    "guardian_phone_number",
+    "mother_id",
     "SSID",
     "provider_name",
   ])

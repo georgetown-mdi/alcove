@@ -1145,11 +1145,12 @@ describe("the way to send a held back column", () => {
     ).toContain("    - address_text");
   });
 
-  test("is stated beneath a relative's details and ID numbers, which label no row", () => {
+  test("is stated beneath a mother's maiden name and ID numbers, which label no row, nor does a guardian's phone, which is sent", () => {
     const header = [
       "first_name",
       "last_name",
       "Mother's Maiden Name",
+      "guardian_phone_number",
       "EMPLID",
       "provider_name",
       "case_num",
@@ -1160,6 +1161,7 @@ describe("the way to send a held back column", () => {
     );
     expect(at).toBeGreaterThan(-1);
     expect(lines.slice(at + 1, at + 3)).toEqual(REMEDY);
+    expect(lines).toContain("    - guardian_phone_number");
     expect(lines).toContain("    - provider_name");
     expect(lines.join("\n")).not.toContain("Renaming");
     expect(lines.join("\n")).toContain("none found");

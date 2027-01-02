@@ -22,11 +22,11 @@ type Rows = string[][];
 // Our dates have the day first, which a file with no day above 12 does not
 // show; the partner's have the year first.
 const COLUMNS = ["client_id", "last_name", "first_name", "dob"];
-const OURS_COLUMNS = [...COLUMNS, "birth_date", "program", "Guardian Phone"];
+const OURS_COLUMNS = [...COLUMNS, "birth_date", "program", "Home Address"];
 const OURS: Rows = [
-  ["a1", "SMITH", "JOHN", "25/01/1980", "09/09/1999", "p1", "555-0101"],
-  ["a2", "JONES", "MARY", "02/03/1975", "09/09/1999", "p2", "555-0102"],
-  ["a3", "BROWN", "ROBERT", "30/11/1990", "09/09/1999", "p3", "555-0103"],
+  ["a1", "SMITH", "JOHN", "25/01/1980", "09/09/1999", "p1", "1 ELM ST"],
+  ["a2", "JONES", "MARY", "02/03/1975", "09/09/1999", "p2", "2 ELM ST"],
+  ["a3", "BROWN", "ROBERT", "30/11/1990", "09/09/1999", "p3", "3 ELM ST"],
 ];
 const THEIRS: Rows = [
   ["b1", "Smith", "John", "1980-01-25"],
@@ -289,7 +289,7 @@ test.each([
 test("is_payload: true alone sends a column the quick exchange held back", async () => {
   writeInputs(OURS, THEIRS);
   await runBothSaving();
-  const column = "Guardian Phone";
+  const column = "Home Address";
   expect(resultOf("theirs").header).not.toContain(column);
 
   edit("ours", ({ metadata }) => {

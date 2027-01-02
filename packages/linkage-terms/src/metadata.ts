@@ -938,6 +938,9 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "former",
     "ex",
   ],
+  lineage: ["maternal", "paternal"],
+  contact: ["contact"],
+  guarantor: ["guarantor", "caregiver"],
   of: ["of"],
   emergency: ["emergency", "emerg", "emer", "emrg"],
   id_name: [
@@ -1005,6 +1008,7 @@ const PLURAL_NAME_PARTS: ReadonlySet<string> = new Set([
   "person",
   "child",
   "relative",
+  "guarantor",
 ]);
 
 // The lookup key joins words with `_`, so a no-separator spelling such as
@@ -1452,18 +1456,16 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
       "child held ordinal",
     ],
   },
-  // `emergency` alone also names a hospital's unit.
+  // What is not sent of a relative ({@link RELATIVE_SENT_ORDERS}). A maternal
+  // or paternal last name is as often one of the person's own two.
   {
     type: "relative_detail",
     orders: [
-      "person? kind? kind? relative",
-      "person? kind? kind? relative ordinal",
       "person? kind? kind? relative ordinal? relative_held ordinal?",
-      "person? kind? kind? relative ordinal? held number_ending ordinal",
       "relative_held ordinal? of? kind? kind? relative ordinal?",
-      "held number_ending ordinal? of? kind? kind? relative ordinal?",
-      "person? emergency ordinal? phone_or_email ordinal?",
-      "person? emergency ordinal? name",
+      "person? lineage family_name ordinal?",
+      "family_name lineage",
+      "person? emergency ordinal? person_phone_or_email ordinal?",
       "person? mmn",
     ],
   },
@@ -1479,6 +1481,30 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
     ],
   },
 ];
+
+/**
+ * The forms of a relative's name, phone, address, email or place of birth, which
+ * a `direct` run sends unless the name is also one of a {@link HeldBackType}.
+ * `emergency` alone also names a hospital's unit.
+ *
+ * @internal
+ */
+export const RELATIVE_SENT_ORDERS: ReadonlyArray<string> = [
+  "person? kind? kind? relative",
+  "person? kind? kind? relative ordinal",
+  "person? kind? kind? relative ordinal? relative_sent number_ending? ordinal?",
+  "relative_sent number_ending? ordinal? of? kind? kind? relative ordinal?",
+  "person? emergency ordinal? phone_or_email number_ending? ordinal?",
+  "person? emergency ordinal? name",
+];
+
+/** The form of a guarantor's or caregiver's phone, sent though its name ends as
+ * a record number's does (`guarantor_phone_number`).
+ *
+ * @internal
+ */
+export const GUARANTOR_PHONE_ORDER =
+  "person? kind? kind? guarantor ordinal? phone";
 
 /**
  * The lookup table of `types`, keyed by the {@link columnNameLookupKey} of each
@@ -1533,11 +1559,33 @@ function matchedNames(
   ];
 }
 
+/** Whether `name`, one of the {@link matchedNames}, is another of them after one
+ * of {@link PERSON_WORDS}. */
+function hasPersonWord(name: string): boolean {
+  return PERSON_WORDS.some(
+    (word) =>
+      name.startsWith(word) &&
+      tableTypeMeta(name.slice(word.length).replace(/^_/, "")) !== undefined,
+  );
+}
+
+const isPhoneOrEmail = (type: SemanticType): boolean =>
+  type === "phone_number" || type === "email_address";
+
+/** The matched types that number or date a person, held back of a relative. */
+const RELATIVE_HELD_TYPES: ReadonlySet<SemanticType> = new Set<SemanticType>([
+  "ssn",
+  "ssn4",
+  "date_of_birth",
+  "common_id",
+]);
+
 /**
  * The words each part of a held back name can be, in the form of a lookup key.
- * `matched` is every name {@link ALIAS_TYPE_META_MAP} gives a matched type,
- * `identifying` those but a state's or county's, and `phone_or_email` those of
- * the two types.
+ * `matched` is every name {@link ALIAS_TYPE_META_MAP} gives a matched type, and
+ * `identifying` those but a state's or county's. The parts after it have no
+ * name with a word for the person but in `person_phone_or_email`, and
+ * `relative_matched` leaves out the {@link RELATIVE_HELD_TYPES}.
  *
  * @internal
  */
@@ -1548,9 +1596,23 @@ export const HELD_BACK_NAME_PARTS: Readonly<
   relative_place: [...HELD_BACK_NAME_WORDS.place, ...HELD_BACK_NAME_WORDS.work],
   matched: matchedNames(() => true),
   identifying: matchedNames((type) => type !== "state" && type !== "county"),
-  phone_or_email: matchedNames(
-    (type) => type === "phone_number" || type === "email_address",
+  relative_matched: matchedNames(
+    (type) =>
+      !RELATIVE_HELD_TYPES.has(type) && type !== "state" && type !== "county",
+  ).filter((name) => !hasPersonWord(name)),
+  family_name: [
+    ...new Set([
+      ...HELD_BACK_NAME_WORDS.last,
+      ...matchedNames((type) => type === "last_name"),
+    ]),
+  ].filter((name) => !hasPersonWord(name)),
+  phone: matchedNames((type) => type === "phone_number").filter(
+    (name) => !hasPersonWord(name),
   ),
+  phone_or_email: matchedNames(isPhoneOrEmail).filter(
+    (name) => !hasPersonWord(name),
+  ),
+  person_phone_or_email: matchedNames(isPhoneOrEmail).filter(hasPersonWord),
 };
 
 /**
@@ -1618,7 +1680,34 @@ const HELD_ORDERS: ReadonlyArray<string> = [
   "named_id",
 ];
 
-const RELATIVE_WORK_ORDERS: ReadonlyArray<string> = [
+const RELATIVE_SENT_TYPES: ReadonlySet<HeldBackType> = new Set<HeldBackType>([
+  "full_name",
+  "middle_name",
+  "other_name",
+  "address_line",
+  "mailing_city",
+  "mailing_zip",
+  "physical_city",
+  "physical_zip",
+  "birth_city",
+  "person_detail",
+]);
+
+/**
+ * The forms of the `relative_sent` part: those of the `held` part that are a
+ * name, a phone, an address, an email or a place of birth, with no word for the
+ * person but `contact`, since `Guardian Client Name` can be the client's.
+ */
+const RELATIVE_SENT_PART_ORDERS: ReadonlyArray<string> = [
+  ...HELD_BACK_NAME_ROWS.filter(({ type }) => RELATIVE_SENT_TYPES.has(type))
+    .flatMap(({ orders }) => orders)
+    .filter((order) => !/\b(?:held|birth_date)\b/.test(order))
+    .map((order) =>
+      order
+        .replace(/^person\b\??/, "contact?")
+        .replace(/\bplace\b/, "relative_place")
+        .replace("matched", "relative_matched"),
+    ),
   "work address? city",
   "work address? zip",
 ];
@@ -1637,6 +1726,20 @@ function isHeldPart(words: string): boolean {
   );
 }
 
+const NUMBER_ENDING_PATTERN = new RegExp(`_?${anyOf(NUMBER_ENDINGS)}_?$`);
+
+/** Whether `words` are the `relative_sent` part. */
+function isRelativeSentPart(words: string): boolean {
+  return RELATIVE_SENT_PART_ORDERS.some((order) => isOfOrder(words, order));
+}
+
+/** Whether `words` are the `relative_held` part: the `held` part, with a
+ * {@link NUMBER_ENDINGS} word after it or not, where it is not sent. */
+function isRelativeHeldPart(words: string): boolean {
+  const readings = [words, words.replace(NUMBER_ENDING_PATTERN, "")];
+  return readings.some(isHeldPart) && !readings.some(isRelativeSentPart);
+}
+
 const PHONE_OR_EMAIL_PATTERN = new RegExp(
   `^${PART_PATTERNS.phone_or_email}_?$`,
 );
@@ -1645,9 +1748,8 @@ const PHONE_OR_EMAIL_PATTERN = new RegExp(
  * whole form takes the engine about 0.1 s to compile. */
 const COMPOSED_PARTS: Readonly<Record<string, (words: string) => boolean>> = {
   held: isHeldPart,
-  relative_held: (words) =>
-    isHeldPart(words) ||
-    RELATIVE_WORK_ORDERS.some((order) => isOfOrder(words, order)),
+  relative_held: isRelativeHeldPart,
+  relative_sent: isRelativeSentPart,
   phone_or_email: (words) => PHONE_OR_EMAIL_PATTERN.test(words),
 };
 
@@ -1722,28 +1824,59 @@ const HELD_BACK_NAME_ENDING_PATTERN = new RegExp(
   `(?:_${anyOf(HELD_BACK_NAME_ENDINGS)}|` + `${anyOf(RUN_TOGETHER_ENDINGS)})$`,
 );
 
-const NUMBER_ENDING_PATTERN = new RegExp(`_?${anyOf(NUMBER_ENDINGS)}$`);
-
 const RELATIVE_FIRST_PATTERN = new RegExp(
   `^${orderPatterns("person? kind? kind? relative ordinal?").join("")}(?<=_)`,
 );
 
-/** The held back type of the whole of `words`, or of its ending. */
+/** The forms of a relative's state or county, or its number, which is sent. */
+const RELATIVE_AREA_ORDERS: ReadonlyArray<string> = [
+  "person? kind? kind? relative ordinal? person? state_or_county number_ending?",
+  "state_or_county kind? kind? relative ordinal?",
+];
+
+function isRelativeArea(words: string): boolean {
+  return RELATIVE_AREA_ORDERS.some((order) => isOfOrder(words, order));
+}
+
+/** A word for the person and one for someone else with a `/`, `&` or `,` between
+ * them (`Patient/Guardian`). */
+const PERSON_OR_RELATIVE_PATTERN = new RegExp(
+  `(?<![\\p{L}\\p{N}])${PART_PATTERNS.person}(?:[^\\p{L}\\p{N}]?s)?` +
+    `[^\\p{L}\\p{N}]*[/&,][^\\p{L}\\p{N}]*(?:${PART_PATTERNS.kind}_?){0,2}` +
+    `(?:${PART_PATTERNS.relative}|${PART_PATTERNS.emergency}|${PART_PATTERNS.guarantor})` +
+    `(?:[^\\p{L}\\p{N}]?s)?(?![\\p{L}\\p{N}])`,
+  "u",
+);
+
+/** Whether the whole of `words` is a name of {@link RELATIVE_SENT_ORDERS}. */
+function isRelativeSentName(words: string): boolean {
+  return RELATIVE_SENT_ORDERS.some((order) => isOfOrder(words, order));
+}
+
+/** The held back type of the whole of `words`, or of its ending where the whole
+ * is no name sent of a relative: `motheraddressnumber` ends in `ssnumber`. */
 function heldBackTypeOfWords(words: string): HeldBackType | undefined {
-  return (
-    HELD_BACK_NAME_ROWS.find(({ orders }) =>
-      orders.some((order) => isOfOrder(words, order)),
-    )?.type ??
-    (HELD_BACK_NAME_ENDING_PATTERN.test(words) ? "person_detail" : undefined)
-  );
+  const type = HELD_BACK_NAME_ROWS.find(({ orders }) =>
+    orders.some((order) => isOfOrder(words, order)),
+  )?.type;
+  if (type !== undefined) return type;
+  return HELD_BACK_NAME_ENDING_PATTERN.test(words) && !isRelativeSentName(words)
+    ? "person_detail"
+    : undefined;
 }
 
 /** The held back type of `words`, a name ending in a {@link NUMBER_ENDINGS}
  * word, by what stands before that word: a held back name, an identifier name,
- * or a matched one but a state's or county's. */
+ * a relative (`Dependent Number`), or a matched name but a state's or county's. */
 function heldBackTypeOfNumbered(words: string): HeldBackType | undefined {
   const numbered = words.replace(NUMBER_ENDING_PATTERN, "");
-  if (numbered === words || isStateOrCounty(numbered)) return undefined;
+  if (
+    numbered === words ||
+    isStateOrCounty(numbered) ||
+    isRelativeSentName(words)
+  )
+    return undefined;
+  if (isRelativeSentName(numbered)) return "relative_detail";
   const type = heldBackTypeOfWords(numbered);
   if (type === "relative_detail") return type;
   return type !== undefined ||
@@ -1757,18 +1890,28 @@ function heldBackTypeOfNumbered(words: string): HeldBackType | undefined {
  * The held back type a lookup key is a name of, or `undefined`. Punctuation
  * inside the name parts its words as a space does (`Name (Last, First)`), a
  * part in brackets is also read as standing first (`Phone (Mother) Home`), and
- * one at the end as left out (`DOB (mm/dd/yyyy)`). The lookup key has no
- * closing bracket at its end.
+ * one at the end as left out (`DOB (mm/dd/yyyy)`), unless the name is a
+ * relative's with it (`Phone (Mother)`). One that can be the person's or a
+ * relative's ({@link PERSON_OR_RELATIVE_PATTERN}) is held back. The lookup key
+ * has no closing bracket at its end.
  *
  * @internal
  */
 export function heldBackType(lookupName: string): HeldBackType | undefined {
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
-  const readings = [
-    lookupName,
-    lookupName.replace(/^(.*)[([{]([^()[\]{}]*)[)\]}](.*)$/u, "$2_$1_$3"),
-    lookupName.replace(/[^\p{L}\p{N}]*[([{][^()[\]{}]*$/u, ""),
-  ].map(punctuationAsUnderscore);
+  const withBracket = bracketReadings(lookupName);
+  const isRelativeSent = withBracket.some(isRelativeSentName);
+  if (isRelativeSent && PERSON_OR_RELATIVE_PATTERN.test(lookupName))
+    return "relative_detail";
+  const readings =
+    isRelativeSent || withBracket.some(isRelativeArea)
+      ? withBracket
+      : [
+          ...withBracket,
+          punctuationAsUnderscore(
+            lookupName.replace(/[^\p{L}\p{N}]*[([{][^()[\]{}]*$/u, ""),
+          ),
+        ];
   for (const typeOf of [heldBackTypeOfWords, heldBackTypeOfNumbered])
     for (const words of new Set(readings)) {
       const type = typeOf(words);
@@ -1777,36 +1920,42 @@ export function heldBackType(lookupName: string): HeldBackType | undefined {
   return undefined;
 }
 
-/**
- * Whether a column is about a relative, which labels no row in a `direct` run:
- * its name, or what is left of it after a `#` before it, is a
- * `relative_detail`, or is an identifier name as a whole that has the word for
- * a relative first, set apart by a separator or in camel case
- * (`mother_visit_number`, `MotherVisitNo`).
- */
-function isRelativeColumn(name: string): boolean {
-  const lookupName = columnNameLookupKey(name);
-  if (
-    heldBackType(lookupName) === "relative_detail" ||
-    (isUnlistedIdentifierColumn(name, lookupName) &&
-      camelCaseReadings(name).some((words) =>
-        RELATIVE_FIRST_PATTERN.test(words),
-      ))
-  )
-    return true;
-  const bareName = nameAfterNumberSign(name);
-  return bareName !== undefined && isRelativeColumn(bareName);
+/** `lookupName` as it is and with a part in brackets first, each in the form
+ * {@link heldBackType} compares names in. */
+function bracketReadings(lookupName: string): Array<string> {
+  return [
+    lookupName,
+    lookupName.replace(/^(.*)[([{]([^()[\]{}]*)[)\]}](.*)$/u, "$2_$1_$3"),
+  ].map(punctuationAsUnderscore);
 }
 
-/** Whether a {@link isRelativeColumn} is the number of a relative's state or
- * county (`Mother County Number`), sent as the state or county is. */
-function isRelativeStateOrCountyNumber(name: string): boolean {
-  return camelCaseReadings(nameAfterNumberSign(name) ?? name).some((words) =>
-    isOfOrder(
-      words,
-      "person? kind? kind? relative ordinal? person? state_or_county number_ending",
-    ),
-  );
+/**
+ * Whether a `direct` run sends a column about a relative, or `undefined` where
+ * the column is not about one. Either way it labels no row. It is about a
+ * relative where its name, or what is left of it after a `#` before it, is a
+ * `relative_detail` or one of {@link RELATIVE_SENT_ORDERS}, or is an identifier
+ * name as a whole that has the word for a relative first, set apart by a
+ * separator or in camel case (`mother_visit_number`, `MotherVisitNo`). The last
+ * is sent only as the number of a relative's state or county
+ * (`Mother County Number`).
+ */
+function isRelativeColumnSent(name: string): boolean | undefined {
+  const lookupName = columnNameLookupKey(name);
+  const type = heldBackType(lookupName);
+  if (type === "relative_detail") return false;
+  if (
+    type === undefined &&
+    bracketReadings(lookupName).some(isRelativeSentName)
+  )
+    return true;
+  const words = camelCaseReadings(name);
+  if (
+    isUnlistedIdentifierColumn(name, lookupName) &&
+    words.some((reading) => RELATIVE_FIRST_PATTERN.test(reading))
+  )
+    return words.some(isRelativeArea);
+  const bareName = nameAfterNumberSign(name);
+  return bareName === undefined ? undefined : isRelativeColumnSent(bareName);
 }
 
 /** The words of `name`, as written and with its camel case parted. */
@@ -1908,9 +2057,8 @@ function assertColumnNamesNonEmpty(
  * one behind a `#` or another identifier's behind a `#`
  * ({@link typeMetaBehindNumberSign}). Under `direct`, a name
  * {@link isUnlistedIdentifierColumn} accepts that is about a relative is held
- * back too ({@link isRelativeColumn}), except the number of a relative's state
- * or county (`Mother County Number`), which is typed `other` and sent
- * ({@link isRelativeStateOrCountyNumber}).
+ * back too, or typed `other` and sent ({@link isRelativeColumnSent}), as is a
+ * guarantor's or caregiver's phone ({@link GUARANTOR_PHONE_ORDER}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -2087,11 +2235,19 @@ function recognizedOrHeldBack(name: string): TypeMetaMapped | undefined {
 }
 
 /** {@link recognizedOrHeldBack} under `direct`, where a relative's ID is held
- * back and a `#` before a name can be left out, as it is in `#idno`, a record
- * number, before `number_id` is read as a name held back. */
+ * back, a relative's or guarantor's phone number is sent, and a `#` before a
+ * name can be left out, as it is in `#idno`, a record number, before `number_id`
+ * is read as a name held back. */
 function directTypeMeta(name: string): TypeMetaMapped | undefined {
-  if (isRelativeColumn(name))
-    return isRelativeStateOrCountyNumber(name) ? undefined : HELD_BACK;
+  const isRelativeSent = isRelativeColumnSent(name);
+  if (isRelativeSent !== undefined)
+    return isRelativeSent ? undefined : HELD_BACK;
+  const bareLookupName = columnNameLookupKey(nameAfterNumberSign(name) ?? name);
+  if (
+    isOfOrder(punctuationAsUnderscore(bareLookupName), GUARANTOR_PHONE_ORDER) &&
+    !PERSON_OR_RELATIVE_PATTERN.test(bareLookupName)
+  )
+    return undefined;
   const typeMeta = recognizedOrHeldBack(name);
   return typeMeta === undefined || typeMeta === HELD_BACK
     ? (typeMetaBehindNumberSign(name) ?? typeMeta)

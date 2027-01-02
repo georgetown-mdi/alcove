@@ -6,10 +6,12 @@ import { parse as parseYaml } from "yaml";
 
 import {
   ALIAS_TYPE_META_MAP,
+  GUARANTOR_PHONE_ORDER,
   HELD_BACK_NAME_PARTS,
   HELD_BACK_NAME_ROWS,
   heldBackType,
   NAMED_IDENTIFIER_LOOKUP_KEYS,
+  RELATIVE_SENT_ORDERS,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   SHORT_ALIAS_LOOKUP_KEYS,
 } from "@alcove/linkage-terms/metadata";
@@ -107,6 +109,7 @@ function parseDocument() {
   const shortNameRows: string[][] = [];
   const heldBackPartRows: string[][] = [];
   const heldBackFormRows: string[][] = [];
+  const sentFormRows: string[][] = [];
   const parameterRows: string[][] = [];
   const affixRows: string[][] = [];
   const stateCodeRows: string[][] = [];
@@ -204,6 +207,8 @@ function parseDocument() {
       heldBackPartRows.push(...tableRows(i));
     if (/^\| Held back type \| Forms \|/.test(line))
       heldBackFormRows.push(...tableRows(i));
+    if (/^\| Sent name \| Forms \|/.test(line))
+      sentFormRows.push(...tableRows(i));
     if (/^\| Parameter \| Value \|/.test(line))
       parameterRows.push(...tableRows(i));
     if (/^\| List \| Words \|/.test(line)) affixRows.push(...tableRows(i));
@@ -223,6 +228,7 @@ function parseDocument() {
     shortNameRows,
     heldBackPartRows,
     heldBackFormRows,
+    sentFormRows,
     parameterRows,
     affixRows,
     affixExamples,
@@ -241,6 +247,7 @@ const {
   shortNameRows,
   heldBackPartRows,
   heldBackFormRows,
+  sentFormRows,
   parameterRows,
   affixRows,
   affixExamples,
@@ -473,28 +480,48 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
 
   test("list the parts of a held back name and the forms of each type", () => {
     // The document states these parts as the tables above it.
-    const { matched, identifying, phone_or_email, ...parts } =
-      HELD_BACK_NAME_PARTS;
-    for (const names of [matched, identifying, phone_or_email])
+    const {
+      matched,
+      identifying,
+      relative_matched,
+      family_name,
+      phone,
+      phone_or_email,
+      person_phone_or_email,
+      ...parts
+    } = HELD_BACK_NAME_PARTS;
+    for (const names of [
+      matched,
+      identifying,
+      relative_matched,
+      family_name,
+      phone,
+      phone_or_email,
+      person_phone_or_email,
+    ])
       expect(names.length).toBeGreaterThan(0);
-    expect(heldBackPartRows.slice(-6)).toEqual([
-      ["`matched`", "each name the tables above list for a matched type"],
-      [
-        "`identifying`",
-        "each name the tables above list for a matched type but `state` and `county`",
-      ],
-      [
-        "`phone_or_email`",
-        "each name the tables above list for `phone_number` or `email_address`",
-      ],
-      ["`ordinal`", expect.any(String)],
-      ["`held`", expect.any(String)],
-      ["`relative_held`", expect.any(String)],
+    const described = heldBackPartRows.slice(-11);
+    expect(described.map(([part]) => unwrapCodeSpan(part))).toEqual([
+      "matched",
+      "identifying",
+      "relative_matched",
+      "family_name",
+      "phone",
+      "phone_or_email",
+      "person_phone_or_email",
+      "ordinal",
+      "held",
+      "relative_sent",
+      "relative_held",
+    ]);
+    expect(described.slice(0, 2).map(([, words]) => words)).toEqual([
+      "each name the tables above list for a matched type",
+      "each name the tables above list for a matched type but `state` and `county`",
     ]);
     expect(
       Object.fromEntries(
         heldBackPartRows
-          .slice(0, -6)
+          .slice(0, -11)
           .map(([part, words]) => [unwrapCodeSpan(part), namesIn(words)]),
       ),
     ).toEqual(parts);
@@ -504,6 +531,15 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
         orders: namesIn(forms),
       })),
     ).toEqual(HELD_BACK_NAME_ROWS);
+    expect(
+      sentFormRows.map(([name, forms]) => [
+        unwrapCodeSpan(name),
+        namesIn(forms),
+      ]),
+    ).toEqual([
+      ["relative", RELATIVE_SENT_ORDERS],
+      ["guarantor", [GUARANTOR_PHONE_ORDER]],
+    ]);
   });
 
   test("list the short names the code passes over beside a fuller one", () => {

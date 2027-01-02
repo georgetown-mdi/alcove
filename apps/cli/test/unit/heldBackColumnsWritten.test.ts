@@ -10,6 +10,7 @@ import {
   HELD_BACK_NAME_PARTS,
   HELD_BACK_NAME_ROWS,
   inferMetadataForEveryColumn,
+  RELATIVE_SENT_ORDERS,
 } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
@@ -25,26 +26,32 @@ import { saveConfig } from "../../src/config";
 
 // An older version refuses a configuration naming a type it does not know, so
 // no command writes a held back type. The headers are the whole table, with one
-// name of each held back form, so a type added to it is covered.
+// name of each held back form and of each form sent of a relative, so a type
+// added to it is covered.
 const WORDS: typeof HELD_BACK_NAME_PARTS = {
   ...HELD_BACK_NAME_PARTS,
   ordinal: ["12"],
   held: ["former_last_name"],
-  relative_held: ["work_city"],
+  relative_held: ["former_last_name"],
+  relative_sent: ["work_city"],
 };
+function nameOf(order: string): string {
+  return order
+    .split(" ")
+    .map((token) => WORDS[token.replace("?", "")].at(-1))
+    .join("_");
+}
+
 const HELD_BACK_NAMES = HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
-  orders.map((order) =>
-    order
-      .split(" ")
-      .map((token) => WORDS[token.replace("?", "")].at(-1))
-      .join("_"),
-  ),
+  orders.map(nameOf),
 );
+const RELATIVE_SENT_NAMES = RELATIVE_SENT_ORDERS.map(nameOf);
+const UNDECLARED_NAMES = [...HELD_BACK_NAMES, ...RELATIVE_SENT_NAMES];
 const HEADER = [
   "first_name",
   "last_name",
   "dob",
-  ...[...new Set([...Object.keys(ALIAS_TYPE_META_MAP), ...HELD_BACK_NAMES])]
+  ...[...new Set([...Object.keys(ALIAS_TYPE_META_MAP), ...UNDECLARED_NAMES])]
     .filter((name) => !["first_name", "last_name", "dob"].includes(name))
     .flatMap((name) => [name, `#${name}`]),
 ];
@@ -90,7 +97,7 @@ test("alcove init writes no held back type, and lists such a column as not decla
     data.metadata,
   );
   expect(data.undeclaredColumns).toEqual(
-    expect.arrayContaining(HELD_BACK_NAMES),
+    expect.arrayContaining(UNDECLARED_NAMES),
   );
 });
 
@@ -108,7 +115,7 @@ test.each([
   const declared = new Map(
     dataSpec.metadata.map(({ name, ...entry }) => [name, entry]),
   );
-  for (const name of HELD_BACK_NAMES)
+  for (const name of UNDECLARED_NAMES)
     expect(declared.get(name), name).toEqual({
       type: "other",
       role: "payload",
@@ -116,7 +123,7 @@ test.each([
     });
 });
 
-test("a saved quick exchange writes a held back column so that is_payload alone sends it", () => {
+test("a saved quick exchange writes a held back column so that is_payload alone sends it, and a relative's detail as sent", () => {
   const configFile = path.join(dir, "alcove.yaml");
   const terms = getDefaultLinkageTerms(
     "Agency A",
@@ -145,10 +152,10 @@ test("a saved quick exchange writes a held back column so that is_payload alone 
       entry,
     ]),
   );
-  for (const name of HELD_BACK_NAMES)
+  for (const name of UNDECLARED_NAMES)
     expect(saved.get(name), name).toEqual({
       type: "other",
       role: "payload",
-      isPayload: false,
+      isPayload: RELATIVE_SENT_NAMES.includes(name),
     });
 });

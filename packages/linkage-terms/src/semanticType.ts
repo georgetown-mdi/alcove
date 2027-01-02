@@ -21,9 +21,9 @@ export const SEMANTIC_TYPES = [
 export type SemanticType = (typeof SEMANTIC_TYPES)[number];
 
 /**
- * The types of column a quick exchange recognizes only to hold back: names,
- * places, ID numbers and a relative's details, which identify a person and
- * which Alcove does not match on. None is a
+ * The types of column a quick exchange recognizes only to hold back: the
+ * person's names and places, and ID numbers, with a relative's ID number, birth
+ * date or former name. Alcove does not match on them. None is a
  * {@link SemanticType}, so no linkage field or `metadata` block can name one,
  * and inference gives such a column `type: other`. A type added here needs a
  * row in the table of column names (`metadata.ts`).
