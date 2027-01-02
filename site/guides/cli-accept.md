@@ -13,7 +13,7 @@ Read your partner's terms, accept them, connect, and run the first exchange toge
 
 Ask your partner for:
 
-- **The invitation, as a file.** `alcove accept` takes one made by `alcove invite`, by the console, or a web app link of the form `https://.../accept#...`.
+- **The invitation, as a file**. `alcove accept` takes one made by `alcove invite`, by the console, or a web app link of the form `https://.../accept#...`.
 - **When you both run** the first exchange.
 - **On SFTP:** the server's host name and port, your account on it, the exchange directory, and the server's fingerprint, which starts `SHA256:`.
 
