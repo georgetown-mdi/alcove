@@ -124,6 +124,7 @@ describe.skipIf(process.platform === "win32")(
         log: silentLog,
         eventStream: undefined,
         onRecordSettled: () => {},
+        onResultDelivered: () => {},
         onOutputComplete: undefined,
         onRemoteFollowUp: undefined,
       });

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -159,9 +160,7 @@ const WITH_RECEIPT = [
 ];
 
 async function endOf(run: RunningCli, code: RegExp): Promise<FinishedCli> {
-  const deadline = new Promise<undefined>((resolve) =>
-    setTimeout(resolve, STOPPED_WITHIN_MS).unref(),
-  );
+  const deadline = delay(STOPPED_WITHIN_MS, undefined, { ref: false });
   const ended = await Promise.race([run.finished, deadline]);
   if (ended === undefined)
     throw new Error(`the run did not stop:\n${run.stderrSoFar()}`);

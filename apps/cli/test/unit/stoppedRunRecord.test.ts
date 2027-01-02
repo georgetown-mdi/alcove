@@ -337,7 +337,7 @@ test.each([false, true])(
     exitSpy.mockImplementation(end("exit") as never);
     // With a busy worker the process image is replaced or the process killed.
     const replace = vi
-      .spyOn(process as { execve: () => void }, "execve")
+      .spyOn(process as unknown as { execve: () => void }, "execve")
       .mockImplementation(end("replaced"));
     const kill = vi
       .spyOn(process, "kill")
