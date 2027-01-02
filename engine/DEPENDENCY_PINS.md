@@ -21,12 +21,6 @@ already exists holds the sources it has patched, and `cmake --build` there
 stops when it tries to apply a changed patch to them. Restoring the patch does
 not mend that folder.
 
-`psi_engine_build.yaml` also holds pins for commits that have
-`engine/MODULE.bazel`, which it builds with Bazel: `psi_engine_rebuild.yaml`
-rebuilds the vendored `2.0.6-alcove.8` that way. They are the `bazelisk-version`
-(`1.28.1`), `node.lib` and the Swift installer. A build of this tree uses none of
-them, and none of them moves: that rebuild must give the vendored bytes.
-
 A route says how an upgrade is offered, not how it is reviewed. The weekly
 scheduled runs of `PSI Engine` and `PSI Engine Release` show when a floating
 input has broken a build, not when a pin has fallen behind.
@@ -42,7 +36,7 @@ input has broken a build, not when a pin has fallen behind.
 | `node-api-headers`, `node-addon-api` | `tools/addon.cmake` | An npm tarball's URL and sha256: `1.9.0`, `8.9.0` | manual | Compare with the npm registry; move the URL and `URL_HASH` together, checking the download against the `integrity` the registry shows for that version. The Windows addon's import library is made from `node-api-headers`' `def/node_api.def`. |
 | Emscripten | `tools/fetch-toolchain.sh`, `EMSCRIPTEN` and three sha256 values | The version `4.0.10`, as its release hash and the sha256 of each platform's archive | manual | Compare with the latest tag of `emscripten-core/emsdk`. Resolve the new tag with `git ls-remote https://github.com/emscripten-core/emsdk.git refs/tags/<version>`; the hash and the sha256 values are that version's entry in `bazel/revisions.bzl` at that commit, and the comment beside them names both. `scripts/emsdk-pin.test.mjs`, at the repository root, holds the Linux ones to the development container's. |
 | Node runtime in workflows | `actions/setup-node` `node-version` in `psi_engine_build.yaml`, `psi_engine.yaml` and `psi_engine_rebuild.yaml`; the container images of the `validate-linux` job in `psi_engine_build.yaml` | The major `26`; the tags `node:26-bookworm-slim` and `node:26-alpine` | manual | Float within the major on purpose: they run the build tools and the load tests, and the shipped addon's ABI is fixed by the N-API level, not by them. Move the major by hand. |
-| Actions | Every remote `uses:` in `psi_engine.yaml`, `psi_engine_build.yaml`, `psi_engine_release.yaml` and `psi_engine_rebuild.yaml`: `actions/checkout`, `actions/setup-node`, `bazel-contrib/setup-bazel`, `actions/upload-artifact`, `actions/download-artifact`, `docker/login-action` and `actions/attest-build-provenance` | A commit with the release tag in a trailing comment | automatic | The `github-actions` block, weekly, with a cooldown. Minor and patch bumps arrive grouped in one pull request; a major bump arrives alone. |
+| Actions | Every remote `uses:` in `psi_engine.yaml`, `psi_engine_build.yaml`, `psi_engine_release.yaml` and `psi_engine_rebuild.yaml`: `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`, `actions/download-artifact`, `docker/login-action` and `actions/attest-build-provenance` | A commit with the release tag in a trailing comment | automatic | The `github-actions` block, weekly, with a cooldown. Minor and patch bumps arrive grouped in one pull request; a major bump arrives alone. |
 
 ## Taking a hash
 
@@ -81,6 +75,15 @@ steps, in one pull request:
    ```
 
    `psi_engine.yaml` runs these on the upgrade's pull request.
+5. `CMakeLists.txt` sets `__EDK2_BORINGSSL__` for `crypto/mem.cc` alone, to
+   leave out the three allocator functions that file names weakly. The define is
+   BoringSSL's own switch, with a second use in `crypto/internal.h`, and a
+   release may come to cover more with it. Look at what it turns on or off in
+   the new source. From `engine/`, after step 4's configure:
+
+   ```sh
+   grep -rn __EDK2_BORINGSSL__ build-native/_deps/boringssl-src
+   ```
 
 A stopped upgrade keeps the pin where it is, and the stop goes to the
 maintainer.

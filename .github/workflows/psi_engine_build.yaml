@@ -32,10 +32,6 @@ name: PSI Engine Build
 # by git rather than by a checkout `ref`, so a pull request's checkout names
 # no ref (scripts/check-checkout-ref-override.mjs). No job restores a cache, so
 # a build reads nothing another run wrote.
-#
-# The build is CMake's. A step whose `if` tests for engine/MODULE.bazel runs only
-# for a commit that has that file: psi_engine_rebuild.yaml rebuilds the vendored
-# tarball's commit, and version 2.0.6-alcove.8 was built with Bazel.
 
 on:
   workflow_call:
@@ -83,28 +79,23 @@ jobs:
       matrix:
         include:
           # All four Linux legs cross-compile on one x64 runner. `zig_target` is
-          # tools/zig.cmake's ZIG_TARGET; `zig` is the same target as the Bazel
-          # build of an older commit names it.
+          # tools/zig.cmake's ZIG_TARGET.
           - os: ubuntu-26.04
             target: linux-x64
             libc: glibc
             zig_target: x86_64-linux-gnu.2.28
-            zig: linux_amd64_gnu.2.28
           - os: ubuntu-26.04
             target: linux-x64
             libc: musl
             zig_target: x86_64-linux-musl
-            zig: linux_amd64_musl
           - os: ubuntu-26.04
             target: linux-arm64
             libc: glibc
             zig_target: aarch64-linux-gnu.2.28
-            zig: linux_arm64_gnu.2.28
           - os: ubuntu-26.04
             target: linux-arm64
             libc: musl
             zig_target: aarch64-linux-musl
-            zig: linux_arm64_musl
           # Each macOS leg builds natively; the floor check holds the addon to
           # `arch` and `macos_min`.
           - os: macos-15
@@ -149,122 +140,7 @@ jobs:
         with:
           node-version: "26"
 
-      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-        if: hashFiles('engine/MODULE.bazel') != ''
-        with:
-          bazelisk-version: "1.28.1"
-          bazelisk-cache: false
-          repository-cache: false
-          disk-cache: false
-          module-root: engine
-
-      - name: Fetch the Node import library (Windows)
-        # The only file of the Node release the addon link uses. The pin does
-        # not move: the rebuild must give the vendored bytes.
-        if: runner.os == 'Windows' && hashFiles('engine/MODULE.bazel') != ''
-        env:
-          NODE_LIB_VERSION: 22.23.3
-          NODE_LIB_SHA256: c243185f2347870cadb637c909bf123fc703dc65dbfa769b17ec45a4b661d782
-        run: |
-          node_lib="$RUNNER_TEMP/node.lib"
-          curl -fsSL --retry 3 -o "$node_lib" \
-            "https://nodejs.org/download/release/v${NODE_LIB_VERSION}/win-x64/node.lib"
-          actual=$(sha256sum < "$node_lib" | cut -d' ' -f1)
-          if [ "$actual" != "$NODE_LIB_SHA256" ]; then
-            echo "::error::node.lib v${NODE_LIB_VERSION} sha256 $actual does not match the pinned $NODE_LIB_SHA256"
-            exit 1
-          fi
-          echo "NODE_LIB=$node_lib" >> "$GITHUB_ENV"
-
-      - name: Set up Swift (Windows)
-        # The addon compiles no Swift: Bazel's toolchain search needs an install.
-        # The installer runs elevated, so it is checked against a pinned sha256
-        # first. The pin does not move: the rebuild must give the vendored bytes.
-        if: runner.os == 'Windows' && hashFiles('engine/MODULE.bazel') != ''
-        shell: pwsh
-        env:
-          SWIFT_VERSION: swift-6.3.3-release
-          SWIFT_BUILD: 6.3.3-RELEASE
-          SWIFT_INSTALLER_SHA256: 235626548f249cd516d3d4d90eee980dccad46f3822dac1f8e3119b0fede94b7
-        run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'swift-installer.exe'
-          $url = "https://download.swift.org/$env:SWIFT_VERSION/windows10/swift-$env:SWIFT_BUILD/swift-$env:SWIFT_BUILD-windows10.exe"
-          & curl.exe --fail --silent --show-error --location --retry 3 --output $installer $url
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::Swift installer download failed: $url"
-            exit 1
-          }
-          $actual = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash.ToLowerInvariant()
-          if ($actual -ne $env:SWIFT_INSTALLER_SHA256) {
-            Write-Host "::error::Swift installer $env:SWIFT_BUILD sha256 $actual does not match the pinned $env:SWIFT_INSTALLER_SHA256"
-            exit 1
-          }
-
-          $log = Join-Path $env:RUNNER_TEMP 'swift-install.log'
-          $process = Start-Process -FilePath $installer -ArgumentList '/quiet', '/log', $log -Wait -PassThru -Verb RunAs
-          if ($process.ExitCode -notin 0, 3010) {
-            Write-Host "::error::Swift installer exited with code $($process.ExitCode); see $log"
-            exit 1
-          }
-
-          # The installer sets Path, SDKROOT and the rest at machine and user
-          # level, which later steps do not read; carry each changed variable
-          # into them, its Path entries after the current ones.
-          $path = @($env:Path -split ';')
-          foreach ($level in 'Machine', 'User') {
-            $vars = [Environment]::GetEnvironmentVariables($level)
-            foreach ($name in $vars.Keys) {
-              $value = $vars[$name]
-              if ($name -eq 'Path') {
-                $path += $value -split ';'
-              } elseif ([Environment]::GetEnvironmentVariable($name) -ne $value) {
-                "$name=$value" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-                Set-Item -Path "Env:$name" -Value $value
-              }
-            }
-          }
-          $env:Path = ($path | Where-Object { $_ } | Select-Object -Unique) -join ';'
-          $env:Path | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-          swift --version
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::swift --version exited with code $LASTEXITCODE"
-            exit 1
-          }
-
-      - name: Compile the addon's version resource (Windows)
-        # A commit without the resource builds without it. rc.exe is the Windows
-        # SDK's, from the Visual Studio developer shell.
-        if: >-
-          runner.os == 'Windows' && hashFiles('engine/MODULE.bazel') != '' &&
-          hashFiles('engine/private_set_intersection/napi/psi_native.rc') != ''
-        shell: pwsh
-        run: |
-          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
-          if ($version -notmatch '^\d+\.\d+\.\d+-alcove\.\d+$') {
-            Write-Host "::error::the version '$version' in engine/package.json is not <upstream version>-alcove.<N>"
-            exit 1
-          }
-          Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'psi_native_version.h') -Encoding ascii -Value @(
-            "#define PSI_VERSION_NUMBERS $($version -replace '-alcove' -replace '\.', ',')"
-            "#define PSI_VERSION_TEXT `"$version`""
-          )
-
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
-          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
-
-          $resource = Join-Path $env:RUNNER_TEMP 'psi_native.res'
-          & rc.exe /nologo /i $env:RUNNER_TEMP /fo $resource private_set_intersection\napi\psi_native.rc
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::rc.exe exited with code $LASTEXITCODE"
-            exit 1
-          }
-          "VERSION_RESOURCE=$resource" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
       - name: Build the addon
-        if: hashFiles('engine/MODULE.bazel') == ''
         env:
           MACOS_MIN: ${{ matrix.macos_min }}
         run: |
@@ -279,41 +155,6 @@ jobs:
           cmake -B build-native -DPSI_TESTS=OFF "$@"
           cmake --build build-native --config Release --target psi_native -j 4
           echo "ADDON=build-native/psi_native.node" >> "$GITHUB_ENV"
-
-      - name: Build the addon with Bazel (a commit that has engine/MODULE.bazel)
-        if: hashFiles('engine/MODULE.bazel') != ''
-        env:
-          ZIG: ${{ matrix.zig }}
-          MACOS_MIN: ${{ matrix.macos_min }}
-        run: |
-          if [ -n "$ZIG" ]; then
-            # --force_pic lets the musl leg link the static dependencies' TLS
-            # into a shared object; the glibc leg is PIC already.
-            bazel build -c opt --strip=always --config=napi --force_pic \
-              "--platforms=@zig_sdk//libc_aware/platform:$ZIG" \
-              "--extra_toolchains=@zig_sdk//libc_aware/toolchain:$ZIG" \
-              //private_set_intersection/napi:addon
-          elif [ "$RUNNER_OS" = "Windows" ]; then
-            # cl.exe ignores the Unix -std=c++17 in .bazelrc. The define stays
-            # for the rebuild workflow, which builds an older commit that
-            # uses protobuf, and protobuf refuses MSVC without it.
-            # static_link_msvcrt compiles every object with /MT. It is here
-            # and not in .bazelrc so that a rebuild of an older commit has it.
-            bazel build -c opt --config=napi --features=static_link_msvcrt \
-              --cxxopt=/std:c++17 --host_cxxopt=/std:c++17 \
-              --define=protobuf_allow_msvc=true \
-              "--linkopt=$NODE_LIB" \
-              ${VERSION_RESOURCE:+"--linkopt=$VERSION_RESOURCE"} \
-              //private_set_intersection/napi:addon
-          else
-            # --macos_minimum_os, not -mmacosx-version-min: apple_support's
-            # -target triple overrides the flag, and left unset the minimum is
-            # the runner's SDK version.
-            bazel build -c opt --strip=always --config=napi \
-              "--macos_minimum_os=$MACOS_MIN" \
-              //private_set_intersection/napi:addon
-          fi
-          echo "ADDON=bazel-bin/private_set_intersection/napi/psi_native.node" >> "$GITHUB_ENV"
 
       - name: Check the architecture and minimum macOS (macOS)
         if: runner.os == 'macOS'
@@ -336,7 +177,6 @@ jobs:
       - name: Check that the addon takes only Node-API functions from node (macOS)
         # The link leaves any name it does not find to the process that loads the
         # addon, so a missing BoringSSL function would come from node's OpenSSL.
-        # The Bazel addon exports its BoringSSL names, so it skips that check.
         if: runner.os == 'macOS'
         run: |
           undefined="$RUNNER_TEMP/undefined.txt"
@@ -350,7 +190,7 @@ jobs:
             exit 1
           fi
           exported=$(nm -g -U "$ADDON" | awk 'NF { print $NF }')
-          if [ ! -f MODULE.bazel ] && [ "$exported" != _napi_register_module_v1 ]; then
+          if [ "$exported" != _napi_register_module_v1 ]; then
             head -n 20 <<< "$exported"
             echo "::error::the addon exports names other than _napi_register_module_v1, the first of them above"
             exit 1
@@ -397,11 +237,8 @@ jobs:
 
       - name: Check that the addon shows the project's copyright (Windows)
         # Read from the built file, as Windows shows it under Properties,
-        # Details. An older commit, which psi_engine_rebuild.yaml can name, may
-        # have no resource to show it; the caller's own ref must.
-        if: >-
-          runner.os == 'Windows' && (inputs.commit == '' ||
-          hashFiles('engine/private_set_intersection/napi/psi_native.rc') != '')
+        # Details.
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $want = Get-Content -LiteralPath ../NOTICE -TotalCount 1
@@ -579,15 +416,6 @@ jobs:
           # floor, which Node 26's npm meets.
           node-version: "26"
 
-      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-        if: hashFiles('engine/MODULE.bazel') != ''
-        with:
-          bazelisk-version: "1.28.1"
-          bazelisk-cache: false
-          repository-cache: false
-          disk-cache: false
-          module-root: engine
-
       - name: Install the JavaScript toolchain
         # The bundle is built from committed sources by rollup and tsc, so no
         # install script is needed.
@@ -747,8 +575,7 @@ jobs:
         # loader in a worker alone: a crypto op, a caught error, and a terminate
         # inside a call. On glibc the last two crash an addon that is unloaded
         # as the worker ends. The second run, on a copy that is unloaded, is the
-        # one a lost drain (psi_napi.cpp) crashes; a rebuild of a commit whose
-        # harness has no such form repeats the first. A crash can be
+        # one a lost drain (psi_napi.cpp) crashes. A crash can be
         # nondeterministic, so the harness stress-loops; it proves no absence.
         # The install resolves the tarball's dependencies from the registry
         # with no lockfile, which is why this job holds contents: read alone.
