@@ -541,9 +541,7 @@ export async function clearHeldRuns(
  * started in this window included, and drop every run's files. A run past that
  * point goes on, and holds nothing once it ends, unless the removal said it
  * stops the run (`saidItStops`): the run has met its partner since, and is cut.
- * The run listed is left only where it is one the person started whose exchange
- * is over; any other is cut until it releases the lock, beside an earlier run
- * still writing its files too.
+ * Even then, a run the person started is left once its exchange is over.
  */
 export function dropRunsOfRemovedExchange(
   id: string,
