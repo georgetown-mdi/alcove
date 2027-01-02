@@ -208,9 +208,6 @@ test("a removal pressed as it says it stops a scheduled run stops that run", asy
   const id = await savedExchange();
   const { listed, stop } = await startScheduledRun(id);
   app.render(createElement(SavedExchanges));
-  await page
-    .getByRole("button", { name: "Remove: Riverbend quarterly" })
-    .click();
   const remove = page.getByRole("button", { name: "Remove", exact: true });
 
   // The observer is called between the commit that shows the sentence and any
@@ -231,6 +228,9 @@ test("a removal pressed as it says it stops a scheduled run stops that run", asy
     characterData: true,
   });
   try {
+    await page
+      .getByRole("button", { name: "Remove: Riverbend quarterly" })
+      .click();
     await expect.poll(() => pressed).toBe(true);
     await expect.poll(() => getManagedExchange(id)).toBeUndefined();
     await flushPendingUpdates();
