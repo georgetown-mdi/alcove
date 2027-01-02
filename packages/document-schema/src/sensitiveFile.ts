@@ -11,7 +11,9 @@ import {
   parseBoundedJson,
 } from "@alcove/untrusted-text/boundedJson";
 import { mergeUntouchedLines } from "./internal/mergeUntouchedLines.ts";
+import { orderedMapTag } from "./internal/yamlOrderedMapTag.ts";
 import { repeatedKeyCheck } from "./internal/repeatedYamlKeys.ts";
+import { resolveAliasesInOneWalk } from "./internal/yamlAliasTargets.ts";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -171,19 +173,22 @@ function yamlParseFailure(
 
 /**
  * `YAML.parseDocument` under {@link SAFE_YAML_OPTIONS}, refusing a repeated key
- * as the library does ({@link repeatedKeyCheck}). Only the first error gets its
+ * as the library does ({@link repeatedKeyCheck}, {@link orderedMapTag}). Only the first error gets its
  * `linePos`, the one a failure names: `prettyErrors` would also quote the
  * source line in every error.
  */
 function parseYamlDocument(source: string): Document.Parsed {
   const lineCounter = new LineCounter();
   const { uniqueKeys, realErrors } = repeatedKeyCheck();
+  const { customTags, dropUnused } = orderedMapTag();
   const doc = YAML.parseDocument(source, {
     ...SAFE_YAML_OPTIONS,
+    customTags,
     uniqueKeys,
     prettyErrors: false,
     lineCounter,
   });
+  dropUnused(doc);
   doc.errors = realErrors(doc.errors);
   const first = doc.errors.at(0);
   if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
@@ -202,6 +207,7 @@ export function parseSensitiveYaml(
   try {
     const doc = parseYamlDocument(source);
     if (doc.errors.length > 0) throw doc.errors[0];
+    resolveAliasesInOneWalk(doc);
     return doc.toJS({ maxAliasCount: SAFE_YAML_OPTIONS.maxAliasCount });
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
