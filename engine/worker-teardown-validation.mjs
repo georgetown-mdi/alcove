@@ -7,7 +7,7 @@
 //
 // Run against a built package:
 //
-//   node worker-teardown-validation.mjs <path-to-native-loader>
+//   node worker-teardown-validation.mjs <path-to-native-loader> [unloaded]
 //
 // where <path-to-native-loader> is the built module whose DEFAULT export is the
 // async loader returning the packed engine (the package's psi_native_node.js).
@@ -24,8 +24,13 @@
 //   in <call>   for the call to return and ends cleanly.
 //
 // The last two run at one thread and at four. On glibc Linux each crashes a
-// prebuild that is unloaded, with or without the drain. No case shows a lost
-// drain in an addon that stays loaded.
+// prebuild that is unloaded, with or without the drain.
+//
+// A lost drain does not show in an addon that stays loaded. With `unloaded`
+// (glibc Linux), the harness therefore runs the load-only and op cases alone, on
+// a copy of the package whose addon has its NODELETE mark cleared, and fails if
+// that addon was still in memory after them. The engine build does both runs on
+// the packed tarball: the first guards the link option, the second the drain.
 //
 // A crash is a SIGSEGV that ends the whole process (exit 139), since one on a
 // worker thread is not contained to the worker. The error and terminate cases
@@ -36,8 +41,15 @@
 // case passes.
 
 import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   Worker,
   isMainThread,
@@ -54,6 +66,19 @@ const POINT_BYTES = 49;
 const BATCH = 256;
 // The least time a call that is terminated runs, near enough.
 const CALL_MS = 300;
+
+// Clears DF_1_NODELETE in the DT_FLAGS_1 entry of a 64-bit ELF file.
+function clearNodelete(path) {
+  const elf = readFileSync(path);
+  const word = (at) => Number(elf.readBigUInt64LE(at));
+  for (let i = 0; i < elf.readUInt16LE(56); i++) {
+    const header = word(32) + i * 56;
+    if (elf.readUInt32LE(header) !== 2) continue; // PT_DYNAMIC
+    for (let at = word(header + 8); word(at) !== 0; at += 16)
+      if (word(at) === 0x6ffffffb) elf[at + 8] &= ~8;
+  }
+  writeFileSync(path, elf);
+}
 
 // Masks `count` values under a new key.
 function maskedPoints(engine, count, maxThreads) {
@@ -168,7 +193,21 @@ if (!isMainThread && workerData.mode === "error") {
   }
   parentPort.postMessage("done");
   if (mode === "op-close") parentPort.close();
-} else if (process.argv.length > 3) {
+} else if (process.argv[3] === "unloaded") {
+  const [, self, loader] = process.argv;
+  const root = fileURLToPath(new URL(loader, import.meta.url));
+  // Beside the package, so the loader finds its dependencies.
+  const copy = mkdtempSync(join(dirname(dirname(root)), "unloaded-"));
+  cpSync(dirname(root), copy, { recursive: true });
+  const addon = `prebuilds/linux-${process.arch}/node.napi.glibc.node`;
+  clearNodelete(join(copy, addon));
+  console.log(`On a copy of ${addon} with its NODELETE mark cleared:`);
+  const args = [self, join(copy, basename(root)), "ops"];
+  const r = spawnSync(process.execPath, args, { stdio: "inherit" });
+  rmSync(copy, { recursive: true });
+  if (r.signal) console.log(`FAIL  process ended by ${r.signal}`);
+  process.exit(r.status ?? 1);
+} else if (process.argv.length > 4) {
   // One error or terminate case, in the process the harness below starts for it.
   const [, self, loader, mode, threads, call] = process.argv;
   const progress = new Int32Array(new SharedArrayBuffer(4));
@@ -287,7 +326,14 @@ if (!isMainThread && workerData.mode === "error") {
   allPass &&= stressPass;
   console.log(`${stressPass ? "PASS" : "FAIL"}  stress x25 op + terminate`);
 
-  for (const threads of ["1", "4"]) {
+  const opsOnly = process.argv[3] === "ops";
+  if (opsOnly) {
+    const maps = readFileSync("/proc/self/maps", "utf8");
+    const unloaded = !maps.includes(dirname(loader));
+    allPass &&= unloaded;
+    console.log(`${unloaded ? "PASS" : "FAIL"}  the addon was unloaded`);
+  }
+  for (const threads of opsOnly ? [] : ["1", "4"]) {
     checkAlone(`error, threads=${threads}`, "error", threads);
     for (const call of ["mask", "re-mask", "match"])
       checkAlone(

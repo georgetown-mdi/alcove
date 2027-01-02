@@ -174,8 +174,8 @@ describe("createWorkerThreadHandle", () => {
     void engine.createClientRequest(["x"]).catch(() => {});
     const request = fake.posted[0]!;
 
-    // Ending the worker inside a native masking call waits for the call to
-    // return, so the worker is left running until it replies.
+    // The worker is left running until it replies, so that it ends outside a
+    // native call.
     engine.dispose();
     expect(fake.terminateCalls).toBe(0);
     expect(Atomics.load(request.stopFlag!, 0)).not.toBe(0);

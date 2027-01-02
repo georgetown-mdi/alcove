@@ -63,12 +63,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   // this env cleanup hook runs it on the worker's own thread before the addon
   // is unloaded.
   //
-  // The Linux addons are linked to stay in memory (tools/addon.cmake), which
-  // also prevents this crash, so worker-teardown-validation.mjs cannot show a
-  // lost drain in one. Measured 2027-01-02 on linux-arm64 glibc with the drain
-  // removed: every case passes in an addon that stays loaded, and the first
-  // crypto op crashes one that is unloaded. The drain stays: the macOS and
-  // Windows addons have no such link option.
+  // The Linux addons also stay in memory (tools/addon.cmake), which by itself
+  // prevents this crash. The drain stays for the macOS and Windows addons,
+  // which have no such link option.
   //
   // Keep this in an env cleanup hook; do NOT relocate it into the
   // SetInstanceData finalizer to make it "run last". Node finalizes instance
@@ -77,7 +74,8 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   // those finalizers. This drain is therefore last-touch only because the
   // packed key and match destructors merely free BoringSSL objects and never
   // touch its per-thread state -- which would re-arm the thread-exit
-  // destructor after the drain.
+  // destructor after the drain. The engine build guards that with
+  // worker-teardown-validation.mjs, on a copy of the addon that is unloaded.
   //
   // Scope: this drains BoringSSL's per-thread state only. Two other thread-exit
   // routines would be called after an unload, and only the link option covers

@@ -746,7 +746,8 @@ jobs:
         # Installs the tarball as a consumer does and drives the native
         # loader in a worker alone: a crypto op, a caught error, and a terminate
         # inside a call. On glibc the last two crash an addon that is unloaded
-        # as the worker ends. A crash can be
+        # as the worker ends. The second run, on a copy that is unloaded, is the
+        # one a lost drain (psi_napi.cpp) crashes. A crash can be
         # nondeterministic, so the harness stress-loops; it proves no absence.
         # The install resolves the tarball's dependencies from the registry
         # with no lockfile, which is why this job holds contents: read alone.
@@ -761,4 +762,6 @@ jobs:
             && npm init -y >/dev/null \
             && npm install --no-audit --no-fund --ignore-scripts "$tarball_path" >/dev/null \
             && node worker-teardown-validation.mjs \
-                 ./node_modules/@openmined/psi.js/psi_native_node.js )
+                 ./node_modules/@openmined/psi.js/psi_native_node.js \
+            && node worker-teardown-validation.mjs \
+                 ./node_modules/@openmined/psi.js/psi_native_node.js unloaded )

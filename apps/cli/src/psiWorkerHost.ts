@@ -249,10 +249,11 @@ export function createWorkerThreadHandle(
   // dispose() initiated it can. dispose() has already failed every pending call
   // before terminating, so an expected exit must not re-enter onError.
   let terminating = false;
-  // Ending the worker inside a native call waits for the call to return. A
-  // terminate() while a request is in flight waits for that request's reply,
-  // and dispose() has asked the operation to stop at its next masking chunk or
-  // match call boundary, which keeps the wait to one chunk.
+  // A terminate() while a request is in flight waits for that request's reply,
+  // so that the worker ends outside a native call. It does not make the end
+  // come sooner: dispose() has set the stop flag, without which the reply would
+  // come only after the whole operation (docs/spec/THIRD_PARTY_CODE.md,
+  // "Terminating a worker during a masking call").
   const inFlight = new Set<number>();
   let terminated = false;
   const terminateWhenIdle = (): void => {

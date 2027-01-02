@@ -840,8 +840,8 @@ sent after it.
   chunk during encryption, or one response piece during the match -- for a
   match whose response is one piece, the whole match. A count-only round's
   search, which follows the last piece, stops at its next report, about once
-  a second. Ending the worker inside a native call
-  would wait for the call to return
+  a second. A native call cannot be interrupted, so the
+  worker looks for the stop between calls
   ([THIRD_PARTY_CODE.md](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)
   states the stop mechanism). A browser party without `SharedArrayBuffer`
   runs the step to its end before failing.
