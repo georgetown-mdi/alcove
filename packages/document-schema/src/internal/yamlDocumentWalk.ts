@@ -15,13 +15,28 @@ import {
 
 type AliasTarget = NonNullable<ReturnType<Alias["resolve"]>>;
 
-/** A node the library reads and Alcove refuses, with its `kind` in plain words. */
+/** What a refused node is, and what to do about it where that is not plain
+ * from its kind: both fixed text. */
+interface Refusal {
+  readonly kind: string;
+  readonly correction?: string;
+}
+
+const COLLECTION_KEY: Refusal = { kind: "a list or map used as a key" };
+const MERGE_KEY: Refusal = {
+  kind: "a merge key (<<)",
+  correction: "Write out the settings it adds",
+};
+
+/** A node the library reads and Alcove refuses. */
 export class RefusedNodeError extends YAMLParseError {
   readonly kind: string;
+  readonly correction: string | undefined;
 
-  constructor(start: number, kind: string) {
+  constructor(start: number, { kind, correction }: Refusal) {
     super([start, start + 1], "NON_STRING_KEY", kind);
     this.kind = kind;
+    this.correction = correction;
   }
 }
 
@@ -38,17 +53,20 @@ export interface YamlDocumentWalk {
   readonly bindAliases: () => void;
 }
 
-/** Whether the library reads `node` as a value JSON has: not as a date or
- * binary data, nor as the `Map` of an ordered map or the `Set` of a set, whose
- * nodes are subclasses. */
-function isJsonValue(node: unknown): boolean {
-  if (isMap(node)) return node.constructor === YAMLMap;
-  if (isSeq(node)) return node.constructor === YAMLSeq;
-  return (
+/** What the library reads `node` as where JSON has no such value: a set or an
+ * ordered map, whose nodes are subclasses, a date, or binary data. */
+function valueJsonLacks(node: unknown): string | undefined {
+  if (isMap(node)) return node.constructor === YAMLMap ? undefined : "a set";
+  if (isSeq(node))
+    return node.constructor === YAMLSeq ? undefined : "an ordered map";
+  if (
     !isScalar(node) ||
     node.value === null ||
     ["string", "number", "boolean"].includes(typeof node.value)
-  );
+  )
+    return undefined;
+  if (node.value instanceof Date) return "a date";
+  return node.value instanceof Uint8Array ? "binary data" : "a special value";
 }
 
 /** The start of `from`, as the library starts a block map at its first colon. */
@@ -110,24 +128,25 @@ export function walkYamlDocument(
     }
     let children: ReadonlyArray<unknown> = [];
     let refused: unknown = node;
-    let kind: string | undefined;
-    if (jsonValuesOnly && !isJsonValue(node))
-      kind = "a date, set, ordered map or other value that JSON does not have";
+    let refusal: Refusal | undefined;
+    const lacking = jsonValuesOnly ? valueJsonLacks(node) : undefined;
+    if (lacking !== undefined)
+      refusal = {
+        kind: lacking,
+        correction: "Write it as text in quotes, a list or a map, with no tag",
+      };
     if (isCollection(node)) children = node.items;
     else if (isPair(node)) {
       children = [node.key, node.value];
       const key = isAlias(node.key) ? anchored.get(node.key.source) : node.key;
       refused = node.key;
-      if (isCollection(key))
-        kind = "a key that is a list or map instead of plain text";
-      else if (jsonValuesOnly && isMerge(node.key))
-        kind =
-          "an unsupported merge key (<<) instead of settings written out in full";
+      if (isCollection(key)) refusal = COLLECTION_KEY;
+      else if (jsonValuesOnly && isMerge(node.key)) refusal = MERGE_KEY;
     } else markWeighted(node);
-    if (kind !== undefined)
+    if (refusal !== undefined)
       refusedNode ??= new RefusedNodeError(
         startOf(refused as ParsedNode),
-        kind,
+        refusal,
       );
     for (let i = children.length - 1; i >= 0; i--) {
       if (children[i] === null) markWeighted(node);

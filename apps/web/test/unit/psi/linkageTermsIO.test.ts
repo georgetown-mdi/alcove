@@ -272,9 +272,8 @@ test("a YAML 1.1 document is imported, and refused where it merges", () => {
   expect(merging).toEqual({
     success: false,
     error:
-      "Alcove cannot import this JSON or YAML document. It has an unsupported merge key (<<) " +
-      "instead of settings written out in full at line 3, column 2. Correct " +
-      "it and try again.",
+      "Alcove cannot import this JSON or YAML document. It has a merge key " +
+      "(<<) at line 3, column 2. Write out the settings it adds, and try again.",
   });
 });
 
@@ -292,7 +291,7 @@ test.each([
 ])("%s is refused with its place", (_, text, problem) => {
   expect(importLinkageTerms(text)).toEqual({
     success: false,
-    error: `Alcove cannot import this JSON or YAML document. It has ${problem}. Correct it and try again.`,
+    error: `Alcove cannot import this JSON or YAML document. It has ${problem}. Correct it, and try again.`,
   });
 });
 
@@ -326,16 +325,18 @@ describe("importLinkageTerms on a step's own settings", () => {
   );
 
   test.each([
-    "!!omap [b: 1]",
-    "!!set {b}",
-    "!!timestamp 2026-01-15",
-    "!!binary c2Vj",
-  ])("%s is refused by the parse", (setting) => {
-    expect(importLinkageTerms(withSetting(setting))).toMatchObject({
+    ["!!omap [b: 1]", "an ordered map"],
+    ["!!set {b}", "a set"],
+    ["!!timestamp 2026-01-15", "a date"],
+    ["!!binary c2Vj", "binary data"],
+  ])("%s is refused by the parse", (setting, kind) => {
+    const column = 44 + setting.indexOf(" ") + 1;
+    expect(importLinkageTerms(withSetting(setting))).toEqual({
       success: false,
-      error: expect.stringContaining(
-        "It has a date, set, ordered map or other value that JSON does not have at line 14, ",
-      ),
+      error:
+        "Alcove cannot import this JSON or YAML document. It has " +
+        `${kind} at line 14, column ${column}. Write it as text in quotes, a ` +
+        "list or a map, with no tag, and try again.",
     });
   });
 

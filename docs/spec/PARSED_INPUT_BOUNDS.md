@@ -361,8 +361,6 @@ The two import-specific bounds:
   The import reads with the `jsonValuesOnly` option of `parseSensitiveYaml`, which refuses in the same way a merge key (`<<`) the library would apply and a key or a value it reads as one JSON does not have: an ordered map, a set, a date or binary data.
   The infinities, NaN and integers outside the safe range are left to the terms schema, which refuses them.
   The option is off by default, so an operator's own configuration, a saved exchange and an edited document may hold all of these.
-  The time of the import's parse grows with the document's length and, for lists that are anchored one inside another and each named by an alias, with the length times their depth.
-  The parser's own stack bounds that depth at somewhat under 1,000 levels, and at the cap such a document takes about 10 s (measured in Node, 740 to 800 levels deep).
 - The YAML parser's alias-expansion bound, `maxAliasCount` = 100, is pinned explicitly in the chokepoint's parse options (`SAFE_YAML_OPTIONS` in `packages/document-schema/src/sensitiveFile.ts`) rather than left to the `yaml` library default.
   100 is the library's current default, so pinning is behavior-preserving; pinning it makes the alias-bomb (billion-laughs) bound an enforced constant here rather than an implicit reliance on a default a future `yaml` release could raise.
   It would only need revisiting if a legitimate document required more than 100 alias references - none does.

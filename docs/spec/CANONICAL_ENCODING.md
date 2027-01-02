@@ -200,9 +200,12 @@ is itself folded; only the value under it is left as written.
   or fewer is folded, and an array under `params` is walked and folded as
   anywhere else. A `transform.params` holding more than 256 entries is refused
   by the schema; this exception decides what is folded, not what is accepted.
-  One limit: a configuration Alcove writes does not keep this exception. Terms
-  with such an object inside a transform step's `params` read back changed from
-  the file, and the next run refuses them as different from the partner's.
+  One limit: what Alcove writes in snake_case, a configuration or the web app's
+  terms export among them, does not keep this exception: a capital letter in a
+  key of such an object is written as `_` and the lower-case letter. Terms with
+  a capital letter in a key of such an object inside a transform step's `params`
+  read back changed, and the next run refuses them as different from the
+  partner's.
 
 A parse of linkage terms MUST refuse a document in which one object holds two
 keys that the fold maps to the same name -- `my_param` beside `myParam`, or

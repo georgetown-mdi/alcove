@@ -185,7 +185,8 @@ function readImportDocument(
             ? "This is not valid JSON or YAML. Check the document for a " +
               "syntax error and try again."
             : "Alcove cannot import this JSON or YAML document. It has " +
-              `${describeYamlSyntaxPosition(position)}. Correct it and try again.`,
+              `${describeYamlSyntaxPosition(position)}. ` +
+              `${position.correction ?? "Correct it"}, and try again.`,
       };
     }
   }

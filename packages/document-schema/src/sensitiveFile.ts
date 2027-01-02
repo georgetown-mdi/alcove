@@ -41,11 +41,13 @@ import {
 //
 //   1. YAML.parse throws a YAMLParseError on a syntax error and a
 //      ReferenceError on an unresolved alias, both embedding a source snippet.
-//      The caught error is never interpolated; only a YAMLParseError's `code`
-//      and `linePos` are read.
+//      This module does not call it.
 //   2. YAML.parseDocument collects syntax errors in doc.errors, and an
 //      unresolved alias throws only when the document is materialized
-//      (toString / toJS). Both are guarded here.
+//      (toString / toJS). Both are guarded here. A caught or collected error
+//      is never interpolated: only a YAMLParseError's `code` and `linePos`
+//      are read, and a RefusedNodeError's `kind` and `correction`, fixed
+//      strings of walkYamlDocument.
 //   3. Non-fatal warnings (an unresolved custom tag, a bad !!int cast) contain
 //      the source line and go to process.emitWarning under Node or
 //      console.warn in a browser. logLevel "error" suppresses both while still
@@ -71,8 +73,9 @@ const SAFE_YAML_OPTIONS = { logLevel: "error", maxAliasCount: 100 } as const;
 export type SensitiveFileLabel = string | MessageWithOperatorText;
 
 /**
- * Where a YAML syntax error is and what kind it is, taken from the parser's
- * `code` and `linePos` fields, never its source-bearing `message`.
+ * Where a YAML document was refused and what for, taken from the error's
+ * `code` (or a {@link RefusedNodeError}'s fixed text) and `linePos`, never its
+ * source-bearing `message`.
  */
 export interface YamlSyntaxPosition {
   /** The 1-based line the parser reported. */
@@ -81,6 +84,8 @@ export interface YamlSyntaxPosition {
   readonly column: number;
   /** The kind of error in plain words, such as "a duplicate key". */
   readonly kind: string;
+  /** What to do about it, with no period, where the kind does not show it. */
+  readonly correction?: string;
 }
 
 const YAML_SYNTAX_ERROR_KINDS: ReadonlyMap<ErrorCode, string> = new Map([
@@ -116,14 +121,19 @@ function yamlSyntaxPositionOf(error: unknown): YamlSyntaxPosition | undefined {
     start.col < 1
   )
     return undefined;
+  const place = { line: start.line, column: start.col };
+  if (error instanceof RefusedNodeError)
+    return {
+      ...place,
+      kind: error.kind,
+      ...(error.correction === undefined
+        ? {}
+        : { correction: error.correction }),
+    };
   return {
-    line: start.line,
-    column: start.col,
+    ...place,
     kind:
-      error instanceof RefusedNodeError
-        ? error.kind
-        : (YAML_SYNTAX_ERROR_KINDS.get(error.code) ??
-          GENERIC_YAML_SYNTAX_ERROR_KIND),
+      YAML_SYNTAX_ERROR_KINDS.get(error.code) ?? GENERIC_YAML_SYNTAX_ERROR_KIND,
   };
 }
 

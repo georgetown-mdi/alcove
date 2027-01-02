@@ -8,8 +8,8 @@ import {
 } from "../src/sensitiveFile.ts";
 
 const LABEL = "the document";
-const KIND =
-  "an unsupported merge key (<<) instead of settings written out in full";
+const KIND = "a merge key (<<)";
+const MERGE = { kind: KIND, correction: "Write out the settings it adds" };
 const YAML_1_1 = "%YAML 1.1\n---\n";
 
 const readJsonValuesOnly = (source: string): unknown =>
@@ -48,27 +48,27 @@ test.each(merging)(
     expect(refusal.message).toBe(
       `${LABEL} could not be parsed as YAML: ${KIND} at line ${line}, column ${column}`,
     );
-    expect(refusal.position).toEqual({ line, column, kind: KIND });
+    expect(refusal.position).toEqual({ line, column, ...MERGE });
     expect(refusal.cause).toBeUndefined();
   },
 );
 
-const NOT_JSON =
-  "a date, set, ordered map or other value that JSON does not have";
-const LIST_OR_MAP_KEY = "a key that is a list or map instead of plain text";
+const WRITE_AS = "Write it as text in quotes, a list or a map, with no tag";
+const LIST_OR_MAP_KEY = "a list or map used as a key";
 
-/** Each kind of value JSON does not have: the text before its position, and
- *  the rest. */
-const notJson: Array<[name: string, tag: string, text: string]> = [
-  ["an ordered map", "!!omap ", "[secret: 1]"],
-  ["an empty ordered map", "!!omap ", "[]"],
-  ["a set", "!!set ", "{secret}"],
-  ["an empty set", "!!set ", "{}"],
-  ["a date", "", "2026-01-15"],
-  ["a tagged date", "!!timestamp ", "2026-01-15"],
-  ["binary data", "!!binary ", "c2VjcmV0"],
-  ["a merge tag's value", "!!merge ", "<<"],
-];
+/** Each kind of value JSON does not have: the text before its position, the
+ *  rest, and what the refusal calls it. */
+const notJson: Array<[name: string, tag: string, text: string, kind: string]> =
+  [
+    ["an ordered map", "!!omap ", "[secret: 1]", "an ordered map"],
+    ["an empty ordered map", "!!omap ", "[]", "an ordered map"],
+    ["a set", "!!set ", "{secret}", "a set"],
+    ["an empty set", "!!set ", "{}", "a set"],
+    ["a date", "", "2026-01-15", "a date"],
+    ["a tagged date", "!!timestamp ", "2026-01-15", "a date"],
+    ["binary data", "!!binary ", "c2VjcmV0", "binary data"],
+    ["a merge tag's value", "!!merge ", "<<", "a special value"],
+  ];
 
 /** Where each stands: the text before it, and after. */
 const places: Array<[name: string, before: string, after: string]> = [
@@ -82,37 +82,62 @@ const places: Array<[name: string, before: string, after: string]> = [
 ];
 
 describe.each(places)("refused: %s that is", (place, before, after) => {
-  test.each(notJson)("%s", (_name, tag, text) => {
+  test.each(notJson)("%s", (_name, tag, text, notJsonKind) => {
     const source = `${YAML_1_1}${before}${tag}${text}${after}\n`;
     const isKey = place.startsWith("a key");
     // A list or a map as a key is refused without the option too, and a key
     // with the merge tag is a merge.
-    const kind =
+    const refused =
       isKey && /^[[{]/.test(text)
-        ? LIST_OR_MAP_KEY
+        ? { kind: LIST_OR_MAP_KEY }
         : isKey && tag === "!!merge "
-          ? KIND
-          : NOT_JSON;
-    if (kind === NOT_JSON)
+          ? MERGE
+          : { kind: notJsonKind, correction: WRITE_AS };
+    if (refused.kind === notJsonKind)
       expect(() => parseSensitiveYaml(source, LABEL)).not.toThrow();
     const refusal = refusalOf(source);
     const column = before.length + tag.length + 1;
     expect(refusal.message).toBe(
-      `${LABEL} could not be parsed as YAML: ${kind} at line 3, column ${column}`,
+      `${LABEL} could not be parsed as YAML: ${refused.kind} at line 3, column ${column}`,
     );
-    expect(refusal.position).toEqual({ line: 3, column, kind });
+    expect(refusal.position).toEqual({ line: 3, column, ...refused });
   });
 });
 
-test.each<[name: string, source: string, at: [number, number]]>([
-  ["a value of a block map", `${YAML_1_1}a: 1\nb: 2026-01-15\n`, [4, 4]],
-  ["a set in block form", "a: !!set\n  ? secret\n  ? b\n", [2, 3]],
-  ["an ordered map in block form", "a: !!omap\n  - secret: 1\n", [2, 3]],
-  ["an anchor of an alias key", "a: &x !!binary c2Vj\n*x : 1\n", [1, 16]],
-  ["an ordered map of a merge key", `${YAML_1_1}!!omap [<<: 1]\n`, [3, 8]],
-])("refused at its start: %s", (_name, source, [line, column]) => {
+test.each<[name: string, source: string, at: [number, number], kind: string]>([
+  [
+    "a value of a block map",
+    `${YAML_1_1}a: 1\nb: 2026-01-15\n`,
+    [4, 4],
+    "a date",
+  ],
+  ["a set in block form", "a: !!set\n  ? secret\n  ? b\n", [2, 3], "a set"],
+  [
+    "an ordered map in block form",
+    "a: !!omap\n  - secret: 1\n",
+    [2, 3],
+    "an ordered map",
+  ],
+  [
+    "an anchor of an alias key",
+    "a: &x !!binary c2Vj\n*x : 1\n",
+    [1, 16],
+    "binary data",
+  ],
+  [
+    "an ordered map of a merge key",
+    `${YAML_1_1}!!omap [<<: 1]\n`,
+    [3, 8],
+    "an ordered map",
+  ],
+])("refused at its start: %s", (_name, source, [line, column], kind) => {
   expect(() => parseSensitiveYaml(source, LABEL)).not.toThrow();
-  expect(refusalOf(source).position).toEqual({ line, column, kind: NOT_JSON });
+  expect(refusalOf(source).position).toEqual({
+    line,
+    column,
+    kind,
+    correction: WRITE_AS,
+  });
 });
 
 test("a list of pairs reads as a list of maps of one key each", () => {

@@ -8,7 +8,7 @@ import {
 } from "../src/sensitiveFile.ts";
 
 const LABEL = "the document";
-const KIND = "a key that is a list or map instead of plain text";
+const KIND = "a list or map used as a key";
 
 const readers: Array<[string, (source: string) => unknown]> = [
   ["read", (source) => parseSensitiveYaml(source, LABEL)],
