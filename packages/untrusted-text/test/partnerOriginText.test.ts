@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import {
   errorWithPartnerCauseLinks,
@@ -7,14 +7,31 @@ import {
   partnerOriginTextList,
 } from "../src/partnerOriginText.ts";
 import {
+  clipToRenderedCost,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
+  RAW_FIT_CODE_UNITS_PER_BUDGET_CHARACTER,
+  replaceControlCharactersForDisplay,
+  sanitizeForDisplay,
 } from "../src/sanitizeForDisplay.ts";
 import {
   CAUSE_DEPTH_ELISION_MARKER,
   keepFirstPartyLineBreaks,
+  redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
 } from "../src/sanitizeErrorForDisplay.ts";
+
+// Wrapped so a case can read how much text reaches the control replacement;
+// every call still runs the real function.
+vi.mock(import("../src/sanitizeForDisplay.ts"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    replaceControlCharactersForDisplay: vi.fn(
+      actual.replaceControlCharactersForDisplay,
+    ),
+  };
+});
 
 const BEGIN_MARKER = "-----BEGIN OPENSSH PRIVATE KEY-----";
 const REDACTION = "[redacted private key]";
@@ -299,12 +316,53 @@ test("a value cannot forge the separator between two values", () => {
   expect(values[1]).toBe(`${labelAt(2)}the second reason`);
 });
 
-// A stated limit rather than a pre-clip: the value handed to the treatments is
-// bounded by the transport's frame cap alone, since the terms exchange sets no
-// inbound cap on a reason, so the fit measures an escaped form it materializes
-// whole -- what clipToRenderedCost asks its caller to bound first. A raw-length
-// clip ahead of the redaction would satisfy that and change which bytes reach
-// the operator, so the limit is recorded here instead.
+// The terms exchange sets no cap on a reason, so the transport's frame cap alone
+// bounds the value: what the control replacement and the fit read of it is held
+// to the cut, whatever the value's length.
+test("an oversized value is cut before its control characters are replaced", () => {
+  const replaced = vi.mocked(replaceControlCharactersForDisplay);
+  for (const value of ["w".repeat(1_000_000), "\u0001".repeat(1_000_000)]) {
+    replaced.mockClear();
+    errorWithPartnerCauseLinks(SENTENCE, LABEL, partnerOriginText(value));
+
+    expect(Math.max(...replaced.mock.calls.map(([text]) => text.length))).toBe(
+      RAW_FIT_CODE_UNITS_PER_BUDGET_CHARACTER * DEFAULT_MAX_DISPLAY_LENGTH,
+    );
+  }
+});
+
+// The expected text is the same treatments with no cut between them.
+test("the cut changes no shown text, at any length around it", () => {
+  const cutAt =
+    RAW_FIT_CODE_UNITS_PER_BUDGET_CHARACTER * DEFAULT_MAX_DISPLAY_LENGTH;
+  const block = `${BEGIN_MARKER}\n${"B".repeat(2_000)}\n-----END OPENSSH PRIVATE KEY-----`;
+  const units = ["w", "\\", "\u0001", "\n", "\u00e9", "\u4e2d", "\u{1f600}"];
+  const values = [
+    ...units.flatMap((unit) =>
+      [-1, 0, 1, 600].map((past) =>
+        unit.repeat(Math.ceil((cutAt + past) / unit.length)),
+      ),
+    ),
+    `w${"\u{1f600}".repeat(cutAt)}`,
+    `${block} and what follows it ${"w".repeat(cutAt)}`,
+    `${"w".repeat(cutAt - 10)}${block}${"w".repeat(cutAt)}`,
+    `${"w".repeat(cutAt - 10)}${BEGIN_MARKER}${"B".repeat(cutAt)}`,
+  ];
+  for (const value of values) {
+    const [, link] = linksOf(
+      errorWithPartnerCauseLinks(SENTENCE, LABEL, partnerOriginText(value)),
+    );
+    const uncut = clipToRenderedCost(
+      replaceControlCharactersForDisplay(redactPrivateKeyMaterial(value)),
+      DEFAULT_MAX_DISPLAY_LENGTH,
+    );
+
+    expect(link).toBe(
+      `${LABEL}${sanitizeForDisplay(uncut, { maxLength: Infinity })}`,
+    );
+  }
+});
+
 test("an oversized value is fitted to the per-value budget", () => {
   const [sentence, link] = linksOf(
     errorWithPartnerCauseLinks(

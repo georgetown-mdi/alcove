@@ -5,6 +5,7 @@ import {
   renderedDisplayCostKeepingLineBreaks,
 } from "./sanitizeErrorForDisplay.ts";
 import {
+  boundRawFragmentForFit,
   clipToRenderedCost,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
@@ -114,13 +115,16 @@ const bareLabel = (label: string): string =>
   clipToRenderedCost(label, PARTNER_LABEL_BUDGET);
 
 /**
- * One value as it sits on a link: the label, then the value redacted,
+ * One value as it sits on a link: the label, then the value redacted, cut,
  * control-replaced and fitted to {@link PARTNER_VALUE_BUDGET}, kept raw for the
- * sink's single escape. Redaction runs before the clip, so a `BEGIN` marker left
- * in a clipped prefix cannot consume the truncation marker; control replacement
- * runs before the fit. Every value has its own label, so a value spelling the
- * separator still cannot open a labelled line. `processOutput` leaves the fit
- * out and keeps the value's own line breaks.
+ * sink's single escape. The cut ({@link boundRawFragmentForFit}) keeps more than
+ * the fit can show, so it bounds the work after it and changes no shown text.
+ * Redaction runs before the cut and the fit, so text after a whole key block is
+ * still shown and a `BEGIN` marker left in a clipped prefix cannot consume the
+ * truncation marker; control replacement runs before the fit. Every value has
+ * its own label, so a value spelling the separator still cannot open a labelled
+ * line. `processOutput` leaves the cut and the fit out and keeps the value's own
+ * line breaks.
  */
 const labelledValue = (
   label: string,
@@ -132,7 +136,9 @@ const labelledValue = (
     processOutput
       ? redacted.split("\n").map(replaceControlCharactersForDisplay).join("\n")
       : clipToRenderedCost(
-          replaceControlCharactersForDisplay(redacted),
+          replaceControlCharactersForDisplay(
+            boundRawFragmentForFit(redacted, PARTNER_VALUE_BUDGET),
+          ),
           PARTNER_VALUE_BUDGET,
         )
   }`;
