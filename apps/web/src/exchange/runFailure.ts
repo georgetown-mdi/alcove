@@ -140,7 +140,7 @@ import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { isolatedColumnName } from "@components/ColumnName";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
-import { unreadLimitErrorIn } from "@psi/transport/browserSsh/browserSshErrors";
+import { serverExcessErrorIn } from "@psi/transport/browserSsh/browserSshErrors";
 import { unsentColumnsCopy } from "@exchange/unsentColumnsCopy";
 
 import {
@@ -1596,12 +1596,12 @@ function browserSftpSignInContent(
       title: SFTP_FOLDER_UNUSABLE_TITLE,
       message: webFailureMessage(error),
     };
-  const unreadLimit = unreadLimitErrorIn(error);
-  if (unreadLimit !== undefined)
+  const serverExcess = serverExcessErrorIn(error);
+  if (serverExcess !== undefined)
     return {
       category: "exchange",
       title: SFTP_SERVER_SENT_TOO_MUCH_TITLE,
-      message: sanitizedFailureMessage(unreadLimit),
+      message: sanitizedFailureMessage(serverExcess),
     };
   // A browser SFTP run stopped before signing in, by a refusal composed from
   // local values that states its own next step: shown as the alert's message,

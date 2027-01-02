@@ -1,4 +1,4 @@
-import { BrowserSshUnreadLimitError } from "../browserSshErrors";
+import { BrowserSshServerExcessError } from "../browserSshErrors";
 import { Buffer } from "../sshLibrary";
 
 import {
@@ -178,7 +178,7 @@ function asBuffer(packet: Uint8Array<ArrayBuffer>): Buffer {
  * When the channel closes, or the server sends what version 3 does not
  * allow, every outstanding request rejects, later ones reject with
  * {@link SftpSessionClosedError}, and {@link SftpClient.ended} resolves. Where
- * the server went over the unread limit, each of these has that error itself.
+ * the server sent too much, each of these has that error itself.
  */
 export class SftpClient {
   private readonly pending = new Map<number, PendingRequest>();
@@ -200,7 +200,7 @@ export class SftpClient {
       channel.onEof(() => this.terminate(new SftpSessionClosedError())),
       channel.onClosed((event) =>
         this.terminate(
-          event.error instanceof BrowserSshUnreadLimitError
+          event.error instanceof BrowserSshServerExcessError
             ? event.error
             : new SftpSessionClosedError(
                 event.error === undefined ? undefined : { cause: event.error },
@@ -392,7 +392,7 @@ export class SftpClient {
   ): Promise<T> {
     if (this.endedBy !== undefined)
       return Promise.reject(
-        this.endedBy instanceof BrowserSshUnreadLimitError
+        this.endedBy instanceof BrowserSshServerExcessError
           ? this.endedBy
           : new SftpSessionClosedError({ cause: this.endedBy }),
       );

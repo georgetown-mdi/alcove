@@ -129,3 +129,20 @@ export function sshUnreadLimitBytes(): number {
     SSH_PACKETS_OUTSIDE_WINDOW_BYTES
   );
 }
+
+/** What `SftpClient` can have waiting at most, in SSH messages: the WRITEs of
+ * one `put()`, each 64 KiB and its header over packets of 32 KiB, and the READs
+ * of one `get()`. */
+const WRITES_IN_FLIGHT = 32;
+const MESSAGES_PER_WRITE = 3;
+const READS_IN_FLIGHT = 32;
+
+/** How many times over the limit allows that, for a server that takes smaller
+ * packets and for the client's replies and window messages. */
+const KEPT_MESSAGES_ROOM = 32;
+
+/** The most messages the client keeps back in one key exchange
+ * (docs/spec/TRANSPORT_BOUNDS.md, Messages kept during a key exchange). */
+export const SSH_KEPT_MESSAGES_LIMIT =
+  (WRITES_IN_FLIGHT * MESSAGES_PER_WRITE + READS_IN_FLIGHT) *
+  KEPT_MESSAGES_ROOM;

@@ -26,6 +26,7 @@ export {
   CommandRequestMessage,
   SshChannelOpenFailureReason,
 } from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
+export { UnimplementedMessage } from "@microsoft/dev-tunnels-ssh/messages/transportMessages";
 export { SshAuthenticationType } from "@microsoft/dev-tunnels-ssh/events/sshAuthenticatingEventArgs";
 export { SshChannel } from "@microsoft/dev-tunnels-ssh/sshChannel";
 export { SshClientSession } from "@microsoft/dev-tunnels-ssh/sshClientSession";

@@ -267,7 +267,7 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from `@a
 
 Its liveness bounds are in [TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness).
 
-Two bounds cover the SSH session beneath it, from the connect on: the client keeps no channel the server opens, and it holds a limited number of bytes it has not read.
+Three bounds cover the SSH session beneath it, from the connect on: the client keeps no channel the server opens, it holds a limited number of bytes it has not read, and it keeps back a limited number of messages during a key exchange.
 
 ### Channels the server opens
 
@@ -298,17 +298,17 @@ The longest with the least padding is an extended data message under `aes256-ctr
 With the least padding alone a full window is 100 MiB; the bound takes the most, since SSH lets a server choose its padding (RFC 4253, section 6).
 
 **What an OpenSSH server reaches.**
-Measured on 2027-01-02: 100,000,000 bytes written and read back twice through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, counting the unread bytes as each message arrives, that message included.
+Measured on 2027-01-02: 100,000,000 bytes written and read back five times at each setting through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, counting the unread bytes as each message arrives, that message included.
 
-| The server's `RekeyLimit` | Most unread during a write | Most unread during a read |
+| The server's `RekeyLimit` | Most unread in a write, about | Most unread in a read |
 | --- | --- | --- |
-| Not set | 2,976 bytes | 65,536 bytes |
-| `1M`, 229 key exchanges in each write and read | 2,524 bytes | 65,536 bytes |
-| `16M` | 3,832 bytes | 65,536 bytes |
-| `default 1`, every second | 3,416 bytes | 65,536 bytes |
+| Not set | 3 KB | One relay message, 64 KiB |
+| `1M`, 229 key exchanges in each write and read | 3 KB | One relay message, 64 KiB |
+| `16M` | 4 KB | One relay message, 64 KiB |
+| `default 1`, every second | 4 KB | One relay message, 64 KiB |
 
-65,536 bytes is one relay message.
-The run measured one machine and one browser.
+The figures for a write vary a little from run to run.
+The runs measured one machine and one browser.
 
 **What the bytes take in memory.**
 Messages that arrive while nothing reads are copied together into buffers of 64 KiB, so many small messages take little more than their bytes.
@@ -318,7 +318,28 @@ In Node, a small message kept on its own took about 550 bytes.
 The count starts where the browser hands a message to the page.
 What the browser itself holds before that is not counted, and was not measured.
 
-**Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the refused channels, the sum, the size of each packet, a window full of one-byte packets that are not read, a stalled write with the server sending on, the same with acknowledgements queued ahead, and a server over the bound during the sign-in); `sshRelayStream.test.ts` (the count) and `browserSftpReconnect.test.ts` (no further connection), beside it.
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the refused channels, the sum, the size of each packet, a window full of one-byte packets that are not read, a stalled write with the server sending on, the same with acknowledgements queued ahead, and a server over the bound during the sign-in, with one connection in all); `sshRelayStream.test.ts` (the count) and `browserSftpReconnect.test.ts` (no further connection), beside it.
+
+### Messages kept during a key exchange
+
+While a key exchange is under way, the SSH library keeps back every message of the client that is not part of the exchange, and sends them once it ends.
+The client counts them in each exchange (`BrowserSshClientSession`, `browserSshClient.ts`), whichever side started it.
+Over **4,096 messages** (`SSH_KEPT_MESSAGES_LIMIT`) it ends the run with a `BrowserSshKeptMessagesLimitError`, as it does over the unread bound: the run does not connect again, a schedule does not try again in the same window, and the person reads the same words.
+The count starts again when the server's `SSH_MSG_NEWKEYS` ends the exchange.
+
+**The figure is a sum, with room above it.**
+
+| Term | Messages | Where it comes from |
+| --- | --- | --- |
+| The WRITEs one `put()` has in flight | 96 | 32 (`SFTP_TRANSFER_WINDOW`) of 64 KiB and a header, each 3 messages over packets of 32 KiB, whatever the server's window |
+| The READs one `get()` has in flight | 32 | One message each |
+| Room | x 32 | For a server that takes smaller packets, and for the client's replies and window messages. With packets of 1 KiB, 32 WRITEs take 2,080 messages |
+| **The bound** | **4,096** | |
+
+**What an OpenSSH server reaches.**
+Measured on 2027-01-02, in three writes and three reads of 100,000,000 bytes at each setting, as above: the most messages kept in one exchange were 45 at `RekeyLimit 1M` and 34 at `default 1`, both in a write, and the most in a read was 3.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the 96 messages of a write, an exchange that either side started and the server does not end, a count that starts again, and the sign-in).
 
 ## Directory-listing bound
 

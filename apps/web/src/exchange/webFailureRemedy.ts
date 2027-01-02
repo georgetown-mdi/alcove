@@ -448,8 +448,8 @@ export const SFTP_CONNECTIONS_REFUSED_TITLE =
 export const SFTP_SESSIONS_CUT_OFF_TITLE =
   "The SFTP server keeps ending the connection";
 
-/** The title over a run whose SFTP server went over the browser's limit on
- * unread bytes. */
+/** The title over a run whose SFTP server sent more than the browser takes
+ * (`BrowserSshServerExcessError`). */
 export const SFTP_SERVER_SENT_TOO_MUCH_TITLE =
   "The SFTP server sent too much data";
 

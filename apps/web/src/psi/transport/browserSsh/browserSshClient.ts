@@ -4,11 +4,12 @@ import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
   BrowserSshHostKeyRefusedError,
+  BrowserSshKeptMessagesLimitError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshServerExcessError,
   BrowserSshSignInUnfinishedError,
   BrowserSshSubsystemRefusedError,
-  BrowserSshUnreadLimitError,
   noCommonAlgorithmError,
 } from "./browserSshErrors";
 import {
@@ -18,15 +19,19 @@ import {
   SshAuthenticationType,
   SshChannelOpenFailureReason,
   SshClientSession,
+  UnimplementedMessage,
 } from "./sshLibrary";
+import {
+  SSH_KEPT_MESSAGES_LIMIT,
+  createBrowserSshConfiguration,
+} from "./sshSessionConfiguration";
 import { KeyFileKeyPair } from "./keyFileKeyPair";
 import { SshRelayStream } from "./sshRelayStream";
-import { createBrowserSshConfiguration } from "./sshSessionConfiguration";
 
+import type { SshChannel, SshSessionConfiguration } from "./sshLibrary";
 import type { BrowserSshSignInKey } from "./browserSshErrors";
 import type { NonExtractableEcdsaP256KeyPair } from "./nonExtractableEcdsaKey";
 import type { RelaySocket } from "./sshRelayStream";
-import type { SshChannel } from "./sshLibrary";
 
 /** The server's host key as it arrived, before any credential is sent. */
 export interface BrowserSshHostKey {
@@ -192,25 +197,78 @@ const RELAY_CLOSE_SETTLE_MS = 2_000;
 const DISCONNECT_MESSAGE_TYPE = 1;
 /** SSH_MSG_KEXINIT (RFC 4253, section 7.1). */
 const KEXINIT_MESSAGE_TYPE = 20;
+/** SSH_MSG_NEWKEYS (RFC 4253, section 7.3). */
+const NEWKEYS_MESSAGE_TYPE = 21;
 /** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
 const USERAUTH_REQUEST_MESSAGE_TYPE = 50;
 /** SSH_MSG_USERAUTH_FAILURE (RFC 4252, section 5.1). */
 const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
 
+/** Whether the library keeps a message of this type back while a key exchange is
+ * under way: RFC 4253, section 7.1, allows types 1 to 4 and 20 to 49 then. */
+function keptDuringKeyExchange(messageType: number): boolean {
+  return messageType > 4 && (messageType < 20 || messageType > 49);
+}
+
+/** Whether the library made `message` of a packet with no message in it, such
+ * as one that declares a length of zero, whose MAC it does not check. The
+ * library sets the type it read, here none, on that message alone: one that
+ * the server sent has no such field. */
+function isOfEmptyPacket(message: object): boolean {
+  return (
+    message instanceof UnimplementedMessage &&
+    "unimplementedMessageType" in message &&
+    message.unimplementedMessageType === undefined
+  );
+}
+
 /**
  * A client session that keeps what an error cannot say: the sign-in methods the
  * server's last authentication failure named, which tell a refused password
  * from a server that takes none; and whether the server disconnected. It also
- * joins a later key exchange that the server starts (RFC 4253, section 9).
+ * joins a later key exchange that the server starts (RFC 4253, section 9),
+ * calls `endOverLimit` where it would keep back more messages in one exchange
+ * than the limit, and ends on a packet with no message in it.
  */
 class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
   serverDisconnected = false;
+  #messagesKept = 0;
+
+  constructor(
+    config: SshSessionConfiguration,
+    private readonly endOverLimit: (error: Error) => void,
+  ) {
+    super(config);
+  }
+
+  override sendMessage(
+    ...args: Parameters<SshClientSession["sendMessage"]>
+  ): ReturnType<SshClientSession["sendMessage"]> {
+    if (
+      this.kexService?.exchanging === true &&
+      keptDuringKeyExchange(args[0].messageType)
+    ) {
+      this.#messagesKept += 1;
+      if (this.#messagesKept > SSH_KEPT_MESSAGES_LIMIT) {
+        const error = new BrowserSshKeptMessagesLimitError(
+          SSH_KEPT_MESSAGES_LIMIT,
+        );
+        this.endOverLimit(error);
+        return Promise.reject(error);
+      }
+    }
+    return super.sendMessage(...args);
+  }
 
   protected override handleMessage(
     ...args: Parameters<SshClientSession["handleMessage"]>
   ): ReturnType<SshClientSession["handleMessage"]> {
     const [message] = args;
+    // The library closes the session on a throw.
+    if (isOfEmptyPacket(message)) throw new Error("Invalid packet length.");
+    // The server's NEWKEYS ends the exchange.
+    if (message.messageType === NEWKEYS_MESSAGE_TYPE) this.#messagesKept = 0;
     if (message.messageType === DISCONNECT_MESSAGE_TYPE)
       this.serverDisconnected = true;
     if (message.messageType === USERAUTH_FAILURE_MESSAGE_TYPE)
@@ -286,8 +344,8 @@ function signInRefusal(
  * when the server offers no algorithm in common, the host key or the sign-in
  * is refused, the connection ends during the sign-in, the subsystem is
  * refused, the server refuses the connection in place of identifying itself,
- * the server goes over the unread limit, or the relay closes, and with the
- * signal's reason when `options.signal` aborts first. A server over the limit
+ * the server sends too much, or the relay closes, and with the
+ * signal's reason when `options.signal` aborts first. One that does so
  * later closes the returned channel with that error. Every channel the server
  * opens is refused.
  */
@@ -306,6 +364,7 @@ export async function connectBrowserSsh(
     createBrowserSshConfiguration(
       options.key === undefined ? "password" : "publickey",
     ),
+    (error) => void stream.close(error),
   );
   let hostKey: BrowserSshHostKey | undefined;
   let signingIn = false as boolean;
@@ -339,7 +398,7 @@ export async function connectBrowserSsh(
   let channel = undefined as SshChannel | undefined;
   const overLimit = new AbortController();
   stream.closed(({ error }) => {
-    if (!(error instanceof BrowserSshUnreadLimitError)) return;
+    if (!(error instanceof BrowserSshServerExcessError)) return;
     overLimit.abort(error);
     if (channel !== undefined) closeChannelLocally(channel, error);
     session.dispose();
@@ -364,7 +423,7 @@ export async function connectBrowserSsh(
     sftpChannel: SshChannel;
     acceptedHostKey: BrowserSshHostKey;
   }> => {
-    // After an abort, or a server over the unread limit, the session is
+    // After an abort, or a server that sent too much, the session is
     // disposed, and a step called on it raises an error nothing awaits, so
     // each step first checks the signal.
     await connectSession(session, stream, () => setSigningIn(true));

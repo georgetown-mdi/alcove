@@ -41,7 +41,7 @@ import {
   BrowserSshSignInFailedError,
   BrowserSshSignInUnfinishedError,
   RSA_SHA512_CHECK,
-  unreadLimitErrorIn,
+  serverExcessErrorIn,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   CHANGE_SAVED_SERVER_REMEDY,
@@ -1163,7 +1163,7 @@ function classifyLaunchState(
       cause?.kind === "sftp-sessions-cut-off")
   )
     return recorded(cause.kind);
-  if (liveTransport && unreadLimitErrorIn(error) !== undefined)
+  if (liveTransport && serverExcessErrorIn(error) !== undefined)
     return recorded("sftp-server-sent-too-much");
   // The live error says which way the sign-in ended, which no record holds.
   const signInFailure =

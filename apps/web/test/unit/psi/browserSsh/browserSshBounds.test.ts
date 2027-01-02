@@ -6,9 +6,23 @@ import {
   ChannelExtendedDataMessage,
   ChannelOpenMessage,
 } from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
+import {
+  IgnoreMessage,
+  SessionRequestMessage,
+  UnimplementedMessage,
+} from "@microsoft/dev-tunnels-ssh/messages/transportMessages";
+import { SFTP_PUT_PROGRESS_CHUNK_BYTES } from "@alcove/file-sync/transportOperationBounds";
 import { SshDataWriter } from "@microsoft/dev-tunnels-ssh/io/sshData";
 import { SshProtocol } from "@microsoft/dev-tunnels-ssh/io/sshProtocol";
 
+import {
+  BrowserSftpTransport,
+  SFTP_TRANSFER_WINDOW,
+} from "@psi/transport/browserSsh/browserSftpTransport";
+import {
+  BrowserSshKeptMessagesLimitError,
+  BrowserSshUnreadLimitError,
+} from "@psi/transport/browserSsh/browserSshErrors";
 import {
   Buffer,
   SshAlgorithms,
@@ -17,6 +31,7 @@ import {
   SshClientSession,
 } from "@psi/transport/browserSsh/sshLibrary";
 import {
+  SSH_KEPT_MESSAGES_LIMIT,
   SSH_PACKETS_OUTSIDE_WINDOW_BYTES,
   createBrowserSshConfiguration,
   largestOneByteDataPacket,
@@ -26,8 +41,6 @@ import {
   connectBrowserSsh,
   provideBufferGlobal,
 } from "@psi/transport/browserSsh/browserSshClient";
-import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
-import { BrowserSshUnreadLimitError } from "@psi/transport/browserSsh/browserSshErrors";
 import { SshRelayStream } from "@psi/transport/browserSsh/sshRelayStream";
 
 import {
@@ -42,6 +55,7 @@ import { sealPacket, startLibraryServer } from "./libraryServer";
 
 import type { BrowserSshSftpSession } from "@psi/transport/browserSsh/browserSshClient";
 import type { LibraryServer } from "./libraryServer";
+import type { SshSessionConfiguration } from "@psi/transport/browserSsh/sshLibrary";
 
 // The SSH library names the global object as a browser does.
 vi.hoisted(() => {
@@ -50,8 +64,9 @@ vi.hoisted(() => {
 
 /**
  * What the client keeps of what a server sends, against the library's own
- * server session over a fake relay socket: no channel the server opens, and no
- * more unread bytes than the limit.
+ * server session over a fake relay socket: no channel the server opens, no
+ * more unread bytes than the limit, no more messages during a key exchange than
+ * the limit, and no session past a packet with no message in it.
  */
 
 const MIB = 1024 * 1024;
@@ -248,6 +263,52 @@ describe("channels the server opens", () => {
   });
 });
 
+const { encryption, hmac } = SshAlgorithms;
+/** Each with the bytes one byte of data takes, as data and as extended
+ * data, with the padding the library adds and with the most SSH allows. */
+const offered = [
+  ["aes256-gcm", encryption.aes256Gcm, null, [36, 52], [276, 276]],
+  [
+    "aes256-ctr, hmac-sha2-512-etm",
+    encryption.aes256Ctr,
+    hmac.hmacSha512Etm,
+    [84, 100],
+    [324, 324],
+  ],
+  [
+    "aes256-ctr, hmac-sha2-256-etm",
+    encryption.aes256Ctr,
+    hmac.hmacSha256Etm,
+    [52, 68],
+    [292, 292],
+  ],
+  [
+    "aes256-ctr, hmac-sha2-512",
+    encryption.aes256Ctr,
+    hmac.hmacSha512,
+    [96, 96],
+    [320, 336],
+  ],
+  [
+    "aes256-ctr, hmac-sha2-256",
+    encryption.aes256Ctr,
+    hmac.hmacSha256,
+    [64, 64],
+    [288, 304],
+  ],
+] as const;
+
+/** A server configuration that offers this cipher and MAC alone. */
+function choose(
+  cipher: (typeof offered)[number][1],
+  mac: (typeof offered)[number][2],
+): (config: SshSessionConfiguration) => void {
+  return (config) => {
+    config.encryptionAlgorithms.splice(0, Infinity, cipher);
+    if (mac !== null) config.hmacAlgorithms.splice(0, Infinity, mac);
+  };
+}
+
 describe("the limit on unread bytes", () => {
   test("is a window full of the largest packets one byte can take, and one packet of the longest", () => {
     expect(WINDOW).toBe(MIB);
@@ -257,41 +318,6 @@ describe("the limit on unread bytes", () => {
     );
     expect(sshUnreadLimitBytes()).toBe(355_467_264);
   });
-
-  const { encryption, hmac } = SshAlgorithms;
-  /** Each with the bytes one byte of data takes, as data and as extended
-   * data, with the padding the library adds and with the most SSH allows. */
-  const offered = [
-    ["aes256-gcm", encryption.aes256Gcm, null, [36, 52], [276, 276]],
-    [
-      "aes256-ctr, hmac-sha2-512-etm",
-      encryption.aes256Ctr,
-      hmac.hmacSha512Etm,
-      [84, 100],
-      [324, 324],
-    ],
-    [
-      "aes256-ctr, hmac-sha2-256-etm",
-      encryption.aes256Ctr,
-      hmac.hmacSha256Etm,
-      [52, 68],
-      [292, 292],
-    ],
-    [
-      "aes256-ctr, hmac-sha2-512",
-      encryption.aes256Ctr,
-      hmac.hmacSha512,
-      [96, 96],
-      [320, 336],
-    ],
-    [
-      "aes256-ctr, hmac-sha2-256",
-      encryption.aes256Ctr,
-      hmac.hmacSha256,
-      [64, 64],
-      [288, 304],
-    ],
-  ] as const;
 
   test("covers every cipher and MAC the client offers", () => {
     const { encryptionAlgorithms, hmacAlgorithms } =
@@ -307,10 +333,7 @@ describe("the limit on unread bytes", () => {
   test.each(offered)(
     "has no packet of one byte of data over its term: %s",
     async (_name, cipher, mac, least, most) => {
-      const library = await startServer(serveSftp, (config) => {
-        config.encryptionAlgorithms.splice(0, Infinity, cipher);
-        if (mac !== null) config.hmacAlgorithms.splice(0, Infinity, mac);
-      });
+      const library = await startServer(serveSftp, choose(cipher, mac));
       const session = await connect(library);
       const sizes: Array<number> = [];
       library.towardClient.deliver = (data) => sizes.push(data.length);
@@ -339,10 +362,7 @@ describe("the limit on unread bytes", () => {
           channel.maxWindowSize = 16 * MIB;
           channel.onDataReceived((data) => channel.adjustWindow(data.length));
         },
-        (config) => {
-          config.encryptionAlgorithms.splice(0, Infinity, encryption.aes256Ctr);
-          config.hmacAlgorithms.splice(0, Infinity, hmac.hmacSha512);
-        },
+        choose(encryption.aes256Ctr, hmac.hmacSha512),
       );
       const session = await connect(library);
       const stream = await streams();
@@ -454,6 +474,10 @@ describe("the limit on unread bytes", () => {
       await settle(100);
       expect(sentBytes).toBe(before);
     });
+    // Packets behind the acknowledgements, so that the client does not read as
+    // far as the zeros, which are none.
+    for (let sent = 0; sent < 200; sent += 1)
+      await library.server.sendMessage(new IgnoreMessage());
     // From here on the socket takes one message at a time.
     socket.onSend = (data) => {
       socket.bufferedAmount = Infinity;
@@ -463,7 +487,7 @@ describe("the limit on unread bytes", () => {
     await vi.waitFor(() => expect(socket.bufferedAmount).toBe(Infinity));
     const started = performance.now();
     const releases = setInterval(() => (socket.bufferedAmount = 0), 50);
-    await flood(library, 10 * sshUnreadLimitBytes(), 300);
+    await flood(library, 10 * sshUnreadLimitBytes(), 200);
     clearInterval(releases);
 
     expect(performance.now() - started).toBeGreaterThan(deadlineMs);
@@ -479,23 +503,223 @@ describe("the limit on unread bytes", () => {
       event.authenticationPromise = new Promise(() => undefined);
     });
     const signingIn: Array<boolean> = [];
-    const connecting = failureOf(
+    const dial = vi.fn((options: Parameters<typeof connectBrowserSsh>[0]) =>
       connectBrowserSsh({
-        relayUrl: "wss://relay.example",
-        username: "ana",
-        password: "right",
-        onHostKey: () => true,
+        ...options,
         onSigningIn: (value) => {
+          options.onSigningIn?.(value);
           signingIn.push(value);
           library.socket.bufferedAmount = Infinity;
         },
         createSocket: library.createSocket,
       }),
     );
+    const transport = new BrowserSftpTransport({
+      password: "right",
+      relayUrl: "wss://relay.example",
+      dial,
+    });
+    disposals.push(() => void transport.end());
+    const connecting = failureOf(
+      transport.connect({
+        username: "ana",
+        hostVerifier: (_: Uint8Array, verdict: (ok: boolean) => void) =>
+          verdict(true),
+      }),
+    );
     await vi.waitFor(() => expect(signingIn).toEqual([true]));
     await flood(library, 10 * sshUnreadLimitBytes());
     expect(await connecting).toBeInstanceOf(BrowserSshUnreadLimitError);
     expect(library.socket.closedWith).toBe(1000);
+    expect(dial).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the limit on messages kept during a key exchange", () => {
+  /** The messages the library holds back, by its private field. */
+  const kept = (session: SshClientSession) =>
+    (session as unknown as { blockedMessages: Array<unknown> }).blockedMessages
+      .length;
+
+  const exchanging = (session: SshClientSession) =>
+    (session as unknown as { kexService: { exchanging: boolean } }).kexService
+      .exchanging;
+
+  /** Requests the client answers, sent past the server's own key exchange. */
+  async function request({ server }: LibraryServer, count: number) {
+    for (let sent = 0; sent < count; sent += 1)
+      await server.protocol.sendMessage(new SessionRequestMessage("x", true));
+  }
+
+  async function startServerExchange({ server }: LibraryServer) {
+    const [init] = await server.kexService.startKeyExchange(false);
+    await server.protocol.sendMessage(init);
+  }
+
+  /** Have the client start an exchange, as it does after 512 MiB. */
+  async function startClientExchange(
+    { server }: LibraryServer,
+    session: SshClientSession,
+  ) {
+    (
+      session.config as unknown as { keyRotationThreshold: number }
+    ).keyRotationThreshold = 1;
+    await server.protocol.sendMessage(new IgnoreMessage());
+  }
+
+  test("is 32 times what a put and a get have in flight, over packets of 32 KiB", async () => {
+    expect(SSH_KEPT_MESSAGES_LIMIT).toBe(4_096);
+    const sessions = watchSessions();
+    const writes: Array<number> = [];
+    let channel: SshChannel | undefined;
+    const library = await startServer((opened) => {
+      channel = opened;
+      opened.maxWindowSize = 64 * MIB;
+      let unread = Buffer.alloc(0);
+      opened.onDataReceived((data) => {
+        unread = Buffer.concat([unread, data]);
+        opened.adjustWindow(data.length);
+        while (unread.length >= 4 + unread.readUInt32BE(0)) {
+          const end = 4 + unread.readUInt32BE(0);
+          const message = unread.subarray(4, end) as Buffer;
+          unread = unread.subarray(end);
+          if (message[0] === T.write) writes.push(message.readUInt32BE(1));
+          else void opened.send(Buffer.from(sftpReply(message)));
+          if (unread.length < 4) return;
+        }
+      });
+    });
+    const { transport } = await connectTransport(library);
+    const writing = failureOf(
+      transport.put(Buffer.alloc(2 * 32 * SFTP_PUT_PROGRESS_CHUNK_BYTES), "/f"),
+    );
+    await vi.waitFor(() => expect(writes).toHaveLength(SFTP_TRANSFER_WINDOW));
+
+    library.towardServer.hold();
+    await startServerExchange(library);
+    for (const id of writes) {
+      const answer = new ChannelDataMessage();
+      answer.recipientChannel = channel!.remoteChannelId;
+      answer.data = Buffer.from(statusPacket(id, 0));
+      await library.server.protocol.sendMessage(answer);
+    }
+    await vi.waitFor(() => expect(kept(sessions[0])).toBeGreaterThan(90));
+    await settle();
+    expect(kept(sessions[0])).toBe(3 * SFTP_TRANSFER_WINDOW);
+    expect(SSH_KEPT_MESSAGES_LIMIT).toBe(
+      32 * (kept(sessions[0]) + SFTP_TRANSFER_WINDOW),
+    );
+    await transport.end();
+    await writing;
+  });
+
+  test.each(["server", "client"] as const)(
+    "ends the run past it, with no second dial, where the %s started an exchange the server does not end",
+    async (side) => {
+      const sessions = watchSessions();
+      const library = await startServer(serveSftp);
+      const { transport, dials } = await connectTransport(library);
+      library.towardServer.hold();
+      if (side === "server") await startServerExchange(library);
+      else await startClientExchange(library, sessions[0]);
+      await vi.waitFor(() => expect(exchanging(sessions[0])).toBe(true));
+      const pending = failureOf(transport.exists("/file"));
+      await vi.waitFor(() => expect(kept(sessions[0])).toBe(1));
+      await request(library, SSH_KEPT_MESSAGES_LIMIT - 1);
+      await vi.waitFor(
+        () => expect(kept(sessions[0])).toBe(SSH_KEPT_MESSAGES_LIMIT),
+        10_000,
+      );
+      expect(library.socket.closedWith).toBeUndefined();
+      await request(library, 1);
+
+      expect(await pending).toBeInstanceOf(BrowserSshKeptMessagesLimitError);
+      expect(library.socket.closedWith).toBe(1000);
+      expect(kept(sessions[0])).toBe(SSH_KEPT_MESSAGES_LIMIT);
+      expect(await failureOf(transport.exists("/file"))).toBeInstanceOf(
+        BrowserSshKeptMessagesLimitError,
+      );
+      expect(transport.endedForGood()).toBe(true);
+      expect(dials()).toBe(1);
+    },
+    30_000,
+  );
+
+  test("starts again when an exchange ends", async () => {
+    const sessions = watchSessions();
+    const library = await startServer(serveSftp);
+    const { transport, dials } = await connectTransport(library);
+    for (let exchange = 0; exchange < 2; exchange += 1) {
+      library.towardServer.hold();
+      await startServerExchange(library);
+      await request(library, SSH_KEPT_MESSAGES_LIMIT);
+      await vi.waitFor(
+        () => expect(kept(sessions[0])).toBe(SSH_KEPT_MESSAGES_LIMIT),
+        10_000,
+      );
+      library.towardServer.release();
+      await vi.waitFor(() => expect(kept(sessions[0])).toBe(0), 10_000);
+    }
+    expect(await transport.get("/file", { maxBytes: 100 }).then(String)).toBe(
+      String(FILE),
+    );
+    expect(dials()).toBe(1);
+  }, 40_000);
+
+  test("is the failure of a connect whose server goes over it during the sign-in", async () => {
+    const library = await startServer(serveSftp);
+    const asked = new Promise<void>((resolve) =>
+      library.server.onAuthenticating((event) => {
+        event.authenticationPromise = new Promise(() => undefined);
+        resolve();
+      }),
+    );
+    const connecting = failureOf(connect(library));
+    await asked;
+    library.towardServer.hold();
+    await startServerExchange(library);
+    await request(library, SSH_KEPT_MESSAGES_LIMIT + 1);
+    expect(await connecting).toBeInstanceOf(BrowserSshKeptMessagesLimitError);
+    expect(library.socket.closedWith).toBe(1000);
+  }, 30_000);
+});
+
+/** A packet that declares a length of zero, as the server would encrypt it,
+ * with bytes after it for a MAC. */
+async function emptyPacket({ server }: LibraryServer): Promise<Uint8Array> {
+  const { cipher, messageSigner } = server.protocol.algorithms;
+  return messageSigner.encryptThenMac || messageSigner.authenticatedEncryption
+    ? new Uint8Array(4)
+    : concat(await cipher.transform(Buffer.alloc(16)), new Uint8Array(100));
+}
+
+describe("a packet with no message in it", () => {
+  test.each(offered)(
+    "that declares a length of zero ends the session: %s",
+    async (_name, cipher, mac) => {
+      const library = await startServer(serveSftp, choose(cipher, mac));
+      const session = await connect(library);
+      const closed = new Promise<Error | undefined>((resolve) =>
+        session.channel.onClosed(({ error }) => resolve(error)),
+      );
+      library.socket.receive(await emptyPacket(library));
+      expect((await closed)?.message).toMatch(
+        /^Invalid (packet length\.|MAC)$/,
+      );
+      await vi.waitFor(() => expect(library.socket.closedWith).toBe(1000));
+    },
+  );
+
+  test("is not an answer that a message of the client is unknown, after which the session goes on", async () => {
+    const library = await startServer(serveSftp);
+    const { transport, dials } = await connectTransport(library);
+    const answer = new UnimplementedMessage();
+    answer.sequenceNumber = 3;
+    await library.server.sendMessage(answer);
+    expect(await transport.get("/file", { maxBytes: 100 }).then(String)).toBe(
+      String(FILE),
+    );
+    expect(dials()).toBe(1);
   });
 });
 
@@ -525,10 +749,13 @@ async function sealOneByte(
 
 /** docs/spec/DEPENDENCY_PINS.md, The internal assumptions. */
 describe("what the SSH library leaves to the client", () => {
-  test("accepts a channel the server opens where no handler refuses it", async () => {
-    const library = await startServer(serveSftp);
-    const config = createBrowserSshConfiguration("password");
-    const session = new SshClientSession(config);
+  /** The library's own client session, signed in. */
+  async function libraryClient(
+    library: LibraryServer,
+  ): Promise<SshClientSession> {
+    const session = new SshClientSession(
+      createBrowserSshConfiguration("password"),
+    );
     disposals.push(() => session.dispose());
     session.onAuthenticating((event) => {
       event.authenticationPromise = Promise.resolve({});
@@ -538,7 +765,12 @@ describe("what the SSH library leaves to the client", () => {
     );
     await session.authenticateServer();
     await session.authenticateClient({ username: "ana", password: "right" });
+    return session;
+  }
 
+  test("accepts a channel the server opens where no handler refuses it", async () => {
+    const library = await startServer(serveSftp);
+    const session = await libraryClient(library);
     expect(await openChannel(library)).toBe("opened");
     expect(channelsHeld(session)).toBeGreaterThan(0);
   });
@@ -560,18 +792,24 @@ describe("what the SSH library leaves to the client", () => {
     expect(size).toBeGreaterThan(SMALL_WINDOW);
   });
 
-  test("drops an empty packet under AES-GCM, which nothing authenticates, and reads on", async () => {
-    const library = await startServer(serveSftp);
-    const session = await connect(library);
-    const received: Array<string> = [];
-    session.channel.onDataReceived((data) => received.push(data.toString()));
-    library.socket.receive(new Uint8Array(4));
-    await session.channel.send(
-      Buffer.from(concat(Uint8Array.of(0, 0, 0, 5, T.init, 0, 0, 0, 3))),
-    );
-    await vi.waitFor(() =>
-      expect(received).toEqual([Buffer.from(versionPacket(3)).toString()]),
-    );
-    expect(session.channel.isClosed).toBe(false);
-  });
+  test.each(offered.slice(0, 3))(
+    "reads on past a packet that declares a length of zero, which it does not check: %s",
+    async (_name, cipher, mac) => {
+      const library = await startServer(serveSftp, choose(cipher, mac));
+      const session = await libraryClient(library);
+      const { inboundPacketSequence: before } = clientProtocol(session);
+      library.socket.receive(await emptyPacket(library));
+      await vi.waitFor(() =>
+        expect(clientProtocol(session).inboundPacketSequence).toBe(before + 1),
+      );
+      await settle();
+      expect(session.isClosed).toBe(false);
+    },
+  );
+
+  function clientProtocol(session: SshClientSession) {
+    return (
+      session as unknown as { protocol: { inboundPacketSequence: number } }
+    ).protocol;
+  }
 });

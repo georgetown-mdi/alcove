@@ -322,7 +322,7 @@ export class BrowserSshRelayClosedError extends Error {
   }
 }
 
-/** What happened when the server went over the unread limit, with no step. */
+/** What happened when the server sent too much, with no step. */
 export const SERVER_SENT_TOO_MUCH_TEXT =
   "The SFTP server sent far more data than this browser asked for, so the " +
   "run was stopped.";
@@ -333,26 +333,42 @@ export const SERVER_SENT_TOO_MUCH_STEP =
   "administrator.";
 
 /**
- * The server sent more than `limitBytes` bytes that the client had not read,
- * which a server that keeps to the SSH channel window never does
- * (./sshSessionConfiguration.ts, `sshUnreadLimitBytes`). Like the library's
- * refusals of a partner's oversized file or a stalled operation, it is a
- * `UsageError`, by which the exchange ends at once.
+ * The server went over one of the limits on what the client holds of a session
+ * (docs/spec/TRANSPORT_BOUNDS.md, Browser SFTP transport bounds). Like the
+ * library's refusals of a partner's oversized file or a stalled operation, it
+ * is a `UsageError`, by which the exchange ends at once.
  */
-export class BrowserSshUnreadLimitError extends UsageError {
-  constructor(readonly limitBytes: number) {
+export abstract class BrowserSshServerExcessError extends UsageError {
+  constructor() {
     super(`${SERVER_SENT_TOO_MUCH_TEXT} ${SERVER_SENT_TOO_MUCH_STEP}`);
-    this.name = "BrowserSshUnreadLimitError";
     markStatesItsOwnNextStep(this);
   }
 }
 
-/** The {@link BrowserSshUnreadLimitError} in `error`'s cause chain, if any. */
-export function unreadLimitErrorIn(
+/** The server sent more than `limitBytes` bytes that the client had not read
+ * (./sshSessionConfiguration.ts, `sshUnreadLimitBytes`). */
+export class BrowserSshUnreadLimitError extends BrowserSshServerExcessError {
+  override readonly name = "BrowserSshUnreadLimitError";
+  constructor(readonly limitBytes: number) {
+    super();
+  }
+}
+
+/** The client had more than `limitMessages` messages to keep back in one key
+ * exchange (./sshSessionConfiguration.ts, `SSH_KEPT_MESSAGES_LIMIT`). */
+export class BrowserSshKeptMessagesLimitError extends BrowserSshServerExcessError {
+  override readonly name = "BrowserSshKeptMessagesLimitError";
+  constructor(readonly limitMessages: number) {
+    super();
+  }
+}
+
+/** The {@link BrowserSshServerExcessError} in `error`'s cause chain, if any. */
+export function serverExcessErrorIn(
   error: unknown,
-): BrowserSshUnreadLimitError | undefined {
+): BrowserSshServerExcessError | undefined {
   return findInCauseChain(error, (link) =>
-    link instanceof BrowserSshUnreadLimitError ? link : undefined,
+    link instanceof BrowserSshServerExcessError ? link : undefined,
   );
 }
 

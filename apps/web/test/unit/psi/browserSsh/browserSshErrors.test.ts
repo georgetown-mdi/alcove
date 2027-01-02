@@ -9,6 +9,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 
 import {
   BrowserSshAuthenticationRefusedError,
+  BrowserSshKeptMessagesLimitError,
   BrowserSshNoCommonAlgorithmError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
@@ -16,7 +17,7 @@ import {
   BrowserSshSignInUnfinishedError,
   BrowserSshUnreadLimitError,
   noCommonAlgorithmError,
-  unreadLimitErrorIn,
+  serverExcessErrorIn,
 } from "@psi/transport/browserSsh/browserSshErrors";
 
 describe("noCommonAlgorithmError", () => {
@@ -177,9 +178,10 @@ describe("a sign-in with the person's own key file", () => {
   });
 });
 
-describe("BrowserSshUnreadLimitError", () => {
-  const error = new BrowserSshUnreadLimitError(1);
-
+describe.each([
+  new BrowserSshUnreadLimitError(1),
+  new BrowserSshKeptMessagesLimitError(1),
+])("$name", (error) => {
   test("says what happened and what to do", () => {
     expect(error.message).toBe(
       "The SFTP server sent far more data than this browser asked for, so " +
@@ -191,9 +193,9 @@ describe("BrowserSshUnreadLimitError", () => {
   });
 
   test("is found behind the wraps a run puts on it, and nowhere else", () => {
-    expect(unreadLimitErrorIn(asConnectionError(error, "transport"))).toBe(
+    expect(serverExcessErrorIn(asConnectionError(error, "transport"))).toBe(
       error,
     );
-    expect(unreadLimitErrorIn(new Error("other"))).toBeUndefined();
+    expect(serverExcessErrorIn(new Error("other"))).toBeUndefined();
   });
 });

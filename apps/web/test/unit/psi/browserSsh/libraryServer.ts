@@ -70,6 +70,8 @@ interface PacketProtocol {
       authenticatedEncryption?: boolean;
     };
   };
+  /** Sends past the key exchange the server has under way. */
+  sendMessage: SshServerSession["sendMessage"];
   outboundPacketSequence: number;
   computeHmac: (signer: Signer, data: Buffer, seq: number) => Promise<Buffer>;
 }

@@ -60,7 +60,7 @@ import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
 import { ProviderTurnMintError } from "../transport/providerTurn";
 import { blankColumnsStoppedOver } from "../blankColumns";
 import { browserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
-import { unreadLimitErrorIn } from "../transport/browserSsh/browserSshErrors";
+import { serverExcessErrorIn } from "../transport/browserSsh/browserSshErrors";
 
 import {
   DEFAULT_PEER_WAIT_TIMEOUT_MS,
@@ -1260,7 +1260,7 @@ function managedScheduleWindowVerdict(
       error.outcome.kind !== "unavailable") ||
     blankColumnsStoppedOver(error) !== undefined ||
     failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
-    unreadLimitErrorIn(error) !== undefined
+    serverExcessErrorIn(error) !== undefined
   )
     return { disposition: "failed", retryable: false, provesContact };
   const signInFailure = browserSftpSignInFailure(error);
