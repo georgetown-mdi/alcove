@@ -619,13 +619,21 @@ partner calls the connection lost, and the two parties' holds add up
 ([WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)).
 
 - The PSI masking runs in a worker thread, off that event loop.
-- A cascade or count-only round builds its set, and a cascade round resolves
-  its matches, in paced stretches. The pacer reads the clock every **1,024**
-  records and yields to the event loop at the first record boundary after
-  **50 ms** of work (`packages/large-collections/src/eventLoop.ts`), so a stretch is
-  bounded by 50 ms plus one stretch of records. The work between paced passes,
-  such as the sorts, is not paced. Both values are arbitrary working values.
-- What still holds the thread on an open channel is bounded by one frame or
+- A cascade or count-only round builds its set, and a cascade round and the
+  single-pass replay resolve their matches, in paced stretches. So does the
+  `many-to-many` closure check under either strategy. The pacer reads the clock
+  every **1,024** records and yields to the event loop at the first record
+  boundary after **50 ms** of work (`packages/large-collections/src/eventLoop.ts`),
+  so a stretch is bounded by 50 ms plus one stretch of records. Both values are
+  arbitrary working values. A paced pass stops at a yield once the connection
+  has ended, with the error that ended it.
+- Some passes over a round's pairs are not paced, and their time grows with the
+  pairs: building the single-pass replay's candidate pairs, the sorts, the
+  check of the returned list under `many-to-many` (`resolveRunGroupedReturn`),
+  building the table and its blocks, and the single-pass sender's check of the
+  table it receives. The longest holds measured are in
+  [The passes that are not paced](#the-passes-that-are-not-paced).
+- What else holds the thread on an open channel is bounded by one frame or
   one index list rather than paced: encoding and decoding a frame, and
   checking and sorting a round's matched positions. At 7,700,000 records a
   side the longest such hold measured was about 10 s on one host and about
@@ -650,6 +658,22 @@ partner calls the connection lost, and the two parties' holds add up
   The 1,000,000 run's probe recorded holds over 1 s only; the others recorded
   holds over 200 ms. At every size the longest hold on the open channel came
   after the last round, not at a round start.
+
+### The passes that are not paced
+
+Measured 2027-01-02 under `many-to-many` in a development container (10 CPUs,
+23 GiB, Linux arm64, Node v26.15.1). In the whole runs each party had an event
+loop of its own in one process, over an in-memory channel, and every row held
+one shared value. The other rows are one function called directly, with two
+records a side on each matched value. One run each:
+
+| Run | Pairs | Longest hold | Where |
+| --- | --- | --- | --- |
+| Cascade, either party | 9,000,000 | 2.2 s | the returned list's check, the table, and its blocks, in one stretch |
+| Single-pass, receiver | 9,000,000 | 2.0 s | sorting the table into the sender's row order and sending it |
+| Single-pass, sender | 9,000,000 | 0.9 s | reading and checking the table it receives |
+| The single-pass replay | 4,000,000 | 2.2 s | building the candidate pairs, up to the sweep's first yield |
+| `resolveRunGroupedReturn` | 4,000,000 | 6.7 s | the whole call |
 
 ### A round between two hosts
 

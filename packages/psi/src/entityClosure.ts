@@ -4,7 +4,11 @@ import {
 } from "@alcove/errors/errors";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
-import { runUnpaced } from "@alcove/large-collections/eventLoop";
+import {
+  PACED_STRETCH_RECORDS,
+  type PaceableSteps,
+  runUnpaced,
+} from "@alcove/large-collections/eventLoop";
 import {
   groupDistinctByKey,
   indexInSorted,
@@ -62,13 +66,17 @@ function find(parent: Int32Array, node: number): number {
 // The connected components of the bipartite graph over the two row spaces: a
 // local row and a partner row are separate vertices, so a row index shared by
 // the two parties is two vertices rather than one.
-function clusterIndex(table: AssociationTable): ClusterIndex {
+function* clusterIndex(table: AssociationTable): PaceableSteps<ClusterIndex> {
+  // Each sort runs in one stretch, so the two are kept apart.
   const localRows = sortedDistinct(table[0]);
+  yield;
   const partnerRows = sortedDistinct(table[1]);
+  yield;
   const localCount = localRows.length;
   const parent = new Int32Array(localCount + partnerRows.length);
   for (let node = 0; node < parent.length; ++node) parent[node] = node;
   for (let i = 0; i < table[0].length; ++i) {
+    if ((i + 1) % PACED_STRETCH_RECORDS === 0) yield;
     const a = find(parent, indexInSorted(localRows, table[0][i]));
     const b = find(
       parent,
@@ -80,13 +88,16 @@ function clusterIndex(table: AssociationTable): ClusterIndex {
   const clusterOfLocal = new Int32Array(localCount);
   let clusterCount = 0;
   for (let k = 0; k < localCount; ++k) {
+    if ((k + 1) % PACED_STRETCH_RECORDS === 0) yield;
     const root = find(parent, k);
     if (clusterOfRoot[root] < 0) clusterOfRoot[root] = clusterCount++;
     clusterOfLocal[k] = clusterOfRoot[root];
   }
   const clusterOfPartner = new Int32Array(partnerRows.length);
-  for (let k = 0; k < partnerRows.length; ++k)
+  for (let k = 0; k < partnerRows.length; ++k) {
+    if ((k + 1) % PACED_STRETCH_RECORDS === 0) yield;
     clusterOfPartner[k] = clusterOfRoot[find(parent, localCount + k)];
+  }
   return {
     localRows,
     partnerRows,
@@ -149,7 +160,7 @@ function rowsByCluster(
  */
 export function entityClusters(table: AssociationTable): Array<EntityCluster> {
   assertSameLength(table);
-  const index = clusterIndex(table);
+  const index = runUnpaced(clusterIndex(table));
   const local = rowsByCluster(
     index.localRows,
     index.clusterOfLocal,
@@ -254,6 +265,8 @@ export interface EntityClusterSummary {
  * why the claim is pinned on the artifact every consumer reads rather than left
  * to rest on that argument alone.
  *
+ * The check runs on an open connection, so it comes as steps the caller paces.
+ *
  * @param id - The participant id the message is attributed to.
  * @param table - The matched table, read as pairs.
  * @param roundOfPair - The key round each pair of `table` was matched in.
@@ -263,12 +276,12 @@ export interface EntityClusterSummary {
  *   Each block is attributed to the one cluster the conditions above hold it
  *   to, which is what makes a cluster's distinct-value count its block count.
  */
-export function assertRoundDiagonalClosure(
+export function* roundDiagonalClosureSteps(
   id: string,
   table: AssociationTable,
   roundOfPair: ReadonlyArray<number>,
   blocks: ReadonlyArray<ClosureBlock>,
-): EntityClusterSummary {
+): PaceableSteps<EntityClusterSummary> {
   if (roundOfPair.length !== table[0].length)
     throw new InternalConsistencyError(
       `${id}: the closure check was given ${roundOfPair.length} round ` +
@@ -276,12 +289,13 @@ export function assertRoundDiagonalClosure(
     );
 
   assertSameLength(table);
-  const index = clusterIndex(table);
+  const index = yield* clusterIndex(table);
   const { localRows, partnerRows, clusterOfLocal, clusterOfPartner } = index;
   const pairCount = table[0].length;
   const localOfPair = new Int32Array(pairCount);
   const partnerOfPair = new Int32Array(pairCount);
   for (let i = 0; i < pairCount; ++i) {
+    if ((i + 1) % PACED_STRETCH_RECORDS === 0) yield;
     localOfPair[i] = indexInSorted(localRows, table[0][i]);
     partnerOfPair[i] = indexInSorted(partnerRows, table[1][i]);
   }
@@ -299,6 +313,7 @@ export function assertRoundDiagonalClosure(
 
   const roundOfCluster = new Float64Array(index.clusterCount).fill(-1);
   for (let i = 0; i < pairCount; ++i) {
+    if ((i + 1) % PACED_STRETCH_RECORDS === 0) yield;
     const cluster = clusterOfLocal[localOfPair[i]];
     const round = roundOfCluster[cluster];
     if (round < 0) roundOfCluster[cluster] = roundOfPair[i];
@@ -314,8 +329,10 @@ export function assertRoundDiagonalClosure(
 
   // The table's pairs grouped by local row, each group's partner rows
   // ascending and distinct, and which of them a block holds.
-  const partnersOfLocal = runUnpaced(
-    groupDistinctByKey(localOfPair, partnerOfPair, localRows.length),
+  const partnersOfLocal = yield* groupDistinctByKey(
+    localOfPair,
+    partnerOfPair,
+    localRows.length,
   );
   const coveredByBlocks = new Uint8Array(partnersOfLocal.values.length);
   const pairPlace = (local: number, partner: number): number => {
@@ -331,6 +348,8 @@ export function assertRoundDiagonalClosure(
   };
 
   const valuesOfCluster = new Int32Array(index.clusterCount);
+  // One count over every block, whose rows and pairs each take a lookup.
+  let work = 0;
   for (const block of blocks) {
     if (block.localRows.length === 0 || block.partnerRows.length === 0)
       throw new InternalConsistencyError(
@@ -346,14 +365,17 @@ export function assertRoundDiagonalClosure(
           "partner's",
       );
     ++valuesOfCluster[cluster];
-    for (const row of block.localRows)
+    for (const row of block.localRows) {
+      if (++work % PACED_STRETCH_RECORDS === 0) yield;
       if (clusterOfLocalRow(row) !== cluster)
         throw notRoundDiagonal(
           id,
           "one matched value's pairs are split across the clusters holding " +
             `this party's records ${block.localRows[0]} and ${row}`,
         );
-    for (const row of block.partnerRows)
+    }
+    for (const row of block.partnerRows) {
+      if (++work % PACED_STRETCH_RECORDS === 0) yield;
       if (clusterOfPartnerRow(row) !== cluster)
         throw notRoundDiagonal(
           id,
@@ -361,8 +383,10 @@ export function assertRoundDiagonalClosure(
             `this party's record ${block.localRows[0]} and the one holding ` +
             `the partner's record ${row}`,
         );
+    }
     for (const local of block.localRows) {
       for (const partner of block.partnerRows) {
+        if (++work % PACED_STRETCH_RECORDS === 0) yield;
         const place = pairPlace(local, partner);
         if (place < 0)
           throw notRoundDiagonal(
@@ -378,7 +402,8 @@ export function assertRoundDiagonalClosure(
     }
   }
 
-  for (let i = 0; i < pairCount; ++i)
+  for (let i = 0; i < pairCount; ++i) {
+    if ((i + 1) % PACED_STRETCH_RECORDS === 0) yield;
     if (coveredByBlocks[pairPlace(table[0][i], table[1][i])] !== 1)
       throw notRoundDiagonal(
         id,
@@ -387,26 +412,35 @@ export function assertRoundDiagonalClosure(
           "pair, so the cluster it joins rests on an edge the round did not " +
           "produce",
       );
+  }
 
-  return summarizeClusters(
+  return yield* summarizeClusters(
     clusterSizes(clusterOfLocal, index.clusterCount),
     clusterSizes(clusterOfPartner, index.clusterCount),
     valuesOfCluster,
   );
 }
 
+/** @internal {@link roundDiagonalClosureSteps} run without yielding. */
+export function assertRoundDiagonalClosure(
+  ...check: Parameters<typeof roundDiagonalClosureSteps>
+): EntityClusterSummary {
+  return runUnpaced(roundDiagonalClosureSteps(...check));
+}
+
 // The shape distribution over the checked clusters, keyed on all three of a
 // cluster's figures so merging two clusters into one entry never averages a
 // value count.
-function summarizeClusters(
+function* summarizeClusters(
   localRowsOfCluster: Int32Array,
   partnerRowsOfCluster: Int32Array,
   valuesOfCluster: Int32Array,
-): EntityClusterSummary {
+): PaceableSteps<EntityClusterSummary> {
   const byShape = new Map<string, EntityClusterShape>();
   let localRows = 0;
   let partnerRows = 0;
   for (let index = 0; index < localRowsOfCluster.length; ++index) {
+    if ((index + 1) % PACED_STRETCH_RECORDS === 0) yield;
     localRows += localRowsOfCluster[index];
     partnerRows += partnerRowsOfCluster[index];
     const shape = {

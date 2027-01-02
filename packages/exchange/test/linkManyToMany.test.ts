@@ -1,42 +1,8 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-// The closure check, counted and given round labels on demand. A run of the two
-// datasets below cannot produce a table the check refuses -- the replay derives
-// the table and the blocks from the same rounds -- so the one way to drive the
-// refusal through the strategy is to relabel the rounds on their way in.
-const closureCheck = vi.hoisted(() => ({
-  calls: 0,
-  relabelRounds: false,
-  returned: undefined as unknown,
-}));
-
-vi.mock("@alcove/psi/entityClosure", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("@alcove/psi/entityClosure")>();
-  const counted: typeof original.assertRoundDiagonalClosure = (
-    id,
-    table,
-    roundOfPair,
-    blocks,
-  ) => {
-    closureCheck.calls += 1;
-    closureCheck.returned = original.assertRoundDiagonalClosure(
-      id,
-      table,
-      closureCheck.relabelRounds
-        ? roundOfPair.map((round, i) => (i === 0 ? round : round + 1))
-        : roundOfPair,
-      blocks,
-    );
-    return closureCheck.returned as EntityClusterSummary;
-  };
-  return { ...original, assertRoundDiagonalClosure: counted };
-});
-
 import { entityClusters } from "@alcove/psi/entityClosure";
-import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 
 import { matchedPairCount } from "../src/exchange.ts";
 import { buildOutputTable, preparePayload } from "../src/payloadExchange.ts";

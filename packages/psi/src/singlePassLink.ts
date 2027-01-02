@@ -1,7 +1,10 @@
 import type { PSIParticipant } from "./participant.ts";
 import type { PsiFrameHandOff } from "./psiEngine.ts";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
-import type { MessageConnection } from "@alcove/connection/messageConnection";
+import {
+  connectionEndReader,
+  type MessageConnection,
+} from "@alcove/connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
@@ -22,7 +25,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import {
-  assertRoundDiagonalClosure,
+  roundDiagonalClosureSteps,
   type EntityClusterSummary,
 } from "./entityClosure.ts";
 import {
@@ -69,6 +72,7 @@ import {
   wordListSource,
 } from "./uint32ListParts.ts";
 import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
+import { EventLoopPacer, runPaced } from "@alcove/large-collections/eventLoop";
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import {
@@ -86,7 +90,7 @@ import {
 } from "./singlePassIndexTable.ts";
 import {
   MatchedValues,
-  replaySinglePassCascade,
+  singlePassCascadeReplaySteps,
 } from "./internal/singlePassReplay.ts";
 import {
   encodeSinglePassReply,
@@ -349,7 +353,7 @@ export type SinglePassStageId =
  * yield a record a candidate SET for a key: every candidate enters the
  * round as its own PSI entry, the within-round uniqueness rule applies per
  * VALUE, and the record-level pairing is resolved by the deterministic
- * sweep in {@link replaySinglePassCascade}.
+ * sweep in {@link singlePassCascadeReplaySteps}.
  *
  * It matches every deduplicating cardinality as well as `one-to-one`, over
  * the same frames: the index table already holds each party's per-(key,
@@ -892,14 +896,20 @@ export async function linkViaSinglePassPSI(
 
   // Replay the cascade: local work with no round trip per key, so it emits no
   // per-key stage. describeExchangeStages omits them for single-pass to match;
-  // the cascade keeps them, each key being a round trip.
-  const replay = replaySinglePassCascade(
-    columns.map(localKeyCells),
-    senderCells,
-    senderToReceiverDistinctValue,
-    numRecords,
-    numSenderRecords,
-    sides,
+  // the cascade keeps them, each key being a round trip. The connection is open
+  // throughout, so the replay yields to the event loop as it goes, and stops
+  // at a yield once the connection has ended.
+  const pacer = new EventLoopPacer(connectionEndReader(conn));
+  const replay = await runPaced(
+    singlePassCascadeReplaySteps(
+      columns.map(localKeyCells),
+      senderCells,
+      senderToReceiverDistinctValue,
+      numRecords,
+      numSenderRecords,
+      sides,
+    ),
+    pacer,
   );
   const result = replay.table;
 
@@ -910,11 +920,14 @@ export async function linkViaSinglePassPSI(
   // this is the one party that can take the check (docs/spec/DEDUPLICATING_MATCHES.md, The
   // `many-to-many` entity closure).
   if (replay.closure !== undefined) {
-    const clusters = assertRoundDiagonalClosure(
-      participant.id,
-      result,
-      replay.closure.roundOfPair,
-      replay.closure.blocks,
+    const clusters = await runPaced(
+      roundDiagonalClosureSteps(
+        participant.id,
+        result,
+        replay.closure.roundOfPair,
+        replay.closure.blocks,
+      ),
+      pacer,
     );
     reportEntityClusters?.(clusters);
   }

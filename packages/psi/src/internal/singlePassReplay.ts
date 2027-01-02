@@ -1,4 +1,4 @@
-import { resolveRoundCandidatePairs } from "./roundResolution.ts";
+import { roundCandidatePairSweep } from "./roundResolution.ts";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { ClosureBlock } from "../entityClosure.ts";
 import {
@@ -9,6 +9,10 @@ import {
   type MultiplicitySides,
   roundAcceptance,
 } from "./linkageCardinality.ts";
+import {
+  type PaceableSteps,
+  runUnpaced,
+} from "@alcove/large-collections/eventLoop";
 import type { KeyCells } from "../singlePassIndexTable.ts";
 
 // --- the record-level resolution ---------------------------------------------
@@ -170,7 +174,7 @@ class RoundValueOwners {
  * The receiver's value each matched sender value pairs with, looked up by the
  * sender's value id; `undefined` where it matched none.
  *
- * @internal the lookup {@link replaySinglePassCascade} reads.
+ * @internal the lookup {@link singlePassCascadeReplaySteps} reads.
  */
 export interface MatchedValueLookup {
   get(senderValue: number): number | undefined;
@@ -217,7 +221,7 @@ export class MatchedValues implements MatchedValueLookup {
  * What one replay of the cascade produced: the matched table, and -- under
  * `many-to-many` alone -- the round each pair was matched in together with the
  * round's blocks, which the closure check reads
- * ({@link ./entityClosure.assertRoundDiagonalClosure}).
+ * ({@link ./entityClosure.roundDiagonalClosureSteps}).
  *
  * Every other cardinality leaves `closure` absent: a matched value stands for
  * a group on one side at most, so a cluster is one record of the distinct side
@@ -273,10 +277,11 @@ export interface SinglePassReplay {
  * sweep accepts every pair and removal on a potential match coincides with
  * removal on a match.
  *
- * @internal exported for the round-value participation differential test, which
- *   drives the sweep over instrumented cells.
+ * The replay runs on an open connection, so it comes as steps the caller
+ * paces: it yields through each key's sweep, and not while it builds that
+ * key's candidate pairs or the table.
  */
-export function replaySinglePassCascade(
+export function* singlePassCascadeReplaySteps(
   receiverCells: Array<KeyCells>,
   senderCells: Array<KeyCells>,
   senderToReceiverDistinctValue: MatchedValueLookup,
@@ -284,7 +289,7 @@ export function replaySinglePassCascade(
   numSenderRecords: number,
   sides: MultiplicitySides,
   shardEntries: number = MAX_MAP_SHARD_ENTRIES,
-): SinglePassReplay {
+): PaceableSteps<SinglePassReplay> {
   const receiverKeepsDuplicates = sides.localKeepsDuplicates;
   const senderKeepsDuplicates = sides.partnerKeepsDuplicates;
   const acceptance = roundAcceptance(sides, false);
@@ -408,7 +413,7 @@ export function replaySinglePassCascade(
       }
     }
 
-    const resolved = resolveRoundCandidatePairs(
+    const resolved = yield* roundCandidatePairSweep(
       pairSenderRows,
       pairReceiverRows,
       acceptance,
@@ -453,4 +458,11 @@ export function replaySinglePassCascade(
   return roundOfPair !== undefined && blocks !== undefined
     ? { table: result, closure: { roundOfPair, blocks } }
     : { table: result };
+}
+
+/** @internal {@link singlePassCascadeReplaySteps} run without yielding. */
+export function replaySinglePassCascade(
+  ...replay: Parameters<typeof singlePassCascadeReplaySteps>
+): SinglePassReplay {
+  return runUnpaced(singlePassCascadeReplaySteps(...replay));
 }

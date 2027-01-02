@@ -27,7 +27,7 @@ import {
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
 import {
-  assertRoundDiagonalClosure,
+  roundDiagonalClosureSteps,
   type EntityClusterSummary,
 } from "./entityClosure.ts";
 import {
@@ -516,7 +516,7 @@ class RoundGrouping implements RoundGroupingExchange {
  * so a matched value stands for a group on each side and the pair set is the
  * two groups' product; the returned table is held to the round-diagonal shape
  * the entity closure step rests on ({@link ./entityClosure.entityClusters},
- * {@link ./entityClosure.assertRoundDiagonalClosure}). exchange.ts resolves
+ * {@link ./entityClosure.roundDiagonalClosureSteps}). exchange.ts resolves
  * the cardinality from the two agreed `deduplicate` settings.
  *
  * @param protocol - Only `cardinality` is used, this party's own resolved
@@ -1287,11 +1287,14 @@ export async function linkViaPSI(
     }
   }
   if (roundOfPair && rowsOfRankByIter) {
-    const clusters = assertRoundDiagonalClosure(
-      participant.id,
-      table,
-      roundOfPair,
-      closureBlocks(blocksByIter, rowsOfRankByIter),
+    const clusters = await runPaced(
+      roundDiagonalClosureSteps(
+        participant.id,
+        table,
+        roundOfPair,
+        closureBlocks(blocksByIter, rowsOfRankByIter),
+      ),
+      pacer,
     );
     reportEntityClusters?.(clusters);
   }
