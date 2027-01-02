@@ -994,7 +994,7 @@ describe("direct exchange confirm and start", () => {
       termsChange: {
         proposalWritten: false,
         firstRun: true,
-        otherTerms: ["linkage strategy mismatch"],
+        otherTerms: ["mismatch in how keys are tried"],
       },
     });
     api.closeEvents();
@@ -1007,10 +1007,14 @@ describe("direct exchange confirm and start", () => {
       .toBeInTheDocument();
     const alert = await failureArea();
     await expect
-      .element(alert.getByText(/both choose the same linkage strategy/))
+      .element(
+        alert.getByText(
+          /both choose the same option under "How keys are tried"/,
+        ),
+      )
       .toBeInTheDocument();
     await expect
-      .element(alert.getByText("linkage strategy mismatch"))
+      .element(alert.getByText("mismatch in how keys are tried"))
       .toBeInTheDocument();
     await expect
       .element(alert.getByRole("button", { name: "Start over" }))
@@ -1241,7 +1245,7 @@ describe("direct exchange confirm and start", () => {
 
     // The default is the CLI's, and it raises no disclosure of its own.
     await expect
-      .element(page.getByRole("radio", { name: "Cascade" }))
+      .element(page.getByRole("radio", { name: "One key at a time" }))
       .toBeChecked();
     expect(app.container.textContent).not.toContain(
       SINGLE_PASS_DISCLOSURE_TITLE,
@@ -1252,7 +1256,7 @@ describe("direct exchange confirm and start", () => {
       DIRECT_LINKAGE_STRATEGY_AGREEMENT_NOTICE,
     );
 
-    await page.getByRole("radio", { name: "Single-pass" }).click();
+    await page.getByRole("radio", { name: "All keys at once" }).click();
     await expect
       .element(page.getByText(SINGLE_PASS_DISCLOSURE_TITLE))
       .toBeInTheDocument();
@@ -1265,7 +1269,7 @@ describe("direct exchange confirm and start", () => {
     // The preview is the terms the run uses, so the terms panel exposes the
     // strategy too rather than showing the cascade the run does not use.
     expect(app.container.textContent).toContain(
-      "This exchange matches in a single pass",
+      "This exchange tries all keys at once",
     );
 
     await trustAffirmation().click();
@@ -1299,7 +1303,7 @@ describe("direct exchange confirm and start", () => {
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
 
-    await page.getByRole("radio", { name: "Single-pass" }).click();
+    await page.getByRole("radio", { name: "All keys at once" }).click();
     await expect.element(singlePassAlert()).toBeInTheDocument();
     expect(singlePassAlert().element().textContent).toContain(
       SINGLE_PASS_TERMS_STATEMENT,
@@ -1396,7 +1400,7 @@ describe("direct exchange confirm and start", () => {
       "does not match a many-to-many cardinality",
     );
 
-    await page.getByRole("radio", { name: "Single-pass" }).click();
+    await page.getByRole("radio", { name: "All keys at once" }).click();
     expect(app.container.textContent).not.toContain(
       "If your partner sets this too, the exchange stops",
     );

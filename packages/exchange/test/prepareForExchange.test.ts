@@ -725,7 +725,7 @@ describe("prepareForExchange: the single-pass ceiling pre-flight", () => {
     // the one the CLI maps to EX_USAGE rather than to a transport failure -- and,
     // within it, the member both front ends render to the operator.
     expect(prepare).toThrow(OperatorConfigError);
-    expect(prepare).toThrow(/exceed the single-pass limit/);
+    expect(prepare).toThrow(/exceed the limit for trying all keys at once/);
     const cause = refusalCause(prepare);
     expect(cause).toMatchObject({
       kind: "single-pass-over-limit",
@@ -777,7 +777,7 @@ describe("prepareForExchange: the single-pass ceiling pre-flight", () => {
         overCeilingRows,
       );
     expect(prepare).toThrow(OperatorConfigError);
-    expect(prepare).toThrow(/exceed the single-pass limit/);
+    expect(prepare).toThrow(/exceed the limit for trying all keys at once/);
     expect(refusalCause(prepare)).toMatchObject({ fansOut: true });
   });
 
@@ -839,7 +839,7 @@ describe("prepareForExchange: the single-pass ceiling pre-flight", () => {
       );
     expect(prepare).toThrow(StandardizationTermsError);
     expect(prepare).toThrow(/not_a_field/);
-    expect(prepare).not.toThrow(/single-pass limit/);
+    expect(prepare).not.toThrow(/limit for trying all keys at once/);
   });
 });
 
@@ -1319,7 +1319,7 @@ const refusalCases: Array<{
   },
   {
     what: "a dataset over a browser party's single-pass ceiling",
-    says: /exceed the single-pass limit/,
+    says: /exceed the limit for trying all keys at once/,
     spec: {
       linkageTerms: { ...terms, linkageStrategy: "single-pass" },
       metadata,

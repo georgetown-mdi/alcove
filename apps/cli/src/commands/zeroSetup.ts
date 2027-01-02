@@ -249,7 +249,7 @@ export function builder(cmd: Argv): Argv {
           "own run, and neither side is read from the other. Setting it widens " +
           "what your partner discloses. More of its records can match than in " +
           "a one-to-one run of the same two files. Both parties setting it " +
-          "runs a many-to-many match under either linkage strategy, where each " +
+          "runs a many-to-many match however keys are tried, where each " +
           "party's records may group the other's. " +
           "See https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
           "EXCHANGE_REFERENCE.md (linkage_terms.deduplicate).",

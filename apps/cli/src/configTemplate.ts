@@ -226,8 +226,9 @@ export const FIELD_DOCS: Array<{ path: Array<string>; lines: Array<string> }> =
     {
       path: ["linkage_terms", "linkage_strategy"],
       lines: [
-        "cascade (one PSI round per key) or single-pass (all keys in one round,",
-        "fewer round-trips, but discloses your full per-key value structure).",
+        "cascade, one key at a time (one PSI round per key), or single-pass, all",
+        "keys at once (one round: fewer round-trips, but discloses your full",
+        "per-key value structure).",
         "psi-c runs the cascade's rounds under either and reveals the same.",
       ],
     },
@@ -486,9 +487,10 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 #   - phone
 
 # include_matching_key: true adds a last column, matched_on_key, to your result
-# file, naming the linkage key each pair matched on. Requires the psi algorithm
-# and the cascade linkage strategy, and terms that give you a result. Purely
-# local: nothing extra is sent, and your partner's result is unchanged.
+# file, naming the linkage key each pair matched on. Requires the psi algorithm,
+# and terms that try one key at a time (linkage_strategy: cascade) and give you
+# a result. Purely local: nothing extra is sent, and your partner's result is
+# unchanged.
 # --include-matching-key or --no-include-matching-key overrides it for one run.
 # include_matching_key: true
 

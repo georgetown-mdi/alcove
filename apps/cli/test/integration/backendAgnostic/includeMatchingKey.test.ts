@@ -260,7 +260,7 @@ test("include_matching_key on single-pass terms is refused at the config load be
     stderrSpy.mockRestore();
   }
   expect(stderr.join("")).toContain(
-    "include_matching_key is set on a single-pass exchange",
+    "include_matching_key is set on an exchange that tries all keys at once",
   );
   const drop = fs.readdirSync(work).find((name) => name.startsWith("drop-"));
   expect(fs.readdirSync(path.join(work, drop!))).toEqual([]);

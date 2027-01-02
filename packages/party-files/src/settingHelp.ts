@@ -286,8 +286,8 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "that a column had no values.",
   include_matching_key:
     "Whether your result file ends with a column naming the linkage key each " +
-    "pair matched on; false when unset. It needs terms with the cascade " +
-    "strategy that give you a result.",
+    "pair matched on; false when unset. It needs terms that try one key at a " +
+    "time (linkage_strategy: cascade) and give you a result.",
   csv_delimiter:
     "The character between the fields of your input file and your result " +
     "file; a comma when unset. Give the character itself, tab for a tab, or " +

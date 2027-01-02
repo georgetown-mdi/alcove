@@ -37,6 +37,7 @@ import {
   nameRepeatsCommonIdLabel,
 } from "./invitationSummary.ts";
 import {
+  LINKAGE_STRATEGY_LABEL,
   LINKAGE_STRATEGY_OPTION_COPY,
   MATCHING_METHOD_LABELS,
   OWN_DUPLICATE_MATCHES,
@@ -1094,9 +1095,9 @@ const OTHER_TERMS: {
   ],
   linkageStrategy: (before, after) => [
     before.algorithm === "psi-c" && after.algorithm === "psi-c"
-      ? displayText`How the linkage keys run is written differently, with no effect while only the count is revealed.`
+      ? displayText`${shownWhole(LINKAGE_STRATEGY_LABEL).words} is written differently, with no effect while only the count is revealed.`
       : changes(
-          shown`How the linkage keys run changes`,
+          shown`${shownWhole(LINKAGE_STRATEGY_LABEL)} changes`,
           strategyText(before),
           strategyText(after),
         ),

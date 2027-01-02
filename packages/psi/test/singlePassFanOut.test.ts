@@ -819,7 +819,7 @@ test("an over-ceiling fan-out exchange aborts on both sides before any frame mov
     );
     await expect(run).rejects.toThrow(UsageError);
     await expect(run).rejects.toThrow(
-      /This exchange is too large for single-pass linkage/,
+      /This exchange is too large to try all keys at once/,
     );
     // The fan-out that overflows the budget is the PARTNER's declaration in this
     // fixture, so both the cause and the fan-out remedy are attributed there, and

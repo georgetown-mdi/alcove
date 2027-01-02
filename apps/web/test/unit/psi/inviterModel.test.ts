@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
 } from "@alcove/consent/consentFacts";
@@ -831,7 +832,7 @@ describe("review and create", () => {
     const row = answersRows(editor, csv).find(
       (entry) => entry.label === "Matching method",
     );
-    expect(row?.value).toBe("Reveal only the count (psi-c)");
+    expect(row?.value).toBe("Count only");
   });
 
   test("check-your-answers states no count-only sentence, strategy note or condition for one psi key", () => {
@@ -840,7 +841,7 @@ describe("review and create", () => {
     );
     const rows = answersRows(editor, csv);
     expect(rows.flatMap((row) => row.notes ?? [])).toEqual([]);
-    expect(rowOf(rows, "Linkage strategy").value).toBe("Cascade");
+    expect(rowOf(rows, "How keys are tried").value).toBe("One key at a time");
     expect(rowOf(rows, "Matching keys").value).toBe("1 key, tried in order");
   });
 
@@ -875,7 +876,7 @@ describe("review and create", () => {
       ]);
       expect(statements(rowOf(rows, "Results go to"))).toEqual([]);
       expect(rowOf(rows, "Columns shared").value).toBe("None");
-      expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
+      expect(statements(rowOf(rows, "How keys are tried"))).toEqual([]);
     },
   );
 
@@ -885,23 +886,31 @@ describe("review and create", () => {
       "single-pass",
     );
     const rows = answersRows(editor, csv);
-    expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
-    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([
+    expect(rowOf(rows, "How keys are tried").value).toBe("All keys at once");
+    expect(statements(rowOf(rows, "How keys are tried"))).toEqual([
       SINGLE_PASS_TERMS_STATEMENT,
     ]);
     expect(rowOf(rows, "Matching keys").value).toBe("2 keys");
     expect(statements(rowOf(rows, "Matching method"))).toEqual([]);
   });
 
-  test("check-your-answers states no strategy note for psi-c terms naming single-pass", () => {
+  test("check-your-answers states that single-pass changes nothing on psi-c terms", () => {
     const editor = editorWithLinkageStrategy(
       conditionKeysEditor("psi-c"),
       "single-pass",
     );
     const rows = answersRows(editor, csv);
-    expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
-    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
+    expect(rowOf(rows, "How keys are tried").value).toBe("All keys at once");
+    expect(statements(rowOf(rows, "How keys are tried"))).toEqual([
+      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+    ]);
     expect(rowOf(rows, "Matching keys").value).toBe("2 keys, tried in order");
+  });
+
+  test("check-your-answers states no strategy note for psi-c terms naming cascade", () => {
+    const rows = answersRows(conditionKeysEditor("psi-c"), csv);
+    expect(rowOf(rows, "How keys are tried").value).toBe("One key at a time");
+    expect(statements(rowOf(rows, "How keys are tried"))).toEqual([]);
   });
 
   test("a result-direction problem points at Matching & sharing", () => {

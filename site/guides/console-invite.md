@@ -35,7 +35,7 @@ Set the two choices at the top:
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Matching method**: **Reveal the matched identifiers (standard)** | Matches records and writes a result file | Usual |
-| **Reveal only the count (psi-c)** | Reports only how many records you have in common | You agreed on a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)) |
+| **Count only** | Reports only how many records you have in common | You agreed on a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)) |
 | **Who receives the matched results**: **You and your partner** | Both of you get the result | Usual ([Who receives the result](./agree-on-terms.md#who-receives-the-result)) |
 | **Only you** or **Only your partner** | One of you gets it. The other still contributes records and sees **Results withheld by the terms** ([What each party learns](./agree-on-terms.md#what-each-party-learns)) | You agreed on one side only |
 
@@ -61,7 +61,7 @@ Screen: Step 3 of 3 - Review & create
 | **Invitation duration**: **1 hour** | Your partner must accept within 1 hour | Usual: your partner is ready to accept now |
 | **Invitation duration**: **6 hours**, **1 day**, **7 days**, **30 days** or **1 year** | Gives your partner longer to accept | Your partner accepts later |
 
-If you agreed on a count only, other built-in rules, or a different strategy, choose **Change** beside **Matching keys** under **Exchange proposal**. That opens **Matching keys**, with **Built-in rules** (default **Broader matching**) and **Linkage strategy** (default **Cascade**). A count only runs every key you leave in, split and fuzzy-date keys included. Choose **Back to Review & create** when done. What each one means: [Agree on terms](./agree-on-terms.md#where-each-decision-is-set).
+If you agreed on a count only, other built-in rules, or trying all keys at once, choose **Change** beside **Matching keys** under **Exchange proposal**. That opens **Matching keys**, with **Built-in rules** (default **Broader matching**) and **How keys are tried** (default **One key at a time**). A count only runs every key you leave in, split and fuzzy-date keys included. Choose **Back to Review & create** when done. What each one means: [Agree on terms](./agree-on-terms.md#where-each-decision-is-set).
 
 Under **How will this exchange run?**, choose your channel:
 

@@ -386,8 +386,8 @@ describe("the matched-key column a partner's terms change turns off", () => {
   } satisfies TermsChange;
   const TURNED_OFF_NOTICE =
     "This change also turns off the setting to show which matching key " +
-    "made each match, because the new terms use the single-pass linkage " +
-    "strategy, where the party that sends its records first is not told " +
+    "made each match, because the new terms try all keys at " +
+    "once, where the party that sends its records first is not told " +
     "which key matched.";
 
   test("the kept proposal's panel says applying it turns the key off, and why", () => {

@@ -33,31 +33,45 @@ describe("describeDeduplicatePair", () => {
       inviterReceivesResult: true,
     });
 
-  test.each(pairs)(
-    "names both values for the ($inviter, $acceptor) pair",
-    ({ inviter, acceptor }) => {
-      // A reader is entitled to BOTH values wherever one of them is theirs to
-      // set: a sentence naming only the invitation's would leave the operator
-      // unable to tell what its own selection changed.
+  // A reader is entitled to BOTH values wherever one of them is theirs to set:
+  // a sentence on the invitation's alone would leave the operator unable to tell
+  // what its own selection changed.
+  test.each([
+    {
+      inviter: false,
+      acceptor: false,
+      states: ["Each party's records match at most one of the other's"],
+    },
+    {
+      inviter: true,
+      acceptor: false,
+      states: [
+        "Several of the inviting party's records may match a single one of the accepting party's",
+        "none of the accepting party's records are grouped onto one of the inviting party's",
+      ],
+    },
+    {
+      inviter: false,
+      acceptor: true,
+      states: [
+        "Several of the accepting party's records may match a single one of the inviting party's",
+        "none of the inviting party's records are grouped onto one of the accepting party's",
+      ],
+    },
+    {
+      inviter: true,
+      acceptor: true,
+      states: [
+        "Several of each party's records may match a single one of the other's",
+      ],
+    },
+  ])(
+    "states both parties' sides for the ($inviter, $acceptor) pair, without the setting's own name",
+    ({ inviter, acceptor, states }) => {
       const sentence = describePair(inviter, acceptor);
-      const inviterClause = inviter
-        ? "inviting party declares deduplicate true"
-        : "inviting party declares deduplicate false";
-      const acceptorClause = acceptor
-        ? "accepting party declares deduplicate true"
-        : "accepting party declares deduplicate false";
-      if (inviter === acceptor) {
-        // The two matching pairs state the shared value once, in the form the
-        // sentence actually uses.
-        expect(sentence).toContain(
-          inviter
-            ? "Both parties declare deduplicate true"
-            : "Both parties declare deduplicate false",
-        );
-      } else {
-        expect(sentence).toContain(inviterClause);
-        expect(sentence).toContain(acceptorClause);
-      }
+      expect(sentence.startsWith(states[0]!)).toBe(true);
+      for (const side of states) expect(sentence).toContain(side);
+      expect(sentence).not.toMatch(/deduplicate|\b(true|false)\b/);
     },
   );
 
@@ -67,15 +81,6 @@ describe("describeDeduplicatePair", () => {
       describePair(inviter, acceptor),
     );
     expect(new Set(sentences).size).toBe(pairs.length);
-  });
-
-  test("names the grouped party in each one-sided pair", () => {
-    expect(describePair(true, false)).toContain(
-      "Several of the inviting party's records may match a single one of the accepting party's",
-    );
-    expect(describePair(false, true)).toContain(
-      "Several of the accepting party's records may match a single one of the inviting party's",
-    );
   });
 
   test("states the pair-wise result for the both-sided pair", () => {
@@ -110,11 +115,11 @@ describe("the fan-out note", () => {
       "A match on this key can rest on one part of a value, such as one word " +
         "of a name, which is weaker evidence than the whole value. A record " +
         "matched this way is left out of later keys, even if that pairing " +
-        "does not stand. Under single-pass linkage, a partner that receives " +
-        "your key structure learns how many parts each of your records " +
-        "produced and which came from the same record. Under cascade " +
-        "linkage, your partner learns this for your matched values only, " +
-        "round by round.",
+        "does not stand. When all keys are tried at once, a partner that " +
+        "receives your key structure learns how many parts each of your " +
+        "records produced and which came from the same record. When keys are " +
+        "tried one at a time, your partner learns this for your matched " +
+        "values only, round by round.",
     );
     expect(CONSENT_FACTS.fanOutCandidates.note).not.toContain("paired");
   });
@@ -184,7 +189,7 @@ describe("the pair where the inviting party receives no result", () => {
 
   test("takes a sentence of its own rather than the both-receive one", () => {
     expect(soleAcceptorReceiver).not.toBe(bothReceive);
-    expect(bothReceive).toContain("both parties receive a result");
+    expect(bothReceive).toContain("Both parties receive a result");
   });
 
   test("names the accepting party as the only party the result reaches", () => {
@@ -197,12 +202,9 @@ describe("the pair where the inviting party receives no result", () => {
     expect(soleAcceptorReceiver).not.toContain("whichever party receives");
   });
 
-  test("still names both declared values and the grouped party", () => {
+  test("still states both parties' sides", () => {
     expect(soleAcceptorReceiver).toContain(
-      "inviting party declares deduplicate false",
-    );
-    expect(soleAcceptorReceiver).toContain(
-      "accepting party declares deduplicate true",
+      "none of the inviting party's records are grouped onto one of the accepting party's",
     );
     expect(soleAcceptorReceiver).toContain(
       "Several of the accepting party's records may match a single one of the inviting party's",

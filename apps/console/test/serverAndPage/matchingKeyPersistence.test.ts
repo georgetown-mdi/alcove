@@ -168,7 +168,9 @@ describe("the console's composed config states the choice", () => {
         }),
         "/rendezvous",
       ),
-    ).toThrow("include_matching_key is set on a single-pass exchange");
+    ).toThrow(
+      "include_matching_key is set on an exchange that tries all keys at once",
+    );
   });
 });
 

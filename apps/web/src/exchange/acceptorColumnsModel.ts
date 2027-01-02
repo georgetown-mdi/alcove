@@ -861,7 +861,7 @@ function columnsBlockedReason(
       ? `Your partner chose a count-only exchange, which cannot run the ${step} ` +
           "in your cleaning, because the invitation does not state how many " +
           "parts it adds to each record. Remove that step before you can start."
-      : "Your partner chose a linkage strategy that matches one value per " +
+      : "The way your partner's invitation tries keys matches one value per " +
           `record, so remove the ${step} from your cleaning before you can start.`;
   }
   return undefined;

@@ -11,6 +11,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
@@ -19,6 +20,7 @@ import {
   ONE_FIELD_KEY_COPY,
   SELF_AUTHORED_EXCHANGE_FACTS,
 } from "@alcove/consent/consentFacts";
+import { linkageStrategyWithValue } from "@alcove/consent/termsSettingLabels";
 import { resolveExchangeInputs } from "@alcove/exchange/exchange";
 import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -210,7 +212,9 @@ test("a two-config run shows what it sends and what it matches on", async () => 
     "your partner will receive the result (enforced): yes",
   );
   expect(output).toContain("PSI algorithm (enforced): psi");
-  expect(output).toContain("linkage strategy (enforced): cascade");
+  expect(output).toContain(
+    "How keys are tried (enforced): One key at a time (cascade)",
+  );
   expect(output).toContain(
     "duplicate matches (enforced): no more than one of your records matches a single one of your partner's",
   );
@@ -830,7 +834,7 @@ test("a count-only exchange states what it reveals and that it sends no columns"
     algorithm: "psi-c",
     output: { expectsOutput: true, shareWithPartner: true },
   }).join("\n");
-  expect(lines).toContain("PSI algorithm (enforced): psi-c");
+  expect(lines).toContain("PSI algorithm (enforced): Count only (psi-c)");
   expect(lines).toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
   expect(lines).toContain("No columns are sent in either direction.");
 });
@@ -908,15 +912,23 @@ test.each(countOnlyRunShapes)(
       [],
     );
     const algorithm = [
-      "  PSI algorithm (enforced): psi-c",
+      "  PSI algorithm (enforced): Count only (psi-c)",
       `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
     ];
     expect(accepted.slice(-2)).toEqual(algorithm);
     const at = lines.indexOf(algorithm[0]);
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(lines.slice(at, at + 4)).toEqual([
+    const strategy = [
+      `  How keys are tried (enforced): ${linkageStrategyWithValue(terms.linkageStrategy)}`,
+      ...(terms.linkageStrategy === "single-pass"
+        ? [`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`]
+        : []),
+    ];
+    expect(
+      lines.slice(at, at + algorithm.length + strategy.length + 1),
+    ).toEqual([
       ...algorithm,
-      `  linkage strategy (enforced): ${terms.linkageStrategy}`,
+      ...strategy,
       "  duplicate matches (enforced): no more than one of your records " +
         "matches a single one of your partner's",
     ]);
@@ -1562,11 +1574,14 @@ test("single-pass linkage states the disclosure it trades for its round trip", (
     ...localTerms,
     linkageStrategy: "single-pass",
   }).join("\n");
-  expect(lines).toContain("linkage strategy (enforced): single-pass");
-  expect(lines).toContain("single-pass linkage means one of you sends");
+  expect(lines).toContain(
+    "How keys are tried (enforced): All keys at once (single-pass)",
+  );
+  expect(lines).toContain("Trying all keys at once means one of you sends");
+  expect(lines).not.toContain(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT);
 });
 
-test("count-only terms declaring single-pass state it without the single-pass disclosure", () => {
+test("count-only terms declaring single-pass state that it changes nothing, without the single-pass disclosure", () => {
   // A count-only run takes the cascade's rounds whichever strategy its terms
   // name (docs/spec/PSI_C.md, PSI-C).
   const lines = rendered({
@@ -1574,8 +1589,12 @@ test("count-only terms declaring single-pass state it without the single-pass di
     algorithm: "psi-c",
     linkageStrategy: "single-pass",
   }).join("\n");
-  expect(lines).toContain("linkage strategy (enforced): single-pass");
-  expect(lines).not.toContain("single-pass linkage means one of you sends");
+  expect(lines).toContain(
+    "How keys are tried (enforced): All keys at once (single-pass)\n" +
+      `    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}\n`,
+  );
+  expect(lines.split(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT)).toHaveLength(2);
+  expect(lines).not.toContain("Trying all keys at once means one of you sends");
 });
 
 // --- The facts this seat alone can state --------------------------------------

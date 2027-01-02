@@ -26,6 +26,11 @@ import {
   matchedFieldsWithColumns,
   summarizeInvitation,
 } from "@alcove/consent/invitationSummary";
+import {
+  LINKAGE_STRATEGY_LABEL,
+  MATCHING_METHOD_WITH_VALUE,
+  linkageStrategyWithValue,
+} from "@alcove/consent/termsSettingLabels";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
@@ -810,7 +815,10 @@ export function logDecisionFacts(
     `  ${marked("inviting party", "invitingParty")}: ${summary.invitingParty}`,
   );
   emit(`    ${CONSENT_FACTS.invitingParty.note}`);
-  emit(`  ${marked("PSI algorithm", "algorithm")}: ${summary.algorithm}`);
+  emit(
+    `  ${marked("PSI algorithm", "algorithm")}: ` +
+      MATCHING_METHOD_WITH_VALUE[summary.algorithm],
+  );
   if (countOnly) emit(`    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`);
 
   // What outlives the run: an acceptor is agreeing to a permanent
@@ -996,13 +1004,12 @@ export function displayInvitation(params: {
   // algorithm, and single-pass is disclosure-affecting -- the critical
   // thing the acceptor consents to here -- so show it as written plus the
   // note for what the run does with it: the disclosure-tradeoff note for a
-  // single-pass run, never for count-only terms, which run the cascade's
-  // rounds (docs/spec/PSI_C.md, PSI-C). The value is a schema enum, not
-  // partner free text; the note is shared with the inviter's selection
-  // surface so both parties read identical framing.
+  // single-pass run, and for count-only terms declaring single-pass, which run
+  // the cascade's rounds, that the setting changes nothing (docs/spec/PSI_C.md,
+  // PSI-C). The value is a schema enum, not partner free text.
   emit(
-    `  ${marked("linkage strategy", "linkageStrategy")}: ` +
-      summary.linkageStrategy,
+    `  ${marked(LINKAGE_STRATEGY_LABEL, "linkageStrategy")}: ` +
+      linkageStrategyWithValue(summary.linkageStrategy),
   );
   const strategyNote = linkageStrategyNote(summary);
   if (strategyNote !== undefined) emit(`    ${strategyNote}`);

@@ -3046,7 +3046,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       );
       expect(matchingKey.exitCalls).toEqual([[64]]);
       expect(matchingKey.stderr).toContain(
-        "--include-matching-key is set on a single-pass exchange",
+        "--include-matching-key is set on an exchange that tries all keys at once",
       );
 
       expect(promptConfirmMock).not.toHaveBeenCalled();

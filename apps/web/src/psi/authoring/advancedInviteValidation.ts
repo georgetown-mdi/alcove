@@ -35,6 +35,7 @@ import {
   descriptorFor,
   isStepValid,
 } from "@alcove/standardization/standardizationStepParams";
+import { LINKAGE_STRATEGY_LABEL } from "@alcove/consent/termsSettingLabels";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
@@ -325,9 +326,9 @@ function cleaningFanOutMessage(
         "keys tab and add it to the transform of the linkage key elements " +
         "that read that field; or " +
         REVEAL_IDENTIFIERS_INSTEAD
-    : `This linkage strategy matches one value per record, but ${step} ` +
-        "splits a value into parts. Remove that step, or on the Matching keys " +
-        "tab change Linkage strategy.";
+    : "The way this invitation tries keys matches one value per record, but " +
+        `${step} splits a value into parts. Remove that step, or on the ` +
+        `Matching keys tab change "${LINKAGE_STRATEGY_LABEL}".`;
 }
 
 /** Shown when the draft asks for a deduplicating match under a linkage strategy
@@ -337,9 +338,9 @@ function cleaningFanOutMessage(
  * their controls are labelled. Names no strategy: which one cannot run a
  * deduplicating match is the library's verdict, not this message's. */
 const DEDUPLICATE_STRATEGY_MESSAGE =
-  "The linkage strategy this invitation names cannot run a deduplicating " +
-  'match. Choose another Linkage strategy, or clear "Allow several of your ' +
-  'records to match one partner record".';
+  "The way this invitation tries keys cannot run a deduplicating match. " +
+  `Choose another option under "${LINKAGE_STRATEGY_LABEL}", or clear "Allow ` +
+  'several of your records to match one partner record".';
 
 /** Whether `value` survives the canonical encoding the cross-party agreement is
  * hashed in. Asked of a whole terms document and of one element transform at a

@@ -6,6 +6,7 @@ import {
 import {
   builtInRuleChoiceStatement,
   CONSENT_FACTS,
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
@@ -707,7 +708,9 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     const base = sampleToken(FUTURE());
     // The default (cascade) is shown plainly, with no disclosure note.
     const cascade = lines(base);
-    expect(cascade).toContain("linkage strategy (enforced): cascade");
+    expect(cascade).toContain(
+      "How keys are tried (enforced): One key at a time (cascade)",
+    );
     expect(cascade).not.toContain("consented disclosure tradeoff");
     // single-pass is the disclosure-affecting choice the acceptor consents to, so
     // it holds the shared tradeoff note (with the operator-facing doc pointer).
@@ -715,27 +718,37 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       ...base,
       linkageTerms: { ...base.linkageTerms, linkageStrategy: "single-pass" },
     });
-    expect(singlePass).toContain("linkage strategy (enforced): single-pass");
+    expect(singlePass).toContain(
+      "How keys are tried (enforced): All keys at once (single-pass)",
+    );
     expect(singlePass).toContain("consented disclosure tradeoff");
     expect(singlePass).toContain("docs/EXCHANGE_REFERENCE.md");
+    for (const shown of [cascade, singlePass])
+      expect(shown).not.toContain(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT);
   });
 
-  test("displayInvitation: count-only terms declaring single-pass state it without the single-pass disclosure", () => {
+  test("displayInvitation: count-only terms declaring single-pass state that it changes nothing, without the single-pass disclosure", () => {
     // A count-only run takes the cascade's rounds whichever strategy its terms
     // name (docs/spec/PSI_C.md, PSI-C).
     const log = getLogger("accept-display-count-only-strategy-test");
     log.setLevel("silent");
-    const shown = renderDisplayInvitation(log, {
-      ...sampleToken(FUTURE()),
-      linkageTerms: {
-        ...COUNT_ONLY_PROBE_TERMS,
-        linkageStrategy: "single-pass",
-      },
-    });
-    expect(shown).toContain("linkage strategy (enforced): single-pass");
+    const shownUnder = (linkageStrategy: "cascade" | "single-pass"): string =>
+      renderDisplayInvitation(log, {
+        ...sampleToken(FUTURE()),
+        linkageTerms: { ...COUNT_ONLY_PROBE_TERMS, linkageStrategy },
+      });
+    const shown = shownUnder("single-pass");
+    expect(shown).toContain(
+      "How keys are tried (enforced): All keys at once (single-pass)\n" +
+        `    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}\n`,
+    );
+    expect(shown.split(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT)).toHaveLength(2);
     expect(shown).not.toContain("consented disclosure tradeoff");
     expect(shown).toContain(
       `      ${missingFieldConditionStatement("date of birth", "psi-c")}\n`,
+    );
+    expect(shownUnder("cascade")).not.toContain(
+      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
     );
   });
 
@@ -1702,7 +1715,7 @@ describe("the count-only text", () => {
       ...sampleToken(FUTURE()),
       linkageTerms: COUNT_ONLY_PROBE_TERMS,
     });
-    expect(shaped).toContain("PSI algorithm (enforced): psi-c");
+    expect(shaped).toContain("PSI algorithm (enforced): Count only (psi-c)");
     expect(shaped).toContain(`    ${COUNT_ONLY_STATEMENT}`);
     expect(shaped).toContain(`    ${CONSENT_FACTS.countOnlyNoPayload.note}`);
     expect(shaped).not.toContain(
@@ -1734,7 +1747,7 @@ describe("the count-only text", () => {
       ...sampleToken(FUTURE()),
       linkageTerms: { ...COUNT_ONLY_PROBE_TERMS, output: partnerWithheld },
     });
-    expect(countOnly).toContain("PSI algorithm (enforced): psi-c");
+    expect(countOnly).toContain("PSI algorithm (enforced): Count only (psi-c)");
     // The algorithm gate stands ahead of BOTH cases of the fact, so neither the
     // disclosure sentence nor its withheld counterpart reaches a count-only run.
     expect(countOnly).not.toContain(
@@ -1788,7 +1801,7 @@ describe("the count-only text", () => {
         `    ${CONSENT_FACTS.countOnlyNoPayload.note}`,
         expect.stringMatching(/^ {2}inviting party /),
         `    ${CONSENT_FACTS.invitingParty.note}`,
-        "  PSI algorithm (enforced): psi-c",
+        "  PSI algorithm (enforced): Count only (psi-c)",
         `    ${COUNT_ONLY_STATEMENT}`,
       ]);
     },

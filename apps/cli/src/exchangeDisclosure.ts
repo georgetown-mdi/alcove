@@ -29,6 +29,11 @@ import {
   withholdsPartnerAssociationTable,
 } from "@alcove/consent/invitationSummary";
 import {
+  LINKAGE_STRATEGY_LABEL,
+  MATCHING_METHOD_WITH_VALUE,
+  linkageStrategyWithValue,
+} from "@alcove/consent/termsSettingLabels";
+import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
@@ -411,12 +416,15 @@ function logAlgorithmAndStrategy(
   emit: ConsentSurfaceSink,
   linkageTerms: LinkageTerms,
 ): void {
-  emit(`  ${marked("PSI algorithm", "algorithm")}: ${linkageTerms.algorithm}`);
+  emit(
+    `  ${marked("PSI algorithm", "algorithm")}: ` +
+      MATCHING_METHOD_WITH_VALUE[linkageTerms.algorithm],
+  );
   if (linkageTerms.algorithm === "psi-c")
     emit(`    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`);
   emit(
-    `  ${marked("linkage strategy", "linkageStrategy")}: ` +
-      linkageTerms.linkageStrategy,
+    `  ${marked(LINKAGE_STRATEGY_LABEL, "linkageStrategy")}: ` +
+      linkageStrategyWithValue(linkageTerms.linkageStrategy),
   );
   const strategyNote = linkageStrategyNote(linkageTerms);
   if (strategyNote !== undefined) emit(`    ${strategyNote}`);

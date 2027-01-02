@@ -324,7 +324,7 @@ export const TERMS_CHANGE_CASES: ReadonlyArray<TermsChangeCase> = [
         'Your partner\'s terms do not say which columns they send you. Before: "notes".',
       ],
       other: [
-        "The matching method changes. Before: Reveal the matched identifiers (standard). After: Reveal only the count (psi-c).",
+        "The matching method changes. Before: Reveal the matched identifiers (standard). After: Count only.",
       ],
     },
     { metadata: undefined },
@@ -343,7 +343,7 @@ export const TERMS_CHANGE_CASES: ReadonlyArray<TermsChangeCase> = [
     },
     {
       other: [
-        "How the linkage keys run changes. Before: Keys run in order; a record matched by an earlier key is settled and never re-exposed to later, broader keys. After: All keys run over all records at once.",
+        "How keys are tried changes. Before: Keys run in order; a record matched by an earlier key is settled and never re-exposed to later, broader keys. After: All keys run over all records at once.",
         'The date of the terms changes. Before: "2026-01-01". After: "2026-06-01".',
         'The legal agreement changes. Before: none. After: reference "MOU-7", purpose "Program evaluation", end date "2030-01-01".',
         "Your partner's duplicate setting changes. Before: no more than one of your partner's records matches one of yours. After: several of your partner's records can match one of yours.",

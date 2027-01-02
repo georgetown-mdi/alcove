@@ -1536,8 +1536,8 @@ describe("the open configuration over the files it is derived across", () => {
       .element(method("Reveal the matched identifiers (standard)"))
       .toBeChecked();
     expect(problemsListed()).toEqual([]);
-    await method("Reveal only the count (psi-c)").click();
-    await expect.element(method("Reveal only the count (psi-c)")).toBeChecked();
+    await method("Count only").click();
+    await expect.element(method("Count only")).toBeChecked();
     expect(problemsListed()).toEqual([]);
     expect(editNotice()).toBe("");
   });
@@ -6917,9 +6917,7 @@ describe("the review step of an opened configuration's run", () => {
     await page.getByRole("button", { name: "Change results go to" }).click();
     await expect.element(direction).toBeInTheDocument();
     await expect
-      .element(
-        page.getByRole("radio", { name: "Reveal only the count (psi-c)" }),
-      )
+      .element(page.getByRole("radio", { name: "Count only" }))
       .toBeInTheDocument();
     // The count-only choice links to the configuration key it is written into.
     await expect

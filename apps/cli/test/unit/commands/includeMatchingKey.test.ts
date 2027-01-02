@@ -44,7 +44,7 @@ test("the matching-key column is refused on single-pass terms", () => {
   };
   expect(() => assertMatchingKeyAvailable(true, terms)).toThrow(UsageError);
   expect(() => assertMatchingKeyAvailable(true, terms)).toThrow(
-    "--include-matching-key is set on a single-pass exchange",
+    "--include-matching-key is set on an exchange that tries all keys at once",
   );
 });
 

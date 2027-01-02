@@ -1925,8 +1925,8 @@ test("handler: the run states what it transmits and what it matches on", async (
   expect(stderr).toContain("your partner will receive the result");
   expect(stderr).toContain("PSI algorithm");
   expect(stderr).toContain(": psi");
-  expect(stderr).toContain("linkage strategy");
-  expect(stderr).toContain(": cascade");
+  expect(stderr).toContain("How keys are tried");
+  expect(stderr).toContain(": One key at a time (cascade)");
   expect(stderr).toContain("duplicate matches");
   expect(stderr).toContain("matched on");
   expect(stderr).toContain("linkage keys");
@@ -2217,7 +2217,7 @@ test("handler: zero-setup states the single-pass disclosure tradeoff", async () 
     { "linkage-strategy": "single-pass" },
   );
 
-  expect(stderr).toContain(": single-pass");
+  expect(stderr).toContain(": All keys at once (single-pass)");
   expect(stderr).toContain("consented disclosure tradeoff");
 });
 

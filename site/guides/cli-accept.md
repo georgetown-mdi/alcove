@@ -54,7 +54,7 @@ Just above the question it repeats three lines: `columns you will send`, `inviti
 | `columns you will send` | What you send for matched records. `(none) - only matched records` sends nothing beyond the match. |
 | `you will receive the result` | `yes` or `no`, as agreed. |
 | `the inviting party will receive the result` | `yes` or `no`, as agreed. |
-| `PSI algorithm` | `psi` for a list of matched records; `psi-c` for only a count. |
+| `PSI algorithm` | `psi` for a list of matched records; `Count only (psi-c)` for only a count. |
 | `columns you will receive` | The columns your partner says it sends you. |
 | `columns the inviting party requests from you` | Columns your partner asks for. You send them only once you declare them in step 3. |
 | `linkage keys` | Each key. A key marked `(less certain)` matches on a name and date of birth alone. |
