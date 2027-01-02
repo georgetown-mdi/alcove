@@ -15,13 +15,13 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
-import { fieldCountText } from "@recurring/managedTermsFieldListModel";
 import {
   managedDateReads,
   managedDatesUnread,
   managedFieldLines,
 } from "@psi/managed/managedTermsFieldChoices";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { fieldCountText } from "@recurring/managedTermsFieldListModel";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { readManagedInputForReview } from "@psi/managed/managedInputHandle";
 

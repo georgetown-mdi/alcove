@@ -12,8 +12,8 @@ import {
   payloadSendStatedFromMetadata,
 } from "@alcove/linkage-terms/metadata";
 import { assertTermsRunnable } from "@alcove/exchange/exchange";
-import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { columnSending } from "@alcove/consent/termsChangeSummary";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { termsTakenOnByRun } from "@alcove/exchange/protocolSetup";

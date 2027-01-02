@@ -6,13 +6,13 @@
  */
 
 import {
-  redactPrivateKeyMaterial,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  redactPrivateKeyMaterial,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { missingBlocks } from "@alcove/standardization/columnSettingsToSave";

@@ -387,7 +387,7 @@ describe("the run after one that saved its columns", () => {
         prepared!.metadata,
         "all",
         undeclaredColumnsForOwnResult(prepared!),
-      ).toSorted();
+      ).sort();
     };
     // The ID column is the rows' label, not one of these.
     const every = ["dob", "first_name", "last_name", "notes", "ssn"];
@@ -467,7 +467,7 @@ describe("a run that saves nothing", () => {
 
   test("failed during the exchange", async () => {
     mockedRunExchange.mockRejectedValueOnce(
-      new ConnectionError("the data channel closed"),
+      new ConnectionError("the data channel closed", "transport"),
     );
     expect((await savesNothing()).failure).toBeInstanceOf(ConnectionError);
   });

@@ -39,6 +39,13 @@ import {
   applyManagedExchangeReinviteRotation,
 } from "./managedRecordReinvite";
 import {
+  applyManagedExchangeColumnSettings,
+  applyManagedExchangePayloadReceiveFill,
+  applyManagedExchangeSentColumns,
+  applyManagedExchangeTermsChange,
+  sameManagedTermsDocument,
+} from "./managedRecordTerms";
+import {
   applyManagedExchangeCommandLinePair,
   applyManagedExchangeImportReplace,
 } from "./managedRecordImport";
@@ -60,13 +67,6 @@ import {
   applyManagedExchangePartnerSigningPin,
   applyManagedExchangeTrustedPartnerCertificate,
 } from "./managedRecordPartnerCertificate";
-import {
-  applyManagedExchangeColumnSettings,
-  applyManagedExchangePayloadReceiveFill,
-  applyManagedExchangeSentColumns,
-  applyManagedExchangeTermsChange,
-  sameManagedTermsDocument,
-} from "./managedRecordTerms";
 import {
   applyManagedExchangePreviousSecretDropped,
   applyManagedExchangeRotation,
