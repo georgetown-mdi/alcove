@@ -72,14 +72,14 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
 
 // The stubbed run's script for one test, reset per test: how many runs it has served,
-// whether the first of them is the rotation persist failure rather than a no-show, the
+// which of them, if any, is the rotation persist failure rather than a no-show, the
 // lapsed instant to fail every run with instead (the bound the pre-connection check
 // reads, whose own recovery is the re-invite), and whether every run's handshake fails
 // closed with nothing to explain it.
 const driver = vi.hoisted(
   (): {
     runs: number;
-    persistFailsFirstRun: boolean;
+    persistFailsOnRun: number | undefined;
     lapsedAt?: string;
     handshakeFailsClosed: boolean;
     handshakeStampFails: boolean;
@@ -88,7 +88,7 @@ const driver = vi.hoisted(
     cutIn: "key exchange" | "data exchange" | undefined;
   } => ({
     runs: 0,
-    persistFailsFirstRun: false,
+    persistFailsOnRun: undefined,
     handshakeFailsClosed: false,
     handshakeStampFails: false,
     held: undefined,
@@ -224,7 +224,7 @@ vi.mock("@psi/managed/managedRunDriver", async () => {
         );
         throw new Error("the handshake failed closed");
       }
-      if (driver.persistFailsFirstRun && driver.runs === 1) {
+      if (driver.runs === driver.persistFailsOnRun) {
         await store.recordManagedExchangeLastRun(
           config.record.id,
           rotate.storageFailureRun(at),
@@ -321,7 +321,7 @@ async function runUntilItNoShows(): Promise<string> {
 
 beforeEach(async () => {
   driver.runs = 0;
-  driver.persistFailsFirstRun = false;
+  driver.persistFailsOnRun = undefined;
   driver.lapsedAt = undefined;
   driver.handshakeFailsClosed = false;
   driver.handshakeStampFails = false;
@@ -392,7 +392,7 @@ describe("a live no-show is read against the evidence standing at launch", () =>
     // different secrets produces every time. Nothing is seeded, so the only
     // standing evidence the second run can be read against is what the first run
     // itself wrote -- which a surface weighing its mount-time record never sees.
-    driver.persistFailsFirstRun = true;
+    driver.persistFailsOnRun = 1;
     const created = await createManagedExchange(
       newExchange({ workingDirectoryHandle: await workingFolder() }),
     );
@@ -1183,7 +1183,7 @@ describe("a secret that expired with the page open, beside an unexplained failur
       await expect
         .element(
           page
-            .getByLabelText("This exchange needs a fresh invitation")
+            .getByLabelText("The shared secret has expired")
             .getByText("The shared secret expired"),
         )
         .toBeInTheDocument();
@@ -1202,7 +1202,7 @@ describe("a secret that expired with the page open, beside an unexplained failur
       await expect
         .element(spoken, { timeout: AFTER_OTHER_LINES_MS + 2_000 })
         .toMatchTextContent(
-          /^This exchange needs a fresh invitation\. The shared secret expired[^.]*\.$/,
+          /^The shared secret has expired\. The shared secret expired[^.]*\.$/,
         );
 
       await page.getByRole("button", { name: answer }).click();
@@ -1210,7 +1210,102 @@ describe("a secret that expired with the page open, beside an unexplained failur
       await flushPendingUpdates();
       expect(mint.elements()).toHaveLength(1);
       await expect.element(step.first()).toBeInTheDocument();
+      await expect
+        .element(page.getByLabelText("This exchange needs a fresh invitation"))
+        .toBeInTheDocument();
       await expect.element(runButton).toBeInTheDocument();
+    },
+  );
+});
+
+describe("a failed handshake after a condition was cleared on the same visit", () => {
+  test.each([
+    {
+      next: "a no-show",
+      logged: "PartnerNoShowError: timed out waiting for the other party",
+      fail: () => undefined,
+      shown: "Your partner did not arrive",
+      answered: "Your partner did not arrive",
+    },
+    {
+      next: "an expired secret",
+      logged:
+        "ManagedExchangeExpiredError: managed exchange shared secret has expired; re-invite to run again",
+      fail: () => {
+        driver.lapsedAt = "2026-07-01T00:00:00.000Z";
+      },
+      shown: "The shared secret has expired",
+      answered: "This exchange needs a fresh invitation",
+    },
+    {
+      next: "a failure to save the secret",
+      logged:
+        "RotationPersistError: failed to persist the rotated shared secret",
+      fail: () => {
+        driver.persistFailsOnRun = 2;
+      },
+      shown: "This exchange may need a fresh invitation",
+      answered: "This exchange may need a fresh invitation",
+    },
+  ])(
+    "is still asked about once $next follows it",
+    async ({ logged, fail, shown, answered }) => {
+      expectConsole("error", "Error: the handshake failed closed", logged);
+      const created = await createManagedExchange(
+        newExchange({ workingDirectoryHandle: await workingFolder() }),
+      );
+      const failedAt = Date.now() - 120_000;
+      await recordManagedExchangeLastRun(
+        created.id,
+        failedRun(failedAt, "failed", "auth"),
+        failedAt,
+      );
+      const standing = async () =>
+        (await getManagedExchange(created.id))?.standingCondition;
+      const question = page.getByRole("group", {
+        name: "Did your partner confirm that it failed on their side too?",
+      });
+      const confirmed = page.getByRole("button", {
+        name: "Yes, they confirmed it",
+      });
+      const mint = page.getByRole("button", {
+        name: "Create a fresh invitation",
+      });
+      const runButton = page.getByRole("button", { name: "Run exchange" });
+
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+      await confirmed.click();
+      await expect.element(mint).toBeInTheDocument();
+      expect(question.query()).toBeNull();
+      expect(await standing()).toEqual(NO_STANDING_CONDITION);
+
+      driver.handshakeFailsClosed = true;
+      await runButton.click();
+      await expect.element(question).toBeInTheDocument();
+      await expect.element(runButton).toBeEnabled();
+      await flushPendingUpdates();
+      expect(question.elements()).toHaveLength(1);
+      expect(mint.elements()).toHaveLength(0);
+      const raised = await standing();
+      expect(raised?.kind).toBe("auth");
+
+      driver.handshakeFailsClosed = false;
+      fail();
+      await runButton.click();
+      await expect.element(page.getByLabelText(shown)).toBeInTheDocument();
+      await expect.element(runButton).toBeEnabled();
+      await flushPendingUpdates();
+      expect(await standing()).toEqual(raised);
+      expect(question.elements()).toHaveLength(1);
+      expect(mint.elements()).toHaveLength(0);
+
+      await confirmed.click();
+      await expect.element(mint).toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(mint.elements()).toHaveLength(1);
+      expect(question.query()).toBeNull();
+      expect(await standing()).toEqual(NO_STANDING_CONDITION);
+      await expect.element(page.getByLabelText(answered)).toBeInTheDocument();
     },
   );
 });

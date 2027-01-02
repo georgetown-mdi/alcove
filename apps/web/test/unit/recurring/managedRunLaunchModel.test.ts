@@ -3808,8 +3808,18 @@ describe("failureBeforeAnswer: a failure shown while the two-outcome question ha
     );
     expect(failure.message).toContain("Re-invite your partner");
     const shown = failureBeforeAnswer(failure, stored);
-    expect(shown).toEqual({ ...failure, ...expiredSecretNotice(stored) });
+    expect(shown).toEqual({ ...failure, ...expiredSecretNotice(stored, true) });
+    expect(shown.title).toBe("The shared secret has expired");
     expect(shown.message).toMatch(/^The shared secret expired [^.]+\.$/);
+  });
+
+  test("the notice of an expired secret names a fresh invitation only once the question is answered", () => {
+    const waiting = expiredSecretNotice(stored, true);
+    expect(waiting.title).toBe("The shared secret has expired");
+    expect(expiredSecretNotice(stored, false)).toEqual({
+      title: "This exchange needs a fresh invitation",
+      message: waiting.message,
+    });
   });
 
   test("any other failure keeps its text", () => {

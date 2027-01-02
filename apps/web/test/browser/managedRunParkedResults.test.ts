@@ -192,6 +192,7 @@ describe("a re-read of the parked results", () => {
 describe("what needs action, at the top of the page", () => {
   const DAY_MS = 86_400_000;
   const EXPIRED_TITLE = "This exchange needs a fresh invitation";
+  const UNANSWERED_TITLE = "The shared secret has expired";
   const files = () => page.getByRole("heading", { name: FILES_HEADING });
   const FILES_HEADING = "Files from your runs";
   const runButton = () => page.getByRole("button", { name: "Run exchange" });
@@ -439,14 +440,15 @@ describe("what needs action, at the top of the page", () => {
       const text = () => app.container.textContent;
       expect(mint().elements()).toHaveLength(0);
       expect(runButton().elements()).toHaveLength(lapsed ? 0 : 1);
-      expect(page.getByLabelText(EXPIRED_TITLE).elements()).toHaveLength(
+      expect(page.getByLabelText(UNANSWERED_TITLE).elements()).toHaveLength(
         lapsed ? 1 : 0,
       );
+      expect(page.getByLabelText(EXPIRED_TITLE).query()).toBeNull();
       expect(text()).not.toContain(EXPIRED_STEP);
       if (kind === "expired") {
         const { expires } = await storedExchange(id);
         await expect
-          .element(page.getByLabelText(EXPIRED_TITLE))
+          .element(page.getByLabelText(UNANSWERED_TITLE))
           .toMatchTextContent(
             `The shared secret expired ${dateTimeLabel(new Date(expires ?? ""))}.`,
           );
@@ -458,6 +460,10 @@ describe("what needs action, at the top of the page", () => {
       expect(mint().elements()).toHaveLength(1);
       expect(runButton().elements()).toHaveLength(lapsed ? 0 : 1);
       expect(text()).toContain(kind === "expired" ? EXPIRED_STEP : message);
+      expect(page.getByLabelText(EXPIRED_TITLE).elements()).toHaveLength(
+        lapsed ? 1 : 0,
+      );
+      expect(page.getByLabelText(UNANSWERED_TITLE).query()).toBeNull();
     },
   );
 
@@ -475,7 +481,7 @@ describe("what needs action, at the top of the page", () => {
       const reply = page.getByRole("button", { name: answer });
       await expect.element(reply).toBeInTheDocument();
       await expect
-        .element(page.getByLabelText(EXPIRED_TITLE))
+        .element(page.getByLabelText(UNANSWERED_TITLE))
         .toMatchTextContent("The shared secret expired");
       expect(mint().elements()).toHaveLength(0);
       expect(steps.elements()).toHaveLength(0);

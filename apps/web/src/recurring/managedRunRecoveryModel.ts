@@ -22,6 +22,8 @@ import type { UnusableSettingKind } from "@alcove/exchange-file/unusableInvitati
  *
  * The confirmation grant names the failure it was given for by its run number, so
  * a later failure the operator has answered nothing about still gets its own gate.
+ * The standing condition's clearance names the condition it cleared by its `since`,
+ * for the same reason.
  */
 
 /** Which control asked for the re-invite: the failure-path recovery near the top
@@ -173,8 +175,8 @@ export interface ManagedRecoveryState {
   /** Kept apart from the live failure's gate: both can show at once, and clearing
    * one must not move the other. */
   standing: {
-    /** Cleared on this visit; the section keeps its place after the write. */
-    settled: boolean;
+    /** The `since` of the condition last cleared on this visit. */
+    clearedSince: string | undefined;
     clear: ManagedStandingClear;
   };
   reinvite: {
@@ -192,7 +194,7 @@ export const MANAGED_RECOVERY_INITIAL: ManagedRecoveryState = {
   confirmationGrantedFor: undefined,
   compromiseAnswer: "none",
   compromiseRun: undefined,
-  standing: { settled: false, clear: { kind: "idle" } },
+  standing: { clearedSince: undefined, clear: { kind: "idle" } },
   reinvite: { site: undefined, request: { kind: "idle" }, composed: undefined },
 };
 
@@ -208,7 +210,7 @@ export type ManagedRecoveryAction =
     }
   | { type: "compromise-answered"; answer: "written" | "failed" }
   | { type: "standing-clear-started" }
-  | { type: "standing-cleared" }
+  | { type: "standing-cleared"; since: string }
   | { type: "standing-clear-failed" }
   /** The partner's new invitation was taken on this page. */
   | { type: "invitation-taken" }
@@ -274,7 +276,7 @@ export function managedRecoveryReducer(
         ...state,
         compromiseAnswer: "none",
         compromiseRun: undefined,
-        standing: { settled: true, clear: { kind: "idle" } },
+        standing: { clearedSince: action.since, clear: { kind: "idle" } },
       };
     case "standing-clear-failed":
       return {
@@ -346,11 +348,24 @@ export function managedReinviteFailureAt(
     : undefined;
 }
 
+/** Whether a clearance on this visit left nothing standing: `view` is absent, or
+ * is the condition that was cleared. One a later run stored is not settled. */
+export function managedStandingConditionSettled(
+  recovery: ManagedRecoveryState,
+  view: ManagedStandingConditionView | undefined,
+): boolean {
+  const { clearedSince } = recovery.standing;
+  return (
+    clearedSince !== undefined &&
+    (view === undefined || view.since === clearedSince)
+  );
+}
+
 /**
  * Whether the standing condition's section shows. A composed re-invite replaces
  * it. A live failure on the tier the condition resolves to already shows that
- * tier's recovery, so the section steps aside for it; once cleared on this visit
- * it keeps its place.
+ * tier's recovery, so the section steps aside for it; once settled
+ * ({@link managedStandingConditionSettled}) it keeps its place.
  */
 export function managedStandingConditionShown(
   recovery: ManagedRecoveryState,
@@ -359,7 +374,7 @@ export function managedStandingConditionShown(
 ): boolean {
   return (
     recovery.reinvite.composed === undefined &&
-    (recovery.standing.settled ||
+    (managedStandingConditionSettled(recovery, view) ||
       (view !== undefined && view.tier !== failure?.kind))
   );
 }
@@ -377,7 +392,7 @@ export function managedGateUnanswered(
   const failureAsks = failure?.recovery === "confirm" && !confirmed;
   const conditionAsks =
     managedStandingConditionShown(recovery, view, failure) &&
-    !recovery.standing.settled &&
+    !managedStandingConditionSettled(recovery, view) &&
     view?.clearance === "confirmation";
   return recovery.compromiseAnswer === "none" && (failureAsks || conditionAsks);
 }

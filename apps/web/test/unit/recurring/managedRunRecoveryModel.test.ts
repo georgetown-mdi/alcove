@@ -10,6 +10,7 @@ import {
   managedReinviteInFlight,
   managedReinvitePlace,
   managedReinviteTermsRefusal,
+  managedStandingConditionSettled,
   managedStandingConditionShown,
 } from "@recurring/managedRunRecoveryModel";
 import {
@@ -62,7 +63,11 @@ const RETRY_FAILURE: ManagedRunFailure = {
   recovery: "retry",
 };
 
+const RAISED_AT = "2026-07-10T09:00:00.000Z";
+const LATER_AT = "2026-07-12T09:00:00.000Z";
+
 const STORAGE_VIEW: ManagedStandingConditionView = {
+  since: RAISED_AT,
   tier: "storage",
   title: "A run could not save this exchange's new secret",
   message: "Re-invite your partner to reconnect.",
@@ -166,7 +171,7 @@ describe("the suspected-compromise answer", () => {
     for (const action of [
       { type: "run-started" },
       { type: "confirmation-granted", runNumber: 1 },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(fold([action], answered).compromiseAnswer).toBe("none");
   });
@@ -205,7 +210,7 @@ describe("the suspected-compromise answer", () => {
     for (const action of [
       { type: "run-started" },
       { type: "confirmation-granted", runNumber: 1 },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
       { type: "invitation-taken" },
     ] satisfies ReadonlyArray<ManagedRecoveryAction>)
       expect(fold([action], stopped).compromiseRun).toBeUndefined();
@@ -228,9 +233,12 @@ describe("clearing the standing condition", () => {
   test("is in flight until its write lands, then settles the section", () => {
     const clearing = fold([{ type: "standing-clear-started" }]);
     expect(clearing.standing.clear.kind).toBe("clearing");
-    const cleared = fold([{ type: "standing-cleared" }], clearing);
+    const cleared = fold(
+      [{ type: "standing-cleared", since: RAISED_AT }],
+      clearing,
+    );
     expect(cleared.standing).toEqual({
-      settled: true,
+      clearedSince: RAISED_AT,
       clear: { kind: "idle" },
     });
   });
@@ -241,7 +249,7 @@ describe("clearing the standing condition", () => {
       { type: "standing-clear-failed" },
     ]);
     expect(failed.standing).toEqual({
-      settled: false,
+      clearedSince: undefined,
       clear: { kind: "failed" },
     });
     expect(
@@ -253,7 +261,7 @@ describe("clearing the standing condition", () => {
     const cleared = fold([
       { type: "confirmation-granted", runNumber: 1 },
       { type: "standing-clear-started" },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
     ]);
     expect(cleared.confirmationGrantedFor).toBe(1);
   });
@@ -546,7 +554,7 @@ describe("the standing condition's section", () => {
   test("keeps its place once cleared, even with the condition gone", () => {
     const cleared = fold([
       { type: "standing-clear-started" },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
     ]);
     expect(managedStandingConditionShown(cleared, undefined, undefined)).toBe(
       true,
@@ -556,10 +564,27 @@ describe("the standing condition's section", () => {
     ).toBe(true);
   });
 
+  test("shows a condition raised since the clearance as one not cleared", () => {
+    const cleared = fold([
+      { type: "standing-clear-started" },
+      { type: "standing-cleared", since: RAISED_AT },
+    ]);
+    const raisedSince = { ...STORAGE_VIEW, since: LATER_AT };
+    expect(managedStandingConditionSettled(cleared, undefined)).toBe(true);
+    expect(managedStandingConditionSettled(cleared, STORAGE_VIEW)).toBe(true);
+    expect(managedStandingConditionSettled(cleared, raisedSince)).toBe(false);
+    expect(managedStandingConditionShown(cleared, raisedSince, undefined)).toBe(
+      true,
+    );
+    expect(
+      managedStandingConditionShown(cleared, raisedSince, REINVITE_FAILURE),
+    ).toBe(false);
+  });
+
   test("is replaced by a composed re-invite", () => {
     const composed = fold([
       { type: "standing-clear-started" },
-      { type: "standing-cleared" },
+      { type: "standing-cleared", since: RAISED_AT },
       { type: "reinvite-started", site: "recovery" },
       { type: "reinvite-composed", reinvite: REINVITE },
     ]);
@@ -698,17 +723,38 @@ describe("the two-outcome question", () => {
     ).toBe(false);
     const clearing: ManagedRecoveryAction = { type: "standing-clear-started" };
     for (const [end, unanswered] of [
-      ["standing-clear-failed", true],
-      ["standing-cleared", false],
+      [{ type: "standing-clear-failed" }, true],
+      [{ type: "standing-cleared", since: RAISED_AT }, false],
     ] as const)
       expect(
         managedGateUnanswered(
-          fold([clearing, { type: end }]),
+          fold([clearing, end]),
           UNEXPLAINED_VIEW,
           undefined,
           false,
         ),
       ).toBe(unanswered);
+  });
+
+  test("is asked of a condition raised after the one the partner confirmed, whatever the failure", () => {
+    const cleared = fold([
+      { type: "standing-clear-started" },
+      { type: "standing-cleared", since: RAISED_AT },
+      { type: "run-started" },
+    ]);
+    const raisedSince = { ...UNEXPLAINED_VIEW, since: LATER_AT };
+    for (const failure of [
+      undefined,
+      RETRY_FAILURE,
+      REINVITE_FAILURE,
+      CONFIRM_FAILURE,
+    ])
+      expect(managedGateUnanswered(cleared, raisedSince, failure, false)).toBe(
+        true,
+      );
+    expect(
+      managedGateUnanswered(cleared, undefined, RETRY_FAILURE, false),
+    ).toBe(false);
   });
 
   test("is not asked where nothing is unexplained", () => {

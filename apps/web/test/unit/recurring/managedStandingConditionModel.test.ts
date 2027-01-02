@@ -47,6 +47,7 @@ describe("managedStandingConditionView", () => {
       NOW,
     );
     expect(view?.clearance).toBe("confirmation");
+    expect(view?.since).toBe(RAISED_AT);
     expect(view?.message).toMatch(/could not verify your partner/);
     // It states that the runs after it clear nothing, so the operator does not
     // take a green run as the all-clear.

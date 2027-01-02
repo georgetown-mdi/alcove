@@ -59,6 +59,8 @@ export type ManagedStandingClearance = "confirmation" | "acknowledge";
 
 /** The standing condition as the exchange's page renders it. */
 export interface ManagedStandingConditionView {
+  /** The condition's own `since`, which tells it from one a later run raises. */
+  since: string;
   /** The tier the condition resolves to. The page compares it against the state
    * a live run's own failure landed on: where the two are the same, that state
    * already carries this recovery, and a second copy of it beside the first would
@@ -105,15 +107,17 @@ export function managedStandingConditionView(
 ): ManagedStandingConditionView | undefined {
   const condition = raisedStandingCondition(record);
   if (condition === undefined) return undefined;
-  const when = dateTimeLabel(new Date(condition.since));
+  const { since } = condition;
+  const when = dateTimeLabel(new Date(since));
   const tier = managedStandingConditionTier(condition, local);
   switch (tier) {
     case "storage":
-      return storageView(record, when);
+      return storageView(record, since, when);
     case "partner-storage":
-      return partnerStorageView(record, when, now);
+      return partnerStorageView(record, since, when, now);
     case "imported":
       return {
+        since,
         tier,
         title: "This exchange was restored from a backup or key file",
         message:
@@ -124,6 +128,7 @@ export function managedStandingConditionView(
       };
     default:
       return {
+        since,
         tier,
         title: "A run failed and has not been explained",
         message:
@@ -140,11 +145,13 @@ export function managedStandingConditionView(
  * one does ({@link standingConditionClearedBySuccess}). */
 function storageView(
   record: ManagedExchangeRecord,
+  since: string,
   when: string,
 ): ManagedStandingConditionView {
   const clearedByRun = standingConditionClearedBySuccess(record);
   const failed = `A run on ${when} changed this exchange's secret and could not save the change`;
   const base = {
+    since,
     tier: "storage" as const,
     title: STORAGE_FAILURE_TITLE,
     clearance: "acknowledge" as const,
@@ -190,12 +197,14 @@ function storageView(
  * does ({@link standingConditionClearedBySuccess}). */
 function partnerStorageView(
   record: ManagedExchangeRecord,
+  since: string,
   when: string,
   now: number,
 ): ManagedStandingConditionView {
   const clearedByRun = standingConditionClearedBySuccess(record);
   const stopped = `A run on ${when} stopped because ${PARTNER_SECRET_NOT_SAVED_PROBLEM}.`;
   const base = {
+    since,
     tier: "partner-storage" as const,
     title: PARTNER_SECRET_NOT_SAVED_TITLE,
     clearance: "acknowledge" as const,

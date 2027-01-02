@@ -171,7 +171,7 @@ interface StandingConditionSectionProps {
   record: ManagedExchangeRecord;
   /** The condition as the page renders it, absent once nothing stands. */
   view: ManagedStandingConditionView | undefined;
-  /** Whether the operator has cleared the condition on this visit. */
+  /** {@link managedStandingConditionSettled}. */
   settled: boolean;
   /** Whether to state that the schedule is off: not where the answer's own
    * advice states it. */

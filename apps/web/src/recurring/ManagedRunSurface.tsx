@@ -132,6 +132,7 @@ import {
   managedPageOnExpiredSecret,
   managedReinviteFailureAt,
   managedReinvitePlace,
+  managedStandingConditionSettled,
   managedStandingConditionShown,
 } from "./managedRunRecoveryModel";
 import { parkedRowPlaces, withoutNotesOfRuns } from "./parkedResultsModel";
@@ -276,7 +277,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // which the advice warns against.
   const stoppedByAnswer =
     compromiseAnswer !== "none" && failure?.kind === "stopped";
-  const standingSettled = recovery.standing.settled;
   const clearingStanding = recovery.standing.clear.kind === "clearing";
   const clearStandingFailed = recovery.standing.clear.kind === "failed";
   const reinvite = recovery.reinvite.composed;
@@ -309,11 +309,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // on the state the condition resolves to it holds that state's recovery -- so the
   // section stands down rather than putting a second copy beside the first. It
   // returns as soon as the live state is something else, and at the next visit;
-  // once cleared it holds its place.
+  // once cleared it holds its place, until a later run stores another condition.
   const standingView =
     record !== undefined
       ? managedStandingConditionView(record, localState, Date.now())
       : undefined;
+  const standingSettled = managedStandingConditionSettled(
+    recovery,
+    standingView,
+  );
   const showStanding = managedStandingConditionShown(
     recovery,
     standingView,
@@ -327,8 +331,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
     confirmationGated,
   );
 
-  // Read once for each secret, so one that expires while the page is open leaves
-  // the page as it is, and the run says so.
+  // Read once for each expiry, so a secret that expires while the page is open
+  // leaves the page as it is, and the run says so. An edit of the age limit gives
+  // a new expiry, which the page then follows.
   const expires = record?.expires;
   const openedExpired = useMemo(
     () => managedExchangeLapsed({ expires }, Date.now()),
@@ -342,7 +347,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // A live failure of an expired secret says it in its own alert.
   const expiredNotice =
     onExpiredSecret && record !== undefined && failure?.kind !== "expired"
-      ? expiredSecretNotice(record)
+      ? expiredSecretNotice(record, gateUnanswered)
       : undefined;
   // One place, since two would each alert a failed mint.
   const reinvitePlace = managedReinvitePlace({

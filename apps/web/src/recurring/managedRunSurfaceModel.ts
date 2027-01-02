@@ -73,7 +73,11 @@ export const MANAGED_RUN_SURFACE_INITIAL: ManagedRunSurfaceState = {
 
 /** A recovery write that returns the record it wrote, adopted with its outcome. */
 export type ManagedRecordWriteAction =
-  | { type: "standing-cleared"; record: RunnableManagedExchangeRecord }
+  | {
+      type: "standing-cleared";
+      since: string;
+      record: RunnableManagedExchangeRecord;
+    }
   | {
       type: "reinvite-composed";
       reinvite: ManagedReinvite;

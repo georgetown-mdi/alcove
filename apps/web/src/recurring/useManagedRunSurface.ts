@@ -48,6 +48,7 @@ import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArti
 import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { checkManagedSftpServerKey } from "@psi/managed/managedSftpRun";
+import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
@@ -643,11 +644,14 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
   // disappearing on the write.
   function clearStanding() {
     if (record === undefined || clearingStanding) return;
+    const condition = raisedStandingCondition(record);
+    if (condition === undefined) return;
     dispatchSurface({ type: "standing-clear-started" });
     clearManagedExchangeStandingCondition(record.id)
       .then((updated) =>
         dispatchSurface({
           type: "standing-cleared",
+          since: condition.since,
           record: runnableManagedExchangeOrRefuse(updated),
         }),
       )
