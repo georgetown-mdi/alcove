@@ -15,7 +15,7 @@ import {
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import {
   detectFileConflicts,
   FileExistsError,
@@ -245,8 +245,10 @@ export async function handler(argv: Arguments): Promise<void> {
       }
 
       log.info(
-        `wrote a configuration template to ${shownPath(configFile)}. No key file was created and no exchange was run. ` +
-          initNextSteps(connection, identity),
+        `Saved ${shownPath(configFile)}. Next:\n` +
+          initNextSteps(configFile, connection, identity)
+            .map((step, index) => `  ${index + 1}. ${step}`)
+            .join("\n"),
       );
     });
   } finally {
@@ -371,10 +373,7 @@ export function templateConnection(
     parsed = connectionFromURL(url, {});
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    // connectionFromURL's refusals end in "; got: <url>", and the URL may
-    // carry a password; keep the reason alone.
-    const reason = error.message.replace(/;?\s*got: [\s\S]*$/, "");
-    throw new UsageError(`could not use the URL: ${reason}`);
+    throw new UsageError(`could not use the URL: ${error.message}`);
   }
   if (parsed.channel === "filedrop")
     return {
@@ -396,34 +395,40 @@ export function templateConnection(
 }
 
 /**
- * What the success notice asks the operator to do next: the placeholders the
- * written file still holds, by field, and on sftp the credential to add.
+ * What the operator does next with the file just written: replace the
+ * placeholders it still holds, one setting to a row, add the credential an
+ * sftp connection still lacks, and set the exchange up.
  */
 function initNextSteps(
+  configFile: string,
   connection: TemplateConnection,
   identity: string,
-): string {
+): string[] {
   const placeholders = [
     ...configPlaceholderFields(connection, ["connection"]),
     ...configPlaceholderFields({ identity }, ["linkage_terms"]),
   ];
-  const steps = [
+  const edits = [
     ...(placeholders.length > 0
       ? [
-          `replace the placeholder${placeholders.length > 1 ? "s" : ""} in ` +
-            placeholders.join(", "),
+          `In the file, replace the placeholder${placeholders.length > 1 ? "s" : ""} in:` +
+            placeholders.map((field) => `\n       ${field}`).join(""),
         ]
       : []),
     ...(connection.channel === "sftp" &&
     connection.server.password === undefined
-      ? ["add your SFTP credential to connection.server"]
+      ? [
+          "Under connection.server, add the password or the private_key you " +
+            "sign in to the server with.",
+        ]
       : []),
   ];
-  const edit =
-    steps.length > 0
-      ? `Edit the file - ${steps.join(", and ")} - then run`
-      : "Review the file, then run";
-  return `${edit} 'alcove invite' or 'alcove accept' to set up an exchange.`;
+  const named = configFileArgument(configFile);
+  return [
+    ...(edits.length > 0 ? edits : ["Check the settings in the file."]),
+    `Run 'alcove invite${named}', or 'alcove accept${named} INVITATION' if ` +
+      "your partner sent you an invitation.",
+  ];
 }
 
 /**

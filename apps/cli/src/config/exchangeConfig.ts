@@ -399,7 +399,7 @@ function readExchangeConfig(
       "loadConfig: a configuration naming a key_store was read through the " +
         "key file; build its store with openExchangeKeyStore",
     );
-  log.info("loaded exchange spec from", shownPath(options.configFile));
+  log.info("Using", shownPath(options.configFile));
 
   const connection = applyConnectionOverrides(
     baseConn,

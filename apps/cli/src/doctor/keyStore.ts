@@ -96,8 +96,8 @@ async function readCheck(store: KeyStoreChecking): Promise<ReadOutcome> {
       `${store.location} holds no key.`,
       "a run has no key to start from.",
       "Run 'alcove exchange --invitation INVITATION' with your partner's " +
-        "invitation to store its key there, or store the contents of a key " +
-        `file you already have in the secret's key_file field, ${RUN_AGAIN}.`,
+        "invitation to store its key there, or move the key file you already " +
+        `have there with 'alcove config move-key', ${RUN_AGAIN}.`,
     ),
     found: false,
   };

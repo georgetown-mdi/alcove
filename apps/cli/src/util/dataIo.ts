@@ -20,14 +20,18 @@ import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorFo
 import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
-import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { missingDrive, noDriveSentences } from "../missingDrive";
 import { sentenceWithOwnValue } from "../ownValueSentence";
 import { InputNotFoundError, withExitCode } from "./exit";
+import { isMissing } from "./missingFile";
+import { startsWithUrlScheme } from "./positionals";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
-import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
+import {
+  errnoClause,
+  withOwnPathMarked,
+} from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 /**
@@ -92,30 +96,47 @@ export function openInputSource(
   return fs.createReadStream(input);
 }
 
-function inputStatError(rawInput: string, err: unknown): Error {
-  const input = withoutUrlCredentials(rawInput);
-  const code = (err as NodeJS.ErrnoException | undefined)?.code;
-  if (code === "ENOENT" || code === "ENOTDIR") {
-    const drive = code === "ENOENT" ? missingDrive(rawInput) : undefined;
+/**
+ * Whether `input` may be a URL, which can hold a password, or a pasted
+ * invitation: 200 characters of base64url on end, which no file name has.
+ */
+function mayHoldSecret(input: string): boolean {
+  return (
+    input.includes("://") ||
+    startsWithUrlScheme(input) ||
+    /[\w-]{200}/.test(input)
+  );
+}
+
+function inputStatError(input: string, err: unknown): Error {
+  const missing = isMissing(err);
+  if (mayHoldSecret(input)) {
+    const unnamed =
+      "The input given is not the name of a file Alcove can read" +
+      `${missing ? "" : errnoClause(err)}. Name a file on this computer.`;
+    return missing
+      ? new InputNotFoundError(unnamed)
+      : withExitCode(new Error(unnamed), UNAVAILABLE_EXIT_CODE);
+  }
+  if (missing) {
+    const drive =
+      (err as NodeJS.ErrnoException).code === "ENOENT"
+        ? missingDrive(input)
+        : undefined;
     const message =
       drive !== undefined
         ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. ${noDriveSentences(drive, "file")}`
-        : isSymbolicLink(rawInput)
+        : isSymbolicLink(input)
           ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist. Restore that file, or name another file.`
-          : input.includes("://")
-            ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. Name a file on this computer.`
-            : missingInputMessage(input);
+          : missingInputMessage(input);
     return keepOperatorSuppliedText(
       new InputNotFoundError(message.text),
       message,
     );
   }
-  const message = messageWithOperatorText`${operatorSuppliedText(input)} cannot be read (${code ?? "unknown error"})`;
+  const message = messageWithOperatorText`${operatorSuppliedText(input)} cannot be read${errnoClause(err)}`;
   return withExitCode(
-    keepOperatorSuppliedText(
-      new Error(message.text, { cause: withOwnPathMarked(err) }),
-      message,
-    ),
+    keepOperatorSuppliedText(new Error(message.text), message),
     UNAVAILABLE_EXIT_CODE,
   );
 }
@@ -137,18 +158,6 @@ function isFolder(folder: string): boolean {
   } catch {
     return false;
   }
-}
-
-function withoutUrlCredentials(input: string): string {
-  let url: URL;
-  try {
-    url = new URL(input);
-  } catch {
-    return input;
-  }
-  return url.username === "" && url.password === ""
-    ? input
-    : redactUrlCredentials(url);
 }
 
 function isSymbolicLink(input: string): boolean {

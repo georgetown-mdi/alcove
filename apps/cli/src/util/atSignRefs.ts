@@ -1,6 +1,6 @@
 import fs from "node:fs";
+import path from "node:path";
 
-import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import type {
   ConnectionConfig,
   HttpAuth,
@@ -20,37 +20,57 @@ import {
   providerOptionName,
 } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  operatorUsageError,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+
+import { isMissing, missingFileMessage, somethingIsAt } from "./missingFile";
+import { startsWithUrlScheme } from "./positionals";
 
 /** The refusal of an `@path` reference whose file holds only whitespace. */
 export class EmptyAtSignRefError extends UsageError {
-  constructor(reference: string, setting?: string) {
-    super(
-      `the @-file reference ${reference}${inSetting(setting)} resolved to ` +
-        "an empty file",
-    );
+  constructor(message: string) {
+    super(message);
     this.name = "EmptyAtSignRefError";
   }
 }
 
-function inSetting(setting: string | undefined): string {
-  return setting === undefined ? "" : ` in ${setting}`;
+function emptyReference(message: MessageWithOperatorText): EmptyAtSignRefError {
+  return keepOperatorSuppliedText(
+    new EmptyAtSignRefError(message.text),
+    message,
+  );
 }
 
 /**
  * Each `@path` reference a configuration file writes, by setting, as the file
- * writes it, for a refusal to name beside the absolute path read.
+ * writes it, for a refusal to name in place of the absolute path read.
  */
 export type ReferencesAsWritten = ReadonlyMap<string, string>;
 
 /**
- * The `@path` reference `value` as a refusal names it: as written, `asWritten`
- * where it came from a configuration file, and the absolute path tried where
- * that differs.
+ * Where a relative reference is read from, as a sentence to follow a refusal
+ * that cannot repeat the reference; nothing for an absolute one.
  */
-function referenceLabel(value: string, asWritten?: string): string {
-  const shown = asWritten ?? value;
-  const absolute = anchoredPath(expandTilde(value.slice(1)));
-  return absolute === shown.slice(1) ? shown : `${shown} (${absolute})`;
+function relativeStartSentence(
+  typed: string,
+  refPath: string,
+): MessageWithOperatorText {
+  if (path.isAbsolute(typed) || typed.startsWith("~"))
+    return messageWithOperatorText``;
+  const folder = !path.isAbsolute(refPath)
+    ? process.cwd()
+    : refPath.endsWith(typed)
+      ? path.resolve(refPath.slice(0, refPath.length - typed.length))
+      : undefined;
+  return folder === undefined
+    ? messageWithOperatorText``
+    : messageWithOperatorText` A relative path starts at ${operatorSuppliedText(folder)}.`;
 }
 
 /**
@@ -61,7 +81,9 @@ function referenceLabel(value: string, asWritten?: string): string {
  *
  * A missing, moved, or unreadable referenced file is a {@link UsageError} (CLI
  * exit 64) -- invalid caller configuration to fix, not a transport failure --
- * naming the reference so the user can locate it. This is the failure a saved
+ * naming where the reference was given. The path itself is repeated only where
+ * something is at it: where nothing is, the text after the `@` may be a
+ * password that starts with one. This is the failure a saved
  * config's preserved `@path` produces when the file is gone at the next
  * exchange's config load, before any network activity (see docs/CLI.md
  * "Configuration"). An empty (or whitespace-only) referenced file is the same
@@ -76,19 +98,26 @@ function referenceLabel(value: string, asWritten?: string): string {
  */
 export function resolveAtSignRef(
   value: string,
-  setting?: string,
+  setting: string,
   asWritten?: string,
 ): string {
   if (!value.startsWith("@")) return value;
+  const typed = (asWritten ?? value).slice(1);
   const refPath = expandTilde(value.slice(1));
   let content: string;
   try {
     content = fs.readFileSync(refPath, "utf8").trim();
   } catch (err) {
-    throw new UsageError(
-      `cannot read the @-file reference ${referenceLabel(value, asWritten)}` +
-        `${inSetting(setting)}: ` +
-        (err instanceof Error ? err.message : String(err)),
+    if (somethingIsAt(refPath))
+      throw operatorUsageError(
+        messageWithOperatorText`The file ${operatorSuppliedText(typed)}, given for ${setting}, could not be read${errnoClause(err)}. Name a file you can read, then run again.`,
+      );
+    throw operatorUsageError(
+      messageWithOperatorText`A value that starts with @ names a file, and ${
+        isMissing(err)
+          ? `there is no file at the path given for ${setting}`
+          : `the one given for ${setting} could not be opened${errnoClause(err)}`
+      }. Check that path, then run again.${relativeStartSentence(typed, refPath)}`,
     );
   }
   // Reject an empty result here rather than letting "" pass to a schema that
@@ -97,40 +126,61 @@ export function resolveAtSignRef(
   // not the file contents) and show up only later as an opaque network-layer
   // auth failure with no reference to the offending field.
   if (content === "")
-    throw new EmptyAtSignRefError(referenceLabel(value, asWritten), setting);
+    throw emptyReference(
+      messageWithOperatorText`the @-file reference @${operatorSuppliedText(typed)} in ${setting} resolved to an empty file`,
+    );
   return content;
 }
 
+// A bare invitation is base64url, which has no dot, and a link has a scheme
+// and a `#`, so a name with an extension and neither of those is not one.
+function cannotHoldInvitation(typed: string): boolean {
+  return (
+    /\.[A-Za-z0-9]{1,8}$/.test(typed) &&
+    !typed.includes("#") &&
+    !typed.includes("://") &&
+    !startsWithUrlScheme(typed)
+  );
+}
+
 /**
- * Recursively resolve every `@path` string in a JSON-like value, reading each
- * referenced file in place.
+ * Read the INVITATION or UPDATE argument: the contents of the file it names
+ * where it starts with `@`, trimmed, and otherwise the argument itself.
  *
- * Use this only where every contained string is `@`-eligible: a
- * single field-scoped scalar (the `invite`/`accept` invitation argument, a
- * `--server-password` / `--server-private-key` flag value) or an explicitly
- * opaque subtree (`connection.providerOptions`, whose values are passed verbatim
- * to the transport library and may each be an `@`-ref). It must NOT be applied
- * to a whole exchange spec: that resolves free-text fields such as
- * `linkageTerms.identity` and `retentionDisposition`, where a leading `@` is a
- * literal character -- use {@link resolveExchangeSpecRefs} for a loaded config
- * (see docs/EXCHANGE_REFERENCE.md "File references").
- *
- * Credential preservation at persistence sites does NOT use this: it uses
- * {@link readConnectionCredentials} and {@link applyConnectionCredentials} so
- * the original `@path` survives to disk and the secret is never inlined into
- * `alcove.yaml`.
+ * @throws {EmptyAtSignRefError} for a file holding only whitespace, and
+ *   {@link UsageError} for one that cannot be read. The path is repeated only
+ *   where something is at it, or where it cannot be a pasted invitation.
  */
-export function resolveAtSignRefs(obj: unknown): unknown {
-  if (typeof obj === "string") return resolveAtSignRef(obj);
-  if (Array.isArray(obj)) return obj.map(resolveAtSignRefs);
-  if (obj !== null && typeof obj === "object")
-    return Object.fromEntries(
-      Object.entries(obj as Record<string, unknown>).map(([k, v]) => [
-        k,
-        resolveAtSignRefs(v),
-      ]),
+export function resolveAtSignArgument(value: string): string {
+  if (!value.startsWith("@")) return value;
+  const typed = value.slice(1);
+  const refPath = expandTilde(typed);
+  const file = operatorSuppliedText(typed);
+  let content: string;
+  try {
+    content = fs.readFileSync(refPath, "utf8").trim();
+  } catch (err) {
+    const exists = somethingIsAt(refPath);
+    const missing = !exists && isMissing(err);
+    if (!exists && !cannotHoldInvitation(typed))
+      throw new UsageError(
+        (missing
+          ? "There is no file at the path after the @."
+          : `The file named after the @ could not be opened${errnoClause(err)}.`) +
+          " Check the path, or leave out the @ if you gave the text itself, " +
+          "then run again.",
+      );
+    if (!missing)
+      throw operatorUsageError(
+        messageWithOperatorText`The file ${file} could not be read${errnoClause(err)}. Name a file you can read, then run again.`,
+      );
+    throw operatorUsageError(missingFileMessage(typed));
+  }
+  if (content === "")
+    throw emptyReference(
+      messageWithOperatorText`The file ${file} is empty. Save the text your partner sent in it, then run again.`,
     );
-  return obj;
+  return content;
 }
 
 /**
@@ -316,9 +366,7 @@ function resolveTurnProviderToken(
     throw new UsageError(
       turnProviderTokenCharacterRefusal(
         entry.provider,
-        reference === undefined
-          ? undefined
-          : referenceLabel(reference, asWritten),
+        reference === undefined ? undefined : (asWritten ?? reference),
       ),
     );
   return token;
@@ -327,7 +375,7 @@ function resolveTurnProviderToken(
 /** {@link resolveAtSignRef} of `value`, which may be absent. */
 export function resolveOptionalAtSignRef(
   value: string | undefined,
-  setting?: string,
+  setting: string,
   asWritten?: string,
 ): string | undefined {
   return value === undefined
@@ -384,16 +432,14 @@ function resolveHostKeyFingerprintRefs(
  */
 export function resolveHostKeyFingerprintRef(
   ref: string,
-  setting?: string,
+  setting: string,
   asWritten?: string,
 ): string {
   if (!ref.startsWith("@")) return ref;
   const resolved = resolveAtSignRef(ref, setting, asWritten);
   if (!HOST_KEY_FINGERPRINT_REGEX.test(resolved))
-    throw new UsageError(
-      `the @-file reference ${referenceLabel(ref, asWritten)} resolved to a ` +
-        `value that is not a valid OpenSSH SHA256 host-key fingerprint ` +
-        `(SHA256:<43 standard base64 chars>)`,
+    throw operatorUsageError(
+      messageWithOperatorText`the @-file reference @${operatorSuppliedText((asWritten ?? ref).slice(1))} resolved to a value that is not a valid OpenSSH SHA256 host-key fingerprint (SHA256:<43 standard base64 chars>)`,
     );
   return resolved;
 }
@@ -488,7 +534,7 @@ const SFTP_CREDENTIAL_FIELDS = [
 
 export type SFTPCredentialField = (typeof SFTP_CREDENTIAL_FIELDS)[number];
 
-/** Each credential field as an internal-error message names it. */
+/** Each credential field as a message names it. */
 const SFTP_CREDENTIAL_LABELS: Record<SFTPCredentialField, string> = {
   password: "password",
   privateKey: "private key",
@@ -541,7 +587,11 @@ export function readConnectionCredentials(
   const credentials: ResolvedConnectionCredentials = {};
   for (const field of SFTP_CREDENTIAL_FIELDS) {
     const value = server[field];
-    if (value !== undefined) credentials[field] = resolveAtSignRef(value);
+    if (value !== undefined)
+      credentials[field] = resolveAtSignRef(
+        value,
+        `the SFTP ${SFTP_CREDENTIAL_LABELS[field]}`,
+      );
   }
   return credentials;
 }

@@ -41,7 +41,7 @@ function joinedList(items: readonly string[]): string {
 function urlPassword(url: URL | undefined): string | undefined {
   if (url === undefined || url.password === "") return undefined;
   try {
-    return decodeUrlComponent(url.password, url);
+    return decodeUrlComponent(url.password);
   } catch {
     return url.password;
   }

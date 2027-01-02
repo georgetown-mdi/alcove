@@ -78,7 +78,7 @@ export function invalidExchangeSpecError(
 ): OperatorConfigError {
   const message = messageWithOperatorText`config file ${operatorSuppliedText(
     configFile,
-  )} is not a valid exchange spec: ${describeConfigSchemaError(err)}`;
+  )} has a mistake: ${describeConfigSchemaError(err)}`;
   return keepOperatorSuppliedText(
     new OperatorConfigError(message.text),
     message,

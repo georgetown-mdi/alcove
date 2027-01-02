@@ -191,7 +191,7 @@ describe("GET /api/jobs/config/values", () => {
       "that is not a configuration",
       () =>
         keep({ ...SFTP, connection: { ...SFTP.connection, channel: "ftp" } }),
-      /^config file alcove\.yaml is not a valid exchange spec: connection/,
+      /^config file alcove\.yaml has a mistake: connection/,
     ],
   ])("refuses a file %s, saying why", async (_case, arrange, why) => {
     arrange();

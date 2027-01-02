@@ -1256,7 +1256,7 @@ test("handler warns on a divergent load and still prints the bare value", async 
   const fingerprint = await computeCertificateFingerprint(stored.certificate);
   expect(stdoutWrites.join("")).toBe(`${fingerprint}\n`);
   const stderr = stderrWrites.join("");
-  expect(stderr).toContain("Loaded signing key");
+  expect(stderr).toContain("Your signing key for Party A is at ");
   expect(stderr).toContain("linkage_terms.identity");
   expect(stderr).toContain("Party From Config");
   expect(stderr).toContain("Party A");
@@ -1326,10 +1326,10 @@ test("with no path named, the handler creates the identity in an owner-only sign
     );
     if (process.platform !== "win32")
       expect(fs.statSync(folder).mode & 0o777).toBe(0o700);
-    expect(stderr).toContain(
-      `Created signing key at ${idPath}, in your signing folder.`,
-    );
-    expect(stderr).toContain("It is optional");
+    expect(stderr.trimEnd().split("\n")).toEqual([
+      expect.stringMatching(/Made your signing key for Party A at /),
+    ]);
+    expect(stderr).toContain(`at ${idPath}. Keep it private.\n`);
     expect(fs.readdirSync(dir)).toEqual([]);
   } finally {
     fs.rmSync(configHome, { recursive: true, force: true });
@@ -1592,8 +1592,11 @@ test("a second run with no path named loads the same identity rather than making
     const second = await run();
     expect(second.thrown).toBeUndefined();
     expect(second.stdout).toBe(first.stdout);
-    expect(second.stderr).toContain("Loaded signing key");
-    expect(second.stderr).not.toContain("It is optional");
+    expect(second.stderr.trimEnd().split("\n")).toEqual([
+      expect.stringMatching(
+        /Your signing key for Party A is at .*\. Keep it private\.$/,
+      ),
+    ]);
   } finally {
     fs.rmSync(configHome, { recursive: true, force: true });
   }
@@ -1668,7 +1671,6 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(stderr.split("A folder of its own is optional")).toHaveLength(2);
   expect(stderr).not.toContain("Nothing is mounted");
   expect(stderr).not.toContain("mv ");
-  expect(stderr).toContain(", beside your configuration.");
   expect(fs.existsSync(signingFolder)).toBe(false);
 
   const again = await withSigningEnvironment(
@@ -1824,7 +1826,7 @@ test.each([
         ),
     );
     expect(thrown).toBeUndefined();
-    expect(stderr).toContain("Created signing key at");
+    expect(stderr).toContain("Made your signing key for ");
     expect(stderr).not.toContain(KEY_FOLDER_LINE);
   },
 );
@@ -1847,7 +1849,7 @@ describe("a named identity path under the image's signing folder with nothing mo
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
     expect(stderr).toContain(refusal(named, signingFolder));
-    expect(stderr).not.toContain("Created signing key");
+    expect(stderr).not.toContain("Made your signing key");
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
@@ -2081,7 +2083,9 @@ test("an identity named by --identity-file that does not exist is created there,
     expect(thrown).toBeUndefined();
     expect(fs.existsSync(idPath)).toBe(true);
     expect(fs.existsSync(path.join(configHome, "alcove"))).toBe(false);
-    expect(stderr).toContain(`Created signing key at ${idPath}.`);
+    expect(stderr).toContain(
+      `Made your signing key for Party A at ${idPath}. Keep it private.`,
+    );
   } finally {
     fs.rmSync(configHome, { recursive: true, force: true });
   }
@@ -2746,5 +2750,7 @@ test("the loaded identity's label is escaped where it is logged", async () => {
     await generateSigningIdentity("Sant\u00e9 Records\u0007\u202eUnit"),
   );
   const { stderr } = await runFingerprint({ "identity-file": idPath });
-  expect(stderr).toContain("Identity: Sant\\xe9 Records\\x07\\u202eUnit");
+  expect(stderr).toContain(
+    "Your signing key for Sant\\xe9 Records\\x07\\u202eUnit is at ",
+  );
 });

@@ -179,5 +179,9 @@ export const NEW_SHARED_SECRET_STEP =
   "make a new shared secret with your partner: one of you runs alcove " +
   "invite, and the other runs alcove accept with that invitation.";
 
-/** The step for a key file whose shared secret has expired. */
-export const EXPIRED_KEY_STEP = `remove the expired key file and ${NEW_SHARED_SECRET_STEP}`;
+/** The step for a key file whose shared secret has expired. The party that
+ * invites deletes its key file first, since `alcove invite` does not overwrite
+ * one. */
+export const EXPIRED_KEY_STEP =
+  "one of you deletes the expired key file and runs alcove invite. The other " +
+  "runs alcove accept with that invitation. Your settings are kept.";

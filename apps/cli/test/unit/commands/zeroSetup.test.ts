@@ -57,7 +57,6 @@ import {
   applyConnectionCredentials,
   readConnectionCredentials,
 } from "../../../src/util/atSignRefs";
-import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { observePeerAnswer } from "../../../src/connection/sftpPeerIdentification";
 import { runProtocol } from "../../../src/protocol";
@@ -313,7 +312,7 @@ test("single positional that is not a file throws input-not-specified error", ()
 
 test("invalid server URL with two positionals throws a parse error", () => {
   expect(() => resolvePositionals(["./not-a-url", "input.csv"])).toThrow(
-    "unable to parse server URL",
+    "The first argument is not an address Alcove can read.",
   );
 });
 
@@ -370,7 +369,7 @@ test("off Windows a typed network path is an unparsable URL", () => {
   onTestFinished(setPlatform("linux"));
   existsSyncSpy.mockReturnValue(false);
   expect(() => resolvePositionals(["\\\\server\\share", "input.csv"])).toThrow(
-    "unable to parse server URL",
+    "The first argument is not an address Alcove can read.",
   );
 });
 
@@ -436,11 +435,8 @@ test("the quick exchange's webrtc refusal names the online invitation and the pa
 
 test("a malformed credential-bearing server URL does not echo the credential", () => {
   // A typo the WHATWG parser rejects (here, a bad port) on a credentialed URL
-  // reaches the parse-error site. The operator-facing render must contain neither
-  // the password nor the username -- not via the message, and not via the parse
-  // error's enumerable `input` property on the attached cause. Assert at the
-  // render boundary (sanitizeErrorForDisplay, the sole path exitWithError uses)
-  // so both are covered end to end.
+  // reaches the parse-error site. The operator-facing render must hold no part
+  // of the URL, through the message or a cause.
   let err: unknown;
   try {
     resolvePositionals(["sftp://alice:s3cr3t@host:99999999/drop", "input.csv"]);
@@ -448,10 +444,13 @@ test("a malformed credential-bearing server URL does not echo the credential", (
     err = caught;
   }
   expect(err).toBeInstanceOf(Error);
-  expect((err as Error).message).toContain("unable to parse server URL");
+  expect((err as Error).message).toContain(
+    "The first argument is not an address Alcove can read.",
+  );
   const rendered = sanitizeErrorForDisplay(err);
   expect(rendered).not.toContain("s3cr3t");
   expect(rendered).not.toContain("alice");
+  expect(rendered).not.toContain("99999999");
 });
 
 // --- createConnection --------------------------------------------------------
@@ -473,18 +472,16 @@ describe("createConnection filedrop: a URL naming a server", () => {
   afterEach(() => restore());
 
   test.each(["linux", "darwin"] as const)(
-    "on %s is refused, naming the three-slash form and the redacted URL",
+    "on %s is refused, naming the three-slash form and no part of the URL",
     (platform) => {
       restore = setPlatform(platform);
-      // The WHATWG parser rejects `file://user:pass@host`, so the redacted URL
-      // is the URL itself; this pins the echoed form, not the redaction.
       const server = new URL("file://host/mnt/share");
       expect(() => createConnection(server, baseOptions)).toThrow(UsageError);
       expect(() => createConnection(server, baseOptions)).toThrow(
-        "three slashes",
-      );
-      expect(() => createConnection(server, baseOptions)).toThrow(
-        `got: ${redactUrlCredentials(server)}`,
+        new UsageError(
+          "file:// URLs must use three slashes (e.g. file:///mnt/share/drop) " +
+            "or file://localhost/path",
+        ),
       );
     },
   );
@@ -1841,7 +1838,9 @@ test("handler: a credential @path naming a missing file exits 64 with no host-ke
         "log-level": "error",
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
-    expect(stderrChunks.join("")).toContain("cannot read the @-file reference");
+    expect(stderrChunks.join("")).toContain(
+      "there is no file at the path given for the SFTP password.",
+    );
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
   } finally {

@@ -97,11 +97,11 @@ test("offline invite: stdout is the invitation token only, diagnostics on stderr
     expect(stdoutLines).toHaveLength(1);
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
-    expect(stdout).not.toContain("Share this invitation");
+    expect(stdout).not.toContain("Send this invitation");
     expect(stdout).not.toContain("wrote");
 
     // The guidance that surrounds the token is diagnostic, so it is on stderr.
-    expect(stderr).toContain("Share this invitation");
+    expect(stderr).toContain("Send this invitation");
     expect(stderr).toMatch(DIAGNOSTIC_PREFIX);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -122,9 +122,9 @@ test("init: stdout is empty (its result is the written file), diagnostics on std
 
     // init's result is the file it writes, so stdout holds nothing at all.
     expect(stdout).toBe("");
-    // The "wrote a configuration template to ..." notice is a diagnostic on stderr.
+    // What to do next is a diagnostic, on stderr.
     expect(fs.existsSync(configFile)).toBe(true);
-    expect(stderr).toContain("wrote a configuration template");
+    expect(stderr).toContain(`Saved ${configFile}. Next:`);
     expect(stderr).toMatch(DIAGNOSTIC_PREFIX);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -161,19 +161,11 @@ test("fingerprint (created): stdout is the bare fingerprint value, diagnostics o
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
     expect(stdout).not.toContain("signing key");
-    expect(stdout).not.toContain("Identity:");
-    expect(stdout).not.toContain(
-      "An invitation you create states this fingerprint",
-    );
 
-    // The action banner, the bound identity, and the sharing instructions are
-    // diagnostics, so they land on stderr (naming the stream each is on, not just
-    // asserting its absence from stdout, so dropping a line entirely still fails).
-    expect(stderr).toContain("Created signing key");
-    expect(stderr).toContain("Identity:");
-    expect(stderr).toContain(
-      "An invitation you create states this fingerprint",
-    );
+    // The line naming the key and its file is a diagnostic, so it lands on
+    // stderr (naming the stream it is on, not just asserting its absence from
+    // stdout, so dropping it entirely still fails).
+    expect(stderr).toContain("Made your signing key for ");
     expect(stderr).toMatch(DIAGNOSTIC_PREFIX);
   } finally {
     process.chdir(cwd);
@@ -211,17 +203,9 @@ test("fingerprint (loaded): stdout is the bare fingerprint value, diagnostics on
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
     expect(stdout).not.toContain("signing key");
-    expect(stdout).not.toContain(
-      "An invitation you create states this fingerprint",
-    );
 
-    // The load banner, the bound identity, and the sharing instructions are
-    // diagnostics on stderr.
-    expect(stderr).toContain("Loaded signing key");
-    expect(stderr).toContain("Identity:");
-    expect(stderr).toContain(
-      "An invitation you create states this fingerprint",
-    );
+    // The line naming the key and its file is a diagnostic on stderr.
+    expect(stderr).toContain("Your signing key for ");
     expect(stderr).toMatch(DIAGNOSTIC_PREFIX);
   } finally {
     process.chdir(cwd);
@@ -263,8 +247,8 @@ test("fingerprint (regenerated): stdout is the new bare fingerprint value, the -
     expect(stdout).not.toContain("new signing key");
 
     // The regeneration warning -- which must stay visible, not be swallowed -- and
-    // the "Regenerated" banner land on stderr.
-    expect(stderr).toContain("Regenerated signing key");
+    // the line naming the new key land on stderr.
+    expect(stderr).toContain("Made a new signing key for ");
     expect(stderr).toContain(
       "This is a new signing key with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they trust this one: their run " +

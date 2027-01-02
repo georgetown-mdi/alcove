@@ -2,10 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseSftpUrl } from "@alcove/connection-settings/sftpUrl";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import {
-  decodeUrlComponent,
-  redactUrlCredentials,
-} from "@alcove/connection-settings/urlComponents";
+import { decodeUrlComponent } from "@alcove/connection-settings/urlComponents";
 import { isWebAppAddress } from "@alcove/webrtc/webAppSignaling";
 import type {
   ConnectionConfig,
@@ -117,6 +114,33 @@ export function looksLikeUrl(value: string): boolean {
 }
 
 /**
+ * True when `value` begins with a scheme {@link looksLikeUrl} takes and does
+ * not parse as a URL. False for one holding a `#`, as an accept link does.
+ */
+export function isUnreadableServerAddress(value: string | undefined): boolean {
+  return (
+    value !== undefined &&
+    /^(sftp|ssh|ws|wss|file):\//i.test(value) &&
+    !value.includes("#") &&
+    !URL.canParse(value)
+  );
+}
+
+/**
+ * The refusal of a first argument that does not parse as a URL. It repeats no
+ * part of the argument, which can hold a password.
+ */
+export function unreadableServerAddressError(): UsageError {
+  const example =
+    process.platform === "win32" ? "file:///C:/share" : "file:///mnt/share";
+  return new UsageError(
+    "The first argument is not an address Alcove can read. Write a folder " +
+      `as ${example} and a server as sftp://host/folder, or as ` +
+      "sftp://host:2222/folder with a port.",
+  );
+}
+
+/**
  * Maps a server URL protocol to a connection channel identifier.
  * @internal exported for testing
  */
@@ -144,8 +168,7 @@ function localDirectoryFromFileURL(url: URL): string {
     return fileURLToPath(url, { windows });
   } catch (cause) {
     throw new UsageError(
-      `file:// URL names no directory on this system: ` +
-        `${redactUrlCredentials(url)}` +
+      "file:// URL names no directory on this system" +
         (windows
           ? "; on Windows name a drive or a network share, e.g. " +
             "file:///C:/share/drop or file://server/share/drop"
@@ -177,14 +200,14 @@ export function connectionFromURL(
     if (url.hostname && url.hostname !== "localhost") {
       if (process.platform !== "win32")
         throw new UsageError(
-          `file:// URLs must use three slashes (e.g. file:///mnt/share/drop) ` +
-            `or file://localhost/path; got: ${redactUrlCredentials(url)}`,
+          "file:// URLs must use three slashes (e.g. file:///mnt/share/drop) " +
+            "or file://localhost/path",
         );
       // Without a share, `\\server\` resolves to a folder on the current drive.
       if (/^\/*$/.test(url.pathname))
         throw new UsageError(
           "a file:// URL that names a server must also name a share, e.g. " +
-            `file://server/share/drop; got: ${redactUrlCredentials(url)}`,
+            "file://server/share/drop",
         );
     }
     if (url.href.includes("?") || url.href.includes("#"))
@@ -273,14 +296,14 @@ export function inviterConnectionFromURL(
   const base: WebRTCConnectionConfig = {
     channel: "webrtc",
     server: {
-      host: decodeUrlComponent(url.hostname, url),
+      host: decodeUrlComponent(url.hostname),
       // ws:/wss: are special schemes to the URL parser, so a port equal to the
       // scheme's default is already normalized away here and the connection's
       // own default (443 or 80, to match `secure`) covers it.
       port: url.port ? Number(url.port) : undefined,
       // The parser yields "/" for a bare-host URL, so this is always set (see
       // the doc comment on why the mount point is never left to a default).
-      path: decodeUrlComponent(url.pathname, url),
+      path: decodeUrlComponent(url.pathname),
       // Only the plaintext choice is recorded: leaving `secure` unset on a wss:
       // URL keeps the config's TLS default, which is what the field means when
       // omitted, rather than restating it.

@@ -81,7 +81,7 @@ Which relays work and what each needs: [TURN](../../docs/CLI.md#turn). Your part
 
 :::
 
-You should see: `wrote a configuration template to ./alcove.yaml`.
+You should see: `Saved ./alcove.yaml. Next:` and numbered steps, which the rest of this guide explains.
 
 ### 3. Set the terms in alcove.yaml
 

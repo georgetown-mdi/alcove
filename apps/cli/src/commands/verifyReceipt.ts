@@ -90,6 +90,11 @@ import { shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import { errnoClause } from "@alcove/party-files/ownPathError";
+import {
+  isMissing,
+  missingFileMessage,
+  somethingIsAt,
+} from "../util/missingFile";
 import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 import {
   anchoringWithLine,
@@ -210,6 +215,8 @@ function readTextFile(pathValue: string, kind: string): string {
   try {
     return fs.readFileSync(expandTilde(pathValue), "utf8");
   } catch (err: unknown) {
+    if (isMissing(err) && !somethingIsAt(expandTilde(pathValue)))
+      throw operatorUsageError(missingFileMessage(pathValue));
     const message = messageWithOperatorText`${kind} file ${operatorSuppliedText(
       pathValue,
     )} could not be read${errnoClause(err)}`;

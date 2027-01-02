@@ -95,5 +95,5 @@ test("a duplicate credential key reaches the console by position, never the cred
 test("a configuration the schema refuses reaches the console as a config event", async () => {
   const run = await driveExchange("connection:\n  channel: carrier-pigeon\n");
   const terminal = expectConfigTerminal(run);
-  expect(String(terminal.message)).toContain("is not a valid exchange spec");
+  expect(String(terminal.message)).toContain("has a mistake");
 });

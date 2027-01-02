@@ -629,7 +629,7 @@ test("read failure: a timeout is unreachable even where the abort carries a trus
   }
 });
 
-test("a configuration's relative token reference it cannot read is named as written and as tried", async () => {
+test("a configuration's relative token reference it cannot read is refused by its setting and where it starts", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-vault-token-"));
   try {
     const store = configFileVaultKeyStore(
@@ -646,9 +646,10 @@ test("a configuration's relative token reference it cannot read is named as writ
       path.join(dir, "alcove.yaml"),
     );
     const err = await failureOf(() => store.open());
-    expect(err.message).toContain(
-      `@../tokens/sa (${dir}${path.sep}../tokens/sa) in ` +
-        "key_store.auth.service_account_token",
+    expect(err.message).toBe(
+      "A value that starts with @ names a file, and there is no file at the " +
+        "path given for key_store.auth.service_account_token. Check that " +
+        `path, then run again. A relative path starts at ${dir}.`,
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

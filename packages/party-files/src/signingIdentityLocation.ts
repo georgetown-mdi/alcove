@@ -54,16 +54,6 @@ export type SigningIdentityLocation = ContractSigningIdentityLocation & {
   namedAs?: string;
 };
 
-/**
- * What the operator reads about signing when an identity is first made: what
- * it is, and that it is optional.
- */
-export const SIGNING_IDENTITY_EXPLAINED =
-  "Your signing key is the private key that signs a receipt of each " +
-  "exchange, so someone else can check later what you and your partner " +
-  "agreed. It is optional: an exchange that does not sign still writes its " +
-  "own record. A partner who signs refuses a partner who does not.";
-
 const SOURCE_WORDS: Readonly<Record<SigningIdentitySource, string>> = {
   flag: "named by --identity-file",
   configuration: "named by signing.identity_file",

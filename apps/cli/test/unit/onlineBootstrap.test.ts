@@ -916,7 +916,10 @@ describe("parseCommonBootstrapArgs", () => {
   });
 
   test.each([
-    ["missing", "cannot read the @-file reference"],
+    [
+      "missing",
+      "there is no file at the path given for --server-provision-bearer.",
+    ],
     ["empty", "resolved to an empty file"],
   ])(
     "a %s --server-provision-bearer file is a usage error at parsing",

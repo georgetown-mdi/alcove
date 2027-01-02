@@ -10,7 +10,6 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { NothingSharedDiagnosis } from "../connection/sftpNegotiationFailure";
@@ -143,10 +142,7 @@ export function buildProbeConfig(
   // truly-unknown scheme); ws/file map to webrtc/filedrop, which this command
   // does not probe, so anything but sftp is rejected here with a clear message.
   if (channelFromURL(url) !== "sftp")
-    throw new UsageError(
-      `doctor host-key requires an sftp:// URL; got ` +
-        `${redactUrlCredentials(url)}`,
-    );
+    throw new UsageError("doctor host-key requires an sftp:// URL");
   const { host, port } = parseSftpServerAddress(url);
   return {
     channel: "sftp",

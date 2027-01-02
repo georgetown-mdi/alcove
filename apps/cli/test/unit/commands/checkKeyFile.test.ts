@@ -121,7 +121,7 @@ describe("alcove check, the key file", () => {
       },
     ]);
     expect(await reportLines()).toEqual([
-      `  key_store: There is no file at ${keyFile}.`,
+      `  key file: There is no file at ${keyFile}.`,
       "    To fix, if your key file is elsewhere, name it with --key-file; " +
         "if your partner sent you an invitation, run alcove exchange " +
         "--invitation with it, which saves the key; otherwise make a new " +
@@ -248,7 +248,8 @@ describe("alcove check, the key file", () => {
       },
     ]);
     expect(await reportLines()).toEqual([
-      `  key_store: ${keyFile} is not a key file this version of Alcove can read.`,
+      `  key file: ${keyFile} is not a key file this version of Alcove can ` +
+        "read.",
       "    To fix, if your key file is elsewhere, name it with --key-file; " +
         "otherwise repair the key file (do not put an older copy in its " +
         "place). If you cannot, move it aside and make a new shared secret " +
@@ -273,7 +274,7 @@ describe("alcove check, the key file", () => {
     ]);
     const lines = await reportLines();
     expect(lines[0]).toBe(
-      `  key_store: The key file at ${keyFile} was written by a newer ` +
+      `  key file: The key file at ${keyFile} was written by a newer ` +
         "version of Alcove, in a format this version cannot read.",
     );
     expect(lines.join("\n")).not.toContain("remove");
@@ -317,10 +318,10 @@ describe("alcove check, the key file", () => {
       },
     ]);
     expect(await reportLines()).toEqual([
-      `  key_store: The shared secret in ${keyFile} has expired.`,
-      "    To fix, remove the expired key file and make a new shared secret " +
-        "with your partner: one of you runs alcove invite, and the other " +
-        "runs alcove accept with that invitation.",
+      `  key file: The shared secret in ${keyFile} has expired.`,
+      "    To fix, one of you deletes the expired key file and runs alcove " +
+        "invite. The other runs alcove accept with that invitation. Your " +
+        "settings are kept.",
     ]);
   });
 
@@ -413,7 +414,7 @@ describe("alcove check, the key file", () => {
         },
       ]);
       expect(await reportLines()).toEqual([
-        `  key_store: The key file ${keyFile} is a mount point of its own, ` +
+        `  key file: The key file ${keyFile} is a mount point of its own, ` +
           "and saving the rotated key renames a new file over it, which a " +
           "mount point refuses.",
         `    To fix, mount the folder ${dir} instead of the key file alone, ` +
@@ -459,7 +460,8 @@ describe("alcove check, the key file", () => {
         },
       ]);
       expect(await reportLines()).toEqual([
-        `  key_store: This process could not read and write in the folder ${dir}.`,
+        "  key file: This process could not read and write in the folder " +
+          `${dir}.`,
         `    To fix, give the user this process runs as permission to read and write in ${dir}; in a container, that is the user the container runs as.`,
       ]);
     });
@@ -476,7 +478,8 @@ describe("alcove check, the key file", () => {
         },
       ]);
       expect(await reportLines()).toEqual([
-        `  key_store: This process could not read and write in the folder ${dir}.`,
+        "  key file: This process could not read and write in the folder " +
+          `${dir}.`,
         `    To fix, mount the folder ${dir} that holds the key file at that ` +
           "path, writable (for example without :ro): the run saves the " +
           "rotated key there, and this process could not write in it.",

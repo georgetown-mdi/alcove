@@ -632,8 +632,9 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
       argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
     );
     expect(reported).toContain(
-      "could not write your partner's signing fingerprint into " +
-        `${path.join(dir, shown, "alcove.yaml")} for this run`,
+      "could not write your partner's signing fingerprint into the " +
+        "configuration for this run: config file " +
+        `${path.join(dir, shown, "alcove.yaml")} could not be written`,
     );
   },
 );

@@ -280,8 +280,8 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
     },
   },
   {
-    name: "exchange: a config file that is not a valid exchange spec",
-    says: ["is not a valid exchange spec"],
+    name: "exchange: a config file that has a mistake",
+    says: ["has a mistake"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       fs.writeFileSync(filePath, YAML.stringify({ connection: {} }));
@@ -635,7 +635,7 @@ test("an in-place config edit that cannot read the file names the path once, wit
 const LINES: readonly SinkCase<LineOutcome>[] = [
   {
     name: "exchange: the spec it loaded",
-    says: ["loaded exchange spec from"],
+    says: ["Using"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       writeFiledropConfig(filePath);
@@ -832,7 +832,7 @@ const COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "accept: a pre-existing config that is not a valid exchange spec",
+    name: "accept: a pre-existing config that has a mistake",
     says: ["could not be parsed to compare against"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
@@ -1282,7 +1282,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "init: the template it wrote",
-    says: ["wrote a configuration template to"],
+    says: ["Saved ", "Next:"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       const lines = await stderrLinesOf(() =>

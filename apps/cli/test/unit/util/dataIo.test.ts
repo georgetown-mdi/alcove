@@ -9,7 +9,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { openInputSource } from "../../../src/util/dataIo";
 import { InputNotFoundError } from "../../../src/util/exit";
 
-test("openInputSource: a missing input that is a URL is named without its credentials", () => {
+test("openInputSource: a missing input that is a URL is not repeated", () => {
   let thrown: unknown;
   try {
     openInputSource("sfpt://alice:hunter2@host.example/drop");
@@ -19,7 +19,8 @@ test("openInputSource: a missing input that is a URL is named without its creden
   expect(thrown).toBeInstanceOf(InputNotFoundError);
   const rendered = sanitizeErrorForDisplay(thrown);
   expect(rendered).toBe(
-    "sfpt://host.example/drop does not exist. Name a file on this computer.",
+    "The input given is not the name of a file Alcove can read. Name a file " +
+      "on this computer.",
   );
   expect(rendered).not.toContain("alice");
   expect(rendered).not.toContain("hunter2");

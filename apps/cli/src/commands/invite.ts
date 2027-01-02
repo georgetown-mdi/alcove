@@ -140,7 +140,9 @@ import {
 } from "./provision";
 import {
   inviterConnectionFromURL,
+  isUnreadableServerAddress,
   looksLikeUrl,
+  unreadableServerAddressError,
   type InviterConnectionConfig,
   type InviterOwnRelay,
 } from "../connectionFromUrl";
@@ -801,6 +803,9 @@ export function resolveInvitePositionals(
     return { mode: "online", url: new URL(arg0), input, output };
   }
 
+  // A command line with more than an input file was meant as an online one.
+  if (positionals.length > 1 && isUnreadableServerAddress(arg0))
+    throw unreadableServerAddressError();
   refuseSurplusPositionals(positionals.length, 1, "invite", INVITE_USAGE);
   return { mode: "offline", input: arg0 };
 }
@@ -2375,8 +2380,8 @@ function giveInvitation(
     }
   }
   log.info(
-    "Share this invitation with your partner over a trusted, out-of-band " +
-      "channel:",
+    "Send this invitation to your partner over a channel you trust, such as " +
+      "encrypted email:",
   );
   // The invitation is the primary artifact; emit it on stdout regardless of log
   // level so it is reliably captured for copy/paste.

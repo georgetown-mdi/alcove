@@ -176,8 +176,8 @@ const READERS: ReadonlyArray<{
     command: "config move-key",
     args: () => [],
     missing: (tried) =>
-      `no key file is at ${tried}, so nothing was moved. Name the key file ` +
-      "with --key-file.",
+      `no key file is at ${tried}, so nothing was moved. If you already ` +
+      "moved it, run 'alcove doctor key-store",
     keyStore: true,
   },
 ];

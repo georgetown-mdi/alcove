@@ -249,7 +249,7 @@ test(
     expect(run.status).toBe(64);
     const terminal = expectOneTerminalError(run);
     expect(terminal.category).toBe("config");
-    expect(terminal.message).toContain("is not a valid exchange spec");
+    expect(terminal.message).toContain("has a mistake");
   },
   RUN_DEADLINE_MS + 10_000,
 );
@@ -561,7 +561,10 @@ test(
       `@${path.join(work, "missing-password")}`,
     ]);
     expect(run.status).toBe(64);
-    expect(run.stderr).toContain("missing-password");
+    expect(run.stderr).toContain(
+      "there is no file at the path given for the SFTP password.",
+    );
+    expect(run.stderr).not.toContain("missing-password");
     expect(run.stderr).not.toContain("--consent-to-terms given");
     expect(run.events).toEqual([]);
   },

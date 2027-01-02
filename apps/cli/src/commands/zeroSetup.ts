@@ -78,6 +78,7 @@ import {
   channelForScheme,
   channelFromURL,
   connectionFromURL,
+  unreadableServerAddressError,
 } from "../connectionFromUrl";
 import { folderSourcesFromUrl } from "../connection/folderSources";
 import { refuseMissingUrlFolders } from "../connection/missingFolders";
@@ -396,14 +397,6 @@ function parseArgs(argv: Arguments): ZeroSetupArgs {
   };
 }
 
-function tryParseURL(raw: string, errorMsg: string): URL {
-  try {
-    return new URL(raw);
-  } catch (cause) {
-    throw new UsageError(errorMsg, { cause });
-  }
-}
-
 /**
  * Resolves the positional CLI arguments to a server URL, input path, and
  * optional output path. Throws a {@link UsageError} on bad input, naming the
@@ -453,16 +446,8 @@ export function resolvePositionals(positionals: Array<unknown>): {
         (windows ? " or file://server/share/drop" : ""),
     );
 
-  const server = tryParseURL(
-    arg0,
-    // Do not interpolate the raw input: a malformed but credential-bearing URL
-    // (e.g. a mistyped port on sftp://user:secret@host) reaches here, and the
-    // message shows on the terminal and any --log-file. Unlike the redacted
-    // file:// case below, the input failed to parse, so there is no URL to route
-    // through redactUrlCredentials; drop it entirely. The usage hint stands in
-    // for the offending value, which the operator just typed.
-    "unable to parse server URL; usage: alcove URL INPUT_FILE [OUTPUT_FOLDER]",
-  );
+  if (!URL.canParse(arg0)) throw unreadableServerAddressError();
+  const server = new URL(arg0);
   // A ws:// or wss:// URL maps to a channel and is refused later with its own
   // reason, so this message names only the schemes a quick exchange runs over.
   if (channelForScheme(server.protocol) === undefined)

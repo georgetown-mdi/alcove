@@ -68,6 +68,7 @@ import {
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
 import {
+  errnoClause,
   isSystemCallError,
   withOwnPathMarked,
 } from "@alcove/party-files/ownPathError";
@@ -1025,13 +1026,13 @@ function unreadableEntryDetail(
   if (!isSystemCallError(err)) return undefined;
   return PERMISSION_ERROR_CODES.has(err.code)
     ? {
-        text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
+        text: `It could not be read${errnoClause(err)}. ${MAKE_KEY_FILE_READABLE}`,
         statesRemedy: true,
       }
     : err.code === "EISDIR" || (err.code === "ELOOP" && isLink(keyFilePath))
-      ? { text: `It could not be read (${err.code}).` }
+      ? { text: `It could not be read${errnoClause(err)}.` }
       : {
-          text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_REACHABLE}`,
+          text: `It could not be read${errnoClause(err)}. ${MAKE_KEY_FILE_REACHABLE}`,
           statesRemedy: true,
         };
 }

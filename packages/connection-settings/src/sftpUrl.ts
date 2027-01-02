@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { UsageError } from "@alcove/errors/errors";
-import { decodeUrlComponent, redactUrlCredentials } from "./urlComponents.ts";
+import { decodeUrlComponent } from "./urlComponents.ts";
 import { holdsControlOrZeroWidthChar } from "@alcove/untrusted-text/nameControls";
 import { DialPortSchema } from "./dialPort.ts";
 
@@ -115,31 +115,23 @@ export interface SftpServerAddress {
  *
  * @throws {UsageError} when the input is not a URL, not an sftp or ssh URL,
  *   names no host or a host that is not a bare address, names port 0, or
- *   holds a malformed percent-escape in the host. A message naming the URL
- *   names it without its credentials.
+ *   holds a malformed percent-escape in the host. No message repeats the URL:
+ *   a mistyped one can hold a password outside its userinfo.
  */
 export function parseSftpServerAddress(input: string | URL): SftpServerAddress {
   const url = urlFromInput(input);
   if (!SFTP_URL_PROTOCOLS.includes(url.protocol))
-    throw new UsageError(
-      `expected an sftp:// or ssh:// URL; got: ${redactUrlCredentials(url)}`,
-    );
+    throw new UsageError("expected an sftp:// or ssh:// URL");
   if (!url.hostname)
     throw new UsageError(
-      `sftp URL must include a host (e.g. sftp://host/path); got: ` +
-        redactUrlCredentials(url),
+      "sftp URL must include a host (e.g. sftp://host/path)",
     );
-  const host = sftpDialHost(decodeUrlComponent(url.hostname, url));
+  const host = sftpDialHost(decodeUrlComponent(url.hostname));
   if (!isBareSftpHost(host))
-    throw new UsageError(
-      "sftp URL host must be a server name or IP address; got: " +
-        redactUrlCredentials(url),
-    );
+    throw new UsageError("sftp URL host must be a server name or IP address");
   const port = url.port === "" ? undefined : Number(url.port);
   if (port !== undefined && !isSftpPort(port))
-    throw new UsageError(
-      `sftp URL port must be from 1 to 65535; got: ${redactUrlCredentials(url)}`,
-    );
+    throw new UsageError("sftp URL port must be from 1 to 65535");
   return { host, ...(port !== undefined ? { port } : {}) };
 }
 
@@ -152,8 +144,7 @@ export function parseSftpServerAddress(input: string | URL): SftpServerAddress {
  *
  * @throws {UsageError} for anything {@link parseSftpServerAddress} refuses,
  *   and when the URL holds a query or fragment, a malformed percent-escape, or
- *   an encoded slash (`%2F`) in a path segment. A message naming the URL names
- *   it without its credentials.
+ *   an encoded slash (`%2F`) in a path segment. No message repeats the URL.
  */
 export function parseSftpUrl(input: string | URL): SftpUrlFields {
   const url = urlFromInput(input);
@@ -161,16 +152,16 @@ export function parseSftpUrl(input: string | URL): SftpUrlFields {
   if (url.search !== "" || url.hash !== "")
     throw new UsageError(
       "sftp URL must not include a query (?) or fragment (#); write a ? or # " +
-        `in the directory as %3F or %23; got: ${redactUrlCredentials(url)}`,
+        "in the directory or the password as %3F or %23",
     );
   const path = remoteDirectoryFromUrlPath(url);
   return {
     ...address,
     ...(url.username !== ""
-      ? { username: decodeUrlComponent(url.username, url) }
+      ? { username: decodeUrlComponent(url.username) }
       : {}),
     ...(url.password !== ""
-      ? { password: decodeUrlComponent(url.password, url) }
+      ? { password: decodeUrlComponent(url.password) }
       : {}),
     ...(path !== undefined ? { path } : {}),
   };
@@ -186,11 +177,11 @@ function remoteDirectoryFromUrlPath(url: URL): string | undefined {
   const [, first, ...rest] = raw.split("/");
   const loginRelative = first === LOGIN_DIRECTORY_SEGMENT;
   const decoded = (loginRelative ? rest : [first, ...rest]).map((segment) => {
-    const value = decodeUrlComponent(segment, url);
+    const value = decodeUrlComponent(segment);
     if (value.includes("/"))
       throw new UsageError(
         "sftp URL path must not contain an encoded slash (%2F); separate " +
-          `directories with / instead; got: ${redactUrlCredentials(url)}`,
+          "directories with / instead",
       );
     return value;
   });
