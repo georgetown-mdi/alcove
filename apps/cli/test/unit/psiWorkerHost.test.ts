@@ -416,7 +416,8 @@ describe("a PSI worker silent past the progress timeout", () => {
       expect(exitAtOnce).toHaveBeenCalledExactlyOnceWith("SIGTERM");
       await stopPsiWorkersBeforeExit({ announce, exitAtOnce });
       expect(announce).not.toHaveBeenCalled();
-      // A worker inside a native call is still never terminated in it.
+      // Only a WebAssembly worker is terminated: one inside a native call
+      // never is.
       expect(fake.terminateCalls).toBe(terminateCalls);
       fake.emit("exit", 0);
     },
