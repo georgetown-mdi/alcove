@@ -273,6 +273,28 @@ function chainKeys(rows: number): {
   return { sender, receiver };
 }
 
+// Many records and few pairs: every row of both parties holds one shared value,
+// which a round drops, but for a few rows that pair one to one.
+const SPARSE_STRETCHES = 10;
+const SPARSE_PAIRS = 5;
+function sparseKeys(): {
+  sender: Array<string>;
+  receiver: Array<string>;
+  senderRows: Array<number>;
+  receiverRows: Array<number>;
+} {
+  const rows = SPARSE_STRETCHES * PACED_STRETCH_RECORDS;
+  const sender = Array.from({ length: rows }, () => "shared");
+  const receiver = [...sender];
+  const senderRows = Array.from({ length: SPARSE_PAIRS }, (_, i) => i * 1000);
+  const receiverRows = senderRows.map((row) => row + 1);
+  for (const [i, row] of senderRows.entries()) {
+    sender[row] = `value ${i}`;
+    receiver[receiverRows[i]] = `value ${i}`;
+  }
+  return { sender, receiver, senderRows, receiverRows };
+}
+
 // Turns of the event loop since the count began.
 function countTurns(): { readonly turns: number; stop: () => void } {
   const count = { turns: 0, stop: () => {} };
@@ -421,23 +443,59 @@ test("the event loop runs while a single-pass receiver resolves one long chain",
   expect(turnsAtTable! - turnsAtMatches!).toBeGreaterThanOrEqual(yields - 1);
 });
 
+test("the event loop runs while a single-pass receiver replays many records with few pairs", async () => {
+  const { sender, receiver, senderRows, receiverRows } = sparseKeys();
+  const loop = countTurns();
+  let turnsAtMatches: number | undefined;
+  let turnsAtTable: number | undefined;
+  try {
+    const run = await startRun({
+      strategy: "single-pass",
+      sender,
+      receiver,
+      onReceiverMatches: () => {
+        everyPacerReadingIsDue();
+        turnsAtMatches = loop.turns;
+      },
+      onReceiverMessage: () => {
+        if (turnsAtMatches !== undefined) turnsAtTable ??= loop.turns;
+      },
+    });
+    const [senderTable, receiverTable] = await Promise.all([
+      run.sender,
+      run.receiver,
+    ]);
+    expect(receiverTable).toStrictEqual([receiverRows, senderRows]);
+    expect(senderTable).toStrictEqual([senderRows, receiverRows]);
+  } finally {
+    loop.stop();
+  }
+  // A yield in each stretch of each pass over the records: each party's build,
+  // the sender's rows, and the table.
+  expect(turnsAtTable! - turnsAtMatches!).toBeGreaterThanOrEqual(
+    4 * SPARSE_STRETCHES - 1,
+  );
+});
+
 // A receiver's own close is what Ctrl+C causes; the partner's is a transport
 // failure. Either way the run ends with the connection's own error.
 test.each([
-  { strategy: "single-pass", closes: "receiver", kind: "closed" },
-  { strategy: "single-pass", closes: "sender", kind: "transport" },
-  { strategy: "cascade", closes: "receiver", kind: "closed" },
-  { strategy: "cascade", closes: "sender", kind: "transport" },
+  { strategy: "single-pass", shape: "one long chain", closes: "receiver" },
+  { strategy: "single-pass", shape: "one long chain", closes: "sender" },
+  { strategy: "single-pass", shape: "few pairs", closes: "receiver" },
+  { strategy: "single-pass", shape: "few pairs", closes: "sender" },
+  { strategy: "cascade", shape: "one long chain", closes: "receiver" },
+  { strategy: "cascade", shape: "one long chain", closes: "sender" },
 ] as const)(
-  "a $strategy receiver resolving one long chain stops when the $closes closes the connection",
-  async ({ strategy, closes, kind }) => {
+  "a $strategy receiver resolving $shape stops when the $closes closes the connection",
+  async ({ strategy, shape, closes }) => {
     const yieldWhenDue = vi.spyOn(EventLoopPacer.prototype, "yieldWhenDue");
     let yieldsAtClose: number | undefined;
     let sentAfterMatches = false;
     let matched = false;
     const run = await startRun({
       strategy,
-      ...chainKeys(200),
+      ...(shape === "few pairs" ? sparseKeys() : chainKeys(200)),
       onReceiverMatches: () => {
         everyPacerReadingIsDue();
         matched = true;
@@ -455,7 +513,9 @@ test.each([
     const sender = run.sender.catch(() => undefined);
     const ended: unknown = await run.receiver.catch((error: unknown) => error);
     expect(ended).toBe(await run.receiverConn.terminated!());
-    expect(ended).toMatchObject({ kind });
+    expect(ended).toMatchObject({
+      kind: closes === "receiver" ? "closed" : "transport",
+    });
     expect(sentAfterMatches).toBe(false);
     expect(yieldWhenDue.mock.calls.length - yieldsAtClose!).toBeLessThanOrEqual(
       2,
@@ -464,11 +524,12 @@ test.each([
   },
 );
 
+const cellsOf = (cells: Array<Array<number>>) => ({
+  count: (row: number) => cells[row].length,
+  valueAt: (row: number, k: number) => cells[row][k],
+});
+
 test("the paced single-pass replay gives the unpaced replay's tables, pair for pair", async () => {
-  const cellsOf = (cells: Array<Array<number>>) => ({
-    count: (row: number) => cells[row].length,
-    valueAt: (row: number, k: number) => cells[row][k],
-  });
   const rand = mulberry32(0x9a3c);
   const randomKey = (rows: number, alphabet: number) =>
     cellsOf(
@@ -579,14 +640,20 @@ test("a single-pass receiver paces its replay and its entity closure check", asy
     table[0].map(() => 0),
     [{ localRows: rows, partnerRows: rows }],
   ] as const;
-  const sweepSteps = stepCount(
-    roundCandidatePairSweep(table[1], table[0], {
-      senderAcceptsOnce: false,
-      receiverAcceptsOnce: false,
-    }),
+  const cells = [cellsOf(rows.map(() => [0]))];
+  const replaySteps = stepCount(
+    singlePassCascadeReplaySteps(
+      cells,
+      cells,
+      MatchedValues.of([0], [0]),
+      SHARED_ROWS,
+      SHARED_ROWS,
+      { localKeepsDuplicates: true, partnerKeepsDuplicates: true },
+    ),
   );
+  expect(replaySteps).toBeGreaterThan(0);
   const closureSteps = stepCount(roundDiagonalClosureSteps(...check));
   expect(closureSteps).toBeGreaterThan(0);
-  expect(yieldWhenDue).toHaveBeenCalledTimes(sweepSteps + closureSteps);
+  expect(yieldWhenDue).toHaveBeenCalledTimes(replaySteps + closureSteps);
   expect(clusters).toStrictEqual(assertRoundDiagonalClosure(...check));
 });

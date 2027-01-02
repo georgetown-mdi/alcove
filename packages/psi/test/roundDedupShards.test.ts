@@ -40,6 +40,7 @@ test("the sharded map keeps insertion order and updates a key in its own shard",
     ["d", 30],
     ["e", 4],
   ]);
+  expect([...map.keys()]).toStrictEqual(["a", "b", "c", "d", "e"]);
 });
 
 test("setIfAbsent inserts a new key across a shard boundary and leaves a held key in place", () => {
