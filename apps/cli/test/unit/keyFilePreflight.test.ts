@@ -15,7 +15,8 @@ import { saveKeyFile } from "../../src/keyFile";
 import { exitCodeForError } from "../../src/util/exit";
 
 // The macOS access-list strip's command, answered here so that the host's own
-// `chmod` decides nothing: `strip.failure` is thrown where it is set.
+// `chmod` decides nothing: `strip.failure` is thrown where it is set, or what
+// it returns for the command's arguments where it is a function.
 const strip = vi.hoisted(() => ({
   operands: [] as string[],
   failure: undefined as unknown,
@@ -41,12 +42,14 @@ vi.mock("node:child_process", async (importOriginal) => {
         return "host\\user\n";
       }
       if (file.endsWith("icacls.exe")) {
+        if (typeof windows.icacls === "function") throw windows.icacls(args);
         if (windows.icacls !== undefined) throw windows.icacls;
         return "";
       }
       if (file !== "/bin/chmod")
         return actual.execFileSync(file, args, options);
       strip.operands.push(args[args.length - 1]);
+      if (typeof strip.failure === "function") throw strip.failure(args);
       if (strip.failure !== undefined) throw strip.failure;
       return "";
     },
@@ -105,11 +108,17 @@ function onDarwin(body: () => void): void {
   onPlatform("darwin", body);
 }
 
-/** A system error as Node throws it for `syscall`. */
-function systemError(code: string, syscall: string): NodeJS.ErrnoException {
-  return Object.assign(new Error(`${code}: refused, ${syscall}`), {
+/** A system error as Node throws it for `syscall`, on `target` where given. */
+function systemError(
+  code: string,
+  syscall: string,
+  target?: string,
+): NodeJS.ErrnoException {
+  const on = target === undefined ? "" : ` '${target}'`;
+  return Object.assign(new Error(`${code}: refused, ${syscall}${on}`), {
     code,
     syscall,
+    ...(target !== undefined && { path: target }),
   });
 }
 
@@ -712,6 +721,7 @@ function expectVolumeRefusal(error: Error, reason: string): void {
   expect(shown).not.toContain("invit");
   expect(shown).not.toContain("not writable");
   expect(shown).not.toContain("chmod");
+  expect(shown.split(dir)).toHaveLength(2);
   expect(fs.readdirSync(dir)).toEqual([]);
 }
 
@@ -763,8 +773,8 @@ test.each(["ENOTSUP", "EPERM"])(
     const { log } = makeLogger();
     const keyFilePath = path.join(dir, "key.json");
     const key = { sharedSecret: "A".repeat(43) };
-    vi.spyOn(fs, "linkSync").mockImplementation(() => {
-      throw systemError(code, "link");
+    vi.spyOn(fs, "linkSync").mockImplementation((from) => {
+      throw systemError(code, "link", String(from));
     });
 
     expect(() => saveKeyFile(keyFilePath, key, { exclusive: true })).toThrow(
@@ -807,7 +817,7 @@ test.skipIf(process.platform === "win32").each([
       thrownBy(() =>
         preflightKeyFilePath(path.join(dir, "key.json"), log, { exclusive }),
       ),
-      "EINVAL: refused, fsync",
+      "a file could not be saved there (EINVAL)",
     );
   },
 );
@@ -829,13 +839,33 @@ const timedOut = () =>
 const exitedOne = () =>
   commandFailure(process.execPath, ["-e", "process.exit(1)"]);
 
-/** Assert `error` says the check could not be made, not that the volume failed. */
-function expectUncheckedRefusal(error: Error, failure: unknown): void {
+/** What a command that a signal ended throws: its text has every argument. */
+const endedBySignal = (args: readonly string[]) =>
+  commandFailure(process.execPath, [
+    "-e",
+    "process.kill(process.pid, 'SIGKILL')",
+    "--",
+    ...args,
+  ]);
+
+/** {@link endedBySignal}, checked to name the probe. */
+function failureNamingTheProbe(args: readonly string[]): Error {
+  const failure = endedBySignal(args);
+  expect(failure.message).toContain(".alcove-write-probe-");
+  return failure;
+}
+
+const STOPPED_PROGRAM =
+  "the program that limits a file there to its owner was stopped (SIGKILL)";
+
+/** Assert `error` says the check could not be made, for `reason`, and not that
+ * the volume failed. */
+function expectUncheckedRefusal(error: Error, reason: string): void {
   expect(error).toBeInstanceOf(UsageError);
   expect(exitCodeForError(error)).toBe(64);
   expect(sanitizeErrorForDisplay(error)).toBe(
     `key file parent directory ${dir} could not be checked: ` +
-      `${(failure as Error).message}. Run the command again. If it fails ` +
+      `${reason}. Run the command again. If it fails ` +
       "again, correct the cause given here, or choose a key file path in " +
       "another folder; otherwise the run could not save the key file.",
   );
@@ -856,7 +886,18 @@ describe.skipIf(process.platform === "win32")(
       onDarwin(() =>
         expectUncheckedRefusal(
           thrownBy(() => preflightKeyFilePath(path.join(dir, "key.json"), log)),
-          failure,
+          failure.message,
+        ),
+      );
+    });
+
+    test("a signal is named in place of the command, which has the path (macOS)", () => {
+      const { log } = makeLogger();
+      strip.failure = failureNamingTheProbe;
+      onDarwin(() =>
+        expectUncheckedRefusal(
+          thrownBy(() => preflightKeyFilePath(path.join(dir, "key.json"), log)),
+          STOPPED_PROGRAM,
         ),
       );
     });
@@ -879,7 +920,9 @@ describe.skipIf(process.platform === "win32")("on Windows", () => {
   ])("a whoami failure (%s) is not blamed on the volume", (_case, fail) => {
     const failure = fail();
     windows.whoami = failure;
-    onPlatform("win32", () => expectUncheckedRefusal(preflight(), failure));
+    onPlatform("win32", () =>
+      expectUncheckedRefusal(preflight(), failure.message),
+    );
   });
 
   test.each([
@@ -888,7 +931,16 @@ describe.skipIf(process.platform === "win32")("on Windows", () => {
   ])("icacls with %s is not blamed on the volume", (_case, fail) => {
     const failure = fail();
     windows.icacls = failure;
-    onPlatform("win32", () => expectUncheckedRefusal(preflight(), failure));
+    onPlatform("win32", () =>
+      expectUncheckedRefusal(preflight(), failure.message),
+    );
+  });
+
+  test("icacls ended by a signal is named without its command", () => {
+    windows.icacls = failureNamingTheProbe;
+    onPlatform("win32", () =>
+      expectUncheckedRefusal(preflight(), STOPPED_PROGRAM),
+    );
   });
 
   test("a non-zero exit of icacls refuses the volume", () => {
