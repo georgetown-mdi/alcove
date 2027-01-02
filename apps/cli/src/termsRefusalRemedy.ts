@@ -13,6 +13,7 @@ import {
 } from "@alcove/errors/failureAnnotation";
 import { partnerTermsUpdateCommands } from "@alcove/failure-causes/partnerCommands";
 import {
+  QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
   quickExchangeStep,
   TERMS_DIFFER_PLAN,
   type QuickExchangeDifference,
@@ -80,12 +81,7 @@ export const TERMS_REFUSAL_NEXT_STEPS: {
     "alcove accept.",
   // Where the run cannot tell what differs; otherwise
   // {@link markQuickExchangeDifference} records the step.
-  "quick-exchange": quickExchangeStep({
-    strategy: false,
-    ownColumns: [],
-    partnerColumns: [],
-    other: true,
-  }),
+  "quick-exchange": QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
 };
 
 const TERMS_REFUSAL_RUN = annotationKey<TermsRefusalRun>("terms refusal run");
@@ -217,6 +213,7 @@ export function markQuickExchangeDifference<E>(
   );
   const named = new Set(ownColumns.map(({ label }) => label));
   const columnsExplainMatching =
+    ownColumns.length + partnerColumns.length > 0 &&
     fields.explainFieldsAndKeys &&
     partnerColumns.length === fields.onlyPartner.length &&
     fields.onlyLocal.every(

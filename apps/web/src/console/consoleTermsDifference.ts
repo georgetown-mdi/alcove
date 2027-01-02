@@ -67,10 +67,10 @@ const QUICK_EXCHANGE_STRATEGY_STEP =
   `"${LINKAGE_STRATEGY_LABEL}".`;
 
 const QUICK_EXCHANGE_OTHER_STEP =
-  `${TERMS_DIFFER_PLAN} A quick exchange takes its terms from each party's ` +
-  "input file. If you run different versions of Alcove, update both. Or " +
-  "choose Create an invitation on the start page, and agree on the terms " +
-  "through it.";
+  `${TERMS_DIFFER_PLAN} Choose Start over to run it again. A quick exchange ` +
+  "takes its terms from each party's input file. If you run different " +
+  "versions of Alcove, update both. Or choose Create an invitation on the " +
+  "start page, and agree on the terms through it.";
 
 /** For a command line whose step names what differs in no words known here. */
 const QUICK_EXCHANGE_ANY_DIFFERENCE_STEP =

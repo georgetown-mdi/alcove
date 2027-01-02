@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
   quickExchangeStep,
   quickExchangeStepLines,
 } from "../src/termsDifference.ts";
@@ -41,6 +42,12 @@ test("a step with a line of other words, or one cut short, is read as none", () 
   expect(quickExchangeStepLines("You both pass the same.")).toBeUndefined();
   expect(quickExchangeStepLines(`${step}\nAnd more.`)).toBeUndefined();
   expect(quickExchangeStepLines(step.slice(0, -4))).toBeUndefined();
+});
+
+test("the step where a run cannot tell what differs is read as no lines", () => {
+  expect(
+    quickExchangeStepLines(QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP),
+  ).toBeUndefined();
 });
 
 test("several columns are listed as a sentence lists them", () => {

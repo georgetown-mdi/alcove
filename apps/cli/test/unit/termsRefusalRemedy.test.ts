@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { createMessagePipe } from "@alcove/connection/messageConnection";
+import {
+  createMessagePipe,
+  type MessageConnection,
+} from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/exchange/protocolSetup";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -78,6 +81,13 @@ const QUICK =
   `${PLAN} A quick exchange takes its terms from each party's input file. If ` +
   "you run different versions of Alcove, update both. Or agree on the terms " +
   "through an invitation (alcove invite, then alcove accept).";
+const QUICK_UNKNOWN =
+  `${PLAN} A quick exchange takes its terms from each party's input file and ` +
+  "--linkage-strategy, so you both give the same --linkage-strategy. A phone, " +
+  "email, street number, ZIP, state, or county column in only one of the two " +
+  "files makes the terms differ: the party whose file has it removes that " +
+  "column. If you run different versions of Alcove, update both. Or agree on " +
+  "the terms through an invitation (alcove invite, then alcove accept).";
 const QUICK_STRATEGY =
   "Agree with your partner on one strategy, and both give the same --linkage-strategy.";
 const QUICK_RUN_AGAIN = "Then you both run the exchange again.";
@@ -88,8 +98,8 @@ describe("the next step beneath a terms refusal", () => {
     { run: "configured", side: "partner", step: CONFIGURED },
     { run: "online-invitation", side: "refused", step: ONLINE_INVITATION },
     { run: "online-invitation", side: "partner", step: ONLINE_INVITATION },
-    { run: "quick-exchange", side: "refused", step: QUICK },
-    { run: "quick-exchange", side: "partner", step: QUICK },
+    { run: "quick-exchange", side: "refused", step: QUICK_UNKNOWN },
+    { run: "quick-exchange", side: "partner", step: QUICK_UNKNOWN },
   ] as const)(
     "a $run run where the $side side refused",
     async ({ run, side, step }) => {
@@ -698,6 +708,35 @@ describe("the next step beneath a terms refusal", () => {
       expect.stringContaining("a phone number column in your partner's file"),
       QUICK,
     ]);
+  });
+
+  test("keys only the partner finds different take the general step", async () => {
+    const side = quickExchangeTerms(PERSON);
+    const [initiatorConn, responderConn] = createMessagePipe();
+    // The responder reads one key fewer than the initiator sent and holds.
+    const misread: MessageConnection = {
+      send: (data) => responderConn.send(data),
+      close: () => responderConn.close(),
+      receive: async () => {
+        const frame = (await responderConn.receive()) as {
+          linkageTerms: LinkageTerms;
+        };
+        const linkageKeys = frame.linkageTerms.linkageKeys.slice(1);
+        return {
+          ...frame,
+          linkageTerms: { ...frame.linkageTerms, linkageKeys },
+        };
+      },
+    };
+    const [initiator] = await Promise.allSettled([
+      exchangeTerms(initiatorConn, "initiator", side.terms, 1),
+      exchangeTerms(misread, "responder", side.terms, 1),
+    ]);
+    if (initiator.status !== "rejected")
+      throw new Error("expected the partner to stop");
+    const err = initiator.reason as Error;
+    expect(err.message).toContain("linkage keys");
+    expect(stepOf({ err, ...side })).toEqual([QUICK]);
   });
 
   test("names only the column a contact key is bound to, not a second one", () => {

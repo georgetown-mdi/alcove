@@ -32,6 +32,16 @@ const QUICK_EXCHANGE_OTHER_STEP =
   "input file. If you run different versions of Alcove, update both. Or agree " +
   "on the terms through an invitation (alcove invite, then alcove accept).";
 
+/** The quick exchange's step where a run cannot tell what differs. */
+export const QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP =
+  `${TERMS_DIFFER_PLAN} A quick exchange takes its terms from each party's ` +
+  "input file and --linkage-strategy, so you both give the same " +
+  "--linkage-strategy. A phone, email, street number, ZIP, state, or county " +
+  "column in only one of the two files makes the terms differ: the party " +
+  "whose file has it removes that column. If you run different versions of " +
+  "Alcove, update both. Or agree on the terms through an invitation (alcove " +
+  "invite, then alcove accept).";
+
 const QUICK_EXCHANGE_RUN_AGAIN = "Then you both run the exchange again.";
 
 /** How each line on a contact column begins. */

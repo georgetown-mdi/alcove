@@ -55,8 +55,9 @@ const sentUnder = (
 
 /** What a terms change changes in a configuration. */
 export interface ConfiguredTermsSummary {
-  /** Every sentence whole, as the terminal shows them: `told` in place of what
-   * taking the terms on would change, where it was given. */
+  /** The sentences as the terminal shows them, no part held to the JSON's
+   * bound: `told` in place of what taking the terms on would change, where it
+   * was given. */
   shown: TermsChangeSummary;
   /** The sentences as the JSON holds them, each part within its bound. */
   output: TermsSummaryOutput;

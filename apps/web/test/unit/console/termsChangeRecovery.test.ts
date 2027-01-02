@@ -8,7 +8,10 @@ import { alcoveVersion } from "@utils/clientConfig";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 import { failureFor } from "@exchange/runFailure";
-import { quickExchangeStep } from "@alcove/failure-causes/termsDifference";
+import {
+  QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
+  quickExchangeStep,
+} from "@alcove/failure-causes/termsDifference";
 import { termsApplyOutcomeMessage } from "@console/termsChangeRecoveryModel";
 import { termsChangeView } from "@psi/termsChangeView";
 
@@ -277,8 +280,9 @@ describe("the console's alert for terms that differ", () => {
   const RUN_AGAIN =
     "Then choose Start over, and you both run the exchange again.";
   const OTHER_STEP =
-    `${PLAN} A quick exchange takes its terms from each party's input file. ` +
-    "If you run different versions of Alcove, update both. Or choose Create " +
+    `${PLAN} Choose Start over to run it again. A quick exchange takes its ` +
+    "terms from each party's input file. If you run different versions of " +
+    "Alcove, update both. Or choose Create " +
     "an invitation on the start page, and agree on the terms through it.";
   const NOTHING: QuickExchangeDifference = {
     strategy: false,
@@ -326,6 +330,20 @@ describe("the console's alert for terms that differ", () => {
       alertFor(difference, { quickExchange: true }, undefined, nextStep)
         .message,
     ).toBe(`${STOPPED} ${OTHER_STEP}`);
+  });
+
+  test("a quick exchange that cannot tell what differs gets the console's step", () => {
+    const { message } = alertFor(
+      difference,
+      { quickExchange: true },
+      undefined,
+      QUICK_EXCHANGE_UNKNOWN_DIFFERENCE_STEP,
+    );
+    expect(message).toContain(
+      `${STOPPED} ${PLAN} Start over, and both choose the same option under ` +
+        '"How keys are tried".',
+    );
+    expect(message).not.toMatch(/--linkage-strategy|alcove (invite|accept)/);
   });
 
   const unsent = {

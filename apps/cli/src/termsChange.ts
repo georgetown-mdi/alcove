@@ -184,9 +184,10 @@ function toldDifferences(
 
 /**
  * What `change` changes in `configured`: where the run asks, what a yes writes,
- * and else what `alcove terms apply` derives from the same terms, so the run
- * and the apply say the same, shown as {@link toldDifferences}. The terms the
- * run would take on are used where that derivation refuses the partner's.
+ * and else what `alcove terms apply` derives from the same terms, so the JSON
+ * and the apply say the same; the terminal shows {@link toldDifferences}. The
+ * terms the run would take on are used where that derivation refuses the
+ * partner's.
  */
 function termsChangeSummaryOf(
   configured: ConfiguredTerms,
