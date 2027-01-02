@@ -3,11 +3,13 @@ import {
   ConnectionError,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
+  PartnerProtocolRefusalError,
   PeerAbortError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
   NO_DIRECT_CONNECTION_RELAYS,
+  failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -16,6 +18,7 @@ import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partne
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { sharedSecretUnusableError } from "@alcove/session/auth";
 
 import {
   BrowserSshAuthenticationRefusedError,
@@ -168,6 +171,28 @@ const unreachableSeams = {
     throw new Error("dataExchange must not run for a lapsed record");
   },
 };
+
+/** The library's refusal of a secret past its `expires`, before the key
+ * exchange or before the next secret is stored. */
+function expiredSecretRefusal(
+  expires: string,
+  stage: "before-handshake" | "before-next-saved",
+): Error {
+  return sharedSecretUnusableError({
+    kind: "shared-secret-unusable",
+    problem: "expired",
+    expires,
+    stage,
+  });
+}
+
+/** `refusal` as the web's key exchange raises it, wrapped as a security
+ * failure that keeps its mark. */
+function securityWrapped(refusal: Error): Error {
+  return markStatesItsOwnNextStep(
+    new ConnectionError(refusal.message, "security", { cause: refusal }),
+  );
+}
 
 describe("runManagedRerun: pre-connection expiry of the stored record", () => {
   const NOW = Date.parse("2026-07-14T12:00:00.000Z");
@@ -1300,31 +1325,171 @@ describe("rerunFailureLastRun: the runner's failure bookkeeping", () => {
   });
 });
 
-describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
-  const NOW = Date.parse("2026-07-14T12:00:00.000Z");
+describe("runManagedRerun: the stored secret's expiry passes during the run", () => {
+  const STARTED = Date.parse("2026-07-14T12:00:00.000Z");
+  const EXPIRES = "2026-07-14T12:30:00.000Z";
+  const FAILED = Date.parse("2026-07-14T12:45:00.000Z");
 
-  /** The expiry errors have the recovery-hint mark (preserved across the
-   * security re-wrap). */
-  function taggedExpiryError(): Error {
+  /** A failure as the library raises it: with its cause, and stating its own
+   * next step. */
+  function unconfirmedWrite(): Error {
+    const cause = {
+      kind: "message-write-unconfirmed",
+      failure: "write-incomplete",
+    } as const;
     return markStatesItsOwnNextStep(
-      new Error("shared secret expired during the key-exchange round-trip"),
+      markFailureCause(new Error(failureCauseSentence(cause)), cause),
     );
   }
 
-  test("a marked handshake failure on a now-lapsed record re-maps to the benign expiry error", () => {
-    const remapped = remapLapsedRunFailure(
-      taggedExpiryError(),
-      { expires: "2026-07-14T11:59:00.000Z" },
-      NOW,
+  /** Run a record that expires at {@link EXPIRES}, its clock moved to
+   * {@link FAILED} by `expire`, and return what it rejected with. */
+  async function failedRerun(
+    seams: (expire: () => void) => {
+      handshake?: () => Promise<string>;
+      dataExchange: Parameters<
+        typeof runManagedRerun<string, string, string>
+      >[1]["dataExchange"];
+    },
+  ): Promise<unknown> {
+    stubGrantingWebLocks();
+    storedRecord.value = record({
+      sharedSecret: HELD_SECRET,
+      expires: EXPIRES,
+    });
+    let clock = STARTED;
+    return runManagedRerun(
+      storedRecord.value,
+      {
+        acquireInput: () => Promise.resolve("rows"),
+        handshake: () => Promise.resolve("carried"),
+        ...seams(() => {
+          clock = FAILED;
+        }),
+      },
+      { now: () => clock },
+    ).then(
+      () => {
+        throw new Error("the run should have failed");
+      },
+      (reason: unknown) => reason,
     );
-    expect(remapped).toBeInstanceOf(ManagedExchangeExpiredError);
-    expect(remapped?.expires).toBe("2026-07-14T11:59:00.000Z");
+  }
+
+  test.each([
+    [
+      "partner-protocol-refusal",
+      () =>
+        markStatesItsOwnNextStep(
+          new PartnerProtocolRefusalError("the partner sent no such frame"),
+        ),
+    ],
+    ["message-write-unconfirmed", unconfirmedWrite],
+  ] as const)(
+    "a run that stored the next secret, then failed, shows and records %s",
+    async (failureKind, failure) => {
+      const raised = failure();
+      const nextSecret = generateSharedSecret();
+
+      const error = await failedRerun((expire) => ({
+        dataExchange: rotatingExchange(() => {
+          expire();
+          return Promise.reject(raised);
+        }, nextSecret),
+      }));
+
+      expect(error).toBe(raised);
+      expect(vi.mocked(recordManagedExchangeLastRun).mock.calls).toEqual([
+        [
+          "record-under-test",
+          {
+            at: new Date(FAILED).toISOString(),
+            outcome: "failed",
+            failureKind,
+          },
+          STARTED,
+          nextSecret,
+        ],
+      ]);
+    },
+  );
+
+  test("a secret refused as expired at the key exchange shows as expired and records nothing", async () => {
+    const error = await failedRerun((expire) => ({
+      handshake: () => {
+        expire();
+        return Promise.reject(
+          securityWrapped(expiredSecretRefusal(EXPIRES, "before-handshake")),
+        );
+      },
+      dataExchange: () => Promise.reject(new Error("unreached")),
+    }));
+
+    expect(error).toBeInstanceOf(ManagedExchangeExpiredError);
+    expect((error as ManagedExchangeExpiredError).expires).toBe(EXPIRES);
+    expect(recordManagedExchangeLastRun).not.toHaveBeenCalled();
   });
 
-  test("a marked failure with a still-live bound does not re-map", () => {
+  test("a secret refused as expired before the next one is stored shows as expired and records nothing", async () => {
+    const error = await failedRerun((expire) => ({
+      dataExchange: () => {
+        expire();
+        return Promise.reject(
+          expiredSecretRefusal(EXPIRES, "before-next-saved"),
+        );
+      },
+    }));
+
+    expect(error).toBeInstanceOf(ManagedExchangeExpiredError);
+    expect(persistManagedExchangeRotation).not.toHaveBeenCalled();
+    expect(recordManagedExchangeLastRun).not.toHaveBeenCalled();
+  });
+});
+
+describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
+  const NOW = Date.parse("2026-07-14T12:00:00.000Z");
+
+  const LAPSED = "2026-07-14T11:59:00.000Z";
+
+  test.each(["before-handshake", "before-next-saved"] as const)(
+    "the library's refusal of an expired secret (%s) re-maps on a now-lapsed record, wrapped or not",
+    (stage) => {
+      const refusal = expiredSecretRefusal(LAPSED, stage);
+      for (const error of [refusal, securityWrapped(refusal)]) {
+        const remapped = remapLapsedRunFailure(error, { expires: LAPSED }, NOW);
+        expect(remapped).toBeInstanceOf(ManagedExchangeExpiredError);
+        expect(remapped?.expires).toBe(LAPSED);
+      }
+    },
+  );
+
+  test("a failure that states its own next step, with no expired-secret cause, does not re-map", () => {
     expect(
       remapLapsedRunFailure(
-        taggedExpiryError(),
+        markStatesItsOwnNextStep(new Error("the run stopped")),
+        { expires: LAPSED },
+        NOW,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("the refusal of a malformed secret does not re-map", () => {
+    expect(
+      remapLapsedRunFailure(
+        sharedSecretUnusableError({
+          kind: "shared-secret-unusable",
+          problem: "malformed",
+        }),
+        { expires: LAPSED },
+        NOW,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("an expired-secret refusal with a still-live bound does not re-map", () => {
+    expect(
+      remapLapsedRunFailure(
+        expiredSecretRefusal(LAPSED, "before-next-saved"),
         { expires: "2026-08-01T00:00:00.000Z" },
         NOW,
       ),
@@ -1342,12 +1507,8 @@ describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
   });
 
   test("an internal fault on a lapsed record is not re-mapped to the expiry", () => {
-    // `@alcove/psi`'s single-pass reply-cap safety check raises a marked
-    // InternalConsistencyError mid-data-exchange -- so a bound that lapses
-    // during a long run satisfies the mark and the lapse alike, unlike the
-    // handshake-time expiry the re-map exists for. Re-mapping it would report a
-    // defect in Alcove as a benign expiry and offer a fresh invitation, which
-    // cannot fix it.
+    // `@alcove/psi`'s single-pass reply-cap safety check raises it during the
+    // data exchange. A fresh invitation cannot fix a defect in Alcove.
     expect(
       remapLapsedRunFailure(
         markStatesItsOwnNextStep(
@@ -1363,7 +1524,13 @@ describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
   });
 
   test("a record with no bound never re-maps", () => {
-    expect(remapLapsedRunFailure(taggedExpiryError(), {}, NOW)).toBeUndefined();
+    expect(
+      remapLapsedRunFailure(
+        expiredSecretRefusal(LAPSED, "before-next-saved"),
+        {},
+        NOW,
+      ),
+    ).toBeUndefined();
   });
 });
 
