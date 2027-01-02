@@ -346,7 +346,7 @@ Where the server carries out an earlier delete after the check, before the repea
 `apps/cli/test/integration/repeatedDelete.test.ts` holds the rule on the command line against the in-process server and a native `sshd`, and `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` in the browser transport.
 
 **A write the transport cannot resolve is rejected as undetermined, never as a determined non-delivery.**
-One state survives the recovery above unresolved.
+The recovery above can leave a write unresolved.
 A `rename` torn after its filesystem work landed at the server but before its reply was written is a durable write the sender never learned of.
 If the partner consumes it inside the sender's recovery window -- in delete mode, the consume-delete of a message is the partner's normal receipt path -- the re-issue then reports `SSH_FX_NO_SUCH_FILE` over an absent destination, which is exactly what a write that never landed reports.
 A source still on the server is the one signal that does separate them, and the adapter probes for it: a re-issue whose source survived is a write that never landed, classified determinately.
@@ -357,8 +357,10 @@ The runs behind that reach the source-absent state by the landed-and-consumed ro
 Separating them would take a durable artifact created by the write or by the consumption -- a change to the write shape or the protocol, not to this recovery.
 So the adapter rejects that state with a distinct error type (`TransportWriteIndeterminateError`) with the re-issue's own error as its `cause`, rather than resolving it (which would report a message that never landed as sent) or propagating the raw `SSH_FX_NO_SUCH_FILE` (which states a non-delivery it cannot know).
 A re-issue that loses its session too leaves the same doubt: the adapter rejects it with the error that names the server's limit, and `send()` treats that as it treats this type ([A step that no session is long enough for](#the-switch-to-a-session-for-each-poll)).
-Every neighbouring state is unchanged: a confirmed destination resolves, a re-issue failing with the source still on the server propagates its own error, and a non-`SSH_FX_NO_SUCH_FILE` failure -- including the code-4 generic failure, the server's answer that the rename did not take effect -- propagates unchanged.
-A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
+A re-issue answered with the code-4 generic failure, its destination check unanswered, is rejected as that type too: the first attempt may have put the file there.
+Every neighbouring state is unchanged: a confirmed destination resolves, and a re-issue failing with the source still on the server propagates its own error.
+The code-4 generic failure over a destination seen absent, the server's answer that the rename did not take effect, propagates unchanged, as does any status other than code 4 and `SSH_FX_NO_SUCH_FILE`.
+A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate where the destination is seen absent; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
 The rejection is caller-neutral by design: `rename` is shared machinery, and four writes reach it -- the message loop's `send()`, its ack, the rendezvous `joining` -> `hello` rename, and the abort marker -- which share no recovery.
 So its message names the *file* rather than a message, prescribes no next step, and is not marked with `markStatesItsOwnNextStep`; a caller whose recovery is established restates it as its own marked error holding this one as the `cause`.
 The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under (so is one after [any other rename the server did not answer](#the-switch-to-a-session-for-each-poll)), and `send()` is the one caller that does restate this rejection with a remedy.

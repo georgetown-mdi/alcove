@@ -487,18 +487,19 @@ describe("repeating a rename", () => {
     expect(exists.mock.calls).toEqual([[toPath]]);
   });
 
-  test.each<[string, Answer]>([
-    ["absent", false],
-    ["unchecked", lost],
-  ])(
-    "the generic failure over an %s destination propagates unchanged",
-    async (_name, destination) => {
-      const refused = withCode(4);
-      const { exists, outcome } = rename(refused, destination, false);
-      await expect(outcome).rejects.toBe(refused);
-      expect(exists.mock.calls).toEqual([[toPath]]);
-    },
-  );
+  test("the generic failure over an absent destination propagates unchanged", async () => {
+    const refused = withCode(4);
+    const { exists, outcome } = rename(refused, false, false);
+    await expect(outcome).rejects.toBe(refused);
+    expect(exists.mock.calls).toEqual([[toPath]]);
+  });
+
+  test("the generic failure over a destination that could not be checked is undetermined", async () => {
+    const refused = withCode(4);
+    const { exists, outcome } = rename(refused, lost, true);
+    await expectUndetermined(outcome, refused, toPath);
+    expect(exists.mock.calls).toEqual([[toPath]]);
+  });
 
   test("any other failure propagates without a check", async () => {
     for (const failure of [withCode(3), lost]) {

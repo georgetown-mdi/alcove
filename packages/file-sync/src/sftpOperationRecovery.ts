@@ -256,7 +256,8 @@ export function reissueExclusiveCreate(
  * work, though its name does not prove who wrote it; what a planted file there
  * gains is in the specification. An absent one does not show that the rename
  * failed, because the partner removes a message once read, so with the source
- * gone too the write is undetermined.
+ * gone too the write is undetermined. It is undetermined too where the repeat
+ * got the generic failure and the destination could not be checked.
  *
  * @param rename.exists - One existence check, bounded by the caller and never
  * itself repeated; a rejection confirms nothing.
@@ -278,11 +279,11 @@ export function reissueRename(
       () => "unanswered",
     );
     if (destination === "present") return;
-    // The generic failure is the server's own answer that the rename did not
-    // take effect; only a missing source can be a landed and consumed write.
-    if (!sourceGone) throw error;
     if (destination === "absent") {
-      // A source still on the server shows that nothing moved the file.
+      // The generic failure is the server's own answer that the rename did not
+      // take effect. A missing source can be a landed and consumed write, so
+      // only a source still on the server shows that nothing moved the file.
+      if (!sourceGone) throw error;
       const sourceHeld = await exists(fromPath).catch(() => false);
       if (sourceHeld) throw error;
     }

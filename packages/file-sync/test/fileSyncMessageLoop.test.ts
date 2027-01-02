@@ -494,6 +494,32 @@ describe("FileSyncMessageLoop counter commit points", () => {
     expect([...files.keys()]).toEqual([]);
   });
 
+  test("a repeated rename answered with the generic failure, its check unanswered, may have arrived", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    // The first attempt puts the file in place and its reply is lost.
+    f.client.rename = async (from: string, to: string) => {
+      await realRename(from, to);
+      await reissueRename(
+        () => Promise.reject(Object.assign(new Error("Failure"), { code: 4 })),
+        {
+          fromPath: from,
+          toPath: to,
+          exists: () => Promise.reject(new Error("the check went unanswered")),
+        },
+      );
+    };
+
+    await expect(f.loop.send({ a: 1 })).rejects.toBeInstanceOf(
+      TransportWriteIndeterminateError,
+    );
+    expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+    expect([...files.keys()].filter((p) => p.endsWith(".json"))).toHaveLength(
+      1,
+    );
+  });
+
   test("a rename cut off twice spends its seq slot and names the server's limit beneath", async () => {
     const files = new Map<string, Buffer>();
     const f = makeLoop({}, {}, files);
