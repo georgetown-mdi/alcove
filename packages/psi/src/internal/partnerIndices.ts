@@ -345,9 +345,9 @@ function claimantKey(entries: ReadonlyArray<number>): string {
  * set of this party's records, so every row the return attributes to that same
  * set is one of that rank's, and a round's rows must fall into exactly the sets
  * its accepted ranks were pairs of -- no set the round did not accept together,
- * and none of them left without a row. So the partner can neither merge two of
- * this party's records onto one of its own nor split one across two, however its
- * entries' rank sets overlap.
+ * and none of them left without a row. So the check fixes which of this party's
+ * records share a partner row, however its entries' rank sets overlap, and not
+ * how many rows a set of them has: that number is the partner's own word.
  *
  * Each row belongs to one round as well: a record accepted in a round leaves
  * candidacy for every later one (docs/spec/FAN_OUT_MATCHING.md, Removal on a potential
