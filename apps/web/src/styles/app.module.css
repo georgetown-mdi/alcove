@@ -529,6 +529,11 @@
   display: inline;
 }
 
+/* A value's repeated and edge spaces are part of it. */
+.factLines dd {
+  white-space: break-spaces;
+}
+
 .statusLine {
   font-weight: 600;
   margin: 0;

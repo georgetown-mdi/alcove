@@ -437,6 +437,11 @@ describe("a hosted SFTP accept run in this tab", () => {
     }
   });
 
+  test("keeps a folder's repeated and trailing spaces", async () => {
+    await reachColumns({ ...ENDPOINT, path: "/exchanges/a  b " });
+    expect(partnerServer()).toContain("Folder: /exchanges/a  b ");
+  });
+
   test("names the account's home folder where the invitation names none", async () => {
     const { path: _, ...withoutPath } = ENDPOINT;
     await reachColumns(withoutPath);
