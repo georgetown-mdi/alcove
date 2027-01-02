@@ -175,14 +175,20 @@ A length of 2^31 or more on a handle or on a NAME packet's entry count is an ord
 - Where the bytes after it do not parse as the rest of the entry, or there are none, the packet is an ordinary malformed one, as above: the listing ends at its 60-second deadline, and the next operation fails at once with the fatal error.
 - Where they do parse, ssh2 reports a list with an entry that has no filename, and the check on a folder read below refuses it.
 
-**A well-formed reply of the wrong type** is one the SFTP protocol does not allow for the request: an open answered with a NAME, an ATTRS, or a STATUS of OK, where only a handle or a failure is an answer.
-ssh2 reports it to the open's callback as a success without a handle.
+**A well-formed reply of the wrong type** is one the SFTP protocol does not allow for the request: an open answered with a NAME, an ATTRS, or a STATUS of OK, where only a handle or a failure is an answer, or a rename, a delete, a write, or a close answered with anything but a STATUS.
+ssh2 reports it to the request's callback without an error.
 A DATA reply, which an open does not allow either, is the exception: ssh2 reports it with a `Buffer` that passes the check below, and its bytes are used as the handle, which the server could have sent as one.
 
-- `list()` and `createExclusive()` check that the open returned a `Buffer`. Anything else fails the operation at once with the terminal `TransportOperationStalledError`, and nothing but a `Buffer` is passed to ssh2's `close` or `readdir`. The session stays usable, so the run's cleanup goes over it.
+- `list()` checks that the open returned a `Buffer`. Anything else fails the operation at once with the terminal `TransportOperationStalledError`, and nothing but a `Buffer` is passed to ssh2's `close` or `readdir`. The session stays usable, so the run's cleanup goes over it.
 - `list()` also checks what each folder read returned: a list, in which every entry has a filename. An ATTRS, a HANDLE, or a DATA reply, or an entry without a filename, fails the listing at once with the same error as an open. The folder's handle is closed, and the session stays usable.
 - A folder read answered with a STATUS of OK makes ssh2 throw before it calls back. The connection ends, so the listing's 60-second deadline settles it, and the adapter treats the connection as a lost session.
-- `get()` and `put()` open their files inside the library. A `get()` ends at its 60-second idle window, and a `put()` at once, as a lost session.
+- Every other operation on a file is checked at the request (`apps/cli/src/connection/sftpReplyCheck.ts`), with the same error and the session left usable:
+  - `rename()` and `delete()` fail at once on any reply but a STATUS.
+  - `put()` fails on any reply but a STATUS to a write or to the close of its file, and on an open without a handle. After such a reply to a write it fails once the close of the file is answered, or at its 60-second idle window.
+  - `createExclusive()` fails at once on an open without a handle, and on any reply but a STATUS to the close.
+  - `get()` fails at once on an open without a handle and on a read answered with a NAME, an ATTRS, or a handle, and `exists()` on any reply without attributes that is not a failure.
+- The adapter does not repeat an operation that failed so on the same session, and the server may or may not have carried it out. A message whose rename fails so ends the run as a failure. `safeDelete()`, which never rejects, leaves the file and offers its path to the deferred cleanup-delete record ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-deferred-cleanup-delete-record)).
+- Three replies are not checked. A read answered with a STATUS of OK ends the file there, as an end-of-file status does. The reply to the mode change that ssh2 sends after it opens a file to write does not decide the `put()`, whatever its type. The reply to the close of a file that was read does not change what `get()` returns.
 
 Both are driven against the real library in `apps/cli/test/unit/connection/sftpFatalInflight.test.ts`, and as whole runs in `apps/cli/test/integration/backendAgnostic/sftpUnusableReply.test.ts`.
 

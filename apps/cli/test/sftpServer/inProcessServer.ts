@@ -785,7 +785,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on(
+  onInjectable(
     "READ",
     (reqid: number, handleBuf: Buffer, offset: number, length: number) => {
       if (inject.withholdOn === "READ") return;
@@ -805,7 +805,7 @@ function attachSftpHandlers(
     },
   );
 
-  sftp.on(
+  onInjectable(
     "WRITE",
     (reqid: number, handleBuf: Buffer, offset: number, data: Buffer) => {
       if (inject.withholdOn === "WRITE") return;
@@ -832,7 +832,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on("CLOSE", (reqid: number, handleBuf: Buffer) => {
+  onInjectable("CLOSE", (reqid: number, handleBuf: Buffer) => {
     if (inject.withholdOn === "CLOSE") return;
     const id = handleBuf.length === 4 ? handleBuf.readUInt32BE(0) : -1;
     const h = handles.get(id);
@@ -1009,10 +1009,10 @@ function attachSftpHandlers(
       answer(reqid, p);
     };
   };
-  sftp.on("STAT", onStat("STAT", fs.stat));
-  sftp.on("LSTAT", onStat("LSTAT", fs.lstat));
+  onInjectable("STAT", onStat("STAT", fs.stat));
+  onInjectable("LSTAT", onStat("LSTAT", fs.lstat));
 
-  sftp.on("REMOVE", (reqid: number, p: string) => {
+  onInjectable("REMOVE", (reqid: number, p: string) => {
     if (inject.withholdOn === "REMOVE") return;
     // Acknowledged, not performed: the torn write's message file stays on the
     // server, which is the residue a plain retry then meets.
@@ -1029,7 +1029,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on("RENAME", (reqid: number, oldPath: string, newPath: string) => {
+  onInjectable("RENAME", (reqid: number, oldPath: string, newPath: string) => {
     const held = inject.beforeRename?.({ username, destination: newPath });
     if (held === undefined) return serveRename(reqid, oldPath, newPath, true);
     void held.then((reply) =>

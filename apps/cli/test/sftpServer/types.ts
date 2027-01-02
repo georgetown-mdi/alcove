@@ -75,9 +75,22 @@ export interface SftpTestServer {
 
 /** A request {@link SftpFaultInjection.answerInstead} is asked about. */
 export interface InjectableRequest {
-  op: "OPEN" | "OPENDIR" | "READDIR";
+  op:
+    | "OPEN"
+    | "OPENDIR"
+    | "READDIR"
+    | "READ"
+    | "WRITE"
+    | "CLOSE"
+    | "RENAME"
+    | "REMOVE"
+    | "STAT"
+    | "LSTAT";
   username: string;
-  /** The path the client named; undefined for READDIR, which names a handle. */
+  /**
+   * The path the client named, a rename's source among them; undefined for a
+   * request that names a handle.
+   */
   path: string | undefined;
 }
 
@@ -107,7 +120,7 @@ export type InjectedAnswer =
  */
 export interface SftpFaultInjection {
   /**
-   * Called for each OPEN, OPENDIR, and READDIR before it is served. An answer
+   * Called for each {@link InjectableRequest} before it is served. An answer
    * it gives is sent in place of the server's own; undefined serves the request
    * as usual. A promise holds the request until it settles. Null is off.
    */

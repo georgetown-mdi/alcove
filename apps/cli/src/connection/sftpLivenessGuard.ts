@@ -49,9 +49,9 @@ export function transportOperationStalledError(
 
 /**
  * The terminal error for a request the server answered with a reply of a kind
- * that the request does not allow: an open with no handle, or a folder read
- * with no list of names. `path` takes its own cause link, as in
- * {@link transportOperationStalledError}.
+ * that the request does not allow: an open with no handle, a folder read with
+ * no list of names, or a rename with no status. `path` takes its own cause
+ * link, as in {@link transportOperationStalledError}.
  */
 export function unusableReplyError(
   operation: string,

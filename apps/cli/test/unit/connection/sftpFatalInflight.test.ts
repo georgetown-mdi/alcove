@@ -1,5 +1,6 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 
 import {
   afterAll,
@@ -212,6 +213,216 @@ describe("malformed in-flight SFTP reply", () => {
     expect(shown).toContain(remote(suffix));
   };
 
+  const u32 = (value: number): Buffer => {
+    const bytes = Buffer.alloc(4);
+    bytes.writeUInt32BE(value, 0);
+    return bytes;
+  };
+  const sftpString = (text: string): Buffer =>
+    Buffer.concat([u32(Buffer.byteLength(text)), Buffer.from(text)]);
+  const packet =
+    (type: number, ...body: Buffer[]) =>
+    (reqid: number): Buffer => {
+      const payload = Buffer.concat([Buffer.from([type]), u32(reqid), ...body]);
+      return Buffer.concat([u32(payload.length), payload]);
+    };
+  const HANDLE = 102;
+  const DATA = 103;
+  const NAME = 104;
+
+  // Every well-formed reply but a status.
+  const NOT_A_STATUS: [string, InjectedAnswer][] = [
+    ["a name", "name"],
+    ["attrs", "attrs"],
+    ["a handle", packet(HANDLE, sftpString("h"))],
+    ["data", packet(DATA, sftpString("d"))],
+  ];
+  const NOT_A_HANDLE: [string, InjectedAnswer][] = [
+    ["a name", "name"],
+    ["attrs", "attrs"],
+    ["a status of OK", "ok"],
+  ];
+  const NOT_ATTRS: [string, InjectedAnswer][] = [
+    ["a name", "name"],
+    ["a handle", packet(HANDLE, sftpString("h"))],
+    ["data", packet(DATA, sftpString("d"))],
+    ["a status of OK", "ok"],
+  ];
+  const NOT_DATA = NOT_A_STATUS.filter(([type]) => type !== "data");
+
+  interface AnsweredOperation {
+    operation: string;
+    request: InjectableRequest["op"];
+    answers: [string, InjectedAnswer][];
+    run: (adapter: SSH2SFTPClientAdapter) => Promise<unknown>;
+  }
+  const put = (adapter: SSH2SFTPClientAdapter): Promise<unknown> =>
+    adapter.put(Buffer.from("new"), remote("/file"));
+  const get = (adapter: SSH2SFTPClientAdapter): Promise<unknown> =>
+    adapter.get(remote("/file"), { maxBytes: 64 });
+  const OPERATIONS: AnsweredOperation[] = [
+    {
+      operation: "rename()",
+      request: "RENAME",
+      answers: NOT_A_STATUS,
+      run: (adapter) => adapter.rename(remote("/file"), remote("/renamed")),
+    },
+    {
+      operation: "delete()",
+      request: "REMOVE",
+      answers: NOT_A_STATUS,
+      run: (adapter) => adapter.delete(remote("/file")),
+    },
+    {
+      operation: "put()",
+      request: "OPEN",
+      answers: NOT_A_HANDLE,
+      run: put,
+    },
+    {
+      operation: "put()",
+      request: "WRITE",
+      answers: NOT_A_STATUS,
+      run: put,
+    },
+    {
+      operation: "put()",
+      request: "CLOSE",
+      answers: NOT_A_STATUS,
+      run: put,
+    },
+    {
+      operation: "put() of a stream",
+      request: "WRITE",
+      answers: NOT_A_STATUS,
+      run: (adapter) =>
+        adapter.put(Readable.from([Buffer.from("new")]), remote("/file")),
+    },
+    {
+      operation: "get()",
+      request: "OPEN",
+      answers: NOT_A_HANDLE,
+      run: get,
+    },
+    {
+      operation: "get()",
+      request: "READ",
+      answers: NOT_DATA,
+      run: get,
+    },
+    {
+      operation: "exists()",
+      request: "LSTAT",
+      answers: NOT_ATTRS,
+      run: (adapter) => adapter.exists(remote("/file")),
+    },
+  ];
+
+  describe("an operation on a file answered with a well-formed reply of another type", () => {
+    beforeEach(async () => {
+      await fsp.writeFile(path.join(backingNamespace, "file"), "old");
+      srv.sessionControls.requests.reset();
+    });
+
+    // The default 60 s deadline is in force, so only the check on the reply
+    // can settle these within the test's own timeout.
+    test.each(
+      OPERATIONS.flatMap((operation) =>
+        operation.answers.map(([type, answer]) => ({
+          ...operation,
+          type,
+          answer,
+        })),
+      ),
+    )(
+      "$operation rejects at once on $type to its $request, sends it once, and the session stays usable",
+      async ({ request, answer, run }) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        answerOnce(request, answer);
+        expectUnusableReply(
+          await run(adapter).catch((e: unknown) => e),
+          "/file",
+        );
+        expect(srv.inject.answerInstead).toBeNull();
+        expect(srv.sessionControls.requests.read().receivedByOp[request]).toBe(
+          1,
+        );
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
+
+    test.each(NOT_A_STATUS)(
+      "createExclusive() rejects at once on %s to its CLOSE",
+      async (_, answer) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        await fsp.rm(path.join(backingNamespace, "new-lock.json"), {
+          force: true,
+        });
+        answerOnce("CLOSE", answer);
+        expectUnusableReply(
+          await adapter
+            .createExclusive(remote("/new-lock.json"))
+            .catch((e: unknown) => e),
+          "/new-lock.json",
+        );
+      },
+    );
+
+    test.each(NOT_A_STATUS)(
+      "safeDelete() resolves on %s and leaves the session usable",
+      async (_, answer) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        answerOnce("REMOVE", answer);
+        await expect(
+          adapter.safeDelete(remote("/file")),
+        ).resolves.toBeUndefined();
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
+
+    test.each(NOT_A_STATUS)(
+      "get() keeps the bytes it read on %s to its CLOSE",
+      async (_, answer) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        answerOnce("CLOSE", answer);
+        await expect(get(adapter)).resolves.toEqual(Buffer.from("old"));
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+      },
+    );
+
+    test("put() rejects on a name to a WRITE after the first", async () => {
+      const adapter = await connectAdapter(srv);
+      adapters.push(adapter);
+      let writes = 0;
+      srv.inject.answerInstead = ({ op }) =>
+        op === "WRITE" && ++writes === 2 ? "name" : undefined;
+      expectUnusableReply(
+        await adapter
+          .put(Buffer.alloc(1024 * 1024), remote("/file"))
+          .catch((e: unknown) => e),
+        "/file",
+      );
+      expect(writes).toBeGreaterThanOrEqual(2);
+    });
+
+    test("a delete tried again after such a reply deletes the file it read", async () => {
+      const adapter = await connectAdapter(srv);
+      adapters.push(adapter);
+      await get(adapter);
+      answerOnce("REMOVE", "name");
+      expectUnusableReply(
+        await adapter.delete(remote("/file")).catch((e: unknown) => e),
+        "/file",
+      );
+      await adapter.delete(remote("/file"));
+      expect(await fsp.readdir(backingNamespace)).not.toContain("file");
+    });
+  });
+
   describe("an open answered with a well-formed reply of another type", () => {
     const WRONG_TYPES = ["name", "attrs", "ok"] as const;
 
@@ -270,26 +481,6 @@ describe("malformed in-flight SFTP reply", () => {
   });
 
   describe("a folder read answered with something other than a list of names", () => {
-    const u32 = (value: number): Buffer => {
-      const bytes = Buffer.alloc(4);
-      bytes.writeUInt32BE(value, 0);
-      return bytes;
-    };
-    const sftpString = (text: string): Buffer =>
-      Buffer.concat([u32(Buffer.byteLength(text)), Buffer.from(text)]);
-    const packet =
-      (type: number, ...body: Buffer[]) =>
-      (reqid: number): Buffer => {
-        const payload = Buffer.concat([
-          Buffer.from([type]),
-          u32(reqid),
-          ...body,
-        ]);
-        return Buffer.concat([u32(payload.length), payload]);
-      };
-    const HANDLE = 102;
-    const DATA = 103;
-    const NAME = 104;
     const NO_ATTRS = u32(0);
     const wholeEntry = Buffer.concat([
       sftpString("x"),

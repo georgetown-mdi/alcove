@@ -281,3 +281,33 @@ test("a folder look answered with name after messages have started ends the run 
     said,
   ).toEqual([]);
 });
+
+test.each(["name", "attrs"] as const)(
+  "the last message's rename answered with %s and not done ends its sender's run as a failure",
+  async (answer) => {
+    const runs = { usera: start("usera"), userb: start("userb") };
+    const { aboutToSend, readOutput } = followRuns(runs);
+    let firstToSend: Party | undefined;
+    let faulted: Party | undefined;
+    server.inject.answerInstead = async ({ op, username }) => {
+      if (op !== "OPENDIR" && op !== "RENAME") return undefined;
+      await readOutput();
+      if (aboutToSend("usera") !== aboutToSend("userb"))
+        firstToSend ??= aboutToSend("usera") ? "usera" : "userb";
+      const party = username as Party;
+      if (op !== "RENAME" || faulted !== undefined) return undefined;
+      if (!aboutToSend("usera") || !aboutToSend("userb")) return undefined;
+      // The party that sends second sends the last message.
+      if (firstToSend === undefined || party === firstToSend) return undefined;
+      faulted = party;
+      return answer;
+    };
+    const run = await runOf(runs, () => faulted);
+    await Promise.all(Object.values(runs).map(({ stop }) => stop()));
+    const said = describeCliRun(String(faulted), run);
+    expect(faulted, said).toBeDefined();
+    expect(run.exitCode, said).toBe(64);
+    expect(run.stderr, said).toContain("a reply this run cannot use");
+    expect(run.stderr, said).not.toContain("exchange complete");
+  },
+);
