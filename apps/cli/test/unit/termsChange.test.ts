@@ -891,7 +891,11 @@ describe("a partner that changes its deduplicate", () => {
         const error = (bOutcome as PromiseRejectedResult).reason as Error;
         expect(error).toBeInstanceOf(OperatorConfigError);
         expect(exitCodeForError(error)).toBe(64);
-        expect(error.message).toContain("deduplicate");
+        expect(error.message).toBe(
+          "Your partner's linkage terms differ from yours, so this run saved " +
+            "theirs beside the configuration and stopped before any of your " +
+            "records were sent.",
+        );
         expect(failureCauseOf(error)).toEqual({
           kind: "terms-change-not-taken",
           reason: "not-continuable",

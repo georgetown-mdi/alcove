@@ -1750,10 +1750,12 @@ test("handler: a pipe file read with no named delimiter names the remedy", async
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     const stderr = stderrChunks.join("");
-    expect(stderr).toContain("declare no linkage key");
-    expect(stderr).toContain("single column");
-    expect(stderr).toContain("CSV delimiter");
-    expect(stderr).toContain("detect");
+    expect(stderr).toContain(
+      'This input read as a single column because its fields are separated by "|": ' +
+        'set the CSV delimiter to "|", or to `detect`, and run again. ' +
+        "Nothing was sent.",
+    );
+    expect(stderr).not.toContain("agreed");
   } finally {
     getLogger("alcove").setLevel("silent");
     stderrSpy.mockRestore();
@@ -2154,7 +2156,7 @@ test("handler: an unrecognized --linkage-strategy exits 64, naming the valid val
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     expect(errSpy).toHaveBeenCalledWith(
-      "unrecognized linkage-strategy: complete; expected cascade or single-pass",
+      '--linkage-strategy must be cascade or single-pass, not "complete"',
     );
   } finally {
     errSpy.mockRestore();

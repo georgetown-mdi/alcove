@@ -206,7 +206,9 @@ vi.mock("@alcove/exchange/firstRoundCapacity", async (importOriginal) => {
   };
 });
 vi.mock("../../../src/web/acceptorExchange.js", () => ({
-  prepareAcceptorExchange: vi.fn(() => ({})),
+  prepareAcceptorExchange: vi.fn(() => ({
+    linkageTerms: { algorithm: "psi" },
+  })),
 }));
 vi.mock("../../../src/psi/transport/rendezvous.js", () => ({
   listenAsInviter: vi.fn(),

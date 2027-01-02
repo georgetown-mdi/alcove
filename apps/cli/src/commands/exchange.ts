@@ -125,6 +125,7 @@ import {
   checkLinkageSatisfiability,
   RUN_BLOCK_CONSEQUENCE,
 } from "./linkagePreflight";
+import { namingFileWithoutSentColumns } from "./missingSentColumns";
 import {
   allowedBlankNotInInput,
   payloadSendNotInInput,
@@ -500,13 +501,17 @@ export async function prepareDataset(
   // states those causes. Resolved through the same resolveExchangeInputs call
   // prepareForExchange itself uses, so what is displayed below is what the run
   // would transmit.
-  const resolved = resolveExchangeInputs(
-    exchangeDataSpec,
-    identity,
-    columns,
-    sanitizedColumnPositions,
-    undefined,
-    columnSettings,
+  const resolved = namingFileWithoutSentColumns(
+    { input, columns, configFile },
+    () =>
+      resolveExchangeInputs(
+        exchangeDataSpec,
+        identity,
+        columns,
+        sanitizedColumnPositions,
+        undefined,
+        columnSettings,
+      ),
   );
 
   // Pre-flight this run's CSV against the committed linkage terms before any

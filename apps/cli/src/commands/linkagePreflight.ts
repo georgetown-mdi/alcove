@@ -463,6 +463,18 @@ export function columnSettingsLeft(
     : { types: [], fields: [] };
 }
 
+/** Refuse a header that read as one column and shows its separator
+ * ({@link separatorInSingleColumn}). */
+export function refuseWrongSeparator(columns: ReadonlyArray<string>): void {
+  const separator = separatorInSingleColumn(columns);
+  if (separator === undefined) return;
+  throw new LinkageTermsUnsatisfiableError(
+    "this CSV read as a single column because its fields are separated by " +
+      `"${separator}". Set the CSV delimiter to "${separator}", with ` +
+      "--csv-delimiter or csv_delimiter in the configuration, and run again.",
+  );
+}
+
 /**
  * Pre-flight a CSV's `columns` against the linkage `terms` it will be exchanged
  * under: refuse (throw {@link LinkageTermsUnsatisfiableError}, exit 64) unless the
@@ -504,13 +516,7 @@ export function checkLinkageSatisfiability(
   );
   if (verdict.fullySatisfied) return;
 
-  const separator = separatorInSingleColumn(columns);
-  if (separator !== undefined)
-    throw new LinkageTermsUnsatisfiableError(
-      "this CSV read as a single column because its fields are separated by " +
-        `"${separator}". Set the CSV delimiter to "${separator}", with ` +
-        "--csv-delimiter or csv_delimiter in the configuration, and run again.",
-    );
+  refuseWrongSeparator(columns);
 
   // A key lacking its column is not graded dead, so where declaring the type
   // leaves only dead keys, the refusal names those: no CSV fixes them.

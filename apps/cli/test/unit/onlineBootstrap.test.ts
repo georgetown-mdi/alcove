@@ -5277,7 +5277,8 @@ describe("loadInputRows", () => {
       await expect(
         loadInputRows(headerOnly, { allowStdin: true }),
       ).rejects.toThrow(
-        new RegExp(`${headerOnly.replace(/\\/g, "\\\\")} has no data rows`),
+        `the CSV input ${headerOnly} has no data rows. Check the export ` +
+          "that produced the file.",
       );
       await expect(
         withStdin(streamOf("first_name,last_name,dob\n"), () =>
@@ -5857,8 +5858,9 @@ describe("parseLinkageStrategyFlag", () => {
         "linkage-strategy": "complete",
       } as unknown as Arguments);
     expect(parse).toThrow(UsageError);
-    expect(parse).toThrow("unrecognized linkage-strategy: complete");
-    expect(parse).toThrow("cascade or single-pass");
+    expect(parse).toThrow(
+      '--linkage-strategy must be cascade or single-pass, not "complete"',
+    );
   });
 
   test("a repeated flag is rejected before the enum check", () => {

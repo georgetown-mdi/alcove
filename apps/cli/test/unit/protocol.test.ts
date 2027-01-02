@@ -8744,12 +8744,8 @@ test("undeclared input columns are named on the log and the event stream before 
     undeclaredColumns: ["notes", "amount"],
   });
   expect(notice).toBe(
-    "2 input columns are not sent to your partner because the exchange's " +
-      "column settings do not declare them: notes, amount. To send one, " +
-      "declare it in the configuration's metadata block with is_payload: " +
-      "true; to use one as your record identifier, declare it with role: " +
-      "identifier and is_payload: false, which keeps it from your partner; " +
-      "to leave one out without this notice, declare it with role: ignored.",
+    "Not sent to your partner: notes, amount. To send one, declare it in the " +
+      "configuration's metadata block with is_payload: true.",
   );
   mockFd3Open();
   try {
@@ -8782,7 +8778,7 @@ test("undeclared input columns are named on the log and the event stream before 
 
 test("a key marker in an undeclared column name costs only that name on both sinks", async () => {
   const undeclaredColumns = ["-----BEGIN PRIVATE KEY-----", "notes"];
-  const remedy = /declare it with role: ignored\.$/;
+  const remedy = /metadata block with is_payload: true\.$/;
   const notice =
     undeclaredColumnsNotice({ ...minimalPrepared, undeclaredColumns }) ?? "";
   expect(notice).toContain(": [redacted private key], notes. ");
@@ -8804,7 +8800,7 @@ test("a key marker in an undeclared column name costs only that name on both sin
     vi.mocked(fs.fstatSync).mockRestore();
   }
   const logged = mockState.infos.find((line) =>
-    String(line).includes("not sent to your partner"),
+    String(line).includes("Not sent to your partner"),
   );
   expect(String(logged)).toMatch(remedy);
   const [warning] = takeFd3Lines();
@@ -8824,7 +8820,7 @@ test("a wide undeclared header is counted past the listed names and keeps the re
   expect(notice).toContain("column_19, and 280 more. ");
   expect(notice).not.toContain("column_20");
   expect(notice).toMatch(
-    /To send one, declare it in the configuration's metadata block with is_payload: true; to use one as your record identifier, declare it with role: identifier and is_payload: false, which keeps it from your partner; to leave one out without this notice, declare it with role: ignored\.$/,
+    /To send one, declare it in the configuration's metadata block with is_payload: true\.$/,
   );
   mockFd3Open();
   try {
@@ -8849,57 +8845,36 @@ test("a wide undeclared header is counted past the listed names and keeps the re
   expect(warning.message).toBe(notice);
 });
 
-test("a run with an identifier is not told how to declare one", () => {
-  const notice = undeclaredColumnsNotice({
-    metadata: [
-      {
-        name: "case_id",
-        type: "identifier",
-        role: "identifier",
-        isPayload: false,
-      },
-    ],
-    undeclaredColumns: ["notes"],
-  });
-  expect(notice).toBe(
-    "1 input column is not sent to your partner because the exchange's " +
-      "column settings do not declare it: notes. To send one, declare it in " +
-      "the configuration's metadata block with is_payload: true; to leave " +
-      "one out without this notice, declare it with role: ignored.",
-  );
-});
-
-test("a run with an identifier names it, and how to use an undeclared id column instead", () => {
-  const metadata = [
-    {
-      name: "case_id",
-      type: "identifier" as const,
-      role: "identifier" as const,
-      isPayload: false,
-    },
-  ];
-  expect(
-    undeclaredColumnsNotice({
-      metadata,
-      undeclaredColumns: ["notes", "Record ID"],
+test("a run that only counts matches names no undeclared column, since it sends none", async () => {
+  const prepared = {
+    ...minimalPreparedExchange({
+      linkageTerms: { ...minimalPrepared.linkageTerms, algorithm: "psi-c" },
     }),
-  ).toBe(
-    "2 input columns are not sent to your partner because the exchange's " +
-      "column settings do not declare them: notes, Record ID. To send one, " +
-      "declare it in the configuration's metadata block with is_payload: " +
-      "true; to leave one out without this notice, declare it with role: " +
-      "ignored. case_id is your record identifier. To use Record ID as the " +
-      "record identifier instead, declare it with role: identifier and set " +
-      "case_id to role: ignored.",
-  );
-  const several = undeclaredColumnsNotice({
-    metadata,
-    undeclaredColumns: ["id", "a_id", "b_id", "c_id", "notes"],
-  });
-  expect(several).toContain(
-    "case_id is your record identifier. To use one of id, a_id, b_id, and 1 " +
-      "more as the record identifier instead, declare it with role: " +
-      "identifier and set case_id to role: ignored.",
+    undeclaredColumns: ["notes"],
+  };
+  expect(undeclaredColumnsNotice(prepared)).toBeUndefined();
+  mockFd3Open();
+  try {
+    await expect(
+      runProtocol({
+        connection: { channel: "filedrop", path: dropDir },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
+        prepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test",
+        fileSyncRuntime: { eventStream: true },
+        signing: null,
+      }),
+    ).rejects.toThrow("key file path is empty");
+  } finally {
+    vi.mocked(fs.fstatSync).mockRestore();
+  }
+  expect(
+    mockState.infos.some((line) => String(line).includes("Not sent")),
+  ).toBe(false);
+  expect(takeFd3Lines().map((line) => line.source)).not.toContain(
+    "undeclaredColumns",
   );
 });
 
@@ -8909,20 +8884,17 @@ describe("undeclared columns of a run whose configuration has no metadata block"
     "To send one, run alcove init --config-file=columns.yaml " +
     `--csv-delimiter=${shellWord(";")} INPUT_FILE, copy the metadata block of ` +
     "columns.yaml into a\\b.yaml and set is_payload: true " +
-    "for it there, uncommenting its entry; ";
+    "for it there, uncommenting its entry.";
+  const run = {
+    linkageTerms: minimalPrepared.linkageTerms,
+    metadata: [],
+    metadataInferred: true,
+    undeclaredColumns: ["notes"],
+  };
 
   test("are given the step that writes a block, the path raw for the sink", () => {
-    expect(
-      undeclaredColumnsNotice(
-        { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
-        configuration,
-      ),
-    ).toBe(
-      "1 input column is not sent to your partner because the exchange's " +
-        `column settings do not declare it: notes. ${step}to use one as your ` +
-        "record identifier, declare it there with role: identifier and " +
-        "is_payload: false, which keeps it from your partner; to leave one " +
-        "out without this notice, declare it there with role: ignored.",
+    expect(undeclaredColumnsNotice(run, configuration)).toBe(
+      `Not sent to your partner: notes. ${step}`,
     );
   });
 
@@ -8934,10 +8906,10 @@ describe("undeclared columns of a run whose configuration has no metadata block"
     "on %s, name in words a delimiter whose argument the sink's escape changes: %s",
     (platform, csvDelimiter) => {
       onTestFinished(setPlatform(platform));
-      const notice = undeclaredColumnsNotice(
-        { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
-        { path: "alcove.yaml", csvDelimiter },
-      );
+      const notice = undeclaredColumnsNotice(run, {
+        path: "alcove.yaml",
+        csvDelimiter,
+      });
       const step =
         "To send one, run alcove init --config-file=columns.yaml INPUT_FILE " +
         "with the same --csv-delimiter as this run, copy the metadata block of ";
@@ -8952,10 +8924,10 @@ describe("undeclared columns of a run whose configuration has no metadata block"
 
   test("on Windows, give the command for a single quote, which the sink's escape leaves alone", () => {
     onTestFinished(setPlatform("win32"));
-    const notice = undeclaredColumnsNotice(
-      { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
-      { path: "alcove.yaml", csvDelimiter: "'" },
-    );
+    const notice = undeclaredColumnsNotice(run, {
+      path: "alcove.yaml",
+      csvDelimiter: "'",
+    });
     const step =
       "To send one, run alcove init --config-file=columns.yaml " +
       '--csv-delimiter="\'" INPUT_FILE, copy the metadata block of ';
@@ -8967,44 +8939,29 @@ describe("undeclared columns of a run whose configuration has no metadata block"
     ).toContain(step);
   });
 
-  test("keep the record identifier's own sentence after it", () => {
-    const notice = undeclaredColumnsNotice(
-      {
-        metadata: [
-          {
-            name: "case_id",
-            type: "identifier",
-            role: "identifier",
-            isPayload: false,
-          },
-        ],
-        metadataInferred: true,
-        undeclaredColumns: ["Record ID"],
-      },
-      configuration,
-    );
-    expect(notice).toContain(
-      `${step}to leave one out without this notice, declare it there with ` +
-        "role: ignored. case_id is your record identifier. To use Record ID",
-    );
-  });
-
   test("are told to edit the block where the configuration has one", () => {
-    const run = { metadata: [], undeclaredColumns: ["notes"] };
     expect(
       undeclaredColumnsNotice(
         { ...run, metadataInferred: false },
         configuration,
       ),
-    ).toBe(undeclaredColumnsNotice(run));
+    ).toBe(
+      "Not sent to your partner: notes. To send one, declare it in the " +
+        "configuration's metadata block with is_payload: true.",
+    );
   });
 });
 
 test("a run with no undeclared input column names none", async () => {
   expect(
-    undeclaredColumnsNotice({ metadata: [], undeclaredColumns: [] }),
+    undeclaredColumnsNotice({ ...minimalPrepared, undeclaredColumns: [] }),
   ).toBeUndefined();
-  expect(undeclaredColumnsNotice({ metadata: [] })).toBeUndefined();
+  expect(
+    undeclaredColumnsNotice({
+      ...minimalPrepared,
+      undeclaredColumns: undefined,
+    }),
+  ).toBeUndefined();
   await expect(runThroughWarnGate(null)).rejects.toThrow(
     "key file path is empty",
   );

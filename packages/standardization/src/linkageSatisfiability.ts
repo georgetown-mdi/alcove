@@ -10,7 +10,10 @@ import {
   StandardizationTermsError,
   UsageError,
 } from "@alcove/errors/errors";
-import { singleColumnDelimiterClause } from "@alcove/csv/csvDelimiter";
+import {
+  separatorInSingleColumn,
+  singleColumnDelimiterClause,
+} from "@alcove/csv/csvDelimiter";
 import {
   annotate,
   annotationKey,
@@ -1174,12 +1177,56 @@ export function summarizeLinkageShortfall(
   return shortfalls.join(", and ");
 }
 
+/** The columns most keys are made of, each with the type its name gives. */
+const COMMON_MATCHING_COLUMNS = [
+  "first_name",
+  "last_name",
+  "date_of_birth",
+  "ssn",
+] as const;
+
+/**
+ * The refusal for terms inferred from `columns` that came out with no key:
+ * nobody agreed them, so it speaks of the file alone. Fixed copy.
+ */
+function noKeyInferredMessage(
+  columns: string[],
+  metadata: ReadonlyArray<ColumnMetadata>,
+): string {
+  const clause = singleColumnDelimiterClause(columns);
+  if (separatorInSingleColumn(columns) !== undefined)
+    return `${clause}Nothing was sent.`;
+  const matched = new Set(
+    metadata.filter(({ role }) => role === "linkage").map(({ type }) => type),
+  );
+  const examples = new Intl.ListFormat("en", { type: "disjunction" }).format(
+    COMMON_MATCHING_COLUMNS.filter((name) => !matched.has(name)),
+  );
+  const [problem, step] =
+    matched.size === 0
+      ? [
+          "No column in your file has a name Alcove matches on, such as " +
+            examples,
+          "rename your columns",
+        ]
+      : [
+          "Your file has too few columns that Alcove can match on",
+          `add or rename columns, such as ${examples}`,
+        ];
+  const opening =
+    clause === ""
+      ? step[0].toUpperCase() + step.slice(1)
+      : `${clause}Otherwise, ${step}`;
+  return `${problem}. Nothing was sent. ${opening}, then run again.`;
+}
+
 /**
  * Fail closed in {@link prepareForExchange}, before anything is sent, on an
  * input that does not fully satisfy the agreed terms
  * ({@link decideLinkageTermsVerdict}), including terms with no key. The remedy
  * is new terms or a conforming input, never a retry. A one-column header adds
- * {@link singleColumnDelimiterClause}.
+ * {@link singleColumnDelimiterClause}. `termsInferred` says the run derived
+ * `terms` from these columns, so no partner agreed them.
  *
  * The message contains only fixed copy and counts. Field and key names are partner
  * content, so each category goes raw on a cause link of its own, which the
@@ -1192,6 +1239,7 @@ export function assertLinkageTermsSatisfiable(
   terms: LinkageTerms,
   standardization?: Standardization,
   metadata?: ColumnMetadata[],
+  termsInferred = false,
 ): void {
   const verdict = decideLinkageTermsVerdict(
     columns,
@@ -1203,12 +1251,14 @@ export function assertLinkageTermsSatisfiable(
 
   if (verdict.keys.length === 0)
     throw new LinkageTermsUnsatisfiableError(
-      "the agreed linkage terms declare no linkage key, so this exchange has " +
-        "nothing to match on. Nothing was sent. " +
-        singleColumnDelimiterClause(columns) +
-        "Run it with an input whose columns can supply at " +
-        "least one linkage key, or agree on terms declaring one with your " +
-        "partner and run the exchange under those.",
+      termsInferred
+        ? noKeyInferredMessage(columns, metadata ?? [])
+        : "the agreed linkage terms declare no linkage key, so this exchange has " +
+            "nothing to match on. Nothing was sent. " +
+            singleColumnDelimiterClause(columns) +
+            "Run it with an input whose columns can supply at " +
+            "least one linkage key, or agree on terms declaring one with your " +
+            "partner and run the exchange under those.",
     );
 
   const details: string[] = [];

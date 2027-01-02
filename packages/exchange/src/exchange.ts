@@ -860,6 +860,7 @@ export function prepareForExchange(
     linkageTerms,
     authoredStandardization,
     metadata,
+    exchangeDataSpec.linkageTerms === undefined && metadataInferred,
   );
 
   // Fail closed on a transform that fans one value out into several match

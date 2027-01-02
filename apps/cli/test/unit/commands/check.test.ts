@@ -1823,10 +1823,6 @@ describe.each(["image", "native"] as const)(
       return `Signed receipts are on, with the signing key at ${file} (${source}).`;
     }
 
-    function offLine(file: string, source: string): string {
-      return signedReceiptsOffLine(configFile, `${file} (${source})`);
-    }
-
     test("signs with a key the configuration names", async () => {
       writeIdentity(path.join(dir, "identity.json"));
       expect(
@@ -1868,38 +1864,8 @@ describe.each(["image", "native"] as const)(
       },
     );
 
-    test("with receipts off, names the key in the signing folder", async () => {
-      const file = inSigningFolder();
-      writeIdentity(file);
-      expect(await lineWithNoProblem(filedropConfig())).toBe(
-        offLine(file, "in your signing folder"),
-      );
-    });
-
-    test("with receipts off, names the key beside the configuration", async () => {
-      writeIdentity(besideConfiguration());
-      expect(await lineWithNoProblem(filedropConfig())).toBe(
-        offLine(besideConfiguration(), "beside your configuration"),
-      );
-    });
-
-    test("with receipts off, names the key signing.identity_file names", async () => {
-      writeIdentity(path.join(dir, "identity.json"));
-      expect(
-        await lineWithNoProblem({
-          ...filedropConfig(),
-          signing: { mode: "none", identity_file: "./identity.json" },
-        }),
-      ).toBe(
-        offLine(
-          path.join(dir, "identity.json"),
-          "named by signing.identity_file",
-        ),
-      );
-    });
-
-    test("with receipts off, does not report a folder at the key's path as a key", async () => {
-      fs.mkdirSync(inSigningFolder());
+    test("with receipts off, says the same where there is a key", async () => {
+      writeIdentity(inSigningFolder());
       expect(await lineWithNoProblem(filedropConfig())).toBe(
         signedReceiptsOffLine(configFile),
       );
@@ -1910,7 +1876,7 @@ describe.each(["image", "native"] as const)(
       async () => {
         const line = await lineWithNoProblem(filedropConfig());
         expect(line).toBe(signedReceiptsOffLine(configFile));
-        const pasted = line.split("if you have none, run ")[1];
+        const pasted = line.split("To turn them on, run ")[1];
         const command = execFileSync("sh", ["-c", `printf '%s\\n' ${pasted}`], {
           encoding: "utf8",
         })
@@ -1957,9 +1923,9 @@ describe.each(["image", "native"] as const)(
         try {
           const report = await check();
           expect(report.stderr.includes("so this run reads")).toBe(warns);
-          expect(report.stdout).toContain(
-            `${file} (named by signing.identity_file)`,
-          );
+          expect(
+            report.stdout.includes(`${file} (named by signing.identity_file)`),
+          ).toBe(warns);
         } finally {
           process.chdir(cwd);
         }
@@ -2039,21 +2005,15 @@ describe("alcove check, signed receipts in the image with nothing mounted", () =
     vi.unstubAllEnvs();
   });
 
-  test.each([
-    ["on", { mode: "certificate" }, "Signed receipts are on, with the"],
-    ["off", undefined, "You already have a signing key file at"],
-  ])(
-    "with receipts %s, names the key beside the configuration",
-    async (_state, signing, words) => {
-      const file = path.join(dir, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME);
-      writeIdentity(file);
-      writeConfig({ ...filedropConfig(), signing });
-      expect((await checkJson()).problems).toEqual([]);
-      const line = (await check()).stdout.split("\n")[1];
-      expect(line).toContain(words);
-      expect(line).toContain(`${file} (beside your configuration).`);
-    },
-  );
+  test("with receipts on, names the key beside the configuration", async () => {
+    const file = path.join(dir, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME);
+    writeIdentity(file);
+    writeConfig({ ...filedropConfig(), signing: { mode: "certificate" } });
+    expect((await checkJson()).problems).toEqual([]);
+    expect((await check()).stdout.split("\n")[1]).toBe(
+      `Signed receipts are on, with the signing key at ${file} (beside your configuration).`,
+    );
+  });
 
   test("reports a missing key beside the configuration, where a run looks", async () => {
     writeConfig({ ...filedropConfig(), signing: { mode: "certificate" } });

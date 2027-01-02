@@ -2128,6 +2128,79 @@ describe("alcove accept over a kept configuration and its key file", () => {
     },
   );
 
+  test.each([
+    { form: "online", webrtc: false },
+    { form: "offline webrtc", webrtc: true },
+  ])(
+    "an $form kept run names the input without a column the configuration sends, and writes nothing",
+    async ({ webrtc }) => {
+      const files = keptFiles({
+        webrtc,
+        extra: {
+          metadata: [
+            ...inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+            {
+              name: "program",
+              type: "other",
+              role: "payload",
+              isPayload: true,
+            },
+          ],
+        },
+      });
+      const input = inputFile();
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken(
+          webrtc
+            ? { connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }
+            : {},
+        ),
+        "yes",
+        webrtc ? { input } : { url: "sftp://sftp.example.org/drop", input },
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `the CSV input ${input} lacks a column you send to your partner: ` +
+          "program. Run again with the file that has it. To stop sending it, " +
+          "set is_payload: false on its entry in the metadata block of " +
+          `${files.configFile}.`,
+      );
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expectUnchanged(files);
+    },
+  );
+
+  test("a kept run over a file that read as one column says the separator may be different", async () => {
+    const files = keptFiles({
+      extra: {
+        metadata: [
+          ...inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+          { name: "program", type: "other", role: "payload", isPayload: true },
+        ],
+      },
+    });
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name\tlast_name\tdob\tssn\tprogram\n" +
+        "Alice\tSmith\t1990-01-02\t223456789\tNorth\n",
+    );
+    const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input,
+    });
+    expect(exitCalls).toEqual([[64]]);
+    // The linkage check runs before the sent-column check, and refuses first.
+    expect(stderr).toContain("this CSV has no column ssn");
+    expect(stderr).toContain(
+      "This input read as a single column with the delimiter in effect, so " +
+        "its fields may be separated by a different character",
+    );
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
   test("an offline webrtc acceptance with an input takes the invitation, then runs from the kept configuration's own connection", async () => {
     const files = keptFiles({ webrtc: true });
     const token = takeToken({

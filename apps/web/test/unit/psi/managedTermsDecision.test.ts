@@ -231,7 +231,7 @@ describe("a change that adds a field", () => {
       columns,
     );
     expect(() => prepare(decision.exchangeFile, columns)).toThrow(
-      /does not hold: notes/,
+      /lacks a column you send to your partner: notes/,
     );
     expect(decision.acceptable).toBe(false);
     expect(termsNotAcceptableText({ decision })).toBe(

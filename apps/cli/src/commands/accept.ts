@@ -250,6 +250,7 @@ import {
   type ColumnSettingsLeft,
   type LinkagePreflightMessaging,
 } from "./linkagePreflight";
+import { namingFileWithoutSentColumns } from "./missingSentColumns";
 import {
   assertNoProvisionConflicts,
   assertReusedConfigPresent,
@@ -2404,11 +2405,15 @@ async function validateOnlineAccept(
           turnsSigningOn: signing !== undefined,
           configFile: options.configFile,
         });
-  const prepared = await prepareForOnlineExchange(
-    keptSpec ?? dataSpec,
-    myIdentity,
-    rows,
-    keptSpec === undefined ? "accept-command-line" : "configuration",
+  const prepared = namingFileWithoutSentColumns(
+    { input, columns: rows.columns, configFile: options.configFile },
+    () =>
+      prepareForOnlineExchange(
+        keptSpec ?? dataSpec,
+        myIdentity,
+        rows,
+        keptSpec === undefined ? "accept-command-line" : "configuration",
+      ),
   );
   // The invitation's own folders were checked as they were taken
   // ({@link onlineAcceptConnection}).
@@ -2775,15 +2780,23 @@ async function validateOfflineAccept(
           writes: keptRunWritesInto(
             keptConfig,
             token,
-            prepareForOnlineExchange(
-              keptPreparationSpec(keptConfig, {
-                linkageTerms: myTerms,
-                turnsSigningOn: signing !== undefined,
+            namingFileWithoutSentColumns(
+              {
+                input: keptRun.args.input,
+                columns: keptRun.rows.columns,
                 configFile: options.configFile,
-              }),
-              myIdentity,
-              keptRun.rows,
-              "configuration",
+              },
+              () =>
+                prepareForOnlineExchange(
+                  keptPreparationSpec(keptConfig, {
+                    linkageTerms: myTerms,
+                    turnsSigningOn: signing !== undefined,
+                    configFile: options.configFile,
+                  }),
+                  myIdentity,
+                  keptRun.rows,
+                  "configuration",
+                ),
             ),
           ),
         }

@@ -332,8 +332,7 @@ export function assertBindableIdentity(identity: string): void {
     surrogate: refusal(LONE_SURROGATE_MESSAGE, oneWithNone),
     length:
       "the name to bind to the signing key is too long: it must " +
-      `be at most ${MAX_TEXT_LENGTH} characters, the bound the linkage ` +
-      "terms hold the same value to.",
+      `be at most ${MAX_TEXT_LENGTH} characters.`,
   };
   throw new UsageError(refusals[rule]);
 }

@@ -100,7 +100,7 @@ export function parseLinkageStrategyFlag(
   const parsed = LinkageStrategySchema.safeParse(raw);
   if (!parsed.success)
     throw new UsageError(
-      `unrecognized linkage-strategy: ${raw}; expected cascade or single-pass`,
+      `--linkage-strategy must be cascade or single-pass, not "${raw}"`,
     );
   return parsed.data;
 }
