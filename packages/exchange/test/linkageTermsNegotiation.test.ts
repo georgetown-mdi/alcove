@@ -344,12 +344,12 @@ test("algorithm mismatch is an error", () => {
   expect(errors.some((e) => e.includes("algorithm mismatch"))).toBe(true);
 });
 
-test("linkage strategy mismatch is an error", () => {
+test("mismatch in how keys are tried is an error", () => {
   const { errors } = validateCompatibility(
     { ...termsA, linkageStrategy: "single-pass" },
     { ...termsB, linkageStrategy: "cascade" },
   );
-  expect(errors.some((e) => e.includes("linkage strategy mismatch"))).toBe(
+  expect(errors.some((e) => e.includes("mismatch in how keys are tried"))).toBe(
     true,
   );
 });

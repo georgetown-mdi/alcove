@@ -497,7 +497,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       ),
   },
   {
-    id: "linkage strategy mismatch, local side",
+    id: "mismatch in how keys are tried, local side",
     benign: "single-pass",
     compose: (value) =>
       errorStartingWith(
@@ -506,12 +506,12 @@ const SWEPT: readonly SweptDiagnostic[] = [
           linkageStrategy: value as LinkageTerms["linkageStrategy"],
         },
         base,
-        "linkage strategy mismatch",
-        "linkage strategy mismatch, local side",
+        "mismatch in how keys are tried",
+        "mismatch in how keys are tried, local side",
       ),
   },
   {
-    id: "linkage strategy mismatch, partner side",
+    id: "mismatch in how keys are tried, partner side",
     benign: "single-pass",
     compose: (value) =>
       errorStartingWith(
@@ -520,8 +520,8 @@ const SWEPT: readonly SweptDiagnostic[] = [
           ...base,
           linkageStrategy: value as LinkageTerms["linkageStrategy"],
         },
-        "linkage strategy mismatch",
-        "linkage strategy mismatch, partner side",
+        "mismatch in how keys are tried",
+        "mismatch in how keys are tried, partner side",
       ),
   },
   {

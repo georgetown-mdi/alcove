@@ -175,7 +175,7 @@ function alertFor(
 describe("the console's alert for terms that differ", () => {
   const difference = {
     proposalWritten: false,
-    delta: { ...NO_DIFFERENCE, otherTerms: ["linkage strategy mismatch"] },
+    delta: { ...NO_DIFFERENCE, otherTerms: ["mismatch in how keys are tried"] },
   };
 
   test.each([

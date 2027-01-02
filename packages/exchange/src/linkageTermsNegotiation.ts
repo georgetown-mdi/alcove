@@ -585,7 +585,7 @@ export function compareTerms(
   if (local.linkageStrategy !== partner.linkageStrategy) {
     differ(
       "linkage-strategy",
-      compatibilityMessage`linkage strategy mismatch: yours is ${bareTermsValue(local.linkageStrategy)}, your partner's is ${bareTermsValue(partner.linkageStrategy)}`,
+      compatibilityMessage`mismatch in how keys are tried: yours is ${bareTermsValue(local.linkageStrategy)}, your partner's is ${bareTermsValue(partner.linkageStrategy)}`,
     );
   }
 

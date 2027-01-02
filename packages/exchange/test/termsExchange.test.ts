@@ -1478,8 +1478,8 @@ const RESPONDER_REFUSALS: ReadonlyArray<{
   {
     kind: "linkage strategy",
     responderTerms: { ...termsB, linkageStrategy: "single-pass" },
-    initiator: `linkage strategy mismatch: yours is "cascade", your partner's is "single-pass"`,
-    responder: `linkage strategy mismatch: yours is "single-pass", your partner's is "cascade"`,
+    initiator: `mismatch in how keys are tried: yours is "cascade", your partner's is "single-pass"`,
+    responder: `mismatch in how keys are tried: yours is "single-pass", your partner's is "cascade"`,
   },
   {
     kind: "output",
@@ -1772,7 +1772,7 @@ test("a partner that did not take this party's terms refuses over the terms that
   expect(termsDifferenceRefusedBy(refusal)).toBe("partner");
   expect(sanitizeErrorForDisplay(refusal)).toBe(
     "Your partner stopped the exchange because the linkage terms differ: " +
-      'linkage strategy mismatch: yours is "cascade", your partner\'s is "single-pass"\n' +
+      'mismatch in how keys are tried: yours is "cascade", your partner\'s is "single-pass"\n' +
       "caused by: 1. reason your partner gave: the operator declined the terms",
   );
   expect(partnerRefusedTermsDelta(refusal)).toEqual({
@@ -1780,7 +1780,7 @@ test("a partner that did not take this party's terms refuses over the terms that
     sent: undefined,
     partnerDeduplicate: undefined,
     otherTerms: [
-      'linkage strategy mismatch: yours is "cascade", your partner\'s is "single-pass"',
+      'mismatch in how keys are tried: yours is "cascade", your partner\'s is "single-pass"',
     ],
   });
 });
@@ -1895,7 +1895,7 @@ test("a partner's refusal over a term lists the received columns and the other t
     },
     { ...termsA, payload: { receive: [{ name: "notes" }] } },
   );
-  const strategy = `linkage strategy mismatch: yours is "cascade", your partner's is "single-pass"`;
+  const strategy = `mismatch in how keys are tried: yours is "cascade", your partner's is "single-pass"`;
   expect(sanitizeErrorForDisplay(refusal)).toBe(
     PARTNER_REFUSED +
       strategy +

@@ -994,7 +994,7 @@ describe("direct exchange confirm and start", () => {
       termsChange: {
         proposalWritten: false,
         firstRun: true,
-        otherTerms: ["linkage strategy mismatch"],
+        otherTerms: ["mismatch in how keys are tried"],
       },
     });
     api.closeEvents();
@@ -1014,7 +1014,7 @@ describe("direct exchange confirm and start", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(alert.getByText("linkage strategy mismatch"))
+      .element(alert.getByText("mismatch in how keys are tried"))
       .toBeInTheDocument();
     await expect
       .element(alert.getByRole("button", { name: "Start over" }))

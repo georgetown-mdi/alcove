@@ -134,11 +134,11 @@ test("each party states a linkage strategy difference from its own side", async 
   const sides = [
     {
       rendered: cascade,
-      own: `linkage strategy mismatch: yours is "cascade", your partner's is "single-pass"`,
+      own: `mismatch in how keys are tried: yours is "cascade", your partner's is "single-pass"`,
     },
     {
       rendered: singlePass,
-      own: `linkage strategy mismatch: yours is "single-pass", your partner's is "cascade"`,
+      own: `mismatch in how keys are tried: yours is "single-pass", your partner's is "cascade"`,
     },
   ];
   for (const { rendered, own } of sides) expect(rendered).toContain(own);
@@ -259,7 +259,7 @@ test.each(
       ];
     for (const [index, err] of errors.entries()) {
       const [own, other] = index === 0 ? [first, second] : [second, first];
-      const difference = `linkage strategy mismatch: yours is "${own}", your partner's is "${other}"`;
+      const difference = `mismatch in how keys are tried: yours is "${own}", your partner's is "${other}"`;
       const rendered = renderFailureForOperator(err);
       expect(rendered).toContain(difference);
       expect(rendered.endsWith(`\n${plan}`)).toBe(true);
