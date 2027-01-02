@@ -2326,7 +2326,9 @@ const NOTICE_SHAPES: Array<NoticeShape> = [
       };
     },
     match: /whoever syncs it/,
-    tail: () => "its own mount at /rendezvous and start the console again.",
+    tail: (leg) =>
+      `its own mount at ${leg === "outbound" ? "/rendezvous-out" : "/rendezvous"} ` +
+      "and start the console again.",
     namesMount: true,
   },
   {

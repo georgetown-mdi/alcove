@@ -856,9 +856,9 @@ export function inPlaceSigningIdentityFile(
 
 /**
  * The mounted configuration a run here runs in place over `channel`, read as
- * it is now: the bytes of the document, and the `signing.identity_file` it
- * names where it signs in `certificate` mode, as the file spells it,
- * whether it names a `key_store`, and the credential fields its sftp server
+ * it is now: the bytes of the document, what they parse to, and the
+ * `signing.identity_file` it names where it signs in `certificate` mode, as
+ * the file spells it, whether it names a `key_store`, and the credential fields its sftp server
  * states, from the bytes the CLI child reads, a link followed, with the
  * server's identity ({@link sftpServerIdentity}) where it is an sftp file,
  * and the shared folders it names where it is a filedrop file
@@ -871,6 +871,7 @@ export function mountedInPlaceConfiguration(
 ):
   | {
       source: string;
+      document: ExchangeSpec;
       certificateIdentityFile?: string;
       namesKeyStore: boolean;
       serverCredentials: Partial<Record<CredentialFileField, string>>;
@@ -898,6 +899,7 @@ export function mountedInPlaceConfiguration(
   const sharedFolders = sharedFoldersOf(document);
   return {
     source,
+    document,
     ...(signing?.mode === "certificate" && signing.identityFile !== undefined
       ? { certificateIdentityFile: signing.identityFile }
       : {}),

@@ -853,25 +853,112 @@ describe("a native console's quick exchange names this computer's paths", () => 
     expect(await passwordFlag()).toEqual([`--server-password=@${file}`]);
   });
 
-  test("a pasted credential replaced while the run is created is a placeholder", async () => {
-    vi.stubEnv(NATIVE_LAUNCHER_ENV, "1");
-    const credentialScratchDir = scratchDir("handoff-replaced");
-    const { manager } = seedManager({ credentialScratchDir });
-    const paste = (value: string) =>
-      manager.authorSftpServer({
-        host: "sftp.example.org",
-        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-        credential: { kind: "raw", value, credType: "password" },
-      });
-    paste("first");
-    const [replaced] = fs.readdirSync(credentialScratchDir);
-    const creating = manager.createJob(validZeroSetupSftpIntent());
-    paste("second");
-    const body = await (await getHandoff(await creating)).text();
-    expect(body).toContain("localArgv");
-    expect(fs.readdirSync(credentialScratchDir)).not.toContain(replaced);
-    expect(body).not.toContain(credentialScratchDir);
+  /** Another path to the files in `dir`, through a link to it. */
+  function linkTo(dir: string): string {
+    const link = path.join(scratchDir("handoff-link"), "linked");
+    fs.symlinkSync(dir, link);
+    return link;
+  }
+
+  test("a pasted key and passphrase named through a link are placeholders until alcove.yaml names them", async ({
+    signal,
+  }) => {
+    const credentialScratchDir = scratchDir("handoff-linked");
+    const { manager, root } = seedManager({ credentialScratchDir });
+    const server = {
+      host: "sftp.example.org",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+    };
+    manager.authorSftpServer({
+      ...server,
+      credential: { kind: "raw", value: "s3cret-key", credType: "private_key" },
+      privateKeyPassphrase: { kind: "raw", value: "s3cret-phrase" },
+    });
+    const files = fs.readdirSync(credentialScratchDir);
+    const nameOf = (value: string) =>
+      files.find(
+        (name) =>
+          fs.readFileSync(path.join(credentialScratchDir, name), "utf8") ===
+          value,
+      )!;
+    const link = linkTo(credentialScratchDir);
+    const key = path.join(link, nameOf("s3cret-key"));
+    const phrase = path.join(link, nameOf("s3cret-phrase"));
+    manager.authorSftpServer({
+      ...server,
+      credential: { kind: "ref", ref: `@${key}`, credType: "private_key" },
+      privateKeyPassphrase: { kind: "ref", ref: `@${phrase}` },
+    });
+    const credentialFlags = async () => {
+      vi.stubEnv(NATIVE_LAUNCHER_ENV, "");
+      const { container, native } = await handoffs(
+        manager,
+        validZeroSetupSftpIntent(),
+        signal,
+      );
+      return localConnection(container, native).filter((token) =>
+        token.startsWith("--server-private-key"),
+      );
+    };
+    expect(await credentialFlags()).toEqual([
+      `--server-private-key=${HANDOFF_CREDENTIAL_PATH_PLACEHOLDER}`,
+      `--server-private-key-passphrase=${HANDOFF_PASSPHRASE_PATH_PLACEHOLDER}`,
+    ]);
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      JSON.stringify({
+        connection: {
+          channel: "sftp",
+          server: {
+            private_key: `@${key}`,
+            private_key_passphrase: `@${phrase}`,
+          },
+        },
+      }),
+    );
+    expect(await credentialFlags()).toEqual([
+      `--server-private-key=@${key}`,
+      `--server-private-key-passphrase=@${phrase}`,
+    ]);
   });
+
+  test.each([
+    ["its own path", false],
+    ["a link", true],
+  ])(
+    "a pasted credential named by %s and replaced while the run is created is a placeholder",
+    async (_, linked) => {
+      vi.stubEnv(NATIVE_LAUNCHER_ENV, "1");
+      const credentialScratchDir = scratchDir("handoff-replaced");
+      const { manager } = seedManager({ credentialScratchDir });
+      const paste = (value: string) =>
+        manager.authorSftpServer({
+          host: "sftp.example.org",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+          credential: { kind: "raw", value, credType: "password" },
+        });
+      paste("first");
+      const [replaced] = fs.readdirSync(credentialScratchDir);
+      const link = linked ? linkTo(credentialScratchDir) : undefined;
+      if (link !== undefined)
+        manager.authorSftpServer({
+          host: "sftp.example.org",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+          credential: {
+            kind: "ref",
+            ref: `@${path.join(link, replaced)}`,
+            credType: "password",
+          },
+        });
+      const creating = manager.createJob(validZeroSetupSftpIntent());
+      paste("second");
+      const body = await (await getHandoff(await creating)).text();
+      expect(body).toContain("localArgv");
+      expect(fs.readdirSync(credentialScratchDir)).not.toContain(replaced);
+      expect(body).not.toContain(credentialScratchDir);
+      expect(body).not.toContain(replaced);
+    },
+  );
 });
 
 describe("handoffCaveats (the panel's before-you-schedule list)", () => {

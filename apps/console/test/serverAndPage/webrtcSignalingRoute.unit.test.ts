@@ -371,6 +371,17 @@ describe("PUT/GET/DELETE /api/jobs/webrtc (the coordination server)", () => {
     expect(await getWebrtc()).not.toHaveProperty("invitationRelay");
   });
 
+  test("holds an accepted invitation's relay that names a websocket url alone", async () => {
+    seedManager();
+    const invitationRelay = { websocket: "wss://relay.test/relay" };
+    const put = await putWebrtc({
+      address: "wss://peers.test/psi",
+      invitationRelay,
+    });
+    expect(put.status).toBe(200);
+    expect(await getWebrtc()).toMatchObject({ invitationRelay });
+  });
+
   test("holds the console's own relay beside the server, and a later PUT without one drops it", async () => {
     seedManager();
     const put = await putWebrtc({

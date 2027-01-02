@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -14,6 +15,10 @@ import {
   SignalingServerAuthoringSupersededError,
 } from "./jobErrors";
 import {
+  credentialReferencePath,
+  realpathOrResolved,
+} from "./consoleOwnedFiles";
+import {
   endNaming,
   namedInWorkingFolder,
   recordNaming,
@@ -26,7 +31,6 @@ import {
 import { pastedCredentialPlace, sweepPastedCredentials } from "./sftpScratch";
 import { JobApiConfigError } from "./gate";
 import { consoleSigningIdentityPaths } from "./signingIdentity";
-import { credentialReferencePath } from "./consoleOwnedFiles";
 import { isPathWithin } from "./pathContainment";
 import { mountedInPlaceConfiguration } from "./configLoad";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
@@ -104,11 +108,11 @@ export class AuthoredResources {
    */
   private authoredCredentialWarnings: Array<string> = [];
   /**
-   * The server-owned scratch files the authored connection's PASTED credential
-   * and key passphrase were materialized to. Tracked so each is deleted with the
-   * connection (clear, or a re-author that replaces it), unless an
-   * `alcove.yaml` names it; empty when both are file references the operator
-   * owns.
+   * The server-owned scratch files holding the authored connection's PASTED
+   * credential and key passphrase, those of an earlier paste it names by path
+   * among them. Tracked so each is deleted with the connection (clear, or a
+   * re-author that names it no more), unless an `alcove.yaml` names it; empty
+   * when both are file references the operator owns.
    */
   authoredMaterializedCredentialPaths: ReadonlyArray<string> = [];
   /** The pasted credentials a write in progress names in `alcove.yaml`
@@ -166,7 +170,8 @@ export class AuthoredResources {
    * throws before the slot is touched, so a rejected body never replaces a
    * previously authored connection. A `mountRef` credential locator is
    * resolved against the secrets mount here, and a `raw` (pasted) credential
-   * is materialized to a server-owned scratch file. Returns the
+   * is materialized to a server-owned scratch file. A file of an earlier paste
+   * the connection names by path is held as its own. Returns the
    * credential-free projection of the now-effective connection.
    */
   authorSftpServer(rawBody: unknown): SftpConnectionProjection {
@@ -179,8 +184,12 @@ export class AuthoredResources {
     );
     this.authoredSftpServer = result.entry;
     this.authoredCredentialWarnings = result.credentialWarnings;
-    this.authoredMaterializedCredentialPaths =
-      result.materializedCredentialPaths;
+    this.authoredMaterializedCredentialPaths = [
+      ...new Set([
+        ...result.materializedCredentialPaths,
+        ...this.namedPastedCredentials(result.entry, this.dataRoot),
+      ]),
+    ];
     this.releasePastedCredentials();
     return this.sftpProjection()!;
   }
@@ -464,23 +473,47 @@ export class AuthoredResources {
 
   /** The files that the credential `@path`s among `credentials` name, opened
    * from `referenceBase` ({@link credentialReferencePath}), that are in the
-   * pasted-credential scratch directory. */
-  namedPastedCredentials(
+   * pasted-credential scratch directory, each under its field. A file counts
+   * by where it really is, links followed, and is given by the path there that
+   * the sweep compares. A path written under the directory that leads to no
+   * file is given as written. */
+  pastedCredentialFiles(
     credentials: Partial<Record<CredentialFileField, string>>,
     referenceBase: string,
-  ): Array<string> {
+  ): Partial<Record<CredentialFileField, string>> {
+    const files: Partial<Record<CredentialFileField, string>> = {};
     const scratchDir = this.credentialScratchDir;
-    if (scratchDir === undefined) return [];
-    return CREDENTIAL_FILE_FIELDS.flatMap((field) => {
+    if (scratchDir === undefined) return files;
+    for (const field of CREDENTIAL_FILE_FIELDS) {
       const filePath = credentialReferencePath(
         credentials[field],
         referenceBase,
       );
-      return filePath !== undefined &&
+      if (filePath === undefined) continue;
+      const realScratchDir = realpathOrResolved(scratchDir);
+      const realPath = realpathOrResolved(filePath);
+      if (isPathWithin(realScratchDir, realPath, "strictly-under"))
+        files[field] = path.join(
+          scratchDir,
+          path.relative(realScratchDir, realPath),
+        );
+      else if (
+        !fs.existsSync(filePath) &&
         isPathWithin(scratchDir, filePath, "strictly-under")
-        ? [filePath]
-        : [];
-    });
+      )
+        files[field] = filePath;
+    }
+    return files;
+  }
+
+  /** The files of {@link pastedCredentialFiles}. */
+  namedPastedCredentials(
+    credentials: Partial<Record<CredentialFileField, string>>,
+    referenceBase: string,
+  ): Array<string> {
+    return Object.values(
+      this.pastedCredentialFiles(credentials, referenceBase),
+    );
   }
 
   /** Where the pasted credentials at `filePaths` are kept, undefined where

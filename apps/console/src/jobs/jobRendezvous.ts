@@ -962,7 +962,11 @@ function sharedFolderExposureNotice(
             ? JOB_RENDEZVOUS_OUTBOUND_DIR_ENV
             : JOB_RENDEZVOUS_DIR_ENV
         } to a separate folder`
-      : `Give the shared folder its own mount at ${CONSOLE_MOUNT_POINTS.sharedFolder}`) +
+      : `Give the shared folder its own mount at ${
+          leg === "outbound"
+            ? CONSOLE_MOUNT_POINTS.outboundSharedFolder
+            : CONSOLE_MOUNT_POINTS.sharedFolder
+        }`) +
     " and start the console again." +
     (nestedIn.size > 0
       ? ` It is also inside ${containerLabels(nestedIn)}.`

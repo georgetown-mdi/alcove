@@ -741,11 +741,19 @@ describe("a webrtc configuration", () => {
     ).toBeUndefined();
   });
 
+  /** What the file of a run over `channel` parses to. */
+  const runDocument = (channel: string): unknown =>
+    expect.objectContaining({
+      connection: expect.objectContaining({ channel }) as unknown,
+      linkageTerms: expect.any(Object) as unknown,
+    });
+
   test("is run in place, a relay setting included", () => {
     const connection = webrtcDocument().connection as Record<string, unknown>;
     const relayed = mountHolding(webrtcDocument());
     expect(mountedInPlaceConfiguration(relayed, "webrtc")).toEqual({
       source: fs.readFileSync(path.join(relayed, "alcove.yaml"), "utf8"),
+      document: runDocument("webrtc"),
       namesKeyStore: false,
       serverCredentials: {},
     });
@@ -760,6 +768,7 @@ describe("a webrtc configuration", () => {
     );
     expect(mountedInPlaceConfiguration(direct, "webrtc")).toStrictEqual({
       source: fs.readFileSync(path.join(direct, "alcove.yaml"), "utf8"),
+      document: runDocument("webrtc"),
       namesKeyStore: false,
       serverCredentials: {},
     });
@@ -775,6 +784,7 @@ describe("a webrtc configuration", () => {
     const mount = mountHolding(savedSftpDocument());
     expect(mountedInPlaceConfiguration(mount, "sftp")).toEqual({
       source: fs.readFileSync(path.join(mount, "alcove.yaml"), "utf8"),
+      document: runDocument("sftp"),
       namesKeyStore: false,
       serverCredentials: { password: "@/run/secrets/sftp-password" },
       serverIdentity: JSON.stringify(["sftp.partner.example", 2222, "county"]),

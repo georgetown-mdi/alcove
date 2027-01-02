@@ -2349,7 +2349,7 @@ describe("composeConfigDocument on a split-provisioned console", () => {
   });
 
   test("the library refuses the pair without retain mode, so the console never composes one", () => {
-    // The rule is the library's, applied by mintExchangeFile's own schema on
+    // The rule is the library's, applied by mintExchangeSpec's own schema on
     // the composed connection; the console states it in its own words at every
     // gate ahead of this so an operator never meets the throw.
     expect(() =>

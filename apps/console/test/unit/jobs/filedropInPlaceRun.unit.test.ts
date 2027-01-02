@@ -17,6 +17,7 @@ import {
   OpenedConfigurationNotRunnableError,
 } from "@jobs/jobErrors";
 import { JobManager } from "@jobs/jobManager";
+import { PARTNER_PIN_UNRECORDABLE_FAILURE } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
@@ -277,6 +278,101 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     expect(
       warningsOf(record).filter((message) => message.includes(MISSING_FOLDER)),
     ).toHaveLength(2);
+  });
+});
+
+describe("the receipt and the partner pin of a run in place", () => {
+  const PIN = "E".repeat(42) + "A";
+  const SIGNED_RUN: JobCreateIntent = {
+    ...openedRun,
+    signing: { mode: "certificate" },
+  };
+
+  /** The record of `intent` run over a file with the `signing` block, whose
+   * CLI sends `event`. */
+  async function recordOf(
+    signing: Record<string, unknown> | undefined,
+    intent: JobCreateIntent,
+    event: (configPath: string) => unknown = () => DROPPED,
+  ): Promise<{ manager: JobManager; record: JobRecord }> {
+    const dataRoot = scratchDir("filedrop-folder");
+    const { manager } = opened(
+      {
+        STUB_FD3_EVENTS: JSON.stringify([event(configPathIn(dataRoot))]),
+        STUB_EXIT_CODE: "69",
+      },
+      operatorConfiguration(
+        { path: scratchDir("partner-drop") },
+        signing !== undefined ? { signing } : {},
+      ),
+      { dataRoot },
+    );
+    const record = await exited(manager, await manager.createJob(intent));
+    return { manager, record };
+  }
+
+  test.each([
+    {
+      file: "signs",
+      signing: { mode: "certificate" },
+      create: "states no signing",
+      intent: openedRun,
+      signs: true,
+    },
+    {
+      file: "says none",
+      signing: { mode: "none" },
+      create: "states a receipt",
+      intent: SIGNED_RUN,
+      signs: false,
+    },
+    {
+      file: "has no signing block",
+      signing: undefined,
+      create: "states a receipt",
+      intent: SIGNED_RUN,
+      signs: false,
+    },
+  ])(
+    "a file that $file decides, where the create $create",
+    async ({ signing, intent, signs }) => {
+      const { manager, record } = await recordOf(signing, intent);
+      expect(manager.getJobView(record.id)?.receiptRequested).toBe(signs);
+      expect(manager.getJobHandoff(record.id)?.usedSigningIdentity).toBe(signs);
+    },
+  );
+
+  test("a file that signs has the CLI's failure to record a pin replaced, its path left out", async () => {
+    const failure = (configPath: string) => ({
+      v: 1,
+      type: "error",
+      category: "config",
+      message: `could not write ${configPath}`,
+    });
+    const messageOf = async (signing: Record<string, unknown>) =>
+      (await recordOf(signing, openedRun, failure)).record.events.find(
+        ({ event }) => event.type === "error",
+      )?.event.message;
+    expect(await messageOf({ mode: "certificate" })).toBe(
+      PARTNER_PIN_UNRECORDABLE_FAILURE,
+    );
+  });
+
+  test("a file holding a partner pin is no first contact, so the CLI's pin warning crosses as written", async () => {
+    const warning = {
+      v: 1,
+      type: "warning",
+      source: "partnerCertificatePinned",
+      message: "Pinned the partner's signing certificate.",
+    };
+    const relayed = async (signing: Record<string, unknown>) =>
+      warningsOf((await recordOf(signing, SIGNED_RUN, () => warning)).record);
+    expect(
+      await relayed({ mode: "certificate", partner_fingerprint: PIN }),
+    ).toContain(warning.message);
+    expect(await relayed({ mode: "certificate" })).not.toContain(
+      warning.message,
+    );
   });
 });
 
