@@ -168,13 +168,14 @@ export interface SftpFaultInjection {
   refuseEveryRename: boolean;
   /**
    * Called for each RENAME before it is done; the rename waits for the promise.
-   * `unanswered` does the rename and sends no reply to it. Null is off.
+   * `unanswered` does the rename and sends no reply to it; a number is the
+   * status sent in place of doing it. Null is off.
    */
   beforeRename:
     | ((rename: {
         username: string;
         destination: string;
-      }) => Promise<"answered" | "unanswered">)
+      }) => Promise<"answered" | "unanswered" | number>)
     | null;
   /** RENAME requests received since the server started, refused or not. */
   renamesReceived: number;

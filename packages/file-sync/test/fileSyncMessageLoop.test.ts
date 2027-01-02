@@ -520,6 +520,28 @@ describe("FileSyncMessageLoop counter commit points", () => {
     );
   });
 
+  test.each([3, 4, 11])(
+    "a repeated rename answered with status %i, its file in place, has sent its message",
+    async (code) => {
+      const files = new Map<string, Buffer>();
+      const f = makeLoop({}, {}, files);
+      const realRename = f.client.rename.bind(f.client);
+      f.client.rename = async (from: string, to: string) => {
+        await realRename(from, to);
+        await reissueRename(
+          () => Promise.reject(Object.assign(new Error("refused"), { code })),
+          {
+            fromPath: from,
+            toPath: to,
+            exists: (path) => Promise.resolve(files.has(path)),
+          },
+        );
+      };
+      await f.loop.send({ a: 1 });
+      expect(f.loop.failedSendMayHaveArrived()).toBe(true);
+    },
+  );
+
   test("a rename cut off twice spends its seq slot and names the server's limit beneath", async () => {
     const files = new Map<string, Buffer>();
     const f = makeLoop({}, {}, files);

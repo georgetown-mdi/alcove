@@ -1033,7 +1033,9 @@ function attachSftpHandlers(
     const held = inject.beforeRename?.({ username, destination: newPath });
     if (held === undefined) return serveRename(reqid, oldPath, newPath, true);
     void held.then((reply) =>
-      serveRename(reqid, oldPath, newPath, reply === "answered"),
+      typeof reply === "number"
+        ? sftp.status(reqid, reply)
+        : serveRename(reqid, oldPath, newPath, reply === "answered"),
     );
   });
   const serveRename = (

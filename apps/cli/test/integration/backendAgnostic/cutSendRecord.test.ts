@@ -24,6 +24,7 @@ import type { InProcessSftpServer } from "../../sftpServer";
 
 const RUN_BUDGET_MS = 100_000;
 const CASE_TIMEOUT_MS = 120_000;
+const PERMISSION_DENIED = 3;
 const FOLDER = "shared";
 const SECRET = "A".repeat(43);
 const FIELDS = ["ssn", "last_name", "first_name", "date_of_birth", "note"];
@@ -114,6 +115,24 @@ const recordsOf = (party: Party): string[] => {
     : [];
 };
 
+function expectRecordOfTheNote(
+  party: Party,
+  stderr: string,
+  said: string,
+): void {
+  const records = recordsOf(party);
+  expect(records, said).toHaveLength(1);
+  expect(
+    parseExchangeRecord(
+      JSON.parse(
+        fs.readFileSync(path.join(work, party, "out", records[0]), "utf8"),
+      ),
+    ).governance.payloadSent,
+  ).toEqual([{ name: "note" }]);
+  expect(stderr, said).toContain("exchange record written for the run");
+  expect(stderr, said).not.toContain("no exchange record is needed");
+}
+
 const isMessage = (destination: string): boolean =>
   /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-\d+\.json$/.test(
     path.posix.basename(destination),
@@ -163,17 +182,46 @@ test.each([
     expect(sender, said).toBeDefined();
     const ended = sender === "usera" ? a : b;
     expect(ended.exitCode, said).toBe(exitCode);
-    const records = recordsOf(sender!);
-    expect(records, said).toHaveLength(1);
-    expect(
-      parseExchangeRecord(
-        JSON.parse(
-          fs.readFileSync(path.join(work, sender!, "out", records[0]), "utf8"),
-        ),
-      ).governance.payloadSent,
-    ).toEqual([{ name: "note" }]);
-    expect(ended.stderr, said).toContain("exchange record written for the run");
-    expect(ended.stderr, said).not.toContain("no exchange record is needed");
+    expectRecordOfTheNote(sender!, ended.stderr, said);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test.each([
+  ["is in place", false],
+  ["has been taken from there", true],
+] as const)(
+  "a run whose repeated rename is refused leaves a record where the file %s",
+  async (_where, taken) => {
+    const runs = { usera: start("usera"), userb: start("userb") };
+    let sender: Party | undefined;
+    let torn: string | undefined;
+    server.inject.beforeRename = async ({ username, destination }) => {
+      if (destination === torn) return PERMISSION_DENIED;
+      if (torn !== undefined || !isMessage(destination)) return "answered";
+      await nextLoopTurn();
+      await nextLoopTurn();
+      const party = username as Party;
+      if (!runs[party].stderrSoFar().includes("about to send data"))
+        return "answered";
+      sender = party;
+      torn = destination;
+      const { renameTear } = server.sessionControls;
+      renameTear.consumeDestinationAtTear = taken;
+      renameTear.tearAfterRenameLands = true;
+      return "answered";
+    };
+
+    await waitFor(() => sender !== undefined, {
+      timeoutMs: RUN_BUDGET_MS,
+      what: "the rename that is cut off",
+    });
+    const ended = await runs[sender!].finished;
+    expectRecordOfTheNote(
+      sender!,
+      ended.stderr,
+      describeCliRun(sender!, ended),
+    );
   },
   CASE_TIMEOUT_MS,
 );

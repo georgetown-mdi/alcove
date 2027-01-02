@@ -256,8 +256,9 @@ export function reissueExclusiveCreate(
  * work, though its name does not prove who wrote it; what a planted file there
  * gains is in the specification. An absent one does not show that the rename
  * failed, because the partner removes a message once read, so with the source
- * gone too the write is undetermined. It is undetermined too where the repeat
- * got the generic failure and the destination could not be checked.
+ * gone too the write is undetermined, as it is where the destination could not
+ * be checked. Every status the server answers the repeat with is checked this
+ * way; a failure that is no such answer propagates.
  *
  * @param rename.exists - One existence check, bounded by the caller and never
  * itself repeated; a rejection confirms nothing.
@@ -272,8 +273,8 @@ export function reissueRename(
 ): Promise<void> {
   const { fromPath, toPath, exists } = rename;
   return run().catch(async (error: unknown) => {
-    const sourceGone = isNoSuchFile(error);
-    if (!sourceGone && codeOf(error) !== SSH_FX_FAILURE) throw error;
+    const code = codeOf(error);
+    if (typeof code !== "number" && !isNoSuchFile(error)) throw error;
     const destination = await exists(toPath).then(
       (present) => (present ? "present" : "absent"),
       () => "unanswered",
@@ -281,9 +282,9 @@ export function reissueRename(
     if (destination === "present") return;
     if (destination === "absent") {
       // The generic failure is the server's own answer that the rename did not
-      // take effect. A missing source can be a landed and consumed write, so
+      // take effect. Any other status can follow a landed and consumed write, so
       // only a source still on the server shows that nothing moved the file.
-      if (!sourceGone) throw error;
+      if (code === SSH_FX_FAILURE) throw error;
       const sourceHeld = await exists(fromPath).catch(() => false);
       if (sourceHeld) throw error;
     }

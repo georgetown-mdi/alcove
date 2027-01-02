@@ -443,7 +443,7 @@ describe("repeating a rename", () => {
     expect(exists).not.toHaveBeenCalled();
   });
 
-  test.each([2, "ENOENT", 4])(
+  test.each([2, "ENOENT", 3, 4, 5, 11])(
     "code %s over a present destination is the first rename landed",
     async (code) => {
       const { exists, outcome } = rename(withCode(code), true, false);
@@ -452,14 +452,17 @@ describe("repeating a rename", () => {
     },
   );
 
-  test("a source still there shows the rename did not land", async () => {
-    const missing = withCode(2);
-    const { exists, outcome } = rename(missing, false, true);
-    await expect(outcome).rejects.toBe(missing);
-    expect(exists.mock.calls).toEqual([[toPath], [fromPath]]);
-  });
+  test.each([2, 3, 5, 11])(
+    "code %s with the source still there shows the rename did not land",
+    async (code) => {
+      const answer = withCode(code);
+      const { exists, outcome } = rename(answer, false, true);
+      await expect(outcome).rejects.toBe(answer);
+      expect(exists.mock.calls).toEqual([[toPath], [fromPath]]);
+    },
+  );
 
-  test.each([2, "ENOENT"])(
+  test.each([2, "ENOENT", 3, 5, 11])(
     "code %s with source and destination both gone is undetermined",
     async (code) => {
       const missing = withCode(code);
@@ -471,21 +474,27 @@ describe("repeating a rename", () => {
     },
   );
 
-  test("a source that could not be checked leaves it undetermined", async () => {
-    const missing = withCode(2);
-    await expectUndetermined(
-      rename(missing, false, lost).outcome,
-      missing,
-      toPath,
-    );
-  });
+  test.each([2, 3])(
+    "code %s and a source that could not be checked leave it undetermined",
+    async (code) => {
+      const answer = withCode(code);
+      await expectUndetermined(
+        rename(answer, false, lost).outcome,
+        answer,
+        toPath,
+      );
+    },
+  );
 
-  test("a destination that could not be checked leaves it undetermined, with no second check", async () => {
-    const missing = withCode(2);
-    const { exists, outcome } = rename(missing, lost, true);
-    await expectUndetermined(outcome, missing, toPath);
-    expect(exists.mock.calls).toEqual([[toPath]]);
-  });
+  test.each([2, 3, 4, 5, 11])(
+    "code %s over a destination that could not be checked is undetermined, with no second check",
+    async (code) => {
+      const answer = withCode(code);
+      const { exists, outcome } = rename(answer, lost, true);
+      await expectUndetermined(outcome, answer, toPath);
+      expect(exists.mock.calls).toEqual([[toPath]]);
+    },
+  );
 
   test("the generic failure over an absent destination propagates unchanged", async () => {
     const refused = withCode(4);
@@ -494,15 +503,8 @@ describe("repeating a rename", () => {
     expect(exists.mock.calls).toEqual([[toPath]]);
   });
 
-  test("the generic failure over a destination that could not be checked is undetermined", async () => {
-    const refused = withCode(4);
-    const { exists, outcome } = rename(refused, lost, true);
-    await expectUndetermined(outcome, refused, toPath);
-    expect(exists.mock.calls).toEqual([[toPath]]);
-  });
-
-  test("any other failure propagates without a check", async () => {
-    for (const failure of [withCode(3), lost]) {
+  test("a failure that is no answer of the server's propagates without a check", async () => {
+    for (const failure of [withCode("ERR_GENERIC_CLIENT"), lost]) {
       const { exists, outcome } = rename(failure, true, false);
       await expect(outcome).rejects.toBe(failure);
       expect(exists).not.toHaveBeenCalled();

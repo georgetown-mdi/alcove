@@ -316,7 +316,7 @@ The relaxations below never touch the first attempt, so genuine lock-conflict an
 `list`/`get`/`exists` re-issue verbatim, and so does a `put` to a protocol temp (`temp-<uuid>.tmp` or `temp-hello-<uuid>.tmp`): its `flags:"w"` truncate-overwrite is effect-idempotent, no reader acts on a temp, and its bounded source is rebuilt from the retained Buffer/chunk list; a one-shot stream source is never re-issued.
 A `put` to any other name is a direct write, whose re-issue is below.
 `delete` maps a source-absent re-issue (`SSH_FX_NO_SUCH_FILE`) to success, since a pre-drop delete that landed reports the source gone, and it first checks a file this side read, as "A repeated delete removes only the file that was read" below states.
-`rename` treats a re-issue whose source is gone (or a code-4 dest-exists) as success when `exists(dest)` confirms the destination, taking a present destination as this party's own landed attempt.
+`rename` treats a re-issue the server answers with any failure status as success when `exists(dest)` confirms the destination, taking a present destination as this party's own landed attempt.
 Every rename destination is self-prefixed, but a name is a convention, not proof of who wrote the file.
 A server, which can answer a first rename with success without performing it, gains nothing by planting a file there, nor does another writer of the directory that can replace files in it.
 Where the directory lets only a file's owner remove it, a file another account has at the destination when a rename is re-issued is taken as this party's landed attempt.
@@ -357,10 +357,13 @@ The runs behind that reach the source-absent state by the landed-and-consumed ro
 Separating them would take a durable artifact created by the write or by the consumption -- a change to the write shape or the protocol, not to this recovery.
 So the adapter rejects that state with a distinct error type (`TransportWriteIndeterminateError`) with the re-issue's own error as its `cause`, rather than resolving it (which would report a message that never landed as sent) or propagating the raw `SSH_FX_NO_SUCH_FILE` (which states a non-delivery it cannot know).
 A re-issue that loses its session too leaves the same doubt: the adapter rejects it with the error that names the server's limit, and `send()` treats that as it treats this type ([A step that no session is long enough for](#the-switch-to-a-session-for-each-poll)).
-A re-issue answered with the code-4 generic failure, its destination check unanswered, is rejected as that type too: the first attempt may have put the file there.
+A re-issue answered with any other status, such as a refused permission, goes by the same two checks, since the first attempt may have put the file there whatever the server says of the second.
+So it is rejected as that type where the destination check is unanswered, and where the destination is absent and the source is not seen on the server.
+The code-4 generic failure differs in one case, a destination seen absent, which is below.
 Every neighbouring state is unchanged: a confirmed destination resolves, and a re-issue failing with the source still on the server propagates its own error.
-The code-4 generic failure over a destination seen absent, the server's answer that the rename did not take effect, propagates unchanged, as does any status other than code 4 and `SSH_FX_NO_SUCH_FILE`.
+The code-4 generic failure over a destination seen absent, the server's answer that the rename did not take effect, propagates unchanged, with no check of the source.
 A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate where the destination is seen absent; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
+A failure of the re-issue that is not a status from the server propagates with no check at all.
 The rejection is caller-neutral by design: `rename` is shared machinery, and four writes reach it -- the message loop's `send()`, its ack, the rendezvous `joining` -> `hello` rename, and the abort marker -- which share no recovery.
 So its message names the *file* rather than a message, prescribes no next step, and is not marked with `markStatesItsOwnNextStep`; a caller whose recovery is established restates it as its own marked error holding this one as the `cause`.
 The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under (so is one after [any other rename the server did not answer](#the-switch-to-a-session-for-each-poll)), and `send()` is the one caller that does restate this rejection with a remedy.
