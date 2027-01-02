@@ -720,6 +720,9 @@ const FAILURE_KIND_LABELS: Record<
   "sftp-sessions-cut-off":
     "the SFTP server kept ending the connection; ask whoever runs it about " +
     "its limit on how long a connection may last",
+  "sftp-server-sent-too-much":
+    "the SFTP server made this browser hold more data at once than the " +
+    "browser allows",
   "sftp-sign-in":
     "the sign-in to the SFTP server did not succeed; check the key or " +
     "password, and if it is wrong or this keeps happening, replace it under " +
@@ -864,6 +867,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "partner-protocol-refusal": "send-not-ruled-out",
   "message-write-unconfirmed": "send-not-ruled-out",
   "sftp-sessions-cut-off": "send-not-ruled-out",
+  "sftp-server-sent-too-much": "send-not-ruled-out",
   transport: "send-not-ruled-out",
   cancelled: "send-not-ruled-out",
   // As the result is built, once the exchange completed.

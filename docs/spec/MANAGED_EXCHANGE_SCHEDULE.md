@@ -354,6 +354,9 @@ own ([below](#a-window-whose-input-file-is-missing), [below](#a-sign-in-that-fai
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
+So does an SFTP server that sent more than this browser holds unread, or had it
+keep back too many messages in one key exchange
+([TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)).
 
 Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened

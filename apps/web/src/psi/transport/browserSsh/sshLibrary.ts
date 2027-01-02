@@ -22,8 +22,13 @@ export {
   SshSessionConfiguration,
 } from "@microsoft/dev-tunnels-ssh/sshSessionConfiguration";
 export { BaseStream } from "@microsoft/dev-tunnels-ssh/streams";
-export { CommandRequestMessage } from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
+export {
+  CommandRequestMessage,
+  SshChannelOpenFailureReason,
+} from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
+export { UnimplementedMessage } from "@microsoft/dev-tunnels-ssh/messages/transportMessages";
 export { SshAuthenticationType } from "@microsoft/dev-tunnels-ssh/events/sshAuthenticatingEventArgs";
+export { SshChannel } from "@microsoft/dev-tunnels-ssh/sshChannel";
 export { SshClientSession } from "@microsoft/dev-tunnels-ssh/sshClientSession";
 export { ObjectDisposedError } from "@microsoft/dev-tunnels-ssh/errors";
 
@@ -36,4 +41,3 @@ export type {
   Verifier,
 } from "@microsoft/dev-tunnels-ssh/algorithms/hmacAlgorithm";
 export type { SshAlgorithm } from "@microsoft/dev-tunnels-ssh/algorithms/sshAlgorithm";
-export type { SshChannel } from "@microsoft/dev-tunnels-ssh/sshChannel";

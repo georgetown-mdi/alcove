@@ -4,7 +4,7 @@ title: "Transport Memory Bounds"
 
 # Transport memory bounds
 
-This document specifies the memory bounds Alcove's transports hold against what a hostile party writes for them to read, with their constant values and enforcement points: the file-sync inbound frame-size bound and the per-exchange and per-part bounds beneath it, the browser SFTP client's packet bound and its file transport's bounds, the directory-listing bound, the rendezvous symlink refusal, and the WebRTC data-channel inbound bound.
+This document specifies the memory bounds Alcove's transports hold against what a hostile party writes for them to read, with their constant values and enforcement points: the file-sync inbound frame-size bound and the per-exchange and per-part bounds beneath it, the browser SFTP client's packet bound, its file transport's bounds and what its SSH session holds, the directory-listing bound, the rendezvous symlink refusal, and the WebRTC data-channel inbound bound.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover how long a transport operation may take (see [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md)), the application-layer encryption (see [CHANNEL_SECURITY.md](CHANNEL_SECURITY.md)), the bounds on partner-parsed input (see [PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md)), or the coordination server's bounds (see [SIGNALING_SERVER_BOUNDS.md](SIGNALING_SERVER_BOUNDS.md)).
 Intended readers are security auditors and implementors.
@@ -267,6 +267,83 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from `@a
   A reply declaring more than 8,192 names is refused from its count field, before any name is read, and `list()` reports it as the same `DirectoryListingBoundsError`, so it never holds more than 8,192 entries.
 
 Its liveness bounds are in [TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness).
+
+Three bounds cover the SSH session beneath it, from the connect on: the client keeps no channel the server opens, it holds a limited number of bytes it has not read, and it keeps back a limited number of messages during a key exchange.
+
+### Channels the server opens
+
+The client keeps no channel the server opens (`connectBrowserSsh`, `apps/web/src/psi/transport/browserSsh/browserSshClient.ts`).
+An SFTP client has no use for one.
+From the start of the sign-in on, it refuses each with the reason "administratively prohibited" (RFC 4254, section 5.1), and the run goes on: the one channel of the session is the one the client opened for SFTP.
+Before the sign-in starts, such a message ends the connection, and the connect fails.
+
+### Browser SSH unread bound
+
+The client counts the bytes that arrived from the relay and that the SSH library has not read (`SshRelayStream`, `apps/web/src/psi/transport/browserSsh/sshRelayStream.ts`).
+Over **355,467,264 bytes** (339 MiB, `sshUnreadLimitBytes`) it closes the relay socket, takes in nothing more, and ends the run with a `BrowserSshUnreadLimitError`, a `UsageError`.
+What it held can stay in memory until the run has ended its SFTP session.
+The run does not connect again, and a schedule does not try again in the same window.
+
+**The figure is a sum.**
+An SSH server may send only as much channel data as the client's window allows, and the client gives window back only for data it has read.
+The figure is the most wire bytes that window can take, so a server that keeps to the window never reaches it, whatever the size of its packets:
+
+| Term | Bytes | Where it comes from |
+| --- | --- | --- |
+| The channel window the client advertises | 1,048,576 | `SshChannel.defaultMaxWindowSize`, read from the library |
+| The longest packet holding one byte of channel data | 338 | 4 for the packet length, 1 for the padding length, 14 for an extended data message with one byte, 255 for the most padding SSH allows, and 64 for the longest MAC the client offers, read from its configuration |
+| A window full of such packets | 354,418,688 | 1,048,576 x 338 |
+| Packets the window does not count, such as those of a key exchange | 1,048,576 | The longest packet the library reads |
+| **The bound** | **355,467,264** | |
+
+Under the ciphers and MACs the client offers, packets of one byte built with the library take 36 to 100 bytes with the least padding, and at most 336 with the most.
+The longest with the least padding is an extended data message under `aes256-ctr` with `hmac-sha2-512-etm@openssh.com`, and the longest with the most is one under `aes256-ctr` with `hmac-sha2-512`.
+With the least padding alone a full window is 100 MiB; the bound takes the most, since SSH lets a server choose its padding (RFC 4253, section 6).
+
+**What an OpenSSH server reaches.**
+Measured on 2027-01-02: 100,000,000 bytes written and read back five times at each setting through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, counting the unread bytes as each message arrives, that message included.
+
+| The server's `RekeyLimit` | Most unread in a write, about | Most unread in a read |
+| --- | --- | --- |
+| Not set | 3 KB | One relay message, 64 KiB |
+| `1M`, about 229 key exchanges in a write and a read together | 3 KB | One relay message, 64 KiB |
+| `16M` | 4 KB | One relay message, 64 KiB |
+| `default 1`, every second | 4 KB | One relay message, 64 KiB |
+
+The figures for a write vary a little from run to run.
+The runs measured one machine and one browser.
+
+**What the bytes take in memory.**
+Messages that arrive while nothing reads are copied together into buffers of 64 KiB, so many small messages take little more than their bytes.
+In Node, a small message kept on its own took about 550 bytes.
+
+**A limit.**
+The count starts where the browser hands a message to the page.
+What the browser itself holds before that is not counted, and was not measured.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the refused channels, the sum, the size of each packet, a window full of one-byte packets that are not read, a stalled write with the server sending on, the same with acknowledgements queued ahead, and a server over the bound during the sign-in, with one connection in all); `sshRelayStream.test.ts` (the count) and `browserSftpReconnect.test.ts` (no further connection), beside it.
+
+### Messages kept during a key exchange
+
+While a key exchange is under way, the SSH library keeps back every message of the client that is not part of the exchange, and sends them once it ends.
+The client counts them in each exchange (`BrowserSshClientSession`, `browserSshClient.ts`), whichever side started it.
+Over **4,096 messages** (`SSH_KEPT_MESSAGES_LIMIT`) it ends the run with a `BrowserSshKeptMessagesLimitError`, as it does over the unread bound: the run does not connect again, a schedule does not try again in the same window, and the person reads the same words.
+The count starts again when the server's `SSH_MSG_NEWKEYS` ends the exchange.
+
+**The figure is a sum, with room above it.**
+
+| Term | Messages | Where it comes from |
+| --- | --- | --- |
+| The WRITEs one `put()` has in flight | 96 | 32 (`SFTP_TRANSFER_WINDOW`) of 64 KiB and a header, each 3 messages over packets of 32 KiB, whatever the server's window |
+| The READs one `get()` has in flight | 32 | One message each |
+| Room | x 32 | For a server that takes smaller packets, and for the client's replies and window messages. With packets of 1 KiB, 32 WRITEs take 2,080 messages |
+| **The bound** | **4,096** | |
+
+**What an OpenSSH server reaches.**
+Measured on 2027-01-02, in three writes and three reads of 100,000,000 bytes at each setting, as above: the most messages kept in one exchange were 45, in a write at `RekeyLimit 1M`, and the most in a read was 3.
+The count in a write varies from run to run with where the key exchange falls.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the 96 messages of a write, an exchange that either side started and the server does not end, a count that starts again, and the sign-in).
 
 ## Directory-listing bound
 

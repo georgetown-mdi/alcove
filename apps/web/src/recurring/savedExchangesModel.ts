@@ -327,6 +327,8 @@ function tierStatus(
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
     case "sftp-sessions-cut-off":
       return `Last run stopped: the SFTP server kept ending the connection (${at}); ask whoever runs it about its limit on how long a connection may last`;
+    case "sftp-server-sent-too-much":
+      return `Last run stopped: the SFTP server made this browser hold more data at once than the browser allows (${at}); run it again, and if this keeps happening, tell the server's administrator`;
     case "sftp-sign-in":
       return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); check the key or password, and if it is wrong or this keeps happening, replace it on the exchange's page or ask the server's administrator`;
     case "sftp-sign-in-key-unusable":

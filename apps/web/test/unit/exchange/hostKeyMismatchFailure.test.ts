@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   AuthenticationError,
+  ConnectionError,
   HostKeyRefusedError,
   asConnectionError,
   markStatesItsOwnNextStep,
@@ -30,6 +31,7 @@ import {
   BrowserSshPasswordRefusedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
+  BrowserSshUnreadLimitError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   HOST_KEY_MISMATCH_TITLE,
@@ -304,6 +306,25 @@ describe("a browser SFTP partner that handles the files differently", () => {
       ).toBe(`${failureCauseSentence(cause)} ${step}`);
     },
   );
+});
+
+test("a server that sent too much is named, with the step and a retry", () => {
+  const failure = failureFor(
+    "exchange",
+    new ConnectionError("the send failed", "transport", {
+      cause: new BrowserSshUnreadLimitError(1),
+    }),
+    { seat: "inviter" },
+  );
+  expect(failure).toEqual({
+    category: "exchange",
+    title: "The SFTP server made this browser hold too much data",
+    message:
+      "The SFTP server made this browser hold more data at once than the " +
+      "browser allows, so the run was stopped. Run the exchange again. If " +
+      "this keeps happening, tell the SFTP server's administrator.",
+    retry: "offered",
+  });
 });
 
 describe("a browser SFTP run stopped at an exchange folder", () => {

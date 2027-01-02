@@ -6,6 +6,7 @@ import { SftpRelayCloseCode } from "@alcove/sftp-relay/protocol";
 import {
   BrowserSshClientClosedError,
   BrowserSshRelayClosedError,
+  BrowserSshUnreadLimitError,
   RELAY_CLOSE_SERVER_UNREACHABLE,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
@@ -271,5 +272,113 @@ describe("SshRelayStream", () => {
       code: 4002,
       reason: "idle",
     });
+  });
+});
+
+describe("SshRelayStream's unread bytes", () => {
+  const LIMIT = 200_000;
+
+  function limitedStream(): {
+    socket: FakeRelaySocket;
+    stream: SshRelayStream;
+  } {
+    const socket = new FakeRelaySocket();
+    const stream = new SshRelayStream(socket, LIMIT);
+    socket.open();
+    return { socket, stream };
+  }
+
+  /** Reads `count` bytes however they are split. */
+  async function readAll(
+    stream: SshRelayStream,
+    count: number,
+  ): Promise<Uint8Array> {
+    const parts: Array<Uint8Array> = [];
+    for (let left = count; left > 0;) {
+      const part = (await stream.read(Math.min(left, 777)))!;
+      parts.push(part);
+      left -= part.length;
+    }
+    return Buffer.concat(parts);
+  }
+
+  test("counts what has arrived and not been read", async () => {
+    const { socket, stream } = limitedStream();
+    socket.receive(new Uint8Array(1_000));
+    expect(stream.unreadBytes).toBe(1_000);
+    await readAll(stream, 300);
+    expect(stream.unreadBytes).toBe(700);
+    const waiting = readAll(stream, 800);
+    socket.receive(new Uint8Array(100));
+    await waiting;
+    expect(stream.unreadBytes).toBe(0);
+  });
+
+  test("gives back what arrived in order, in messages of every size, read as they come or not", async () => {
+    const { socket, stream } = limitedStream();
+    const sent = Uint8Array.from({ length: 3 * LIMIT }, (_, at) => at * 31);
+    const sizes = [1, 2, 40_000, 3, SSH_RELAY_MAX_MESSAGE_BYTES, 1, 500];
+    const got: Array<Uint8Array> = [];
+    for (let at = 0, turn = 0; at < sent.length; turn += 1) {
+      const message = sent.subarray(at, at + sizes[turn % sizes.length]);
+      const pending = turn % 3 === 0 ? stream.unreadBytes : 0;
+      const reading = readAll(stream, pending + (turn % 3 === 0 ? 1 : 0));
+      socket.receive(message);
+      at += message.length;
+      got.push(await reading);
+    }
+    got.push(await readAll(stream, stream.unreadBytes));
+    expect(Buffer.concat(got).equals(Buffer.from(sent))).toBe(true);
+  });
+
+  test("keeps the small messages that arrive unread in few buffers", () => {
+    const { socket, stream } = limitedStream();
+    for (let sent = 0; sent < LIMIT; sent += 1)
+      socket.receive(Uint8Array.of(sent));
+    const { incomingData } = stream as unknown as {
+      incomingData: Array<unknown>;
+    };
+    expect(stream.unreadBytes).toBe(LIMIT);
+    expect(incomingData.length).toBe(
+      Math.floor(LIMIT / SSH_RELAY_MAX_MESSAGE_BYTES),
+    );
+  });
+
+  test.each([1000, 1006])(
+    "gives the bytes that came before the relay's close %i, then its end",
+    async (code) => {
+      const { socket, stream } = limitedStream();
+      socket.receive(Uint8Array.of(1, 2, 3));
+      socket.remoteClose(code);
+      expect([...(await stream.read(10))!]).toEqual([1, 2, 3]);
+      const end = stream.read(1);
+      if (code === 1000) await expect(end).resolves.toBeNull();
+      else await expect(end).rejects.toBeInstanceOf(BrowserSshRelayClosedError);
+    },
+  );
+
+  test("closes the socket past the limit, and not at it, with its own error over every later one", async () => {
+    const { socket, stream } = limitedStream();
+    const closed: Array<Error | undefined> = [];
+    stream.closed(({ error }) => closed.push(error));
+    socket.receive(new Uint8Array(LIMIT));
+    expect(stream.isDisposed).toBe(false);
+
+    socket.bufferedAmount = Infinity;
+    const stalled = stream.write(Buffer.from([1]));
+    socket.receive(new Uint8Array(1));
+    expect(socket.closedWith).toBe(1000);
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toBeInstanceOf(BrowserSshUnreadLimitError);
+    expect(closed[0]).toMatchObject({ limitBytes: LIMIT });
+    await expect(stalled).rejects.toBe(closed[0]);
+
+    socket.receive(new Uint8Array(LIMIT));
+    socket.receive("text");
+    socket.remoteClose(1006);
+    expect(stream.unreadBytes).toBe(LIMIT + 1);
+    expect(stream.endError).toBe(closed[0]);
+    expect(stream.targetEnded).toBe(false);
+    await expect(stream.write(Buffer.from([1]))).rejects.toBe(closed[0]);
   });
 });

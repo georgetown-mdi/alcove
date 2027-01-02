@@ -4,8 +4,10 @@ import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
   BrowserSshHostKeyRefusedError,
+  BrowserSshKeptMessagesLimitError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshServerExcessError,
   BrowserSshSignInUnfinishedError,
   BrowserSshSubsystemRefusedError,
   noCommonAlgorithmError,
@@ -15,16 +17,21 @@ import {
   CommandRequestMessage,
   ObjectDisposedError,
   SshAuthenticationType,
+  SshChannelOpenFailureReason,
   SshClientSession,
+  UnimplementedMessage,
 } from "./sshLibrary";
+import {
+  SSH_KEPT_MESSAGES_LIMIT,
+  createBrowserSshConfiguration,
+} from "./sshSessionConfiguration";
 import { KeyFileKeyPair } from "./keyFileKeyPair";
 import { SshRelayStream } from "./sshRelayStream";
-import { createBrowserSshConfiguration } from "./sshSessionConfiguration";
 
+import type { SshChannel, SshSessionConfiguration } from "./sshLibrary";
 import type { BrowserSshSignInKey } from "./browserSshErrors";
 import type { NonExtractableEcdsaP256KeyPair } from "./nonExtractableEcdsaKey";
 import type { RelaySocket } from "./sshRelayStream";
-import type { SshChannel } from "./sshLibrary";
 
 /** The server's host key as it arrived, before any credential is sent. */
 export interface BrowserSshHostKey {
@@ -176,6 +183,12 @@ function connectSession(
   return connecting;
 }
 
+/** Close `channel` on this side alone: its `onClosed` fires with `error`, and
+ * nothing is sent. The library declares no such form of `close`. */
+function closeChannelLocally(channel: SshChannel, error: Error): void {
+  (channel as unknown as { close: (error: Error) => void }).close(error);
+}
+
 /** How long a failed sign-in waits for the close event of a relay socket that
  * is already closing, which says who ended the connection. */
 const RELAY_CLOSE_SETTLE_MS = 2_000;
@@ -184,25 +197,78 @@ const RELAY_CLOSE_SETTLE_MS = 2_000;
 const DISCONNECT_MESSAGE_TYPE = 1;
 /** SSH_MSG_KEXINIT (RFC 4253, section 7.1). */
 const KEXINIT_MESSAGE_TYPE = 20;
+/** SSH_MSG_NEWKEYS (RFC 4253, section 7.3). */
+const NEWKEYS_MESSAGE_TYPE = 21;
 /** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
 const USERAUTH_REQUEST_MESSAGE_TYPE = 50;
 /** SSH_MSG_USERAUTH_FAILURE (RFC 4252, section 5.1). */
 const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
 
+/** Whether the library keeps a message of this type back while a key exchange is
+ * under way: RFC 4253, section 7.1, allows types 1 to 4 and 20 to 49 then. */
+function keptDuringKeyExchange(messageType: number): boolean {
+  return messageType > 4 && (messageType < 20 || messageType > 49);
+}
+
+/** Whether the library made `message` of a packet with no message in it, such
+ * as one that declares a length of zero, whose MAC it does not check. The
+ * library sets the type it read, here none, on that message alone: one that
+ * the server sent has no such field. */
+function isOfEmptyPacket(message: object): boolean {
+  return (
+    message instanceof UnimplementedMessage &&
+    "unimplementedMessageType" in message &&
+    message.unimplementedMessageType === undefined
+  );
+}
+
 /**
  * A client session that keeps what an error cannot say: the sign-in methods the
  * server's last authentication failure named, which tell a refused password
  * from a server that takes none; and whether the server disconnected. It also
- * joins a later key exchange that the server starts (RFC 4253, section 9).
+ * joins a later key exchange that the server starts (RFC 4253, section 9),
+ * calls `endOverLimit` where it would keep back more messages in one exchange
+ * than the limit, and ends on a packet with no message in it.
  */
 class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
   serverDisconnected = false;
+  #messagesKept = 0;
+
+  constructor(
+    config: SshSessionConfiguration,
+    private readonly endOverLimit: (error: Error) => void,
+  ) {
+    super(config);
+  }
+
+  override sendMessage(
+    ...args: Parameters<SshClientSession["sendMessage"]>
+  ): ReturnType<SshClientSession["sendMessage"]> {
+    if (
+      this.kexService?.exchanging === true &&
+      keptDuringKeyExchange(args[0].messageType)
+    ) {
+      this.#messagesKept += 1;
+      if (this.#messagesKept > SSH_KEPT_MESSAGES_LIMIT) {
+        const error = new BrowserSshKeptMessagesLimitError(
+          SSH_KEPT_MESSAGES_LIMIT,
+        );
+        this.endOverLimit(error);
+        return Promise.reject(error);
+      }
+    }
+    return super.sendMessage(...args);
+  }
 
   protected override handleMessage(
     ...args: Parameters<SshClientSession["handleMessage"]>
   ): ReturnType<SshClientSession["handleMessage"]> {
     const [message] = args;
+    // The library closes the session on a throw.
+    if (isOfEmptyPacket(message)) throw new Error("Invalid packet length.");
+    // The server's NEWKEYS ends the exchange.
+    if (message.messageType === NEWKEYS_MESSAGE_TYPE) this.#messagesKept = 0;
     if (message.messageType === DISCONNECT_MESSAGE_TYPE)
       this.serverDisconnected = true;
     if (message.messageType === USERAUTH_FAILURE_MESSAGE_TYPE)
@@ -277,9 +343,12 @@ function signInRefusal(
  * the `sftp` subsystem. Rejects with a named error from ./browserSshErrors.ts
  * when the server offers no algorithm in common, the host key or the sign-in
  * is refused, the connection ends during the sign-in, the subsystem is
- * refused, the server refuses the connection in place of identifying itself, or
- * the relay closes, and with the signal's reason when `options.signal` aborts
- * first.
+ * refused, the server refuses the connection in place of identifying itself,
+ * the server sends too much, or the relay closes, and with the
+ * signal's reason when `options.signal` aborts first. One that does so
+ * later closes the returned channel with that error. A channel the server
+ * opens is refused, and one it opens before the sign-in starts ends the
+ * connection.
  */
 export async function connectBrowserSsh(
   options: BrowserSshConnectOptions,
@@ -296,6 +365,7 @@ export async function connectBrowserSsh(
     createBrowserSshConfiguration(
       options.key === undefined ? "password" : "publickey",
     ),
+    (error) => void stream.close(error),
   );
   let hostKey: BrowserSshHostKey | undefined;
   let signingIn = false as boolean;
@@ -317,6 +387,28 @@ export async function connectBrowserSsh(
     })();
   });
 
+  session.onChannelOpening((event) => {
+    if (!event.isRemoteRequest) return;
+    event.failureReason =
+      SshChannelOpenFailureReason.administrativelyProhibited;
+    // The library disposes of a channel it refused, which also sends a close
+    // for it unless the channel is closed already; this form sends nothing.
+    closeChannelLocally(event.channel, new Error("The channel was refused."));
+  });
+
+  let channel = undefined as SshChannel | undefined;
+  const overLimit = new AbortController();
+  stream.closed(({ error }) => {
+    if (!(error instanceof BrowserSshServerExcessError)) return;
+    overLimit.abort(error);
+    if (channel !== undefined) closeChannelLocally(channel, error);
+    session.dispose();
+  });
+  const stop =
+    signal === undefined
+      ? overLimit.signal
+      : AbortSignal.any([signal, overLimit.signal]);
+
   let closedBy = null as Error | null;
   session.onClosed(({ error }) => {
     // The library's error holds the server's own text after a disconnect, and
@@ -329,15 +421,16 @@ export async function connectBrowserSsh(
 
   let refusal: Error | undefined;
   const establish = async (): Promise<{
-    channel: SshChannel;
+    sftpChannel: SshChannel;
     acceptedHostKey: BrowserSshHostKey;
   }> => {
-    // After an abort the session is disposed, and a step called on it raises
-    // an error nothing awaits, so each step first checks the signal.
+    // After an abort, or a server that sent too much, the session is
+    // disposed, and a step called on it raises an error nothing awaits, so
+    // each step first checks the signal.
     await connectSession(session, stream, () => setSigningIn(true));
-    signal?.throwIfAborted();
+    stop.throwIfAborted();
     const serverAccepted = await session.authenticateServer();
-    signal?.throwIfAborted();
+    stop.throwIfAborted();
     if (!serverAccepted || hostKey === undefined)
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
@@ -346,28 +439,29 @@ export async function connectBrowserSsh(
       options.username,
       options,
     );
-    signal?.throwIfAborted();
+    stop.throwIfAborted();
     setSigningIn(false);
     if (!authenticated) {
       refusal = signInRefusal(session, options.username, options);
       throw refusal;
     }
-    const channel = await session.openChannel("session");
-    signal?.throwIfAborted();
+    const sftpChannel = await session.openChannel("session");
+    channel = sftpChannel;
+    stop.throwIfAborted();
     const request = new CommandRequestMessage();
     request.requestType = "subsystem";
     request.command = "sftp";
     request.wantReply = true;
-    const subsystemStarted = await channel.request(request);
-    signal?.throwIfAborted();
+    const subsystemStarted = await sftpChannel.request(request);
+    stop.throwIfAborted();
     if (!subsystemStarted) throw new BrowserSshSubsystemRefusedError();
-    return { channel, acceptedHostKey };
+    return { sftpChannel, acceptedHostKey };
   };
 
-  let channel: SshChannel;
+  let sftpChannel: SshChannel;
   let acceptedHostKey: BrowserSshHostKey;
   try {
-    ({ channel, acceptedHostKey } = await untilAborted(establish(), signal));
+    ({ sftpChannel, acceptedHostKey } = await untilAborted(establish(), stop));
   } catch (raised) {
     // A step on a session that has closed says only that it is disposed.
     const error =
@@ -382,6 +476,7 @@ export async function connectBrowserSsh(
     session.dispose();
     stream.dispose();
     if (signal?.aborted) throw signal.reason as Error;
+    if (overLimit.signal.aborted) throw overLimit.signal.reason as Error;
     // Ahead of the relay's close: the server's reset after the line reaches
     // the page as a failed target.
     if (stream.connectionsRefused)
@@ -400,11 +495,11 @@ export async function connectBrowserSsh(
   }
 
   return {
-    channel,
+    channel: sftpChannel,
     hostKey: acceptedHostKey,
     async close() {
       try {
-        await channel.close();
+        await sftpChannel.close();
       } catch {
         // The session may already be closed; closing it below ends the channel.
       }

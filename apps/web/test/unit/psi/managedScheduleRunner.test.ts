@@ -28,6 +28,7 @@ import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
+  BrowserSshUnreadLimitError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   MANAGED_LOCAL_STATE_VERSION,
@@ -1497,6 +1498,21 @@ describe("a window whose SFTP sign-in failed", () => {
       );
     },
   );
+
+  test("a server that sent too much ends the window at one attempt", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const runner = stampedRunner(record, [
+      ...fail(new BrowserSshUnreadLimitError(1)),
+      ...noShowScript(),
+    ]);
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
+    expect(runner.stored.get(record.id)?.lastRun?.failureKind).toBe(
+      "sftp-server-sent-too-much",
+    );
+  });
 
   test.each([
     ["at the first attempt", [], false],

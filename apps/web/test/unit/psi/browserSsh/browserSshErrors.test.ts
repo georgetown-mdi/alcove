@@ -1,15 +1,23 @@
 import { describe, expect, test } from "vitest";
 
+import {
+  UsageError,
+  asConnectionError,
+  statesItsOwnNextStep,
+} from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   BrowserSshAuthenticationRefusedError,
+  BrowserSshKeptMessagesLimitError,
   BrowserSshNoCommonAlgorithmError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
+  BrowserSshUnreadLimitError,
   noCommonAlgorithmError,
+  serverExcessErrorIn,
 } from "@psi/transport/browserSsh/browserSshErrors";
 
 describe("noCommonAlgorithmError", () => {
@@ -167,5 +175,27 @@ describe("a sign-in with the person's own key file", () => {
     expect(message).toMatch(/Choose a private key file to sign in with/);
     expect(message).toMatch(/If you have none, ask the server's administrator/);
     expect(message).not.toMatch(/command.line/);
+  });
+});
+
+describe.each([
+  new BrowserSshUnreadLimitError(1),
+  new BrowserSshKeptMessagesLimitError(1),
+])("$name", (error) => {
+  test("says what happened and what to do", () => {
+    expect(error.message).toBe(
+      "The SFTP server made this browser hold more data at once than the " +
+        "browser allows, so the run was stopped. Run the exchange again. If " +
+        "this keeps happening, tell the SFTP server's administrator.",
+    );
+    expect(statesItsOwnNextStep(error)).toBe(true);
+    expect(error).toBeInstanceOf(UsageError);
+  });
+
+  test("is found behind the wraps a run puts on it, and nowhere else", () => {
+    expect(serverExcessErrorIn(asConnectionError(error, "transport"))).toBe(
+      error,
+    );
+    expect(serverExcessErrorIn(new Error("other"))).toBeUndefined();
   });
 });

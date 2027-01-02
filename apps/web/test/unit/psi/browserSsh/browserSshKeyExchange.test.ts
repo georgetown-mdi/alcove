@@ -6,22 +6,16 @@ import {
 } from "@microsoft/dev-tunnels-ssh/messages/kexMessages";
 import { ChannelWindowAdjustMessage } from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
 import { SshDisconnectReason } from "@microsoft/dev-tunnels-ssh/messages/transportMessages";
-import { SshServerSession } from "@microsoft/dev-tunnels-ssh/sshServerSession";
 
-import {
-  BaseStream,
-  Buffer,
-  SshAlgorithms,
-} from "@psi/transport/browserSsh/sshLibrary";
 import {
   BrowserSshHostKeyRefusedError,
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
+import { Buffer, SshAlgorithms } from "@psi/transport/browserSsh/sshLibrary";
 import {
   connectBrowserSsh,
   provideBufferGlobal,
 } from "@psi/transport/browserSsh/browserSshClient";
-import { createBrowserSshConfiguration } from "@psi/transport/browserSsh/sshSessionConfiguration";
 
 import {
   CHANNEL_DATA,
@@ -29,13 +23,14 @@ import {
   logSshSessions,
 } from "../../../utils/sshPacketLog";
 
-import { FakeRelaySocket } from "./fakeRelaySocket";
+import { startLibraryServer } from "./libraryServer";
 
 import type {
   BrowserSshConnectOptions,
   BrowserSshHostKey,
   BrowserSshSftpSession,
 } from "@psi/transport/browserSsh/browserSshClient";
+import type { DrivenServer, LibraryServer } from "./libraryServer";
 import type { LoggedSshSession } from "../../../utils/sshPacketLog";
 
 // The SSH library names the global object as a browser does.
@@ -49,66 +44,7 @@ vi.hoisted(() => {
  * decides what each side has sent before the other's message arrives.
  */
 
-/** Messages one way between the two sides, delivered in order, each in its
- * own task, unless held. */
-class Direction {
-  #held: Array<Uint8Array> | undefined;
-  deliver: (data: Uint8Array) => void = () => undefined;
-
-  send(data: Uint8Array): void {
-    const copy = new Uint8Array(data);
-    if (this.#held !== undefined) this.#held.push(copy);
-    else setImmediate(() => this.deliver(copy));
-  }
-
-  hold(): void {
-    this.#held ??= [];
-  }
-
-  release(): void {
-    const held = this.#held ?? [];
-    this.#held = undefined;
-    for (const data of held) this.send(data);
-  }
-
-  /** Release what is held as one message. */
-  releaseAtOnce(): void {
-    const held = this.#held ?? [];
-    this.#held = undefined;
-    this.send(Buffer.concat(held));
-  }
-}
-
-class ServerStream extends BaseStream {
-  constructor(private readonly towardClient: Direction) {
-    super();
-  }
-  push(data: Uint8Array): void {
-    this.onData(Buffer.from(data));
-  }
-  write(data: Buffer): Promise<void> {
-    this.towardClient.send(data);
-    return Promise.resolve();
-  }
-  close(): Promise<void> {
-    this.disposed = true;
-    return Promise.resolve();
-  }
-}
-
-/** The library's server session, with the members a case drives. */
-type DrivenServer = Pick<
-  SshServerSession,
-  "sendMessage" | "credentials" | "close" | "algorithms" | "onAuthenticating"
-> & {
-  kexService: NonNullable<SshServerSession["kexService"]>;
-};
-
-interface Connection {
-  server: DrivenServer;
-  socket: FakeRelaySocket;
-  towardClient: Direction;
-  towardServer: Direction;
+interface Connection extends LibraryServer {
   /** The channel data the server received, in order. */
   received: Array<string>;
   session: Promise<BrowserSshSftpSession>;
@@ -144,31 +80,15 @@ async function connect(
   options: Partial<Pick<BrowserSshConnectOptions, "onHostKey" | "signal">> = {},
 ): Promise<Connection> {
   const sessions = logSshSessions();
-  const socket = new FakeRelaySocket();
-  const towardClient = new Direction();
-  const towardServer = new Direction();
-  const stream = new ServerStream(towardClient);
-  const server = new SshServerSession(
-    createBrowserSshConfiguration("password"),
-  );
-  server.credentials.publicKeys = [await newHostKey()];
-  server.onAuthenticating((event) => {
-    event.authenticationPromise = Promise.resolve({});
-  });
   const received: Array<string> = [];
-  server.onChannelOpening(({ channel }) => {
-    channel.onRequest((event) => (event.isAuthorized = true));
+  const library = await startLibraryServer((channel) => {
     channel.onDataReceived((data) => {
       received.push(data.toString());
       channel.adjustWindow(data.length);
       void channel.send(Buffer.from(`reply to ${data.toString()}`));
     });
   });
-  socket.onSend = (data) => towardServer.send(data);
-  towardServer.deliver = (data) => stream.push(data);
-  towardClient.deliver = (data) => socket.receive(data);
-  void server.connect(stream).catch(() => undefined);
-  disposals.push(() => server.dispose());
+  disposals.push(library.dispose);
 
   const signingIn: Array<boolean> = [];
   const session = connectBrowserSsh({
@@ -177,10 +97,7 @@ async function connect(
     password: "right",
     onHostKey: () => true,
     onSigningIn: (value) => signingIn.push(value),
-    createSocket: () => {
-      setTimeout(() => socket.open());
-      return socket;
-    },
+    createSocket: library.createSocket,
     ...options,
   });
   session.then(
@@ -188,19 +105,12 @@ async function connect(
     () => undefined,
   );
   return {
-    server: server as unknown as DrivenServer,
-    socket,
-    towardClient,
-    towardServer,
+    ...library,
     received,
     session,
     client: () => sessions[0],
     signingIn,
   };
-}
-
-function newHostKey() {
-  return SshAlgorithms.publicKey.ecdsaSha2Nistp384!.generateKeyPair();
 }
 
 async function startServerExchange({ server }: Connection): Promise<void> {

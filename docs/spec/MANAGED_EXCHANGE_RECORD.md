@@ -1004,7 +1004,8 @@ invalidate it:
   their own. v14 takes a literal of its own because it admits the
   `sftp-server-key-changed` value of `lastRun.failureKind`, which a v13 reader
   refuses, with its `lastRun.changedServerKey`. v14 also takes the
-  `sftp-sessions-cut-off` and `file-handling-mismatch` values of
+  `sftp-sessions-cut-off`, `sftp-server-sent-too-much` and
+  `file-handling-mismatch` values of
   `lastRun.failureKind`, and `lastRun.fileHandling`, `lastRun.stoppedAtTerms`, and
   `lastRun.matchedRecords`, with no literal of
   their own. A served reader names a
