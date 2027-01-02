@@ -32,6 +32,7 @@ import type {
   PutSource,
 } from "@alcove/file-sync/fileSyncConnection";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { isUnnamedNetworkFolderError } from "../networkFolder";
@@ -174,8 +175,8 @@ export async function checkFiledropDirectory(
     throw markStatesItsOwnNextStep(
       new Error(
         `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)}` +
-          `${source === undefined ? "" : ` (from ${source})`}: ` +
-          `${err instanceof Error ? err.message : String(err)}. ${step}`,
+          `${errnoClause(err)}` +
+          `${source === undefined ? "" : `, from ${source}`}. ${step}`,
       ),
     );
   }

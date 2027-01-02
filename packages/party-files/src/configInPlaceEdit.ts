@@ -16,6 +16,7 @@ import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
 import type { Document, Node } from "yaml";
 
 import { writeFileInPlace } from "./fileUtils.ts";
+import { errnoClause } from "./ownPathError.ts";
 import { systemRealPath } from "./realPath.ts";
 
 // Reading a party's configuration file as a YAML document and writing it back
@@ -51,11 +52,6 @@ function configFileMessage(configPath: string, rest: string) {
   return messageWithOperatorText`config file ${operatorSuppliedText(configPath)} ${rest}`;
 }
 
-/** An errno code as a read-failure message states it: " (EACCES)", or nothing. */
-export function errnoClause(code: string | undefined): string {
-  return code === undefined ? "" : ` (${code})`;
-}
-
 /**
  * The refusal for a configuration file that cannot be read, keeping the errno
  * `code` alone since the fs message repeats the path unmarked. A
@@ -76,13 +72,12 @@ function readConfigText(configPath: string): string {
   try {
     return fs.readFileSync(configPath, "utf8");
   } catch (err: unknown) {
-    const code = (err as NodeJS.ErrnoException).code;
     const message = configFileMessage(
       configPath,
-      `could not be read${errnoClause(code)}`,
+      `could not be read${errnoClause(err)}`,
     );
     throw keepOperatorSuppliedText(
-      new ConfigReadError(message.text, code),
+      new ConfigReadError(message.text, (err as NodeJS.ErrnoException).code),
       message,
     );
   }
@@ -165,29 +160,6 @@ function linkTarget(configPath: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * What a caller that wraps its own error around a failure of
- * {@link editConfigInPlace} quotes of it, for the failures whose message the
- * path the wrapper already names would repeat: the errno code alone for a
- * read failure.
- */
-function failureText(err: unknown): string {
-  if (err instanceof ConfigReadError) return err.code ?? "read failed";
-  return err instanceof Error ? err.message : String(err);
-}
-
-/**
- * Where a wrapper reports a failure of {@link editConfigInPlace} on the file
- * at `configPath`: the path with {@link failureText} after it, or, for a
- * write failure, the path then the fault, which names the file a link names
- * as well.
- */
-export function failedAt(configPath: string, err: unknown) {
-  return err instanceof ConfigWriteError
-    ? messageWithOperatorText`${operatorSuppliedText(configPath)}: ${err.fault}`
-    : messageWithOperatorText`${operatorSuppliedText(configPath)} (${failureText(err)})`;
 }
 
 /**

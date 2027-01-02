@@ -340,7 +340,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "packages/party-files/src/configAsWritten.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",
-    interpolates: ["configFile", "errnoClause(failure.code)"],
+    interpolates: ["configFile", "errnoClause(failure)"],
     provenance:
       "`configFile` is the operator's own path, as above. `failure.code` is " +
       "the errno code of the Node filesystem error of this party's own read " +
@@ -400,15 +400,13 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     ],
     provenance:
       "the catalog's fixed sentence, over a cause link holding the caller's " +
-      "`reason`. persistFilledPayloadReceive passes failedAt's text: " +
-      "`configPath` is the operator's own path, as above, and `err` is the " +
-      "failure of this party's own read, parse, edit or atomic replace of " +
-      "that file, which failedAt states after the path: for a failed write " +
-      "the fault, which names the path and the file a link names, both " +
-      "marked as the operator's; for a failed read the errno code alone; " +
-      "otherwise the message of a Node filesystem error over the local path, " +
-      "the sensitive-parse chokepoint's account of the operator's own " +
-      "document, or one of the fixed refusals the edit raises. runProtocol " +
+      "`reason`. persistFilledPayloadReceive passes unrecordedReason's text, " +
+      "the words of the refusal of this party's own read, parse, edit or " +
+      "atomic replace of the operator's own file: for a failed write the " +
+      "fault, which names the path and the file a link names, both marked as " +
+      "the operator's; for a failed read the path and the errno code; " +
+      "otherwise the sensitive-parse chokepoint's account of the operator's " +
+      "own document, or one of the fixed refusals the edit raises. runProtocol " +
       "passes the path an online setup's operator gave (--config-file, else " +
       "the default) and fixed prose. The partner's column names are written " +
       "into the document, never into the message.",
@@ -417,17 +415,17 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "apps/cli/src/config/persist.ts",
     anchor: "persistPartnerFingerprint",
     raises: "OperatorConfigError",
-    interpolates: ["failedAt( configPath, err, )", "fingerprint"],
+    interpolates: ["fingerprint", "unrecordedAt( configPath, err, )"],
     provenance:
       "`configPath` is the operator's own path, as above. `fingerprint` is a " +
       "digest THIS party computed over the presented certificate " +
       "(computeCertificateFingerprint in resolvePartnerCertificateOrAbort), so " +
       "it is a base64url hash rather than any byte the partner authored. `err` " +
       "is the failure of this party's own read or atomic replace, and " +
-      "failedAt states it after the path: for a failed write the fault, which " +
-      "names the path and the file a link names, both marked as the " +
-      "operator's; for a failed read the errno code alone; otherwise the " +
-      "message of a Node filesystem error over that same local path.",
+      "unrecordedAt states it with the path: for a failed write or read the " +
+      "path, the file a link names, both marked as the operator's, and the " +
+      "errno code; otherwise the access-list refusal over that same local " +
+      "path.",
   },
   {
     file: "apps/cli/src/termsChange.ts",

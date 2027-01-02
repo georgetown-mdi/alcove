@@ -1380,10 +1380,9 @@ describe("connect retry and timeout", () => {
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir} (from ` +
-          "connection.inbound_path): EPERM: operation not permitted. Give " +
-          "the account running Alcove read and write access to it, then run " +
-          "again.",
+        `Cannot read or write the folder ${dir} (EPERM), from ` +
+          "connection.inbound_path. Give the account running Alcove read " +
+          "and write access to it, then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
       expect(exitCodeForError(err)).toBe(69);
@@ -1408,9 +1407,8 @@ describe("connect retry and timeout", () => {
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir} (from ` +
-          "connection.inbound_path): EROFS: read-only file system. Mount " +
-          "the folder writable (in a container, drop :ro from its mount), " +
+        `Cannot read or write the folder ${dir} (EROFS), from ` +
+          "connection.inbound_path. Mount the folder writable (in a container, drop :ro from its mount), " +
           "then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
@@ -1431,7 +1429,7 @@ describe("connect retry and timeout", () => {
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir}: EIO: i/o error. Mount the ` +
+        `Cannot read or write the folder ${dir} (EIO). Mount the ` +
           "folder so this process can reach it (in a container, mount it at " +
           "that path), then run again.",
       );
@@ -1455,8 +1453,8 @@ describe("connect retry and timeout", () => {
         "connection.path",
       ).catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        "Cannot read or write the folder //host/share/folder (from " +
-          "connection.path): UNKNOWN: unknown error, access. The account " +
+        "Cannot read or write the folder //host/share/folder (UNKNOWN), " +
+          "from connection.path. The account " +
           "running Alcove may have no sign-in to the share. Windows gave an " +
           "error that Alcove has no name for, so the cause may be something " +
           "else. That account needs its own sign-in to the share, even if " +
@@ -1479,7 +1477,7 @@ describe("connect retry and timeout", () => {
     const spy = vi.spyOn(fs, "access").mockImplementation(() => {
       calls++;
       return Promise.reject(
-        Object.assign(new Error("cannot read/write filedrop directory"), {
+        Object.assign(new Error("EACCES: permission denied"), {
           code: "EACCES",
         }),
       );
@@ -1492,7 +1490,7 @@ describe("connect retry and timeout", () => {
         connectTimeoutMs: 5_000,
       });
       const assertion = expect(p).rejects.toThrow(
-        "cannot read/write filedrop directory",
+        `Cannot read or write the folder ${dir} (EACCES)`,
       );
       // 3 total attempts (initial + 2 reconnects) with 1s delay between each.
       await vi.advanceTimersByTimeAsync(2_001);

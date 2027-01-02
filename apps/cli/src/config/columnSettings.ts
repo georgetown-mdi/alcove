@@ -8,10 +8,10 @@ import { describeConfigSchemaError } from "@alcove/party-files/configDocument";
 import {
   configFileLabel,
   configFileRefusal,
-  errnoClause,
   refuseAnchoredWrite,
   writeConfigInPlace,
 } from "@alcove/party-files/configInPlaceEdit";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -104,10 +104,9 @@ function unchangedSource(
   try {
     source = fs.readFileSync(configPath, "utf8");
   } catch (err) {
-    const { code } = err as NodeJS.ErrnoException;
     throw changedRefusal(
       configPath,
-      `could not be read${errnoClause(code)}. Make sure it is there and can ` +
+      `could not be read${errnoClause(err)}. Make sure it is there and can ` +
         "be read before the next run.",
     );
   }

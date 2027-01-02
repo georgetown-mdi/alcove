@@ -11,11 +11,8 @@ import {
 } from "@alcove/untrusted-text/describeDecodeError";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import {
-  configFileLabel,
-  configFileRefusal,
-  errnoClause,
-} from "./configInPlaceEdit.ts";
+import { configFileLabel, configFileRefusal } from "./configInPlaceEdit.ts";
+import { errnoClause } from "./ownPathError.ts";
 
 /**
  * Why {@link readConfigDocument} returned no document. A read failure keeps
@@ -98,7 +95,7 @@ function configDocumentRefusal(
       case "unreadable":
         return configFileRefusal(
           configPath,
-          `could not be read${errnoClause(failure.code)}`,
+          `could not be read${errnoClause(failure)}`,
         );
       case "unparseable":
         return failure.error;

@@ -90,7 +90,7 @@ This one-share form is not yet measured: no run has shown two volumes over one s
 
 **What a mis-owned mount looks like.** The failure names `EACCES` and the path it could not write. With no `--config-file` or `--key-file`, the key file and config default to `./.alcove.key` and `./alcove.yaml`, resolved against the container's working directory:
 
-- `alcove exchange` stops at the key-file preflight, before any key exchange, with `key file parent directory . is not writable: EACCES: permission denied, open '.alcove-write-probe-<pid>-<hex>.tmp.<pid>'. Restore write access ...`.
+- `alcove exchange` stops at the key-file preflight, before any key exchange, with `key file parent directory . is not writable (EACCES). Restore write access ...`.
 - `alcove accept` displays and confirms the terms, then fails with `EACCES: permission denied, open './alcove.yaml.tmp.<pid>'` and exit 69. The invitation is still good: fix the ownership and run `accept` again.
 - An existing `alcove.yaml` the container cannot read fails at config load: `config file ./alcove.yaml could not be read (EACCES)`. The recursive `chown` above clears it.
 

@@ -99,10 +99,7 @@ export {
   describeConfigSchemaError,
   readConfigDocument,
 } from "@alcove/party-files/configDocument";
-export {
-  ConfigWriteError,
-  errnoClause,
-} from "@alcove/party-files/configInPlaceEdit";
+export { ConfigWriteError } from "@alcove/party-files/configInPlaceEdit";
 
 export {
   CONFIG_PLACEHOLDER_PREFIX,

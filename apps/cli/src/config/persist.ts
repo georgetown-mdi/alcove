@@ -21,6 +21,7 @@ import {
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   keepOperatorSuppliedText,
+  messageOfError,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
@@ -33,7 +34,6 @@ import {
   ConfigReadError,
   ConfigWriteError,
   editConfigInPlace,
-  failedAt,
   normalizeKeyPathSpelling,
   refuseAnchoredWrite,
   requireScalarAt,
@@ -42,6 +42,7 @@ import {
   type ConfigWrite,
 } from "@alcove/party-files/configInPlaceEdit";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { isMap } from "yaml";
@@ -305,7 +306,7 @@ export function persistPartnerFingerprint(
       !(err instanceof ConfigWriteError)
     )
       throw err;
-    const message = messageWithOperatorText`${PARTNER_PIN_UNRECORDED_PREAMBLE}${failedAt(
+    const message = messageWithOperatorText`${PARTNER_PIN_UNRECORDED_PREAMBLE}${unrecordedAt(
       configPath,
       err,
     )}, so the run stops here. The partner's fingerprint is ${fingerprint}; before the next run, either ${PARTNER_FINGERPRINT_REMEDIES}.`;
@@ -316,10 +317,26 @@ export function persistPartnerFingerprint(
   }
 }
 
+/**
+ * Where the fingerprint could not be recorded and why, naming the file once:
+ * the file and the error code for a failed read or write, and otherwise the
+ * refusal's own words, which name it.
+ */
+function unrecordedAt(
+  configPath: string,
+  err: unknown,
+): MessageWithOperatorText {
+  if (err instanceof ConfigWriteError)
+    return messageWithOperatorText` in ${err.named}${errnoClause(err)}`;
+  if (err instanceof ConfigReadError || !(err instanceof Error))
+    return messageWithOperatorText` in ${operatorSuppliedText(configPath)}${errnoClause(err)}`;
+  return messageWithOperatorText`: ${messageOfError(err)}`;
+}
+
 /** What {@link persistPartnerFingerprint} states ahead of the path. */
 const PARTNER_PIN_UNRECORDED_PREAMBLE =
   "the partner's signing certificate was pinned on this first contact, but " +
-  "the fingerprint could not be recorded in ";
+  "the fingerprint could not be recorded";
 
 /** The edit {@link persistPartnerFingerprint} makes: `signing.partner_fingerprint`
  * set to `fingerprint`, behind its two refusals. */
@@ -405,10 +422,20 @@ export function persistFilledPayloadReceive(
       { writes: [field] },
     );
   } catch (err) {
-    throw payloadColumnsNotRecorded(
-      messageWithOperatorText`${failedAt(configPath, err)}`,
-    );
+    throw payloadColumnsNotRecorded(unrecordedReason(err));
   }
+}
+
+/**
+ * Why an edit of the configuration file failed, in the words of its own
+ * refusal, which names the file. A failed write leaves out its remedy, which
+ * the catalog's cause states.
+ */
+function unrecordedReason(err: unknown): MessageWithOperatorText {
+  if (err instanceof ConfigWriteError) return err.fault;
+  return err instanceof Error
+    ? messageOfError(err)
+    : messageWithOperatorText`${String(err)}`;
 }
 
 /**

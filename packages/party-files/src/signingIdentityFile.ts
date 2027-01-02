@@ -33,6 +33,7 @@ import {
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "./fileUtils.ts";
+import { errnoClause } from "./ownPathError.ts";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { wholeCommandArgument } from "./commandLine.ts";
 
@@ -91,8 +92,7 @@ export function signingIdentityRefusalReason(
     : undefined;
 }
 
-// The identity file read both loaders share, parsed only as far as JSON. A read
-// failure holds only a path and errno (no file content), safe to show. The
+// The identity file read both loaders share, parsed only as far as JSON. The
 // JSON parse can echo a span of the source, and this file holds the P-256
 // private key, so it routes through parseSensitiveJson, which reports path-only
 // (see sensitiveFile.ts). The wrapper distinguishes an absent file from one
@@ -111,7 +111,7 @@ function readIdentityDocument(
       asWritten,
     )}signing key file at ${operatorSuppliedText(
       identityPath,
-    )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
+    )} could not be read${errnoClause(err)}`;
     throw refusedFor(operatorUsageError(message), "unreadable");
   }
   // Warned about on the read rather than on a successful parse: a file whose

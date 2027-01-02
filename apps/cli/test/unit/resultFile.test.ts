@@ -143,7 +143,9 @@ describe("preflightOutputFolder", () => {
 
   test("a probe that cannot be removed is refused with exit 64 naming the leftover file", () => {
     const spy = vi.spyOn(fs, "rmSync").mockImplementation(() => {
-      throw new Error("EBUSY: resource busy");
+      throw Object.assign(new Error("EBUSY: resource busy"), {
+        code: "EBUSY",
+      });
     });
     let thrown: unknown;
     try {
@@ -159,7 +161,7 @@ describe("preflightOutputFolder", () => {
     const message = (thrown as Error).message;
     expect(message).not.toContain("is not writable");
     expect(message).toContain(
-      `could not remove its probe file ${path.join(dir, leftover)}: EBUSY: resource busy`,
+      `could not remove its probe file ${leftover} (EBUSY)`,
     );
     expect(message).toContain("left behind and can be deleted");
   });
@@ -169,7 +171,9 @@ describe("preflightOutputFolder", () => {
       throw new Error("close failed");
     });
     const rmSpy = vi.spyOn(fs, "rmSync").mockImplementation(() => {
-      throw new Error("EBUSY: resource busy");
+      throw Object.assign(new Error("EBUSY: resource busy"), {
+        code: "EBUSY",
+      });
     });
     let thrown: unknown;
     try {
@@ -184,9 +188,9 @@ describe("preflightOutputFolder", () => {
     expect(leftover).toMatch(/^\.alcove-write-probe-/);
     expect(exitCodeForError(thrown)).toBe(64);
     const message = (thrown as Error).message;
-    expect(message).toContain("is not writable: close failed");
+    expect(message).toContain("is not writable, and the check");
     expect(message).toContain(
-      `could not remove its probe file ${path.join(dir, leftover)}: EBUSY: resource busy`,
+      `could not remove its probe file ${leftover} (EBUSY)`,
     );
     expect(message).toContain("left behind and can be deleted");
   });

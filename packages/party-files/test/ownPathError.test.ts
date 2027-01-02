@@ -5,7 +5,11 @@ import path from "node:path";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { withOwnPathMarked } from "../src/ownPathError.ts";
+import {
+  errnoClause,
+  isFileSystemError,
+  withOwnPathMarked,
+} from "../src/ownPathError.ts";
 
 let dir: string;
 
@@ -66,5 +70,45 @@ describe("withOwnPathMarked", () => {
 
   test("returns a value that is no error as it stands", () => {
     expect(withOwnPathMarked("C:\\a")).toBe("C:\\a");
+  });
+});
+
+describe("errnoClause", () => {
+  test.each(["EACCES", "EROFS", "ENOSPC"])("states %s alone", (code) => {
+    const error = Object.assign(new Error(`${code}: in words, open 'a\\b'`), {
+      code,
+    });
+    expect(errnoClause(error)).toBe(` (${code})`);
+  });
+
+  test.each([
+    ["an error with no code", new Error("failed on a\\b")],
+    ["a code that is no string", { code: 5 }],
+    ["nothing", undefined],
+    ["null", null],
+  ])("states nothing for %s", (_label, failure) => {
+    expect(errnoClause(failure)).toBe("");
+  });
+});
+
+describe("isFileSystemError", () => {
+  test("is true of a failed file system call", () => {
+    expect(
+      isFileSystemError(raised(() => fs.readFileSync(path.join(dir, "no")))),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["an error with no code", new Error("x")],
+    [
+      "a program that did not start",
+      Object.assign(new Error("spawnSync whoami ENOENT"), {
+        code: "ENOENT",
+        syscall: "spawnSync whoami",
+      }),
+    ],
+    ["a value that is no error", { code: "EACCES", syscall: "open" }],
+  ])("is false of %s", (_label, failure) => {
+    expect(isFileSystemError(failure)).toBe(false);
   });
 });

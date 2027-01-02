@@ -1449,7 +1449,7 @@ describe("persistFilledPayloadReceive", () => {
     expect(failureCauseOf(thrown)).toEqual(cause);
     expect(renderFailureForOperator(thrown)).toBe(
       `${failureCauseSentence(cause)}\n` +
-        `caused by: ${configPath} (ENOENT)\n` +
+        `caused by: config file ${configPath} could not be read (ENOENT)\n` +
         `${remedyForCause(cause)}`,
     );
   });

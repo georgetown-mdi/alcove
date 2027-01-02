@@ -116,7 +116,11 @@ import {
   removeOpenTempFiles,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
-import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
+import {
+  errnoClause,
+  isFileSystemError,
+  withOwnPathMarked,
+} from "@alcove/party-files/ownPathError";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -1252,6 +1256,17 @@ async function openRunTransport(params: {
 }
 
 /**
+ * Why a write to the key store failed, as a log line states it after the
+ * store's location: the system's error code for a key file, and any other
+ * failure in its own words.
+ */
+function keyStoreFailureClause(err: unknown): string {
+  return isFileSystemError(err)
+    ? errnoClause(err)
+    : `: ${sanitizeErrorForDisplay(err)}`;
+}
+
+/**
  * Remove the rotation-in-flight marker after a run whose recorded outcome
  * leaves nothing for the next run to report: a key exchange that failed
  * closed, whose failure is what the operator reads, or a responder's run that
@@ -1272,7 +1287,7 @@ async function clearRotationInFlightMarker(
     log.info(
       `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
         "key exchange as in flight, because removing " +
-        `that record failed: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
+        `that record failed${keyStoreFailureClause(err)}`,
     );
   }
 }
@@ -1671,8 +1686,8 @@ async function authenticateRun(params: {
           const location = shownPath(keyStore.location);
           log.warn(
             "could not remove the previous shared secret from " +
-              `${keyStoreWords(keyStore.kind).lead}${location}: ` +
-              sanitizeErrorForDisplay(withOwnPathMarked(failure)),
+              `${keyStoreWords(keyStore.kind).lead}${location}` +
+              keyStoreFailureClause(failure),
           );
         }
       },

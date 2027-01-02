@@ -6,6 +6,33 @@ import {
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 /**
+ * The system's error code as a message states it after the path it names:
+ * " (EACCES)", or nothing where `failure` has no code. In place of the
+ * system's own message, which repeats the path.
+ */
+export function errnoClause(failure: unknown): string {
+  const code = (failure as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" ? ` (${code})` : "";
+}
+
+/**
+ * Whether `err` is a file system call's own failure, whose message holds only
+ * its code, that code in words, the call and the path. A child process that
+ * did not start (`spawnSync whoami`) has a code of its own and is none.
+ */
+export function isFileSystemError(
+  err: unknown,
+): err is NodeJS.ErrnoException & { code: string } {
+  if (!(err instanceof Error)) return false;
+  const { code, syscall } = err as NodeJS.ErrnoException;
+  return (
+    typeof code === "string" &&
+    typeof syscall === "string" &&
+    !syscall.startsWith("spawn")
+  );
+}
+
+/**
  * `err`, with each path a file system call failed on marked as the operator's
  * where its message names one, so the message shows it as typed. Only for a
  * failure on a path this party chose, or on a file Alcove names beside one.

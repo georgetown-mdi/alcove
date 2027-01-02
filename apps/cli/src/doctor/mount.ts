@@ -6,6 +6,7 @@ import {
   SHARE_SIGN_IN_POSSIBLE_CAUSE,
   SHARE_SIGN_IN_STEP,
 } from "@alcove/failure-causes/checkProblem";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 
 import {
   NATIVE_SHARE_CHECK_DOC_URL,
@@ -95,10 +96,6 @@ export const nodeMountFs: MountFs = {
   rename: (from, to) => fs.renameSync(from, to),
   remove: (file) => fs.rmSync(file, { force: true }),
 };
-
-function errorCode(err: unknown): string {
-  return (err as NodeJS.ErrnoException).code ?? "unknown error";
-}
 
 /**
  * The words that differ between the container image, where the folder is a
@@ -197,7 +194,9 @@ function unreadableWording(
   wording: ReturnType<typeof wordingFor>,
 ): { meaning: string; action: string } {
   const drive =
-    errorCode(err) === "ENOENT" ? missingDrive(directory) : undefined;
+    (err as NodeJS.ErrnoException).code === "ENOENT"
+      ? missingDrive(directory)
+      : undefined;
   if (drive !== undefined)
     return { meaning: noDriveFact(drive), action: noDriveStep("folder") };
   if (!isUnnamedNetworkFolderError(directory, err))
@@ -321,7 +320,7 @@ export function runMountChecks(
     checks.push(
       fail(
         "mount_readable",
-        `${directory} could not be read (${errorCode(err)}).`,
+        `${directory} could not be read${errnoClause(err)}.`,
         meaning,
         action,
         { blocksRun: true },
@@ -354,7 +353,7 @@ export function runMountChecks(
     checks.push(
       fail(
         "write_rename",
-        `could not write and rename in this folder (${errorCode(err)}).`,
+        `could not write and rename in this folder${errnoClause(err)}.`,
         wording.writeRefusedMeaning,
         wording.writeRefusedAction,
       ),
@@ -408,7 +407,8 @@ export function runMountChecks(
       try {
         mountFs.createExclusive(at(EXCLUSIVE_NAME));
       } catch (err) {
-        secondCreateError = errorCode(err);
+        secondCreateError =
+          (err as NodeJS.ErrnoException).code ?? "unknown error";
       }
       checks.push(
         secondCreateError === "EEXIST"
@@ -456,7 +456,7 @@ export function runMountChecks(
       checks.push(
         skipped(
           "rename_onto_existing",
-          `could not stage the rename test (${errorCode(err)}).`,
+          `could not stage the rename test${errnoClause(err)}.`,
           {
             meaning:
               "the files this check renames could not be created, so renaming " +

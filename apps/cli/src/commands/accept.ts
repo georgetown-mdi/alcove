@@ -75,6 +75,7 @@ import {
   assertPathsSavable,
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { ownSetting, ownSettingEdit } from "@alcove/party-files/ownSettings";
 import {
   persistOwnSettings,
@@ -94,7 +95,6 @@ import {
   assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
   describeConfigSchemaError,
-  errnoClause,
   exchangeRunConfigWrites,
   invitationRelayWrites,
   partnerPinReplacement,
@@ -3020,7 +3020,7 @@ export function readExistingAcceptConfig(
         failure.reason === "unparseable"
           ? "is not valid YAML"
           : `could not be read${errnoClause(
-              failure.reason === "missing" ? "ENOENT" : failure.code,
+              failure.reason === "missing" ? { code: "ENOENT" } : failure,
             )}`;
       const message = messageWithOperatorText`${EXISTING_CONFIG_PREAMBLE}${operatorSuppliedText(
         configPath,

@@ -17,6 +17,7 @@ import { shownPath } from "@alcove/party-files/commandLine";
 import { readConfigDocument } from "@alcove/party-files/configDocument";
 import { configFileRefusal } from "@alcove/party-files/configInPlaceEdit";
 import { warnIfHardLinked } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
@@ -132,12 +133,9 @@ function attemptOnKeyFile<T>(path: string, location: string, step: () => T): T {
   try {
     return step();
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
     const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
       location,
-    )}, but the key file at ${operatorSuppliedText(path)} could not be removed${
-      code === undefined ? "" : ` (${code})`
-    }. Remove the key file yourself.`;
+    )}, but the key file at ${operatorSuppliedText(path)} could not be removed${errnoClause(err)}. Remove the key file yourself.`;
     throw keepOperatorSuppliedText(new Error(message.text), message);
   }
 }

@@ -89,6 +89,7 @@ import {
 import { shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 import {
   anchoringWithLine,
@@ -211,7 +212,7 @@ function readTextFile(pathValue: string, kind: string): string {
   } catch (err: unknown) {
     const message = messageWithOperatorText`${kind} file ${operatorSuppliedText(
       pathValue,
-    )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
+    )} could not be read${errnoClause(err)}`;
     throw operatorUsageError(message);
   }
 }

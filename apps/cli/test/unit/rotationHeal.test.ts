@@ -32,7 +32,11 @@ vi.mock("../../src/keyFile", async (importActual) => {
     dropPreviousSecret: (
       ...args: Parameters<typeof actual.dropPreviousSecret>
     ) => {
-      if (mockState.dropFails) throw new Error("EACCES: permission denied");
+      if (mockState.dropFails)
+        throw Object.assign(new Error("EACCES: permission denied, open"), {
+          code: "EACCES",
+          syscall: "open",
+        });
       actual.dropPreviousSecret(...args);
     },
   };
@@ -430,7 +434,7 @@ describe("a previous secret that could not be removed", () => {
     expect(mockState.warnings.filter((w) => w === NOTICE)).toHaveLength(1);
     expect(mockState.warnings).toContain(
       `could not remove the previous shared secret from the key file at ` +
-        `${keyFileA}: EACCES: permission denied`,
+        `${keyFileA} (EACCES)`,
     );
     expectAheadOf(loadKeyFile(keyFileA), SECRET_X);
     const partner = loadKeyFile(keyFileB);

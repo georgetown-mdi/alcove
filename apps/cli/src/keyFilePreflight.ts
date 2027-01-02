@@ -20,6 +20,7 @@ import {
   warnIfHardLinked,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { classifyKeyPath } from "./keyPathClassification";
@@ -57,7 +58,7 @@ function keyPathUncheckableError(
 ): UsageError {
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`;
+  )} cannot be checked${errnoClause(err)}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`;
   return operatorUsageError(message);
 }
 
@@ -162,11 +163,11 @@ function probeFailureError(
   );
   if (syscall === "open" && failedPath === path.dirname(probePath))
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not readable: ${errorText}. Restore read permission on the directory before running the exchange; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not readable${errnoClause(err)}. Restore read permission on the directory before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   if (syscall !== undefined && FOLDER_WRITE_CALLS.has(syscall))
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} is not writable: ${errorText}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} is not writable${errnoClause(err)}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
     );
   const command =
     err instanceof Error ? accessListCommandFailure(err) : undefined;
@@ -346,7 +347,7 @@ export function preflightKeyFilePath(
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
       throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} is not accessible${errnoClause(err)}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AT_SAVE}.`,
       );
     const drive = missingDrive(parent);
     if (drive !== undefined)
@@ -368,12 +369,12 @@ export function preflightKeyFilePath(
       let hint = "";
       try {
         if (fs.lstatSync(parent).isSymbolicLink())
-          hint = " (path is a symbolic link, possibly dangling)";
+          hint = ": it is a symbolic link, possibly dangling";
       } catch {
         /* lstat failure: parent truly absent; default message applies. */
       }
       throw operatorUsageError(
-        messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AT_SAVE}.`,
+        messageWithOperatorText`key file parent directory ${parentText} cannot be created${errnoClause(createErr)}${hint}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AT_SAVE}.`,
       );
     }
     if (!afterCreatingParent)

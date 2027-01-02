@@ -568,6 +568,37 @@ describe("a note an earlier version left", () => {
   );
 
   test(
+    "that cannot be removed is named once, with the system's code",
+    async () => {
+      fs.writeFileSync(quickNoteA, earlierNote());
+      const rmSync = fs.rmSync.bind(fs);
+      const removal = vi.spyOn(fs, "rmSync").mockImplementation((at, how) => {
+        if (at !== quickNoteA) return rmSync(at, how);
+        throw Object.assign(
+          new Error(`EACCES, Permission denied: '${quickNoteA}'`),
+          { code: "EACCES", syscall: "rm", path: quickNoteA },
+        );
+      });
+      try {
+        expect((await runA({ logLevel: logLibrary.levels.WARN })).status).toBe(
+          "fulfilled",
+        );
+      } finally {
+        removal.mockRestore();
+      }
+      const line = logged()
+        .split("\n")
+        .filter((l) => l.includes("the note an earlier version"));
+      expect(line).toHaveLength(1);
+      expect(line[0]).toContain(
+        `left at ${quickNoteA} could not be removed (EACCES). Delete it, or`,
+      );
+      expect(line[0].split(quickNoteA)).toHaveLength(2);
+    },
+    TEST_MS,
+  );
+
+  test(
     "by another exchange in the same folder, or found by a run that writes no record, stays",
     async () => {
       const other = quickNotePath(path.join(tmpDir, "other-drop"), "A", outA);

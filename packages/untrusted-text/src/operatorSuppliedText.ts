@@ -265,6 +265,17 @@ export function keepOperatorSuppliedText<E extends Error>(
   return error;
 }
 
+/**
+ * The message of `error` with the spans {@link keepOperatorSuppliedText} left
+ * on it, for a second error that quotes it.
+ */
+export function messageOfError(error: Error): MessageWithOperatorText {
+  const spans = operatorSuppliedSpans(error, error.message);
+  return spans === undefined
+    ? messageWithOperatorText`${error.message}`
+    : markedMessage(spans);
+}
+
 /** The usage error `message` states, keeping the spans the operator supplied. */
 export function operatorUsageError(
   message: MessageWithOperatorText,

@@ -356,7 +356,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-  "renders a non-ASCII parent folder's name as typed in the system's error text too",
+  "names a parent folder with a non-ASCII name once, as typed, with the error code",
   () => {
     const { log } = makeLogger();
     const lockedDir = path.join(dir, "dossier-\u00e9");
@@ -375,9 +375,9 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     expect(error.message).toContain("EACCES");
     const rendered = sanitizeErrorForDisplay(error);
     expect(rendered).toContain(
-      `key file parent directory ${lockedDir} is not writable: EACCES`,
+      `key file parent directory ${lockedDir} is not writable (EACCES)`,
     );
-    expect(rendered.split(lockedDir).length - 1).toBeGreaterThanOrEqual(2);
+    expect(rendered.split(lockedDir)).toHaveLength(2);
     expect(rendered).not.toContain("<c3>");
   },
 );
@@ -923,7 +923,7 @@ test("a refused rename is reported as a folder that is not writable", () => {
     throw systemError("EACCES", "rename");
   });
   expect(() => preflightKeyFilePath(path.join(dir, "key.json"), log)).toThrow(
-    `key file parent directory ${dir} is not writable: EACCES: refused, rename`,
+    `key file parent directory ${dir} is not writable (EACCES). Restore write access`,
   );
   expect(fs.readdirSync(dir)).toEqual([]);
 });
