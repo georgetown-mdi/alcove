@@ -17,7 +17,7 @@ import {
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // How a word list's columns grow as its parts arrive
-// (docs/spec/LINKAGE_MESSAGES.md, "What a received word list holds").
+// (docs/spec/LINKAGE_MESSAGES.md, "How a word list's columns grow").
 
 /** The runner's collector, exposed by `--expose-gc` (`execArgv` in this
  * package's vitest config). */

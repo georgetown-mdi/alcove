@@ -172,7 +172,8 @@ The bounds that hold over partner content across the whole list:
   A part of any of these lists but the payload is refused, before its body is read, past the bytes the entries it can still hold take at their longest, a bound LINKAGE_MESSAGES.md derives from the agreed terms, the record counts and the round's own sets ([The bytes a receiver admits](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
   The transport has read the part whole by then, so this bounds what is made from the part, not what the transport reads; a payload part has no such bound.
 - **A word-list body is checked against its own length first.**
-  Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so the room made for a list follows the words its parts have held, at most twice as many, and never a count they state ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
+  Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so the room made for a list while its parts are read follows the words they have held, at most twice as many, and never a count they state ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
+  Copying the read list into arrays of its own length then takes at most one more copy of its longest column.
 - **A payload body is checked against its own length first.**
   Its row and column counts and every byte length are checked against the bytes the body holds, and every name and value checked as UTF-8, before any array or string is made from it; the values are then kept as one copy of their bytes ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **The receiver holds one unread part at a time.**

@@ -19,7 +19,6 @@ import {
 import { utf8Length } from "../src/internal/utf8Length.ts";
 import {
   INDEX_LIST_LAYOUT,
-  joinWordListParts,
   readWordListBody,
   wordListEntryBytes,
   wordListSource,
@@ -346,20 +345,16 @@ describe("a part's byte bound", () => {
   async function receivedUnder(frames: Array<unknown>) {
     let parsed = 0;
     const conn = await deliver(frames);
-    const outcome = await receiveListParts(
+    const outcome = await receiveMatchedArray(
       conn,
       "client",
       "list",
       bound,
       (body, part) => {
         parsed++;
-        const list = readWordListBody(body, [INDEX_LIST_LAYOUT], part);
-        return { part: list, entries: list.entries };
+        return readIndexPart(body, part);
       },
-    ).then(
-      (parts) => Array.from(joinWordListParts(parts).columns[0]),
-      (error: unknown) => error,
-    );
+    ).catch((error: unknown) => error);
     return { outcome, parsed };
   }
 

@@ -343,38 +343,6 @@ export function readWordListBody(
   return list.finish();
 }
 
-function joinWords(arrays: ReadonlyArray<Uint32Array>): Uint32Array {
-  let length = 0;
-  for (const array of arrays) length += array.length;
-  const joined = new Uint32Array(length);
-  let at = 0;
-  for (const array of arrays) {
-    joined.set(array, at);
-    at += array.length;
-  }
-  return joined;
-}
-
-/**
- * Joins the parts of one word list, read in order and of one layout.
- *
- * @internal exported for the part tests.
- */
-export function joinWordListParts(parts: ReadonlyArray<WordList>): WordList {
-  if (parts.length === 1) return parts[0];
-  const { layout } = parts[0];
-  const columns: Array<Uint32Array> = [];
-  for (let column = 0; column < layout.columns; column++)
-    columns.push(joinWords(parts.map((part) => part.columns[column])));
-  return {
-    layout,
-    entries: parts.reduce((sum, part) => sum + part.entries, 0),
-    columns,
-    counts: joinWords(parts.map((part) => part.counts)),
-    values: joinWords(parts.map((part) => part.values)),
-  };
-}
-
 /**
  * Receives a word list sent by `sendMatchedList` over
  * {@link wordListSource}: {@link readListParts}, each part's body checked as
