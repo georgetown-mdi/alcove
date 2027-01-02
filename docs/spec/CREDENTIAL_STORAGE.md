@@ -190,6 +190,10 @@ temp file beside the destination on every platform. On Linux every temp file is
 created beside its destination and no folder is made: the mode a file is created
 with is its whole access there.
 
+The check of a run's output folder, made before the partner is contacted, writes
+its probe file this way on macOS and Windows and then removes it, so a folder that
+allows a new file and refuses a new folder is refused there.
+
 **A failure or an ended run.** A failure at any step removes the temp file and
 the folder before it is raised. A run that ends between two steps leaves the
 folder, empty or with the temp file in it, under the name a temp file has on

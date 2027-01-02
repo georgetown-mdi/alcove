@@ -2,7 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
@@ -90,6 +98,7 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 import { answeringTtyStream, withStdin } from "../../stdinStream";
+import { setPlatform } from "../../stubPlatform";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 
 // Every message these command modules compose about the OPERATOR's own path --
@@ -1582,6 +1591,8 @@ const PATH_ONCE: readonly PathOnceCase[] = [
     says: "the output folder PATH is not writable (no space left on device, ENOSPC), and the check could not remove its probe file .alcove-write-probe-",
     drive: (target) => {
       fs.mkdirSync(target);
+      // Only the Linux check reports a probe it cannot close.
+      onTestFinished(setPlatform("linux"));
       failNext("closeSync", "ENOSPC", "close");
       failNext("rmSync", "EBUSY", "rm");
       preflightOutputFolder(target, quietLog());

@@ -642,6 +642,12 @@ function createsTempFolder(access: TempFileAccess): boolean {
   return process.platform === "darwin" && access.keepOwner !== undefined;
 }
 
+/** Whether {@link writeFileOwnerOnly} first creates a folder beside its
+ * destination ({@link createsTempFolder}). */
+export function ownerOnlyWriteCreatesFolder(): boolean {
+  return createsTempFolder("owner-only");
+}
+
 // Concatenated: path.join would resolve a `..` in the destination's path.
 function pathInTempFolder(folder: string): string {
   return `${folder}${path.sep}${TEMP_NAME_IN_FOLDER}`;

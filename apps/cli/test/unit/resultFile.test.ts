@@ -8,7 +8,15 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 
 import { recordFilePathIn } from "../../src/recordFile";
 import {
@@ -20,6 +28,42 @@ import {
 } from "../../src/resultFile";
 import { exitCodeForError } from "../../src/util/exit";
 import { sharedFolderAsOpened } from "../platformPaths";
+import { setPlatform } from "../stubPlatform";
+
+const HOST = vi.hoisted(() => process.platform);
+
+// Answers `chmod`, `whoami` and `icacls` where a test stubs the platform.
+const system = vi.hoisted(() => ({
+  stubbed: false,
+  commands: [] as string[][],
+}));
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    execFileSync: (
+      file: string,
+      args: readonly string[],
+      options?: Parameters<typeof actual.execFileSync>[2],
+    ) => {
+      if (!system.stubbed) return actual.execFileSync(file, args, options);
+      system.commands.push([file, ...args]);
+      return "owner";
+    },
+  };
+});
+
+vi.mock("@alcove/cli-contract/config-paths", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@alcove/cli-contract/config-paths")>();
+  return {
+    ...actual,
+    // A stubbed win32 would join with backslashes, which this host does not read.
+    pathInFolder: (folder: string, name: string) =>
+      actual.pathInFolder(folder, name, HOST),
+  };
+});
 
 const CREATED_AT = "2026-10-03T02:00:01.234Z";
 const STAMPED_NAME = `${DEFAULT_RESULT_BASENAME}-2026-10-03T02-00-01-234Z.csv`;
@@ -125,6 +169,7 @@ describe("preflightOutputFolder", () => {
   );
 
   test("a probe that cannot be closed is refused with exit 64 and removed", () => {
+    onTestFinished(setPlatform("linux"));
     const spy = vi.spyOn(fs, "closeSync").mockImplementation(() => {
       throw new Error("close failed");
     });
@@ -167,6 +212,7 @@ describe("preflightOutputFolder", () => {
   });
 
   test("a probe that can be neither closed nor removed is refused with exit 64 naming both failures and the leftover file", () => {
+    onTestFinished(setPlatform("linux"));
     const closeSpy = vi.spyOn(fs, "closeSync").mockImplementation(() => {
       throw new Error("close failed");
     });
@@ -223,6 +269,119 @@ describe("preflightOutputFolder", () => {
       );
     },
   );
+});
+
+describe.each(["darwin", "win32"] as const)(
+  "preflightOutputFolder on %s",
+  (platform) => {
+    // A directory cannot be flushed on a Windows host, as macOS flushes one.
+    const cannotRun = platform === "darwin" && HOST === "win32";
+    let restorePlatform: () => void;
+
+    beforeEach(() => {
+      restorePlatform = setPlatform(platform);
+      system.stubbed = true;
+    });
+
+    afterEach(() => {
+      restorePlatform();
+      system.stubbed = false;
+      system.commands.length = 0;
+      vi.restoreAllMocks();
+    });
+
+    test.skipIf(cannotRun)(
+      "the check creates a folder, narrows it, makes a file in it, and leaves nothing",
+      () => {
+        const mkdir = vi.spyOn(fs, "mkdirSync");
+        const open = vi.spyOn(fs, "openSync");
+
+        preflightOutputFolder(dir, quietLog);
+
+        const folder = mkdir.mock.calls
+          .map(([made]) => String(made))
+          .find((made) => made.includes(".alcove-write-probe-"));
+        expect(folder).toMatch(/\.alcove-write-probe-[^/\\]+\.tmp\.\d+$/);
+        expect(system.commands.some((run) => run.includes(folder!))).toBe(true);
+        expect(open.mock.calls.map(([file]) => String(file))).toContain(
+          `${folder}${path.sep}alcove.tmp`,
+        );
+        expect(fs.readdirSync(dir)).toEqual([]);
+      },
+    );
+
+    test("a folder that refuses a new folder is refused with exit 64, and nothing is left", () => {
+      vi.spyOn(fs, "mkdirSync").mockImplementation((made) => {
+        if (String(made).includes(".alcove-write-probe-"))
+          throw Object.assign(new Error(`EACCES: mkdir '${String(made)}'`), {
+            code: "EACCES",
+          });
+        return undefined;
+      });
+      let thrown: unknown;
+      try {
+        preflightOutputFolder(dir, quietLog);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(exitCodeForError(thrown)).toBe(64);
+      const message = (thrown as Error).message;
+      expect(message).toContain("is not writable (permission denied, EACCES)");
+      expect(message.split(dir)).toHaveLength(2);
+      expect(message).not.toContain(".alcove-write-probe-");
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+  },
+);
+
+// A directory cannot be flushed on a Windows host.
+test.skipIf(process.platform === "win32")(
+  "on macOS a probe already in place when the write fails is removed",
+  () => {
+    onTestFinished(setPlatform("darwin"));
+    system.stubbed = true;
+    const realFsync = fs.fsyncSync;
+    let flushes = 0;
+    vi.spyOn(fs, "fsyncSync").mockImplementation((fd) => {
+      // The second flush is the folder's, after the rename.
+      if (++flushes === 2)
+        throw Object.assign(new Error("EIO"), { code: "EIO" });
+      realFsync(fd);
+    });
+    try {
+      expect(() => preflightOutputFolder(dir, quietLog)).toThrow(
+        "is not writable (i/o error, EIO)",
+      );
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      system.stubbed = false;
+      system.commands.length = 0;
+      vi.restoreAllMocks();
+    }
+  },
+);
+
+test("the output folder check on Linux creates one file and no folder", () => {
+  onTestFinished(setPlatform("linux"));
+  const mkdir = vi.spyOn(fs, "mkdirSync");
+  const open = vi.spyOn(fs, "openSync");
+  const remove = vi.spyOn(fs, "rmSync");
+  try {
+    preflightOutputFolder(dir, quietLog);
+
+    expect(mkdir).not.toHaveBeenCalled();
+    expect(open.mock.calls).toEqual([
+      [
+        expect.stringContaining(".alcove-write-probe-"),
+        fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
+      ],
+    ]);
+    expect(remove.mock.calls).toEqual([
+      [open.mock.calls[0][0], { force: true }],
+    ]);
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
 
 describe("runFilesInSharedFolderWarnings", () => {

@@ -26,6 +26,10 @@ import type {
   OperatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { shownPath } from "@alcove/party-files/commandLine";
+import {
+  ownerOnlyWriteCreatesFolder,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 import { errnoClause } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
@@ -254,9 +258,10 @@ function outputFolderError(
  * Make sure the run can write its files in `output` before the partner is
  * contacted: a missing folder is created (recursively, and left in place if
  * the run fails afterwards), and the folder is then shown writable by creating
- * and removing a probe file in it. Throws a {@link UsageError} (exit 64) when
- * `output` names something other than a folder, or the folder cannot be
- * checked, created or written.
+ * and removing a probe file in it, through a folder of its own where an
+ * owner-only write makes one ({@link ownerOnlyWriteCreatesFolder}). Throws a
+ * {@link UsageError} (exit 64) when `output` names something other than a
+ * folder, or the folder cannot be checked, created or written.
  */
 export function preflightOutputFolder(
   output: string,
@@ -295,20 +300,31 @@ export function preflightOutputFolder(
     );
   const probeName = `.alcove-write-probe-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
   const probe = pathInFolder(output, probeName);
-  let fd: number;
-  try {
-    fd = fs.openSync(
-      probe,
-      fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
-    );
-  } catch (err) {
-    throw notWritable(output, err);
-  }
   let writeError: unknown;
-  try {
-    fs.closeSync(fd);
-  } catch (err) {
-    writeError = err;
+  if (ownerOnlyWriteCreatesFolder()) {
+    // A folder can allow a new file and refuse a new folder, so the probe is
+    // written as the run writes its files.
+    try {
+      writeFileOwnerOnly(probe, "");
+    } catch (err) {
+      if (!fs.existsSync(probe)) throw notWritable(output, err);
+      writeError = err;
+    }
+  } else {
+    let fd: number;
+    try {
+      fd = fs.openSync(
+        probe,
+        fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
+      );
+    } catch (err) {
+      throw notWritable(output, err);
+    }
+    try {
+      fs.closeSync(fd);
+    } catch (err) {
+      writeError = err;
+    }
   }
   try {
     fs.rmSync(probe, { force: true });
