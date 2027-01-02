@@ -27,7 +27,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
-  keepFirstPartyLineBreaks,
+  MAX_ERROR_CAUSE_DEPTH,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -223,13 +223,34 @@ const unfinishedHelloRefusal = (
 const sharedFolderDetails = (
   inboundPath: string,
   outboundPath: string | undefined,
-): string[] =>
+): [string, ...string[]] =>
   outboundPath === undefined
     ? [`shared folder: ${redactPrivateKeyMaterial(inboundPath)}`]
     : [
         `shared folder (inbound): ${redactPrivateKeyMaterial(inboundPath)}`,
         `shared folder (outbound): ${redactPrivateKeyMaterial(outboundPath)}`,
       ];
+
+// The control file a hello read refused, by its name and its folder; an SFTP
+// login directory has no path to name.
+const controlFileDetails = (filePath: string): [string, ...string[]] => {
+  const slash = filePath.lastIndexOf("/");
+  return [
+    `control file: ${redactPrivateKeyMaterial(filePath.slice(slash + 1))}`,
+    ...(slash === -1
+      ? []
+      : sharedFolderDetails(filePath.slice(0, Math.max(slash, 1)), undefined)),
+  ];
+};
+
+// The refusal of a folder that several sessions may be using.
+const otherSessionsRefusal = (
+  message: string,
+  inboundPath: string,
+): UsageError =>
+  new UsageError(message, {
+    cause: chainDetailCauses(sharedFolderDetails(inboundPath, undefined)),
+  });
 
 // The lock path's joining sentinel, met only where both parties use one folder.
 const joiningSentinelDetails = (
@@ -275,27 +296,27 @@ export async function readControlFileWithGate(
   const declaredSize = parseSizedControlName(
     filePath.slice(filePath.lastIndexOf("/") + 1),
   )?.byteCount;
+  const malformedHello = (message: string): MalformedHelloError =>
+    new MalformedHelloError(message, {
+      cause: chainDetailCauses(controlFileDetails(filePath)),
+    });
   if (declaredSize === undefined)
-    throw new MalformedHelloError(
-      `control file at ${redactPrivateKeyMaterial(filePath)} has no byte ` +
-        "count in its name",
-    );
+    throw malformedHello("a control file has no byte count in its name");
   if (declaredSize === 0)
-    throw new MalformedHelloError(
-      `control file at ${redactPrivateKeyMaterial(filePath)} states 0 bytes ` +
-        "in its name, and a hello is never empty",
+    throw malformedHello(
+      "a control file states 0 bytes in its name, and a hello is never empty",
     );
   if (listedSize > HELLO_MAX_BYTES || declaredSize > HELLO_MAX_BYTES)
     throw new FrameSizeExceededError(
       `a peer hello is listed at ${listedSize} byte(s) and its name states ` +
         `${declaredSize}, exceeding the maximum control file size of ` +
         `${HELLO_MAX_BYTES} bytes; refusing to read it`,
-      { details: [`control file: ${redactPrivateKeyMaterial(filePath)}`] },
+      { details: controlFileDetails(filePath) },
     );
   const sizeMismatch = (actual: number) =>
-    new MalformedHelloError(
-      `control file at ${redactPrivateKeyMaterial(filePath)} is ${actual} ` +
-        `byte(s), more than the ${declaredSize} its name states`,
+    malformedHello(
+      `a control file is ${actual} byte(s), more than the ${declaredSize} ` +
+        "its name states",
     );
   if (listedSize > declaredSize) throw sizeMismatch(listedSize);
   // do-while guarantees at least one read attempt even when timeToLive has
@@ -316,11 +337,8 @@ export async function readControlFileWithGate(
         declaredSize,
         "utf-8",
         () =>
-          new MalformedHelloError(
-            largerThanNamedCountMessage(
-              `control file at ${redactPrivateKeyMaterial(filePath)}`,
-              declaredSize,
-            ),
+          malformedHello(
+            largerThanNamedCountMessage("a control file", declaredSize),
           ),
       );
     } catch (err) {
@@ -349,9 +367,8 @@ export async function readControlFileWithGate(
       // Every declared byte has arrived, so the body is fully formed and
       // retrying cannot make it valid: refused like a message body that fails
       // to parse after its size gate.
-      throw new MalformedHelloError(
-        `control file at ${redactPrivateKeyMaterial(filePath)} has a ` +
-          "malformed payload: " +
+      throw malformedHello(
+        "a control file has a malformed payload: " +
           (err instanceof JsonStructureBoundError
             ? "structure exceeds the permitted bound"
             : "it is not valid JSON"),
@@ -359,9 +376,8 @@ export async function readControlFileWithGate(
     }
     const result = schema.safeParse(parsed);
     if (!result.success) {
-      throw new MalformedHelloError(
-        `control file at ${redactPrivateKeyMaterial(filePath)} has a ` +
-          `malformed payload: ${result.error.message}`,
+      throw malformedHello(
+        `a control file has a malformed payload: ${result.error.message}`,
       );
     }
     return result.data;
@@ -582,11 +598,16 @@ export function peerIdPrefixRefusal(
   if (!peerId.startsWith(selfId + "-") && !selfId.startsWith(peerId + "-"))
     return undefined;
   return new PeerIdsPrefixError(
-    `the partner's id '${redactPrivateKeyMaterial(peerId)}' and this ` +
-      `party's id '${selfId}' are too alike: one is the other followed by ` +
-      "'-' and more text (as 'site' and 'site-2' are), so the two parties' " +
-      "file names would be confused. " +
+    "the partner's id and this party's id are too alike: one is the other " +
+      "followed by '-' and more text (as 'site' and 'site-2' are), so the " +
+      "two parties' file names would be confused. " +
       (pickedStep ?? "Set a different peer_id on one side."),
+    {
+      cause: chainDetailCauses([
+        `the partner's id: ${redactPrivateKeyMaterial(peerId)}`,
+        `this party's id: ${selfId}`,
+      ]),
+    },
   );
 }
 
@@ -888,7 +909,9 @@ interface HelloExchangeState {
 // catalog sentence is followed by the hello the wait skipped as this party's
 // own. With `unansweredHello`, the cause states the partner hello the entry
 // scan ignored and its age, and the sentence is followed by that hello's name.
-// Each app's remedy then names its own way to change the name or the window.
+// With both, that hello's name takes a cause link of its own, since the other
+// file's name ends the sentence. Each app's remedy then names its own way to
+// change the name or the window.
 const partnerNeverArrived = (
   deps: RendezvousDeps,
   ignoredOwnPatternHello: string | undefined,
@@ -926,10 +949,8 @@ const partnerNeverArrived = (
     redactPrivateKeyMaterial(unansweredHello.name);
   if (ignoredOwnPatternHello === undefined)
     return markFailureCause(new Error(`${first} ${unanswered}`), cause);
-  // Each ignored file's name ends a line of its own.
-  const lines = [first, unanswered];
   return markFailureCause(
-    keepFirstPartyLineBreaks(new Error(lines.join("\n")), lines),
+    new Error(first, { cause: new Error(unanswered) }),
     cause,
   );
 };
@@ -1428,24 +1449,34 @@ export class FileSyncRendezvous {
     for (const result of results)
       if (result.status === "rejected" && endsRunAtOnce(result.reason))
         throw result.reason;
-    // Name and transport error are partner- or server-controlled and sit ahead
-    // of the "partially swept" warning and the re-run step in this one link (see
-    // redactPrivateKeyMaterial).
-    const failures = results.flatMap((result, i) =>
-      result.status === "rejected"
-        ? [
-            `${redactPrivateKeyMaterial(toDelete[i].name)} ` +
-              `(${redactPrivateKeyMaterial(errorMessage(result.reason))})`,
-          ]
-        : [],
-    );
-    if (failures.length > 0)
+    // The names are the partner's and a transport error the server's, so the
+    // names take one link and each different error its own. Each value is
+    // redacted alone, so a key marker in one leaves the others shown.
+    const notDeleted: string[] = [];
+    const transportErrors = new Set<string>();
+    results.forEach((result, i) => {
+      if (result.status !== "rejected") return;
+      notDeleted.push(redactPrivateKeyMaterial(toDelete[i].name));
+      transportErrors.add(
+        redactPrivateKeyMaterial(errorMessage(result.reason)),
+      );
+    });
+    // The errors come last and are as many as the renderer shows at most: it
+    // marks the chain it cuts.
+    if (notDeleted.length > 0)
       throw new Error(
-        `--sweep-exchange-files failed to delete ${failures.length} of ` +
-          `${toDelete.length} protocol file(s) at ` +
-          `${redactPrivateKeyMaterial(dirsDisplay)}: ` +
-          `${failures.join("; ")}. The directory may be partially swept; ` +
-          "resolve the transport error and re-run.",
+        `--sweep-exchange-files failed to delete ${notDeleted.length} of ` +
+          `${toDelete.length} protocol file(s). The directory may be ` +
+          "partially swept; resolve the transport error and re-run.",
+        {
+          cause: chainDetailCauses([
+            ...sharedFolderDetails(inboundPath, deps.outbound()),
+            `not deleted: ${notDeleted.join(", ")}`,
+            ...[...transportErrors]
+              .slice(0, MAX_ERROR_CAUSE_DEPTH)
+              .map((error) => `transport error: ${error}`),
+          ]),
+        },
       );
   }
 
@@ -2368,10 +2399,10 @@ export class FileSyncRendezvous {
       }
 
       if (peerHellos.length > 1) {
-        throw new UsageError(
-          `more than one peer hello file in ` +
-            `${redactPrivateKeyMaterial(scope.inboundPath)} - are ` +
-            "there other sessions using this path?",
+        throw otherSessionsRefusal(
+          "more than one peer hello file - are there other sessions using " +
+            "this path?",
+          scope.inboundPath,
         );
       }
 
@@ -2384,10 +2415,10 @@ export class FileSyncRendezvous {
         ackedPeerHelloName !== undefined &&
         peerHello.name !== ackedPeerHelloName
       )
-        throw new UsageError(
-          "the peer hello changed during the rendezvous in " +
-            `${redactPrivateKeyMaterial(scope.inboundPath)} - are ` +
-            "there other sessions using this path?",
+        throw otherSessionsRefusal(
+          "the peer hello changed during the rendezvous - are there other " +
+            "sessions using this path?",
+          scope.inboundPath,
         );
 
       // Write our ack once on the first sighting of the peer's hello.
@@ -2556,10 +2587,10 @@ export class FileSyncRendezvous {
           // second is third-party contamination, refused like a second peer
           // hello or lock.
           if (joiningFiles.length > 1) {
-            throw new UsageError(
-              `more than one joining sentinel in ` +
-                `${redactPrivateKeyMaterial(scope.inboundPath)} - ` +
-                "are there other sessions using this path?",
+            throw otherSessionsRefusal(
+              "more than one joining sentinel - are there other sessions " +
+                "using this path?",
+              scope.inboundPath,
             );
           }
           // Joiner is mid-arrival: wait the bounded recovery window for its
@@ -2650,10 +2681,10 @@ export class FileSyncRendezvous {
       }
 
       if (otherFiles.length > 1) {
-        throw new UsageError(
-          `more than one peer hello file in ` +
-            `${redactPrivateKeyMaterial(scope.inboundPath)} - are ` +
-            "there other sessions using this path?",
+        throw otherSessionsRefusal(
+          "more than one peer hello file - are there other sessions using " +
+            "this path?",
+          scope.inboundPath,
         );
       }
       if (theseFiles.length === 0) {
@@ -2851,10 +2882,10 @@ export class FileSyncRendezvous {
     const { deps } = this;
     const { scope, helloPath } = state;
     if (theseFiles.length > 1) {
-      throw new UsageError(
-        `more than one self hello file in ` +
-          `${redactPrivateKeyMaterial(scope.inboundPath)} - are ` +
-          "there other sessions using this path?",
+      throw otherSessionsRefusal(
+        "more than one self hello file - are there other sessions using " +
+          "this path?",
+        scope.inboundPath,
       );
     }
 

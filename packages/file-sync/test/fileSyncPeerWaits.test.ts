@@ -23,6 +23,7 @@ import {
   LOCAL_FAULT_ABORT_REASON,
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { messageLoopInternals } from "../src/testing/fileSyncConnectionFixture.ts";
@@ -302,7 +303,7 @@ describe("each timeout failure where the operator can set the limit", () => {
     await conn.close();
   });
 
-  test("a wait for the partner's acknowledgement names the marker in a cause link", async () => {
+  test("a wait for the partner's acknowledgement names the marker and the partner on cause links", async () => {
     vi.useFakeTimers();
     const { client } = makeMockClient();
     const conn = await openSettable(client, {
@@ -318,9 +319,9 @@ describe("each timeout failure where the operator can set the limit", () => {
     messageLoopInternals(conn).lastSentFile = `${conn.id}-000.json`;
     const failure = track(conn.send({ next: true }));
     await vi.advanceTimersByTimeAsync(BOUND_MS + 2_000);
-    expectDeliveryTimeout(
-      failure(),
-      expect.stringMatching(/^timed out waiting for ack .* from stub-peer$/),
+    expectDeliveryTimeout(failure(), "timed out waiting for an ack");
+    expect(sanitizeErrorForDisplay(failure())).toMatch(
+      /\ncaused by: message ack: stub-peer-.*-ack\.json\ncaused by: writing party: stub-peer$/,
     );
     await conn.close();
   });

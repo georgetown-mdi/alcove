@@ -21,7 +21,9 @@ import {
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { makeMockClient } from "../src/testing/memoryFileTransport.ts";
+import { renameOwnTemp } from "../src/internal/fileSyncWrite.ts";
 import { abortMarkerName } from "../src/abortMarker.ts";
 import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 import {
@@ -471,7 +473,8 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
 
   function expectRenameRefused(
     err: unknown,
-    link: unknown,
+    link: string,
+    finalName: unknown,
     refusal: unknown,
   ): void {
     const error = err as Error;
@@ -481,8 +484,10 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
         "into place, so the server may not allow renames.",
     );
     const cause = error.cause as Error;
-    expect(cause.message).toEqual(link);
-    expect(cause.cause).toBe(refusal);
+    expect(cause.message).toBe(link);
+    const named = cause.cause as Error;
+    expect(named.message).toEqual(finalName);
+    expect(named.cause).toBe(refusal);
   }
 
   test("at the hello write", async () => {
@@ -497,7 +502,8 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
     );
     expectRenameRefused(
       err,
-      `the rename to ${helloName(ID_A)} failed with "no such file"`,
+      'the rename failed with "no such file"',
+      `renamed to: ${helloName(ID_A)}`,
       refusal,
     );
     expect(a.ops[0]).toMatch(/^put:temp-hello-/);
@@ -515,7 +521,8 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
 
     expectRenameRefused(
       await conn.send({ m: 1 }).catch((e: unknown) => e),
-      expect.stringMatching(/^the rename to .* failed with "no such file"$/),
+      'the rename failed with "no such file"',
+      expect.stringMatching(new RegExp(`^renamed to: ${ID_A}-.*\\.json$`)),
       refusal,
     );
   });
@@ -555,11 +562,30 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
       );
       expectRenameRefused(
         err,
-        `the rename to ${helloName(ID_A)} failed ${quoted}`,
+        `the rename failed ${quoted}`,
+        `renamed to: ${helloName(ID_A)}`,
         refusal,
       );
     },
   );
+
+  test("the longest final name is shown on a line of its own", async () => {
+    const name = `${"\u0001".repeat(250)}.json`;
+    const { client } = makeMockClient();
+    client.rename = () => Promise.reject(noSuchFile());
+
+    const err = await renameOwnTemp(client, "t", `${DIR}/${name}`, name).catch(
+      (e: unknown) => e,
+    );
+
+    expect(
+      sanitizeErrorForDisplay(err).split("\ncaused by: ").slice(1),
+    ).toEqual([
+      'the rename failed with "no such file"',
+      `renamed to: ${"\\x01".repeat(250)}.json`,
+      "_rename: No such file",
+    ]);
+  });
 
   test("a rename failure that states its own next step is reported as itself", async () => {
     const files = new Map<string, Buffer>();

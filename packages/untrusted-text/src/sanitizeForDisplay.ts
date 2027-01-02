@@ -363,10 +363,12 @@ export const RAW_FIT_CODE_UNITS_PER_BUDGET_CHARACTER = 2;
 /**
  * `value` cut to the most code units a fit to `budget` can read, so measuring a
  * fragment nothing upstream bounded (a wire-frame record key) costs time and
- * memory linear in the budget. Cut before redaction: a cut inside a private-key
- * block leaves a dangling `BEGIN` that redaction removes with all after it. A
- * complete key block followed by text can make the fit show less trailing text
- * than the uncut fragment would, unmarked; no key material survives either way.
+ * memory linear in the budget. The caller orders it against redaction. Cut
+ * first, redaction's cost is bounded too, but a complete key block followed by
+ * text can make the fit show less trailing text than the uncut fragment would,
+ * unmarked. Redacted first, that text is shown and redaction reads the whole
+ * value. No key material survives either way: a cut inside a private-key block
+ * leaves a dangling `BEGIN` that redaction removes with all after it.
  */
 export function boundRawFragmentForFit(value: string, budget: number): string {
   return value.slice(0, RAW_FIT_CODE_UNITS_PER_BUDGET_CHARACTER * budget);

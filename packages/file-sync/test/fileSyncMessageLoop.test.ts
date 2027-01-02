@@ -998,7 +998,11 @@ describe("FileSyncMessageLoop counter commit points", () => {
       );
       await expect(f.loop.send({ a: 2 })).rejects.toMatchObject({
         cause: {
-          message: `timed out waiting for ack ${expectedAck} from ${PEER}`,
+          message: "timed out waiting for an ack",
+          cause: {
+            message: `message ack: ${expectedAck}`,
+            cause: { message: `writing party: ${PEER}` },
+          },
         },
       });
       expect(clock.elapsedMs()).toBeLessThanOrEqual(f.budget.ms + 400 * 2);
@@ -1022,11 +1026,41 @@ describe("FileSyncMessageLoop counter commit points", () => {
       await f.loop.send({ a: 1 });
       await expect(f.loop.send({ a: 2 })).rejects.toMatchObject({
         cause: {
-          message:
-            "timed out waiting for ack [redacted private key] from " +
-            "[redacted private key]",
+          cause: {
+            message: "message ack: [redacted private key]",
+            cause: { message: "writing party: [redacted private key]" },
+          },
         },
       });
+    } finally {
+      clock.restore();
+    }
+  });
+
+  test("retain: the ack-wait timeout shows a long ack name and party id on lines of their own", async () => {
+    const f = makeLoop({
+      retainFiles: true,
+      timestampInFilename: true,
+      pollingFrequency: 1,
+    });
+    f.state.peerId = "\u0001".repeat(170);
+    f.budget.ms = 1_000;
+    const clock = virtualClock(f, 400);
+    try {
+      await f.loop.send({ a: 1 });
+      const ack = ackMarkerName(
+        f.state.peerId,
+        f.loop.lastSentFile!.slice(0, -".json".length),
+      );
+      const err = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+      const shownPeer = "\\x01".repeat(170);
+      expect(
+        sanitizeErrorForDisplay(err).split("\ncaused by: ").slice(1),
+      ).toEqual([
+        "timed out waiting for an ack",
+        `message ack: ${ack.replace(f.state.peerId, shownPeer)}`,
+        `writing party: ${shownPeer}`,
+      ]);
     } finally {
       clock.restore();
     }
@@ -1567,8 +1601,48 @@ describe("FileSyncMessageLoop message file refusals", () => {
     says: string[];
     plant: (f: LoopFixture) => void;
     options?: Partial<MessageLoopOptions>;
+    // True where the refusal is of several files, so it names none.
+    severalFiles?: true;
   }
   const refusals: [string, Refusal][] = [
+    [
+      "several files with one message number",
+      {
+        says: [
+          "more than one message file with NNN=0 - possible duplicate-NNN or " +
+            "directory reuse",
+        ],
+        severalFiles: true,
+        options: { retainFiles: true, timestampInFilename: true },
+        plant: (f) => {
+          for (const byteCount of [11, 12])
+            f.files.set(
+              `${DIR}/${messageFilename({
+                id: LONG_PEER,
+                timestampInFilename: true,
+                byteCount,
+                seq: 0,
+                ts: 0,
+              })}`,
+              Buffer.alloc(byteCount),
+            );
+        },
+      },
+    ],
+    [
+      "several files in delete mode",
+      {
+        says: [
+          "more than one message file - are there other sessions using this " +
+            "path?",
+        ],
+        severalFiles: true,
+        plant: (f) => {
+          for (const byteCount of [11, 12])
+            sized(f, byteCount, Buffer.alloc(byteCount));
+        },
+      },
+    ],
     [
       "a size that is not the named count",
       {
@@ -1606,11 +1680,11 @@ describe("FileSyncMessageLoop message file refusals", () => {
       },
     ],
     [
-      "a name with no NNN",
+      "a name with no message number",
       {
         says: [
-          "a message file has a byte-count terminal segment but no parseable " +
-            "NNN segment",
+          "a message file's name holds a size and no message number. A " +
+            "partner's Alcove does not make such a name in retain mode",
           "inspect it before retrying",
         ],
         options: { retainFiles: true, timestampInFilename: true },
@@ -1696,7 +1770,7 @@ describe("FileSyncMessageLoop message file refusals", () => {
 
   test.each(refusals)(
     "%s is shown whole, with a long name and party id on lines of their own",
-    async (_, { says, plant, options }) => {
+    async (_, { says, plant, options, severalFiles }) => {
       const f = makeLoop(options);
       f.state.peerId = LONG_PEER;
       plant(f);
@@ -1710,10 +1784,12 @@ describe("FileSyncMessageLoop message file refusals", () => {
       const links = rendered.split("\ncaused by: ");
       for (const text of says) expect(links[0]).toContain(text);
       const shownPeer = "\\x01".repeat(LONG_PEER.length);
-      const [file, party, folder] = links.slice(-3);
-      expect(file.startsWith(`message file: ${shownPeer}-`)).toBe(true);
-      expect(party).toBe(`writing party: ${shownPeer}`);
-      expect(folder).toBe(`shared folder: ${DIR}`);
+      if (!severalFiles)
+        expect(links.at(-3)).toMatch(/^message file: (\\x01){170}-/);
+      expect(links.slice(-2)).toEqual([
+        `writing party: ${shownPeer}`,
+        `shared folder: ${DIR}`,
+      ]);
     },
   );
 });
@@ -3003,7 +3079,7 @@ test("retain mode: a peer message with a valid byte count but unparseable NNN is
   // disagree" message would misdirect the operator.
   expect(errors[0]).toBeInstanceOf(UsageError);
   expect(errors[0]).not.toBeInstanceOf(BilateralModeMismatchError);
-  expect((errors[0] as Error).message).toContain("NNN");
+  expect((errors[0] as Error).message).toContain("no message number");
   expect(sanitizeErrorForDisplay(errors[0])).toContain(
     "message file: peer-foo-5.json",
   );

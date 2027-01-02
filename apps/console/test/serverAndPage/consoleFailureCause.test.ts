@@ -2269,7 +2269,7 @@ describe("a console run that failed on a catalog cause", () => {
     [
       "a refused rename",
       { kind: "rename-refused" },
-      'the rename to a-1.json failed with "no such file"',
+      'the rename failed with "no such file"',
       "If the server does not allow renames, run again with " +
         "--write-without-renaming (or set write_without_renaming: true in " +
         "the connection options).",

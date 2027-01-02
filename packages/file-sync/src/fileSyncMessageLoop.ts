@@ -150,6 +150,13 @@ const messageFileDetails = (
   path: string,
 ): [string, ...string[]] => [
   `message file: ${redactPrivateKeyMaterial(name)}`,
+  ...writingPartyDetails(peerId, path),
+];
+
+const writingPartyDetails = (
+  peerId: string,
+  path: string,
+): [string, ...string[]] => [
   `writing party: ${redactPrivateKeyMaterial(peerId)}`,
   `shared folder: ${redactPrivateKeyMaterial(path)}`,
 ];
@@ -393,6 +400,7 @@ export interface PartnerWait {
 
 function partnerWaitExpiredError(
   what: string,
+  details: readonly string[],
   { ms, limit, atDefault, throughStep }: PartnerWait,
   settable: boolean,
 ): Error {
@@ -406,7 +414,7 @@ function partnerWaitExpiredError(
   };
   return markFailureCause(
     new UsageError(failureCauseSentence(cause), {
-      cause: new Error(`timed out waiting for ${what}`),
+      cause: chainDetailCauses([`timed out waiting for ${what}`, ...details]),
     }),
     cause,
   );
@@ -740,8 +748,11 @@ export class FileSyncMessageLoop {
             if (await ackForLastSentPresent(expectedAck)) break;
             if (Date.now() > waitDeadlineMs) {
               throw partnerWaitExpiredError(
-                `ack ${redactPrivateKeyMaterial(expectedAck)} from ` +
-                  redactPrivateKeyMaterial(deps.peerId()!),
+                "an ack",
+                [
+                  `message ack: ${redactPrivateKeyMaterial(expectedAck)}`,
+                  `writing party: ${redactPrivateKeyMaterial(deps.peerId()!)}`,
+                ],
                 partnerWait,
                 deps.options().inactivityTimeoutSettable === true,
               );
@@ -760,6 +771,7 @@ export class FileSyncMessageLoop {
             if (Date.now() > waitDeadlineMs) {
               throw partnerWaitExpiredError(
                 `message from ${deps.id()} to be consumed`,
+                [],
                 partnerWait,
                 deps.options().inactivityTimeoutSettable === true,
               );
@@ -979,12 +991,12 @@ export class FileSyncMessageLoop {
               // fires mid-scan, so any other unexpected files this cycle
               // holds are reported by a clean re-run instead.
               throw new UsageError(
-                "a message file has a byte-count terminal segment but no " +
-                  "parseable NNN segment; a correctly configured " +
-                  "retain-mode peer cannot produce this name, so the file " +
-                  "is corrupt or does not belong to this exchange. The " +
-                  "directory may contain further unexpected files this " +
-                  "error does not enumerate; inspect it before retrying",
+                "a message file's name holds a size and no message number. " +
+                  "A partner's Alcove does not make such a name in retain " +
+                  "mode, so the file is corrupt or does not belong to this " +
+                  "exchange. The directory may contain further unexpected " +
+                  "files this error does not enumerate; inspect it before " +
+                  "retrying",
                 {
                   cause: chainDetailCauses(
                     messageFileDetails(name, peerId, path),
@@ -1538,18 +1550,17 @@ export class FileSyncMessageLoop {
           // two matches mean two files share one NNN -- a protocol violation or
           // directory reuse, not necessarily a separate session.
           throw new UsageError(
-            `more than one message file with NNN=${this.recvSeq} from ` +
-              `${redactPrivateKeyMaterial(peerId)} in ` +
-              `${redactPrivateKeyMaterial(path)} - possible duplicate-NNN or ` +
-              `directory reuse`,
+            `more than one message file with NNN=${this.recvSeq} - possible ` +
+              "duplicate-NNN or directory reuse",
+            { cause: chainDetailCauses(writingPartyDetails(peerId, path)) },
           );
         }
         // Delete mode keeps at most one outstanding message per direction (I9),
         // so two peer messages means a concurrent session or a protocol bug.
         throw new UsageError(
-          `more than one message file from ${redactPrivateKeyMaterial(peerId)} ` +
-            `in ${redactPrivateKeyMaterial(path)} - are there ` +
-            "other sessions using this path?",
+          "more than one message file - are there other sessions using this " +
+            "path?",
+          { cause: chainDetailCauses(writingPartyDetails(peerId, path)) },
         );
       }
 

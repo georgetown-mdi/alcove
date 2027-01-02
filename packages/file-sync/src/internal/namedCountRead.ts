@@ -7,8 +7,8 @@ import type { FileTransportClient } from "../fileSyncConnection.ts";
 
 /**
  * The refusal text for a file read past the byte count its name states.
- * `file` is the sentence's subject, which names the file and its directory
- * where the caller puts them on no cause link of their own.
+ * `file` is the sentence's subject, a fixed description of the file: the
+ * caller puts its name and its directory on cause links of their own.
  *
  * @internal
  */

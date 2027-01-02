@@ -18,7 +18,10 @@ import {
   type FileSyncOptions,
 } from "@alcove/connection-settings/connection";
 import { serializeEnvelope } from "../src/internal/controlEnvelope.ts";
-import { helloEnvelope } from "../src/fileSyncRendezvous.ts";
+import {
+  MAX_FILE_NAME_BYTES,
+  helloEnvelope,
+} from "../src/fileSyncRendezvous.ts";
 import {
   OtherRunFilesAtEntryError,
   UnfinishedHelloAtEntryError,
@@ -464,7 +467,10 @@ describe("a partner hello nobody answered", () => {
   });
 
   test("beside a shared name, the timeout states both and names each file", async () => {
-    const old = hello("p1");
+    // The longest name a directory holds, each character shown as four.
+    const padding = MAX_FILE_NAME_BYTES - hello("").length;
+    const old = hello("\u0001".repeat(padding));
+    const shownOld = hello("").replace(/^/, "(\\\\x01){" + padding + "}");
     const files = new Map<string, Buffer>([[`${DIR}/${old}`, HELLO_BODY]]);
     const modifyTimes = new Map([[`${DIR}/${old}`, Date.now() - 3_600_000]]);
     const options = { peerId: "site-%K", peerTimeoutMs: 300 };
@@ -481,15 +487,15 @@ describe("a partner hello nobody answered", () => {
         sharedName: true,
         ignoredHello: { windowMs: 300 },
       });
-      const lines = new RegExp(
+      const both = new RegExp(
         "appeared in it; at start-up, this run ignored a partner hello " +
           "file nobody had answered for 1 hour, past the limit of 0\\.3 " +
           "seconds\\. This run took the file with this side's name for its " +
           "own leftover and ignored it\\. The ignored file: site-[0-9a-f]+-" +
-          `hello-\\d+\\.json\\nThe ignored partner hello file: ${old}$`,
+          "hello-\\d+\\.json\\ncaused by: The ignored partner hello file: " +
+          `${shownOld}$`,
       );
-      expect((err as Error).message).toMatch(lines);
-      expect(sanitizeErrorForDisplay(err)).toMatch(lines);
+      expect(sanitizeErrorForDisplay(err)).toMatch(both);
     }
   });
 

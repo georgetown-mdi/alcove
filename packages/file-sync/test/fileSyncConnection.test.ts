@@ -5730,7 +5730,7 @@ test("poll(): a peer-derived peerId with control/ANSI is escaped in a terminal e
   const hostilePeerId = "peer\x1b[31m";
   conn.peerId = hostilePeerId;
   // Two delete-mode peer messages (distinct byte-count terminals) trip the
-  // "more than one message file from <peerId>" terminal UsageError.
+  // "more than one message file" terminal UsageError.
   files.set(`/test/${hostilePeerId}-5.json`, Buffer.from("12345"));
   files.set(`/test/${hostilePeerId}-6.json`, Buffer.from("123456"));
 

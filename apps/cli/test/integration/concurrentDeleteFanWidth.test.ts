@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { MAX_DIRECTORY_ENTRIES } from "../../src/connection/listingGuard";
@@ -381,7 +382,7 @@ inProcessOnly(
       );
 
       expect(refusal).toBeInstanceOf(Error);
-      const reported = (refusal as Error).message;
+      const reported = sanitizeErrorForDisplay(refusal);
       expect(reported).toContain(
         `failed to delete ${UNDELETABLE_ENTRIES} of ${SPLIT_SCOPE_FAN_WIDTH}`,
       );

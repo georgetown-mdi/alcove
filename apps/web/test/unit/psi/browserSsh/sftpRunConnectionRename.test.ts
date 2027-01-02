@@ -84,7 +84,9 @@ describe("a browser SFTP run whose hello rename fails", () => {
         "not allow renames, ask its administrator to let this account rename " +
         "files in the exchange directory, then try again.",
     );
-    expect(content.reportedCause).toMatch(/^the rename to .* failed /);
+    expect(content.reportedCause).toMatch(
+      /^the rename failed .*\ncaused by: renamed to: /,
+    );
     expect(messagesThrough(failure)).not.toContain(WRITE_WITHOUT_RENAMING_KEY);
   });
 });
