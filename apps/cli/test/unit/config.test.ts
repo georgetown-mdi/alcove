@@ -3867,7 +3867,7 @@ describe("diffLinkageTerms", () => {
       },
       {
         field: "legal_agreement",
-        libraryError: "legal agreement reference mismatch",
+        libraryError: "your legal agreement reference is",
         withName: (terms, value) => {
           terms.legalAgreement = {
             reference: value,
@@ -3878,7 +3878,7 @@ describe("diffLinkageTerms", () => {
       },
       {
         field: "payload",
-        libraryError: "payload mismatch",
+        libraryError: "your partner expects",
         withName: (terms, value) => {
           terms.payload = {
             send: [{ name: value }],
@@ -4024,15 +4024,15 @@ describe("diffLinkageTerms", () => {
     > = {
       reference: {
         value: "MOU-2025-0043",
-        libraryError: "legal agreement reference mismatch",
+        libraryError: "your legal agreement reference is",
       },
       purpose: {
         value: "Verification of program enrollment",
-        libraryError: "legal agreement purpose mismatch",
+        libraryError: "your legal agreement purpose is",
       },
       expirationDate: {
         value: "2031-02-02",
-        libraryError: "legal agreement expiration date mismatch",
+        libraryError: "your legal agreement expiration date is",
       },
     };
 

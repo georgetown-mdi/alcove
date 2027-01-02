@@ -44,6 +44,7 @@ import {
   unencryptedMessageRefused,
 } from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { TermsWording } from "@alcove/linkage-terms/termsDifferenceWords";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
@@ -157,7 +158,7 @@ import {
   type RunRemedyContext,
 } from "./failureRemedy";
 import {
-  markQuickExchangeContactColumns,
+  markQuickExchangeDifference,
   markTermsRefusalRun,
   markUnsentColumnsAskedFor,
   type UnsentColumnsContext,
@@ -613,6 +614,7 @@ async function runExchangeStage(params: {
   onPayloadReceiveFill:
     ((columns: string[]) => Promise<PayloadReceiveFillAnswer>) | undefined;
   onTermsChange: ((change: TermsChange) => Promise<void>) | undefined;
+  termsWording: TermsWording;
   onTermsExchanged: (() => Promise<void>) | undefined;
   sends: SendLog;
   writeRecord: boolean;
@@ -638,6 +640,7 @@ async function runExchangeStage(params: {
     payloadReceiveFillNotice,
     onPayloadReceiveFill,
     onTermsChange,
+    termsWording,
     onTermsExchanged,
     sends,
     writeRecord,
@@ -759,6 +762,7 @@ async function runExchangeStage(params: {
             },
       ...(onPayloadReceiveFill !== undefined ? { onPayloadReceiveFill } : {}),
       ...(onTermsChange !== undefined ? { onTermsChange } : {}),
+      termsWording,
       ...(onTermsExchanged !== undefined ? { onTermsExchanged } : {}),
       beforePayloadSend: () => sends.aboutToSend(),
       // Advertise the observed SFTP host key for cross-party
@@ -2963,6 +2967,7 @@ export async function runProtocol(
       payloadReceiveFillNotice,
       onPayloadReceiveFill,
       onTermsChange,
+      termsWording: auth === null ? "quick-exchange" : "names-and-values",
       onTermsExchanged:
         auth && onlineSetup !== undefined
           ? () =>
@@ -3187,7 +3192,7 @@ export async function runProtocol(
     // Every mark on `err` is made here, ahead of the terminal event, which
     // states the same step as stderr.
     if (auth === null)
-      markQuickExchangeContactColumns(
+      markQuickExchangeDifference(
         err,
         prepared.metadata,
         prepared.linkageTerms,

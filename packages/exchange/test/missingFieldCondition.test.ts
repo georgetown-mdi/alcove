@@ -298,7 +298,7 @@ describe("an exchange running FN + LN + SSN4 under a missing-date condition", ()
       linkageKeys: TERMS.linkageKeys.map(({ condition: _, ...key }) => key),
     };
     await expect(runBothParties(TERMS, withoutCondition)).rejects.toThrow(
-      /linkage keys do not match/,
+      /Linkage keys do not match/,
     );
   });
 });

@@ -251,9 +251,9 @@ A look-alike letter is shown as entered, as in the open step's own field.
 ## Compatibility diagnostic value delimiting
 
 The escape above governs which bytes an operator can be shown.
-A second, orthogonal control governs which clauses: the cross-party compatibility diagnostics (`validateCompatibility`, `packages/exchange/src/linkageTermsNegotiation.ts`) are first-party prose whose structure an operator treats as Alcove's own -- `legal agreement reference mismatch: yours is X, your partner's is Y` -- around values a mutually-distrusting partner chooses.
+A second, orthogonal control governs which clauses: the cross-party compatibility diagnostics (`validateCompatibility`, `packages/exchange/src/linkageTermsNegotiation.ts`) are first-party prose whose structure an operator treats as Alcove's own -- `your legal agreement reference is X, and your partner's is Y` -- around values a mutually-distrusting partner chooses.
 Both sides of that sentence can be the partner's, since `deriveAcceptedLinkageTerms` adopts the inviter's `legalAgreement` verbatim into the acceptor's terms ("yours" names provenance in the exchange, not trust in the bytes).
-The escape does not reach this class: it rewrites what is not printable ASCII, and a reference of `A", your partner's is "B` or a payload column named `a,b` is printable ASCII throughout.
+The escape does not reach this class: it rewrites what is not printable ASCII, and a reference of `A", and your partner's is "B` or a payload column named `a,b` is printable ASCII throughout.
 What answers it is delimiting, applied once at composition.
 
 Every value one of these diagnostics names passes through one module (`packages/linkage-terms/src/compatibilityMessage.ts`) in one of two forms.
@@ -263,10 +263,11 @@ Since that pattern bounds no length, a `MAX_BARE_TERMS_VALUE_LENGTH` of **64** c
 It falls back to the quoted form for anything else.
 The re-check is what makes it a second safe constructor rather than an override: `validateCompatibility` takes two `LinkageTerms` objects and nothing in its signature makes them schema-parsed, so the assumption is executed rather than asserted.
 The shape excludes the delimiter and the `,`/`[`/`]` the payload list is built from; the digit is what stops a bare value spelling a connective.
-Excluding the space makes a bare value exactly one whitespace-delimited token, which on its own does not keep it out of a connective position, because the template supplies the spaces around a bare slot -- the date clause renders `yours is <date>, your partner's is <date>`, so a letters-only date would stand in that sentence as undelimited as the `is` beside it.
+Excluding the space makes a bare value exactly one whitespace-delimited token, which on its own does not keep it out of a connective position, because the template supplies the spaces around a bare slot -- the date clause renders `is <date>, and your partner's is <date>`, so a letters-only date would stand in that sentence as undelimited as the `is` beside it.
 Every value these diagnostics render bare has a digit and no connective or label their templates are built from does, which leaves the two vocabularies in disjoint shapes; the digit-free half of that is executed rather than asserted, `packages/exchange/test/compatibilityMessage.test.ts` reading the templates out of their own module and failing if any token of first-party copy meets the bare shape.
-A value with no digit -- an algorithm or strategy enum member, say -- takes the quoted form instead, which costs the reading nothing.
-A payload column list quotes per element (`quoteTermsValueList`), so the rendered `["a","b"]` shows the same partition the byte-exact element-wise comparison used to decide the mismatch, rather than the `[a,b]` a single column named `a,b` would also print.
+A value with no digit takes the quoted form instead, which costs the reading nothing.
+An algorithm or strategy enum member is not rendered at all: the diagnostic says Alcove's own name for it, and quotes a value the schema does not know (`packages/linkage-terms/src/termsDifferenceWords.ts`).
+A payload column list quotes per element, so the rendered `"a", "b"` shows the same partition the byte-exact element-wise comparison used to decide the difference, rather than the `a, b` a single column named `a, b` would also print.
 
 Doubling rather than a backslash escape is what keeps the control orthogonal to the escape at the sink: the module adds only printable ASCII, which `sanitizeForDisplay` passes through unchanged, so a run's boundaries survive the display boundary byte for byte and neither transform doubles the other's work.
 On the `warnings` route, which escapes at composition, the escape runs before the delimiting, so that transform's truncation can never take the closing delimiter off a run.

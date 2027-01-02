@@ -32,7 +32,7 @@ describe("termsDeltaSections", () => {
       received: { added: ["county"], removed: ["notes"] },
       sent: { added: ["zip"], removed: [] },
       partnerDeduplicate: { expected: false, presented: true },
-      otherTerms: ["algorithm mismatch: local psi, partner psi-c"],
+      otherTerms: ["the matching methods differ"],
     });
     expect(sections).toEqual([
       {
@@ -59,7 +59,7 @@ describe("termsDeltaSections", () => {
       {
         kind: "otherTerms",
         label: "other terms that differ",
-        differences: ["algorithm mismatch: local psi, partner psi-c"],
+        differences: ["The matching methods differ."],
       },
     ]);
   });
@@ -201,7 +201,7 @@ describe("termsDeltaSections against adopting the partner's terms", () => {
         kind: "otherTerms",
         label: "other terms that differ",
         differences: [
-          "output mismatch: you will share output with your partner, but your partner does not expect output",
+          "You give your partner the results, and your partner does not expect them.",
         ],
       },
     ]);
@@ -323,9 +323,9 @@ describe("termsDeltaSections for terms other than payload columns", () => {
     const differences =
       section?.kind === "otherTerms" ? section.differences : [];
     expect(differences).toEqual([
-      "output mismatch: you expect output, but your partner will not share it",
-      expect.stringMatching(/^linkage fields do not match.*differently/),
-      expect.stringMatching(/^linkage keys do not match.*differently/),
+      "You expect the results, and your partner does not give them to you.",
+      expect.stringMatching(/^Linkage fields do not match.*differently/),
+      expect.stringMatching(/^Linkage keys do not match.*differently/),
     ]);
   });
 });
@@ -345,7 +345,7 @@ describe("partnerRefusedTermKinds", () => {
     expect(
       partnerRefusedTermKinds({
         ...alike,
-        sentMessage: "payload mismatch",
+        sentMessage: "m",
         otherTermDifferences: [difference, difference],
       }),
     ).toEqual(["linkage-strategy", "payload"]);
@@ -356,7 +356,7 @@ describe("partnerRefusedTermKinds", () => {
     expect(
       partnerRefusedTermKinds({
         ...alike,
-        receivedMessage: "payload mismatch",
+        receivedMessage: "m",
       }),
     ).toEqual(["deduplicate"]);
   });

@@ -12,9 +12,13 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import { partnerTermsUpdateCommands } from "@alcove/failure-causes/partnerCommands";
-import { TERMS_DIFFER_PLAN } from "@alcove/failure-causes/termsDifference";
 import {
-  termsDifferenceLocalKeys,
+  quickExchangeStep,
+  TERMS_DIFFER_PLAN,
+  type QuickExchangeDifference,
+} from "@alcove/failure-causes/termsDifference";
+import {
+  termsDifferenceFacts,
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
 } from "@alcove/exchange/protocolSetup";
@@ -74,14 +78,14 @@ export const TERMS_REFUSAL_NEXT_STEPS: {
     `${TERMS_DIFFER_PLAN} Set the exchange up again from a fresh invitation: ` +
     "one of you runs alcove invite, and the other applies those terms with " +
     "alcove accept.",
-  "quick-exchange":
-    `${TERMS_DIFFER_PLAN} A quick exchange takes its terms from each party's ` +
-    "input file and --linkage-strategy, so you both pass the same " +
-    "--linkage-strategy. A phone, email, street number, ZIP, state, or " +
-    "county column in only one of the two files makes the terms differ: the " +
-    "party whose file has it removes that column. If you run different " +
-    "versions of Alcove, update both. Or agree on the terms through an " +
-    "invitation (alcove invite, then alcove accept).",
+  // Where the run cannot tell what differs; otherwise
+  // {@link markQuickExchangeDifference} records the step.
+  "quick-exchange": quickExchangeStep({
+    strategy: false,
+    ownColumns: [],
+    partnerColumns: [],
+    other: true,
+  }),
 };
 
 const TERMS_REFUSAL_RUN = annotationKey<TermsRefusalRun>("terms refusal run");
@@ -101,11 +105,9 @@ export function markTermsRefusalRun<E>(err: E, run: TermsRefusalRun): E {
   return err;
 }
 
-const QUICK_EXCHANGE_CONTACT_COLUMNS = annotationKey<string>(
-  "quick exchange contact columns",
-);
+const QUICK_EXCHANGE_STEP = annotationKey<string>("quick exchange step");
 
-/** The types whose column the line names: the contact and location types, and
+/** The types whose column the step names: the contact and location types, and
  * the street number, state and county the built-in keys also match on beside
  * a name and a date of birth. */
 const NAMED_COLUMN_TYPES = [
@@ -117,7 +119,7 @@ const NAMED_COLUMN_TYPES = [
 
 type ContactType = (typeof NAMED_COLUMN_TYPES)[number];
 
-/** What each contact or location type is called in the line naming a column. */
+/** What each contact or location type is called in the step naming a column. */
 const CONTACT_TYPE_LABELS: { readonly [T in ContactType]: string } = {
   phone_number: "phone number",
   email_address: "email address",
@@ -131,21 +133,21 @@ const isContactType = (type: string): type is ContactType =>
   (NAMED_COLUMN_TYPES as ReadonlyArray<string>).includes(type);
 
 /**
- * The line naming this party's own phone, email, street number, ZIP, state and
- * county columns that the keys named `differingKeys` of its quick-exchange
- * terms match on, each header escaped for display, or `undefined` where those
- * keys match on none. Only the column each such field is bound to is named: a
- * second column of the same type is held back, not matched on. A column a key
- * that does not differ also reads is left out, as removing it would lose
- * those keys too.
+ * This party's own phone, email, street number, ZIP, state and county columns
+ * that its quick-exchange terms match on through a field of one of `types`, each
+ * header escaped for display. Only the column each such field is bound to is
+ * named: a second column of the same type is held back, not matched on. A
+ * column a key outside `differingKeys` also reads is left out, as removing it
+ * would lose those keys too.
  *
  * @internal exported for testing
  */
-export function quickExchangeContactColumnsLine(
+export function quickExchangeContactColumns(
   metadata: Metadata,
   terms: LinkageTerms,
+  types: ReadonlyArray<string>,
   differingKeys: ReadonlyArray<string>,
-): string | undefined {
+): QuickExchangeDifference["ownColumns"] {
   const named = new Set(differingKeys);
   const differing: LinkageTerms = {
     ...terms,
@@ -160,7 +162,9 @@ export function quickExchangeContactColumnsLine(
   );
   const contactTypeOf = new Map(
     terms.linkageFields.flatMap((field) =>
-      isContactType(field.type) ? [[field.name, field.type] as const] : [],
+      isContactType(field.type) && types.includes(field.type)
+        ? [[field.name, field.type] as const]
+        : [],
     ),
   );
   const boundTypeByColumn = new Map<string, ContactType>();
@@ -173,51 +177,65 @@ export function quickExchangeContactColumnsLine(
     if (type !== undefined && !sharedColumns.has(column))
       boundTypeByColumn.set(column, type);
   }
-  const columns = metadata.flatMap((column) => {
+  return metadata.flatMap((column) => {
     const type = boundTypeByColumn.get(column.name);
     return type === undefined
       ? []
       : [
-          `"${redactAndSanitizeForDisplay(column.name)}" ` +
-            `(${CONTACT_TYPE_LABELS[type]})`,
+          {
+            label: CONTACT_TYPE_LABELS[type],
+            header: redactAndSanitizeForDisplay(column.name),
+          },
         ];
   });
-  if (columns.length === 0) return undefined;
-  const one = columns.length === 1;
-  const list = one
-    ? columns[0]
-    : `${columns.slice(0, -1).join(", ")} and ${columns.at(-1)}`;
-  return (
-    `Your file's ${one ? "column" : "columns"} ${list} ` +
-    `${one ? "is" : "are"} matched on. Where your partner's file has no ` +
-    `such column, remove ${one ? "it" : "that column"} from your file and ` +
-    "run again, or agree on the terms through an invitation (alcove invite, " +
-    "then alcove accept)."
-  );
 }
 
 /**
- * Record on `err`, a quick exchange's failure, the line naming this party's
- * own phone, email, street number, ZIP, state and county columns
- * ({@link quickExchangeContactColumnsLine}), stated beneath a terms refusal
- * whose differing keys include one over such a column
- * (`termsDifferenceLocalKeys`). Any other error is returned unchanged.
+ * Record on `err`, a quick exchange's terms refusal, the step for what differs
+ * (`termsDifferenceFacts`): the linkage strategy, a phone, email, street
+ * number, ZIP, state or county column Alcove found in only one of the two
+ * files, and anything else. Any other error, and a refusal whose differences
+ * the run cannot tell, is returned unchanged.
  */
-export function markQuickExchangeContactColumns<E>(
+export function markQuickExchangeDifference<E>(
   err: E,
   metadata: Metadata,
   terms: LinkageTerms,
 ): E {
-  if (
-    typeof err !== "object" ||
-    err === null ||
-    termsDifferenceRefusedBy(err) === undefined
-  )
-    return err;
-  const differingKeys = termsDifferenceLocalKeys(err);
-  if (differingKeys === undefined) return err;
-  const line = quickExchangeContactColumnsLine(metadata, terms, differingKeys);
-  if (line !== undefined) annotate(err, QUICK_EXCHANGE_CONTACT_COLUMNS, line);
+  if (typeof err !== "object" || err === null) return err;
+  const facts = termsDifferenceFacts(err);
+  if (facts === undefined) return err;
+  const { kinds, localKeys, fields } = facts;
+  const ownColumns = quickExchangeContactColumns(
+    metadata,
+    terms,
+    fields.onlyLocal,
+    localKeys,
+  );
+  const partnerColumns = fields.onlyPartner.flatMap((type) =>
+    isContactType(type) ? [CONTACT_TYPE_LABELS[type]] : [],
+  );
+  const named = new Set(ownColumns.map(({ label }) => label));
+  const columnsExplainMatching =
+    fields.explainFieldsAndKeys &&
+    partnerColumns.length === fields.onlyPartner.length &&
+    fields.onlyLocal.every(
+      (type) => isContactType(type) && named.has(CONTACT_TYPE_LABELS[type]),
+    );
+  annotate(
+    err,
+    QUICK_EXCHANGE_STEP,
+    quickExchangeStep({
+      strategy: kinds.includes("linkage-strategy"),
+      ownColumns,
+      partnerColumns,
+      other: kinds.some((kind) =>
+        kind === "linkage-fields" || kind === "linkage-keys"
+          ? !columnsExplainMatching
+          : kind !== "linkage-strategy",
+      ),
+    }),
+  );
   return err;
 }
 
@@ -327,8 +345,8 @@ export function markUnsentColumnsAskedFor<E>(
 /**
  * The next step beneath `err` when it is a refusal over a difference in the
  * linkage terms, else `undefined`. A refusal no run recorded itself on is
- * taken as a configured run's. A quick exchange's step is followed by the
- * line {@link markQuickExchangeContactColumns} recorded, where it did. The
+ * taken as a configured run's. A quick exchange's step is the one
+ * {@link markQuickExchangeDifference} recorded, where it did. The
  * step {@link markUnsentColumnsAskedFor} recorded comes first, and alone where
  * it settles everything the partner refused. The names it lists follow every
  * instruction, and the lines to add come last: the console cuts a long step at
@@ -340,7 +358,10 @@ export function termsRefusalNextStep(
 ): MessageWithOperatorText | undefined {
   if (termsDifferenceRefusedBy(err) === undefined) return undefined;
   const run = annotationOf(err, TERMS_REFUSAL_RUN) ?? "configured";
-  const step = TERMS_REFUSAL_NEXT_STEPS[run];
+  const step =
+    (run === "quick-exchange"
+      ? annotationOf(err, QUICK_EXCHANGE_STEP)
+      : undefined) ?? TERMS_REFUSAL_NEXT_STEPS[run];
   const unsent = annotationOf(err, UNSENT_COLUMNS_STEP);
   if (unsent !== undefined)
     return messageWithOperatorText`${unsent.text}\n${
@@ -348,11 +369,5 @@ export function termsRefusalNextStep(
     }${unsent.columns}${unsent.lines === undefined ? "" : "\n"}${
       unsent.lines ?? ""
     }`;
-  const columns =
-    run === "quick-exchange"
-      ? annotationOf(err, QUICK_EXCHANGE_CONTACT_COLUMNS)
-      : undefined;
-  return messageWithOperatorText`${
-    columns === undefined ? step : `${step}\n${columns}`
-  }`;
+  return messageWithOperatorText`${step}`;
 }

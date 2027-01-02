@@ -46,6 +46,12 @@ import { fileKeyStore } from "../../../src/keyStore";
 
 const SHARED_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
+/** What each strategy is called, with the value a configuration states. */
+const STRATEGY_WORDS = {
+  cascade: "one key at a time (cascade)",
+  "single-pass": "all keys at once (single-pass)",
+};
+
 let work: string;
 
 beforeEach(() => {
@@ -134,24 +140,24 @@ test("each party states a linkage strategy difference from its own side", async 
   const sides = [
     {
       rendered: cascade,
-      own: `mismatch in how keys are tried: yours is "cascade", your partner's is "single-pass"`,
+      own: `You chose ${STRATEGY_WORDS.cascade}, and your partner chose ${STRATEGY_WORDS["single-pass"]}.`,
     },
     {
       rendered: singlePass,
-      own: `mismatch in how keys are tried: yours is "single-pass", your partner's is "cascade"`,
+      own: `You chose ${STRATEGY_WORDS["single-pass"]}, and your partner chose ${STRATEGY_WORDS.cascade}.`,
     },
   ];
   for (const { rendered, own } of sides) expect(rendered).toContain(own);
   // One party refused, and the other read the refusal from the partner.
   expect(
     sides.filter(({ rendered }) =>
-      rendered.includes("Your partner's linkage terms and yours differ: "),
+      rendered.includes("Your partner's linkage terms and yours differ. "),
     ),
   ).toHaveLength(1);
   expect(
     sides.filter(({ rendered }) =>
       rendered.includes(
-        "Your partner stopped the exchange because the linkage terms differ: ",
+        "Your partner stopped the exchange because the linkage terms differ. ",
       ),
     ),
   ).toHaveLength(1);
@@ -190,7 +196,7 @@ test("the party whose partner refused reads the received columns that differ too
   );
   for (const [index, column] of ["notes", "phone"].entries())
     expect(rendered[index]).toContain(
-      `payload mismatch: your receive columns ["${column}"] do not match your partner's send columns []`,
+      `You expect the column "${column}", and your partner does not send it.`,
     );
 }, 30_000);
 
@@ -254,14 +260,21 @@ test.each(
       () => true,
     );
     const plan =
-      TERMS_REFUSAL_NEXT_STEPS[
-        standing === "quick" ? "quick-exchange" : "configured"
-      ];
+      standing === "quick"
+        ? "Agree with your partner on one strategy, and both give the same " +
+          "--linkage-strategy.\nThen you both run the exchange again."
+        : TERMS_REFUSAL_NEXT_STEPS.configured;
     for (const [index, err] of errors.entries()) {
-      const [own, other] = index === 0 ? [first, second] : [second, first];
-      const difference = `mismatch in how keys are tried: yours is "${own}", your partner's is "${other}"`;
+      const [own, other] =
+        index === 0 ? ([first, second] as const) : ([second, first] as const);
+      // A quick exchange's party may have left the strategy at its default.
+      const [yours, theirs] =
+        standing === "quick"
+          ? ["our run uses", "your partner's uses"]
+          : ["ou chose", "your partner chose"];
+      const difference = `${yours} ${STRATEGY_WORDS[own]}, and ${theirs} ${STRATEGY_WORDS[other]}`;
       const rendered = renderFailureForOperator(err);
-      expect(rendered).toContain(difference);
+      expect(rendered).toContain(` differ. Y${difference}.\n`);
       expect(rendered.endsWith(`\n${plan}`)).toBe(true);
       expect(rendered).not.toMatch(/\bchanged?\b|\bnow\b|no longer/);
       const event = buildErrorEvent(err, "run");
@@ -271,7 +284,7 @@ test.each(
         ...(standing === undefined
           ? {}
           : { firstRun: standing !== "established" }),
-        otherTerms: [difference],
+        otherTerms: [`y${difference}`],
       });
     }
   },

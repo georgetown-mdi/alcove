@@ -187,8 +187,9 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
     }
     // The terms that differ, under the label, as the one-shot alert shows them.
     expect(live.reportedCause).toBe(
-      "Your partner stopped the exchange because the linkage terms differ: " +
-        `algorithm mismatch: yours is "psi", your partner's is "psi-c"`,
+      "Your partner stopped the exchange because the linkage terms differ. " +
+        "You chose to reveal the matched identifiers, and your partner chose " +
+        "count only.",
     );
     expect(recorded !== undefined && recorded.reportedCause).toBeUndefined();
   });

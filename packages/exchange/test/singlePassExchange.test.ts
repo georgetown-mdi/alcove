@@ -593,7 +593,7 @@ test("a disclosure an empty receive list contradicts is refused at the terms exc
   const reasons = [helper, receiver].map(
     (outcome) => ((outcome as PromiseRejectedResult).reason as Error).message,
   );
-  expect(reasons.some((m) => m.includes("empty payload.receive"))).toBe(true);
+  expect(reasons.some((m) => m.includes("remove payload.receive"))).toBe(true);
   expect(helperInbound.some(isResolvedTable)).toBe(false);
 });
 
@@ -975,7 +975,7 @@ function expectRefusedAtTermsExchange(settled: SettledTwoSided): void {
     expect(outcome.status).toBe("rejected");
     return ((outcome as PromiseRejectedResult).reason as Error).message;
   });
-  expect(reasons.some((m) => m.includes("empty payload.receive"))).toBe(true);
+  expect(reasons.some((m) => m.includes("remove payload.receive"))).toBe(true);
   for (const sent of [settled.initiatorSent, settled.responderSent])
     expect(sent.every(isTermsOrDecisionFrame)).toBe(true);
 }

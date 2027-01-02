@@ -19,8 +19,8 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 import { buildErrorEvent } from "../../src/eventStream";
 import {
   markUnsentColumnsAskedFor,
-  markQuickExchangeContactColumns,
-  quickExchangeContactColumnsLine,
+  markQuickExchangeDifference,
+  quickExchangeContactColumns,
   markTermsRefusalRun,
 } from "../../src/termsRefusalRemedy";
 import type { TermsStanding } from "../../src/termsStanding";
@@ -75,13 +75,12 @@ const ONLINE_INVITATION =
   `${PLAN} Set the exchange up again from a fresh invitation: one of you runs ` +
   "alcove invite, and the other applies those terms with alcove accept.";
 const QUICK =
-  `${PLAN} A quick exchange takes its terms from each party's input file and ` +
-  "--linkage-strategy, so you both pass the same --linkage-strategy. A " +
-  "phone, email, street number, ZIP, state, or county column in only one of " +
-  "the two files makes the terms differ: the party whose file has it removes " +
-  "that column. If you run different versions of Alcove, update both. Or " +
-  "agree on the terms through an invitation (alcove invite, then alcove " +
-  "accept).";
+  `${PLAN} A quick exchange takes its terms from each party's input file. If ` +
+  "you run different versions of Alcove, update both. Or agree on the terms " +
+  "through an invitation (alcove invite, then alcove accept).";
+const QUICK_STRATEGY =
+  "Agree with your partner on one strategy, and both give the same --linkage-strategy.";
+const QUICK_RUN_AGAIN = "Then you both run the exchange again.";
 
 describe("the next step beneath a terms refusal", () => {
   test.each([
@@ -561,82 +560,144 @@ describe("the next step beneath a terms refusal", () => {
     ];
   }
 
-  const marked = (side: QuickExchangeSide): string =>
-    renderFailureForOperator(
-      markQuickExchangeContactColumns(
-        markTermsRefusalRun(side.err, "quick-exchange"),
-        side.metadata,
-        side.terms,
-      ),
+  /** The step beneath `side`'s refusal, a line each. */
+  const stepOf = (side: QuickExchangeSide): string[] => {
+    const err = markQuickExchangeDifference(
+      markTermsRefusalRun(side.err, "quick-exchange"),
+      side.metadata,
+      side.terms,
     );
+    const { nextStep = "" } = buildErrorEvent(err, "run");
+    expect(renderFailureForOperator(err).endsWith(`\n${nextStep}`)).toBe(true);
+    expect(nextStep).not.toContain("rename");
+    return nextStep.split("\n");
+  };
 
-  test("a ZIP key only one party's terms hold names that party's ZIP column", async () => {
-    const shared = ["ssn", "first_name", "last_name", "dob", "phone"];
-    for (const zipOnInitiator of [true, false]) {
-      const withZip = [...shared, "ZIP Code"];
-      const [initiator, responder] = await quickExchangeRefusals(
-        zipOnInitiator ? withZip : shared,
-        zipOnInitiator ? shared : withZip,
-      );
-      const [hasZip, lacksZip] = zipOnInitiator
-        ? [initiator, responder]
-        : [responder, initiator];
-      expect(marked(hasZip).split("\n").slice(-2)).toEqual([
-        QUICK,
-        `Your file's column "ZIP Code" (ZIP code) is matched on. Where your ` +
-          "partner's file has no such column, remove it from your file and " +
-          "run again, or agree on the terms through an invitation (alcove " +
-          "invite, then alcove accept).",
-      ]);
-      expect(marked(lacksZip).endsWith(`\n${QUICK}`)).toBe(true);
-    }
-  });
+  const PERSON = ["ssn", "first_name", "last_name", "dob"];
 
-  test("a state or county key only one party's terms hold names that party's columns", async () => {
-    const shared = ["ssn", "first_name", "last_name", "dob"];
-    const [hasGeography, lacksGeography] = await quickExchangeRefusals(
-      [...shared, "State", "County Name"],
-      shared,
-    );
-    expect(marked(hasGeography).split("\n").at(-1)).toBe(
-      `Your file's columns "State" (state) and "County Name" (county) are ` +
-        "matched on. Where your partner's file has no such column, remove " +
-        "that column from your file and run again, or agree on the terms " +
-        "through an invitation (alcove invite, then alcove accept).",
-    );
-    expect(marked(lacksGeography).endsWith(`\n${QUICK}`)).toBe(true);
-  });
+  test.each([
+    {
+      columns: ["ZIP Code"],
+      has:
+        "Alcove found no ZIP code column in your partner's file. Remove the " +
+        'column "ZIP Code" from your file.',
+      lacks:
+        "Alcove found a ZIP code column in your partner's file and none in " +
+        "yours. Ask your partner to remove it from their file.",
+    },
+    {
+      columns: ["phone"],
+      has:
+        "Alcove found no phone number column in your partner's file. Remove " +
+        'the column "phone" from your file.',
+      lacks:
+        "Alcove found a phone number column in your partner's file and none " +
+        "in yours. Ask your partner to remove it from their file.",
+    },
+    {
+      columns: ["email"],
+      has:
+        "Alcove found no email address column in your partner's file. Remove " +
+        'the column "email" from your file.',
+      lacks:
+        "Alcove found an email address column in your partner's file and " +
+        "none in yours. Ask your partner to remove it from their file.",
+    },
+    {
+      columns: ["State", "County Name"],
+      has:
+        "Alcove found no state or county column in your partner's file. " +
+        'Remove the columns "State" and "County Name" from your file.',
+      lacks:
+        "Alcove found state and county columns in your partner's file and " +
+        "none in yours. Ask your partner to remove them from their file.",
+    },
+  ])(
+    "a contact column in one file, $columns: each side reads its own part",
+    async ({ columns, has, lacks }) => {
+      const withColumn = [...PERSON, ...columns];
+      for (const refuses of [true, false]) {
+        const sides = await quickExchangeRefusals(
+          refuses ? PERSON : withColumn,
+          refuses ? withColumn : PERSON,
+        );
+        const [hasColumn, lacksColumn] = refuses ? [sides[1], sides[0]] : sides;
+        expect(stepOf(hasColumn!)).toEqual([has, QUICK_RUN_AGAIN]);
+        expect(stepOf(lacksColumn!)).toEqual([lacks, QUICK_RUN_AGAIN]);
+      }
+    },
+  );
 
-  test("a street number key only one party's terms hold names only that party's street number column", async () => {
-    const shared = ["ssn", "first_name", "last_name", "dob", "zip"];
-    const [hasStreetNumber, lacksStreetNumber] = await quickExchangeRefusals(
+  test("a street number key only one party's terms hold names that party's street number column", async () => {
+    const shared = [...PERSON, "zip"];
+    const [has, lacks] = await quickExchangeRefusals(
       [...shared, "House Number"],
       shared,
     );
-    expect(marked(hasStreetNumber).split("\n").at(-1)).toBe(
-      `Your file's column "House Number" (street number) is matched on. ` +
-        "Where your partner's file has no such column, remove it from your " +
-        "file and run again, or agree on the terms through an invitation " +
-        "(alcove invite, then alcove accept).",
-    );
-    expect(marked(lacksStreetNumber).endsWith(`\n${QUICK}`)).toBe(true);
+    expect(stepOf(has)[0]).toContain('Remove the column "House Number"');
+    expect(stepOf(lacks)[0]).toContain("a street number column");
   });
 
-  test("a quick exchange refused on its linkage strategy adds no column line", async () => {
-    const columns = [
-      "ssn",
-      "first_name",
-      "last_name",
-      "dob",
-      "ZIP Code",
-      "phone",
-    ];
+  test("a quick exchange refused on its linkage strategy alone names no column", async () => {
+    const columns = [...PERSON, "ZIP Code", "phone"];
     for (const side of await quickExchangeRefusals(
       columns,
       columns,
       "single-pass",
     ))
-      expect(marked(side).endsWith(`\n${QUICK}`)).toBe(true);
+      expect(stepOf(side)).toEqual([QUICK_STRATEGY, QUICK_RUN_AGAIN]);
+  });
+
+  test("the strategy and a column together show both steps, on both sides", async () => {
+    const [has, lacks] = await quickExchangeRefusals(
+      [...PERSON, "phone"],
+      PERSON,
+      "single-pass",
+    );
+    expect(stepOf(has)).toEqual([
+      QUICK_STRATEGY,
+      "Alcove found no phone number column in your partner's file. Remove " +
+        'the column "phone" from your file.',
+      QUICK_RUN_AGAIN,
+    ]);
+    expect(stepOf(lacks)).toEqual([
+      QUICK_STRATEGY,
+      "Alcove found a phone number column in your partner's file and none in " +
+        "yours. Ask your partner to remove it from their file.",
+      QUICK_RUN_AGAIN,
+    ]);
+  });
+
+  test("a different contact column in each file names both parts to each side", async () => {
+    const [first, second] = await quickExchangeRefusals(
+      [...PERSON, "phone"],
+      [...PERSON, "email"],
+    );
+    expect(stepOf(first)).toEqual([
+      expect.stringContaining('Remove the column "phone"'),
+      expect.stringContaining("an email address column in your partner's file"),
+      QUICK_RUN_AGAIN,
+    ]);
+    expect(stepOf(second)).toEqual([
+      expect.stringContaining('Remove the column "email"'),
+      expect.stringContaining("a phone number column in your partner's file"),
+      QUICK_RUN_AGAIN,
+    ]);
+  });
+
+  test("any other difference takes the general step, after what a column takes", async () => {
+    const [has, lacks] = await quickExchangeRefusals(
+      [...PERSON, "phone"],
+      PERSON.filter((name) => name !== "ssn"),
+    );
+    expect(stepOf(has)).toEqual([
+      expect.stringContaining('Remove the column "phone"'),
+      QUICK,
+    ]);
+    expect(stepOf(lacks)).toEqual([
+      expect.stringContaining("a phone number column in your partner's file"),
+      QUICK,
+    ]);
   });
 
   test("names only the column a contact key is bound to, not a second one", () => {
@@ -650,24 +711,30 @@ describe("the next step beneath a terms refusal", () => {
       },
     ];
     const quickTerms = getDefaultLinkageTerms(undefined, metadata);
-    const line = quickExchangeContactColumnsLine(
-      metadata,
-      quickTerms,
-      quickTerms.linkageKeys.map((key) => key.name),
-    );
-    expect(line).toContain(`column "phone" (phone number) is matched on`);
-    expect(line).not.toContain("mobile");
+    expect(
+      quickExchangeContactColumns(
+        metadata,
+        quickTerms,
+        ["phone_number"],
+        quickTerms.linkageKeys.map((key) => key.name),
+      ),
+    ).toEqual([{ label: "phone number", header: "phone" }]);
   });
 
-  test("a quick exchange over no contact column adds no line", async () => {
-    const metadata = inferMetadata(["ssn", "first_name", "last_name"], []);
-    const { refused } = await bothRefusals();
-    const marked = markQuickExchangeContactColumns(
-      markTermsRefusalRun(refused, "quick-exchange"),
-      metadata,
-      getDefaultLinkageTerms(undefined, metadata),
-    );
-    expect(renderFailureForOperator(marked).endsWith(`\n${QUICK}`)).toBe(true);
+  test("a header of this party's own is escaped, on its line", async () => {
+    const metadata: Metadata = inferMetadata(PERSON, []).concat({
+      name: "phone\nThen \u202e",
+      type: "phone_number",
+      role: "linkage",
+      isPayload: false,
+    });
+    const terms = getDefaultLinkageTerms(undefined, metadata);
+    const [side] = await quickExchangeRefusals([...PERSON, "phone"], PERSON);
+    expect(stepOf({ ...side, metadata, terms })).toEqual([
+      "Alcove found no phone number column in your partner's file. Remove " +
+        'the column "phone\\x0aThen \\u202e" from your file.',
+      QUICK_RUN_AGAIN,
+    ]);
   });
 
   test("a step names no dash and no partner value", async () => {

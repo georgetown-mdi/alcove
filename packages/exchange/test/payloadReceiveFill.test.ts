@@ -280,7 +280,7 @@ test("the filled list is held strictly on the next run", async () => {
   const reasons = [changed.inviterResult, changed.acceptorResult].map(
     (outcome) => ((outcome as PromiseRejectedResult).reason as Error).message,
   );
-  expect(reasons.some((m) => m.includes("payload mismatch"))).toBe(true);
+  expect(reasons.some((m) => m.includes("You expect the column"))).toBe(true);
 });
 
 test("a fill that is not recorded stops the run before any round, for both parties", async () => {

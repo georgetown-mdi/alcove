@@ -23,19 +23,17 @@ const terms: LinkageTerms = {
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
 };
 
-async function bothFailures(): Promise<{
+/** Each party's failure, the responder's terms having `other` in place. */
+async function bothFailures(
+  other: Partial<LinkageTerms> = { algorithm: "psi-c" },
+): Promise<{
   initiator: unknown;
   responder: unknown;
 }> {
   const [initiatorConn, responderConn] = createMessagePipe();
   const [initiator, responder] = await Promise.allSettled([
     exchangeTerms(initiatorConn, "initiator", terms, 1),
-    exchangeTerms(
-      responderConn,
-      "responder",
-      { ...terms, algorithm: "psi-c" },
-      1,
-    ),
+    exchangeTerms(responderConn, "responder", { ...terms, ...other }, 1),
   ]);
   if (initiator.status !== "rejected" || responder.status !== "rejected")
     throw new Error("expected both parties to refuse");
@@ -153,7 +151,7 @@ describe("a partner that stopped over a column the acceptor does not send", () =
       settingsCannotResolve: true,
     });
     expect(failure.reportedCause).toContain(
-      `payload mismatch: your receive columns ["notes"] do not match your partner's send columns []`,
+      'You expect the column "notes", and your partner does not send it.',
     );
   });
 });
@@ -162,14 +160,45 @@ describe("a terms refusal at each seat", () => {
   test("names this party's value as its own and the partner's as the partner's", async () => {
     const { initiator, responder } = await bothFailures();
     expect(failureFor("exchange", initiator).reportedCause).toBe(
-      "Your partner stopped the exchange because the linkage terms differ: " +
-        `algorithm mismatch: yours is "psi", your partner's is "psi-c"`,
+      "Your partner stopped the exchange because the linkage terms differ. " +
+        "You chose to reveal the matched identifiers, and your partner chose " +
+        "count only.",
     );
     expect(failureFor("exchange", responder).reportedCause).toBe(
-      "Your partner's linkage terms and yours differ: " +
-        `algorithm mismatch: yours is "psi-c", your partner's is "psi"`,
+      "Your partner's linkage terms and yours differ. " +
+        "You chose count only, and your partner chose to reveal the matched " +
+        "identifiers.",
     );
   });
+
+  test.each([
+    {
+      term: "the linkage strategy",
+      other: { linkageStrategy: "single-pass" },
+      initiator:
+        "You chose one key at a time, and your partner chose all keys at once.",
+      responder:
+        "You chose all keys at once, and your partner chose one key at a time.",
+    },
+    {
+      term: "who receives the results",
+      other: { output: { expectsOutput: false, shareWithPartner: true } },
+      initiator:
+        "You give your partner the results, and your partner does not expect " +
+        "them.",
+      responder:
+        "You do not expect the results, and your partner gives them to you.",
+    },
+  ] as const)(
+    "names $term in one form at both seats",
+    async ({ other, ...says }) => {
+      const reasons = await bothFailures(other);
+      for (const side of ["initiator", "responder"] as const) {
+        const cause = failureFor("exchange", reasons[side]).reportedCause;
+        expect(cause?.slice(cause.indexOf(". ") + 2)).toBe(says[side]);
+      }
+    },
+  );
 
   const PLAN =
     "Your partner's linkage terms and yours differ, so the exchange stopped " +
