@@ -2,4 +2,4 @@
  * and the console all say it. */
 export const NO_MATCH_ADVICE =
   "If you expected matches, confirm with your partner that you both used the " +
-  "same linkage keys and the intended input files.";
+  "intended input files, and that each field was read from the right column.";

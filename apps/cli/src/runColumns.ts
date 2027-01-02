@@ -21,7 +21,6 @@ import type {
   ColumnSettingsAdded,
   ColumnSettingsToSave,
   FoundNotAddedReason,
-  UncleanedColumn,
   UnsettledDates,
 } from "@alcove/standardization/columnSettingsToSave";
 
@@ -61,9 +60,9 @@ type RunColumns = Pick<
  * configuration at `configPath` it ran from ({@link columnSettingsToSave}):
  * the `metadata` or `standardization` block that lacks, and an entry in the
  * ones it has for each column found by name. Which column each saved field is
- * read from is written through `writeLine`. What is not saved, and why, is
- * written there and on `eventStream` ({@link reportCleaningNotSaved}), for a
- * column found by name with the lines that add it. `statedTerms` are the
+ * read from is written through `writeLine`. Dates that keep the cleaning out,
+ * and columns found by name that are not added, with the lines that add them,
+ * are written there and on `eventStream`. `statedTerms` are the
  * `linkage_terms` the run read from that file: nothing is saved where the file
  * no longer states their linkage fields and keys. Where that stopped a
  * save ({@link ConfigChangedError}), no lines are given, since they were chosen
@@ -113,11 +112,9 @@ export function saveRunColumns(params: {
     if (!matchedNothing) log.warn(unsavedText({}, err));
     return;
   }
-  const { add, entries, columnByField, unsettledDates, uncleanedColumns } =
-    saves;
+  const { add, entries, columnByField, unsettledDates } = saves;
   const found = used.found.standardization;
   const blocks = blockNames({ add, entries });
-  const notSaved = unsettledDates.map(unsettledDatesNotice);
   let { foundNotAdded } = saves;
   let fileChanged = false;
   if (!matchedNothing && blocks.length > 0)
@@ -144,12 +141,6 @@ export function saveRunColumns(params: {
       );
       for (const { label, columns } of fields)
         writeLine(`  ${label}: ${columns.map(shownColumn).join(", ")}`);
-      if (
-        notSaved.length === 0 &&
-        add.metadata !== undefined &&
-        uncleanedColumns.length > 0
-      )
-        notSaved.push(uncleanedColumnsNotice(uncleanedColumns));
     } catch (err) {
       fileChanged = err instanceof ConfigChangedError;
       const failure = { add, entries, err };
@@ -169,7 +160,11 @@ export function saveRunColumns(params: {
           ...withUnwrittenBlocks(add, foundNotAdded),
         };
     }
-  reportCleaningNotSaved(notSaved, writeLine, eventStream);
+  reportCleaningNotSaved(
+    unsettledDates.map(unsettledDatesNotice),
+    writeLine,
+    eventStream,
+  );
   if (!matchedNothing && foundNotAdded !== undefined)
     reportFoundNotAdded(
       configPath,
@@ -338,11 +333,11 @@ export function quickExchangeColumnsToSave(
       notices:
         unsettledDates.length > 0
           ? unsettledDates.map(unsettledDatesNotice)
-          : uncleanedColumns.length > 0
-            ? [uncleanedColumnsNotice(uncleanedColumns)]
-            : matchedNothing
-              ? [NO_MATCH_NOTICE]
-              : [],
+          : // NO_MATCH_NOTICE says a later run saves the cleaning, which none
+            // does while a column keeps it out.
+            matchedNothing && uncleanedColumns.length === 0
+            ? [NO_MATCH_NOTICE]
+            : [],
     };
   } catch (err) {
     log.warn(unsavedText({ standardization: [] }, err));
@@ -356,34 +351,6 @@ const NO_MATCH_NOTICE =
   "the cleaning is not saved: no records matched, and a column read the " +
   "wrong way can be the cause. The next alcove exchange that matches records " +
   "saves it.";
-
-function uncleanedColumnsNotice(
-  uncleaned: ReadonlyArray<UncleanedColumn>,
-): string {
-  const notMatchedOn = uncleaned.filter((each) => !each.readForAnotherType);
-  const lastFourOf = uncleaned.filter((each) => each.readForAnotherType);
-  const named = (columns: ReadonlyArray<UncleanedColumn>) =>
-    listedColumnNames(columns.map(({ column }) => column));
-  const did = [
-    ...(notMatchedOn.length > 0
-      ? [`did not match on ${named(notMatchedOn)}`]
-      : []),
-    ...(lastFourOf.length > 0
-      ? [`used only the last four digits of ${named(lastFourOf)}`]
-      : []),
-  ];
-  const [what, it] =
-    notMatchedOn.length === 0
-      ? ["the whole number", "it"]
-      : uncleaned.length === 1
-        ? ["that column", "it"]
-        : ["those columns", "them"];
-  return (
-    `the cleaning is not saved: this run ${did.join(" and ")}, and a saved ` +
-    `cleaning would leave out ${what} if you match on ${it} later. Later ` +
-    "runs clean by the defaults, so there is nothing to do."
-  );
-}
 
 const unsettledDatesNotice = ({ column, readAs }: UnsettledDates): string =>
   "the cleaning is not saved: this run took the dates in " +
