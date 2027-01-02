@@ -96,6 +96,20 @@ export const QUIET_ERROR_ALERTS = [
   {
     file: "apps/web/src/exchange/AcceptorColumnsStep.tsx",
     component: "AcceptorColumnsStep",
+    title: "{blankVerdict.title}",
+    reason:
+      "the deferred polite region below the verdict voices it, in place of the verdict's own words",
+  },
+  {
+    file: "apps/web/src/exchange/AcceptorColumnsStep.tsx",
+    component: "AcceptorColumnsStep",
+    title: "{deadKeyAlert.title}",
+    reason:
+      "a standing note below the verdict; the launch button's blocked-reason line announces the block",
+  },
+  {
+    file: "apps/web/src/exchange/AcceptorColumnsStep.tsx",
+    component: "AcceptorColumnsStep",
     title: "{overlongAlert.title}",
     reason:
       "a standing note above the grid; the launch button's blocked-reason line announces the block",

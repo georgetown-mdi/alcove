@@ -2834,7 +2834,7 @@ describe("acceptor columns step: a key whose cleaning drops every record", () =>
   };
   const columns = ["date_of_birth"];
 
-  test("is a warning that the exchange cannot start", async () => {
+  test("is an error that says the exchange cannot start", async () => {
     const rows = [{ date_of_birth: "x" }];
     const columnsState = acceptorInitialColumnsState(columns);
     const editorState = acceptorColumnsEditorState(
@@ -2869,7 +2869,7 @@ describe("acceptor columns step: a key whose cleaning drops every record", () =>
           "start. Ask your partner for a corrected invitation.",
       );
     expect(notice.element().style.getPropertyValue("--alert-color")).toContain(
-      "warn",
+      "error",
     );
     await expect
       .element(page.getByRole("button", { name: "Start exchange" }))

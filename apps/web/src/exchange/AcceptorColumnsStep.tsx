@@ -13,7 +13,6 @@ import {
 
 import {
   IconAlertCircle,
-  IconAlertTriangle,
   IconCircleCheck,
   IconInfoCircle,
 } from "@tabler/icons-react";
@@ -501,8 +500,8 @@ export function AcceptorColumnsStep({
           ) : verdict.kind === "partial" ? (
             <Alert
               role="presentation"
-              color="warn"
-              icon={<IconAlertTriangle aria-hidden />}
+              color="error"
+              icon={<IconAlertCircle aria-hidden />}
               title={verdict.title}
             >
               This exchange will not run until your columns cover every agreed
@@ -512,8 +511,8 @@ export function AcceptorColumnsStep({
           ) : blankVerdict !== undefined ? (
             <Alert
               role="presentation"
-              color="warn"
-              icon={<IconAlertTriangle aria-hidden />}
+              color="error"
+              icon={<IconAlertCircle aria-hidden />}
               title={blankVerdict.title}
             >
               {blankVerdict.message}
@@ -538,14 +537,14 @@ export function AcceptorColumnsStep({
           {announcement}
         </VisuallyHidden>
 
-        {/* A warning, not an error: the remedy is the partner's, not a column
-            remap here. Static (the terms' rules do not change as the operator
-            edits), so not a live region. */}
+        {/* The remedy is the partner's, not a column remap here. Static (the
+            terms' rules do not change as the operator edits), so not a live
+            region. */}
         {deadKeyAlert !== undefined && (
           <Alert
             role="note"
-            color="warn"
-            icon={<IconAlertTriangle aria-hidden />}
+            color="error"
+            icon={<IconAlertCircle aria-hidden />}
             title={deadKeyAlert.title}
           >
             {deadKeyAlert.message}
