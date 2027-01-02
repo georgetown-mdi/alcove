@@ -73,6 +73,13 @@ const DELIVERY_DEADLINE_MS = 20_000;
 // so an interleaving that shifts costs this case its aim, never its truth.
 const CUT_POINTS = [11, 14, 15, 16];
 
+// How many exchanges each cut point gets. Both parties' operations share one
+// counter, so a receiver that runs ahead can have the message before the cut, and
+// that exchange tears nothing. The contract is asserted over every one of them.
+const AIM_ATTEMPTS = 5;
+
+const cutLabel = (cutPoint: number): string => `in flight at ${cutPoint}`;
+
 interface ExchangeOutcome {
   label: string;
   sendRejection: Error | undefined;
@@ -198,11 +205,13 @@ inProcessOnly(
       const [outcomes, logs] = await withInfoLevelLogs(async () => {
         const results: ExchangeOutcome[] = [];
         for (const cutPoint of CUT_POINTS)
-          results.push(
-            await exchangeCutBy(srv, `in flight at ${cutPoint}`, () =>
+          for (let attempt = 0; attempt < AIM_ATTEMPTS; attempt++) {
+            const outcome = await exchangeCutBy(srv, cutLabel(cutPoint), () =>
               srv.sessionControls.dropActiveAfterOps(cutPoint),
-            ),
-          );
+            );
+            results.push(outcome);
+            if (outcome.redials >= 1) break;
+          }
         return results;
       });
 
@@ -214,10 +223,18 @@ inProcessOnly(
             outcome.sendRejection === undefined && !outcome.delivered,
         ),
       ).toEqual([]);
-      // Every position's drop was survived by the party it landed on rather than
-      // absorbed somewhere quieter: an outcome that satisfies the contract only
-      // because nothing was ever torn would pin nothing.
-      expect(outcomes.filter((outcome) => outcome.redials < 1)).toEqual([]);
+      // Every position tore an exchange, and the party the drop landed on survived
+      // it: an outcome that satisfies the contract only because nothing was ever
+      // torn would pin nothing.
+      expect(
+        CUT_POINTS.filter(
+          (cutPoint) =>
+            !outcomes.some(
+              (outcome) =>
+                outcome.label === cutLabel(cutPoint) && outcome.redials >= 1,
+            ),
+        ),
+      ).toEqual([]);
       // A send() that does reject names what the exchange actually met -- the
       // partner's SFTP status, or the drop and its remedies. The two library
       // lifecycle strings are neither: `getConnection:` is a dial the adapter could
