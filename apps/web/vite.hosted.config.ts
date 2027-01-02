@@ -7,9 +7,9 @@ import viteReact from "@vitejs/plugin-react";
 import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 
 import {
-  EMERGENCY_BUILD_ID,
+  BUILD_FILE_ID,
   EMERGENCY_WORKER_FILES,
-  emergencyFileNames,
+  buildFileNames,
   emergencyWorkerFiles,
 } from "./hosted/deployedServiceWorker.ts";
 import {
@@ -45,7 +45,7 @@ const notices = bundleNoticesFile();
 
 const hostedConfig = (
   workerFiles: ReadonlyArray<string>,
-  emergencyBuildId: string,
+  buildFileId: string,
 ) => ({
   root: appRoot,
   plugins: [
@@ -73,7 +73,7 @@ const hostedConfig = (
       notices.worker,
     ],
     rollupOptions: {
-      output: emergencyFileNames(workerFiles, emergencyBuildId),
+      output: buildFileNames(workerFiles, buildFileId),
     },
   },
   resolve: {
@@ -93,23 +93,23 @@ const hostedConfig = (
       input: path.join(appRoot, template),
       output: {
         ...zodJitlessChunkOutput,
-        ...emergencyFileNames(workerFiles, emergencyBuildId),
+        ...buildFileNames(workerFiles, buildFileId),
       },
     },
   },
 });
 
 /** The hosted build with the emergency worker at each of `workerFiles` and
- * `emergencyBuildId` in its file names (hosted/deployedServiceWorker.ts). */
+ * `buildFileId` in its file names (hosted/deployedServiceWorker.ts). */
 export const hostedBuildConfig = (
   workerFiles: ReadonlyArray<string>,
-  emergencyBuildId: string,
+  buildFileId: string,
 ) =>
   defineConfig((configEnv) => {
     requireHostedSignalingServer(configEnv);
     requireValidDefaultRelay(configEnv);
     return {
-      ...hostedConfig(workerFiles, emergencyBuildId),
+      ...hostedConfig(workerFiles, buildFileId),
       define: hostedBuildIdentityDefines(
         hostedBuildIdentity(process.env, () => gitHeadCommit(appRoot)),
       ),
@@ -129,4 +129,4 @@ export const hostedBuildConfig = (
  * would refuse at load (vite.config.ts). The page names the release tag or
  * commit it was built from (hosted/buildIdentity.ts).
  */
-export default hostedBuildConfig(EMERGENCY_WORKER_FILES, EMERGENCY_BUILD_ID);
+export default hostedBuildConfig(EMERGENCY_WORKER_FILES, BUILD_FILE_ID);

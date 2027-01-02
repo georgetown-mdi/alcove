@@ -38,7 +38,7 @@ With `_headers`, the headers reach every response, assets included. `/api/*` on 
 
 ## Which service worker it writes
 
-The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). While it lists any file, every script and style file is named `<name>-<EMERGENCY_BUILD_ID>-<hash>`, the worker bundles included, and the build fails when that id is empty. The integration suites that load the built app are served the normal worker and `_headers` either way, so the deploy gate passes with the emergency ones in the build.
+The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). When `BUILD_FILE_ID` beside it is not empty, every script and style file is named `<name>-<BUILD_FILE_ID>-<hash>`, the worker bundles included. It is empty until a first incident and has a value from then on, and the build fails when it is empty while the list has a file. The integration suites that load the built app are served the normal worker and `_headers` either way, so the deploy gate passes with the emergency ones in the build.
 
 ## Server-only modules
 

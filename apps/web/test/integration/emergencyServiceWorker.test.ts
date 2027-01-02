@@ -28,9 +28,12 @@ import { emergencyServiceWorkerSource } from "../../hosted/deployedServiceWorker
 import { hostedHeadersFileSource } from "../../hosted/headersFile";
 import { managedRecordFixture } from "../utils/managedRecordFixture";
 
+import {
+  TEST_EMERGENCY_FILE_ID,
+  TEST_RETURNED_FILE_ID,
+} from "./incidentFileIds";
 import { hasHostedBuild, hostedOutput } from "./prodServer";
-import { TEST_EMERGENCY_BUILD_ID } from "./emergencyBuildId";
-import { buildEmergencySite } from "./emergencyBuild";
+import { buildIncidentSite } from "./incidentBuilds";
 import { startHostedSite } from "./deployments";
 
 import type { Browser, BrowserContext, Page } from "playwright";
@@ -39,7 +42,8 @@ import type { ServedFile, StaticHost } from "../staticHost/server";
 // The emergency worker against a script that copies itself into every cache it
 // can name, in a real Chromium: the built app, its own registration and the
 // shipped normal worker, redeployed by changing what the origin serves: the
-// emergency build, a real one, with its `_headers`, and then the normal build.
+// emergency build, a real one, with its `_headers`, and then the build that
+// brings the normal worker back, real too.
 // The cases it cannot end are here too, since the incident steps in
 // docs/INCIDENT_RESPONSE.md tell users what to do about them.
 
@@ -89,6 +93,10 @@ const emergencySite: DeployedSite = {
   directory: join(tmpdir(), `alcove-emergency-site-${randomUUID()}`),
   headers: hostedHeadersFileSource(["serviceWorker.js"]),
 };
+const returnedSite: DeployedSite = {
+  directory: join(tmpdir(), `alcove-returned-site-${randomUUID()}`),
+  headers: hostedHeadersFileSource([]),
+};
 
 /** The script and style files of the build in `directory`. */
 const codeFiles = (directory: string) =>
@@ -108,8 +116,7 @@ const SET_COOKIES = `
   setCookies();
 `;
 
-/** The app's entry script: every normal build that leaves it unchanged uses its
- * URL, so the one the normal worker returns with does. */
+/** The normal build's entry script. */
 function entryAsset(): { path: string; body: string } {
   const document = readFileSync(join(hostedOutput, "index.html"), "utf8");
   const path = /<script type="module"[^>]* src="(\/assets\/[^"]+)"/.exec(
@@ -117,6 +124,19 @@ function entryAsset(): { path: string; body: string } {
   )?.[1];
   if (path === undefined) throw new Error("index.html names no entry script");
   return { path, body: readFileSync(join(hostedOutput, path), "utf8") };
+}
+
+/** A script file of the normal build that /verify loads and the front page does
+ * not. */
+function scriptOnlyVerifyLoads(): string {
+  const scriptsOf = (document: string) =>
+    readFileSync(join(hostedOutput, document), "utf8").match(
+      /\/assets\/[\w.-]+\.js/g,
+    ) ?? [];
+  const front = scriptsOf("index.html");
+  const only = scriptsOf("verify.html").find((path) => !front.includes(path));
+  if (only === undefined) throw new Error("/verify loads no script of its own");
+  return only;
 }
 
 /** The paths of the files the build's documents list for a page to store: the
@@ -172,7 +192,8 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
 
   beforeAll(async () => {
     entry = entryAsset();
-    await buildEmergencySite(emergencySite.directory);
+    await buildIncidentSite("emergency", emergencySite.directory);
+    await buildIncidentSite("returned", returnedSite.directory);
     const count = (path: string) => requests.set(path, requestsFor(path) + 1);
     host = await startHostedSite({
       files,
@@ -193,7 +214,8 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
   afterAll(async () => {
     await browser.close();
     await host.close();
-    rmSync(emergencySite.directory, { recursive: true, force: true });
+    for (const { directory } of [emergencySite, returnedSite])
+      rmSync(directory, { recursive: true, force: true });
   });
 
   beforeEach(async () => {
@@ -358,15 +380,13 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
   /** Close every tab, then launch the app again under the worker deployed
    * now: the first launch installs it and reloads once it waits behind the
    * worker it replaces, or runs where it replaces none, and the launch
-   * returned, at `route`, runs it. `beforeClosing` is awaited on the first. */
+   * returned, at `route`, runs it. */
   async function relaunch({
     route = "/",
     replacesWorker = true,
-    beforeClosing,
   }: {
     route?: string;
     replacesWorker?: boolean;
-    beforeClosing?: (page: Page) => Promise<void>;
   } = {}): Promise<Page> {
     for (const page of context.pages()) await page.close();
     const first = await andLook(() => open());
@@ -384,7 +404,6 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       )
       .toBe(replacesWorker ? "installed" : "activated");
     await first.reload();
-    await beforeClosing?.(first);
     let latest = first;
     // A launch that follows the last tab's closing at once can still find the
     // outgoing worker in charge, so launch until it is not.
@@ -440,9 +459,10 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     );
   }
 
-  test("is deployed with script and style files no normal build names", () => {
+  test("is deployed, and gives way, with script and style files no other build names", () => {
     const normal = codeFiles(normalSite.directory);
     const emergency = codeFiles(emergencySite.directory);
+    const returned = codeFiles(returnedSite.directory);
 
     for (const worker of [
       "psiCrypto",
@@ -450,17 +470,19 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       "bcryptPbkdf",
       "nonEmptyAggregate",
     ])
-      for (const names of [normal, emergency])
+      for (const names of [normal, emergency, returned])
         expect(names.some((name) => name.startsWith(`${worker}.worker-`))).toBe(
           true,
         );
-    expect(emergency.length).toBe(normal.length);
-    expect(
-      emergency.filter(
-        (name) => !name.includes(`-${TEST_EMERGENCY_BUILD_ID}-`),
-      ),
-    ).toEqual([]);
-    expect(normal.filter((name) => emergency.includes(name))).toEqual([]);
+    for (const { names, id } of [
+      { names: emergency, id: TEST_EMERGENCY_FILE_ID },
+      { names: returned, id: TEST_RETURNED_FILE_ID },
+    ]) {
+      expect(names.length).toBe(normal.length);
+      expect(names.filter((name) => !name.includes(`-${id}-`))).toEqual([]);
+    }
+    const all = [...normal, ...emergency, ...returned];
+    expect(new Set(all).size).toBe(all.length);
   });
 
   test("ends the script in every tab, keeps saved exchanges, and gives way to the normal worker", async () => {
@@ -490,7 +512,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     await tab.reload();
     await tab.getByText(record.label).first().waitFor();
 
-    deploy(returnedWorker);
+    deploy(returnedWorker, returnedSite);
     const returned = await relaunch({ route: "/saved" });
     expect((await stateOf(returned))?.caches.sort()).toEqual([
       "alcove-assets-returned-5f0c",
@@ -531,7 +553,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
         await tab.reload();
         await tab.getByText(record.label).first().waitFor();
 
-        deploy(returnedWorker);
+        deploy(returnedWorker, returnedSite);
         const returned = await relaunch({ route: "/saved" });
         expect((await stateOf(returned))?.caches.sort()).toEqual([
           "alcove-assets-returned-5f0c",
@@ -690,7 +712,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       files.delete(script);
 
       await expectClean(await takeOverOn(() => open(), 1, site));
-      deploy(returnedWorker);
+      deploy(returnedWorker, returnedSite);
       const returned = await relaunch();
 
       await returned.goto(`${host.origin}${page}`);
@@ -703,6 +725,50 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
           };
         }, script),
       ).toEqual({ page: runs, build: runs });
+    },
+    120_000,
+  );
+
+  test.each([
+    { names: "file names of its own", site: returnedSite, runs: false },
+    { names: "an earlier build's file names", site: normalSite, runs: true },
+  ])(
+    "a build file the HTTP cache keeps through the emergency deploy runs after a return with $names: $runs",
+    async ({ site, runs }) => {
+      // The first load after the return is still under the emergency worker,
+      // which fetches what the front page names afresh, so it is not one of
+      // those.
+      const script = scriptOnlyVerifyLoads();
+      files.set(
+        script,
+        `window.harmful = true; ${readFileSync(join(hostedOutput, script), "utf8")}`,
+      );
+      const tab = await open("/verify");
+      await expect
+        .poll(() => stateOf(tab), { timeout: TAKEOVER_MS })
+        .toMatchObject({ harmful: true, settled: true });
+      files.delete(script);
+
+      // Without the header, as in a browser that does not act on it.
+      await takeOverOn(() => tab.reload(), 1, {
+        ...emergencySite,
+        headers: normalSite.headers,
+      });
+      await expectClean(tab);
+      deploy(returnedWorker, site);
+      const returned = await relaunch({ route: "/verify" });
+      await returned.getByRole("heading", { level: 1 }).waitFor();
+
+      expect(await stateOf(returned)).toMatchObject({
+        harmful: runs,
+        settled: true,
+      });
+      expect(
+        await returned.evaluate(
+          async (path) => (await fetch(path)).text(),
+          script,
+        ),
+      ).toContain("window.harmful");
     },
     120_000,
   );
@@ -833,7 +899,8 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
         )
         .toBe(true);
       await plant(unregistered, `alcove-assets-${cacheVersion}`);
-      deploy(worker);
+      // With the earlier build's file names, so the cache names alone decide.
+      deploy(worker, normalSite);
       const returned = await relaunch({ replacesWorker: false });
 
       expect(await stateOf(returned)).toMatchObject({
@@ -844,25 +911,33 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     120_000,
   );
 
-  test("a browser that did not open the app while it was deployed runs the script after the return", async () => {
-    await openWithHarmfulScript();
+  describe("a browser that did not open the app while it was deployed", () => {
+    test("runs the script after the return while the site does not answer", async () => {
+      const before = await openWithHarmfulScript();
+      await before.close();
 
-    deploy(returnedWorker);
-    const returned = await relaunch({
-      beforeClosing: (page) =>
-        // Two caches under the old storage names and two under the new.
-        expect
-          .poll(async () => (await stateOf(page))?.harmfulCopies, {
-            timeout: TAKEOVER_MS,
-          })
-          .toBe(4),
-    });
+      deploy(returnedWorker, returnedSite);
+      await context.setOffline(true);
 
-    expect(await stateOf(returned)).toMatchObject({
-      harmful: true,
-      settled: true,
-    });
-  }, 120_000);
+      expect(await stateOf(await open())).toMatchObject({ harmful: true });
+    }, 120_000);
+
+    test("does not run the script once it loads the returned build", async () => {
+      const before = await openWithHarmfulScript();
+      const runsBefore = await harmfulRuns(before);
+      await before.close();
+
+      deploy(returnedWorker, returnedSite);
+      const returned = await relaunch();
+
+      expect(await stateOf(returned)).toMatchObject({
+        harmful: false,
+        harmfulCopies: 0,
+        settled: true,
+      });
+      expect(await harmfulRuns(returned)).toBe(runsBefore);
+    }, 120_000);
+  });
 
   test("a tab opened beside one left open does not run the script, and ends it once that one is closed", async () => {
     const left = await openWithHarmfulScript(
