@@ -29,13 +29,14 @@ import type { ExchangeDriverSelection } from "./exchangeDriverSelection";
  */
 export type Transport = "browser" | "sftp" | "filedrop" | "webrtc";
 
-/** The ledger's How-it-runs row phrasing for each {@link Transport};
- * {@link transportLedgerLabel} names an SFTP exchange run in this browser. */
+/** The ledger's How-it-runs row phrasing for each {@link Transport} where the
+ * page it shows on runs the exchange; {@link transportLedgerLabel} says where
+ * it runs otherwise. */
 export const TRANSPORT_LEDGER_LABELS: Record<Transport, string> = {
   browser: "Browser",
-  sftp: "SFTP (command-line tool)",
-  filedrop: "Shared folder (command-line tool)",
-  webrtc: "WebRTC (command-line tool)",
+  sftp: "SFTP",
+  filedrop: "Shared folder",
+  webrtc: "WebRTC",
 };
 
 /** The How-it-runs phrasing of an SFTP exchange run in this browser. */
@@ -46,19 +47,16 @@ export function transportLedgerLabel(
   transport: Transport,
   runMode: TransportRunMode,
 ): string {
+  const label = TRANSPORT_LEDGER_LABELS[transport];
+  if (runMode === "save-file") return `${label} (command-line tool)`;
   return transport === "sftp" && runMode === "browser"
     ? SFTP_IN_BROWSER_LABEL
-    : TRANSPORT_LEDGER_LABELS[transport];
+    : label;
 }
 
 /** The top bar's short transport note for each {@link Transport}, shown once
  * the exchange is set up and on the save surface. */
-export const TRANSPORT_RAIL_NOTES: Record<Transport, string> = {
-  browser: "Browser",
-  sftp: "SFTP",
-  filedrop: "Shared folder",
-  webrtc: "WebRTC",
-};
+export const TRANSPORT_RAIL_NOTES = TRANSPORT_LEDGER_LABELS;
 
 /** Whether a transport is one the command-line tool can run from a saved
  * exchange file: where the build saves a file for it, Create mints nothing and
@@ -339,7 +337,7 @@ export function transportChooserCopy(
       ? "This console runs each exchange itself rather than in this browser. For a partner who uses the Alcove web app, choose WebRTC below."
       : "Your browsers connect directly. You get an invitation to share, as a link or as text; keep this tab open while your partner accepts.",
     filedropLabel: filedropRunsHere
-      ? "Over a shared folder, run here"
+      ? "Over a shared folder"
       : "Over a shared folder, run by the command-line tool",
     filedropDescription: openedFiledropRunsHere
       ? "The exchange uses the shared folders named in the alcove.yaml you opened, as written. Your input file is read on this console, not uploaded from your browser."
@@ -357,7 +355,7 @@ export function transportChooserCopy(
               `Unavailable: mount a shared folder at ${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again to run a shared-folder exchange here.`)
             : "Saves an exchange file the command-line tool runs against a folder both parties can reach.")),
     sftpLabel: sftpRunsHere
-      ? "Over SFTP, run here"
+      ? "Over SFTP"
       : sftpRunsInBrowser
         ? "Over SFTP, in this browser"
         : "Over SFTP, run by the Alcove command-line tool",
@@ -372,7 +370,7 @@ export function transportChooserCopy(
                 ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
                 : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
               : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation.")),
-    webrtcLabel: "Over WebRTC, run here",
+    webrtcLabel: "Over WebRTC",
     webrtcDescription:
       openedChannel === "webrtc"
         ? "Runs the alcove.yaml you opened here, connecting to your partner through the coordination server and any relay it names, shown below. Your file is read on this console, not uploaded from your browser."

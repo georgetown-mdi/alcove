@@ -314,7 +314,7 @@ test("setting a coordination server says so and focuses the button that changes 
   });
   app.render(createElement(ConsoleInviterScreen));
   await reachReviewCreate({ console: true });
-  await page.getByRole("radio", { name: /^Over WebRTC, run here/ }).click();
+  await page.getByRole("radio", { name: /^Over WebRTC/ }).click();
   await userEvent.fill(
     page.getByLabelText("Coordination server or web app address"),
     "https://signal.example.org",

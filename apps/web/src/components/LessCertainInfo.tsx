@@ -3,6 +3,7 @@ import { LESS_CERTAIN_KEY_COPY } from "@alcove/consent/consentFacts";
 import { InfoButton } from "@components/InfoButton";
 
 import type { InfoButtonSubject } from "@components/InfoButton";
+import type { MantineSpacing } from "@mantine/core";
 
 /**
  * The accessible name of the button that shows why a key is marked less
@@ -24,6 +25,7 @@ export function LessCertainInfo({
   children,
   remedy,
   keyName,
+  mt,
 }: {
   /** The line the mark is on, stating the mark itself in words, or the
    * control it labels, rendered with the explanation's id
@@ -34,11 +36,13 @@ export function LessCertainInfo({
   /** The key the line names, already escaped for display; absent for a line
    * about several keys. */
   keyName?: string;
+  mt?: MantineSpacing;
 }) {
   return (
     <InfoButton
       label={lessCertainInfoLabel(keyName)}
       explanation={`${LESS_CERTAIN_KEY_COPY.explanation} ${remedy}`}
+      {...(mt !== undefined ? { mt } : {})}
     >
       {children}
     </InfoButton>

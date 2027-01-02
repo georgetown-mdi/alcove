@@ -47,7 +47,8 @@
 
 /* A heading or line an InfoButton follows: the button sits at the top of the
    row, so the line's top margin moves onto the InfoButton (its mt). */
-.page .infoLine {
+.page .infoLine,
+.page .termsReview .infoLine {
   margin-top: 0;
 }
 

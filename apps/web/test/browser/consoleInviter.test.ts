@@ -891,7 +891,7 @@ describe("console inviter transports and sample data", () => {
       .toBeInTheDocument();
   });
 
-  test("with an authored connection the default transport is SFTP (run here)", async () => {
+  test("with an authored connection the default transport is SFTP", async () => {
     stubJobApi({
       sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
     });
@@ -899,9 +899,7 @@ describe("console inviter transports and sample data", () => {
     await reachReviewCreate();
     // SFTP is selected by default and shows the run-here copy plus the single
     // connection's locator as static text (no picker).
-    await expect
-      .element(page.getByLabelText("Over SFTP, run here"))
-      .toBeChecked();
+    await expect.element(page.getByLabelText("Over SFTP")).toBeChecked();
     await expect
       .element(page.getByText("Runs through", { exact: false }))
       .toBeInTheDocument();
@@ -944,7 +942,7 @@ describe("console inviter transports and sample data", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
-      .element(page.getByLabelText("Over a shared folder, run here"))
+      .element(page.getByLabelText("Over a shared folder"))
       .toBeChecked();
   });
 
@@ -1032,7 +1030,7 @@ describe("console inviter transports and sample data", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
-      .element(page.getByLabelText("Over a shared folder, run here"))
+      .element(page.getByLabelText("Over a shared folder"))
       .toBeChecked();
     expect(
       page.getByText("The shared folder holds your own files").query(),
@@ -1182,7 +1180,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
     );
   }
 
-  test.each(["Over SFTP, run here", "Over WebRTC, run here"])(
+  test.each(["Over SFTP", "Over WebRTC"])(
     "%s: the choice makes the key, and a change to a shared folder then warns",
     async (transport) => {
       const { captured } = stubJobApi(ONE_FOLDER_CONSOLE);
@@ -1194,7 +1192,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
       expect(keyRequests(captured)).toHaveLength(1);
       expect(page.getByText("Before you start this run").query()).toBeNull();
 
-      await page.getByLabelText("Over a shared folder, run here").click();
+      await page.getByLabelText("Over a shared folder").click();
       await expect
         .element(
           page.getByText(
@@ -1209,7 +1207,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
     },
   );
 
-  test.each(["Over SFTP, run here", "Over WebRTC, run here"])(
+  test.each(["Over SFTP", "Over WebRTC"])(
     "%s, with a shared folder mounted: the choice warns, and only the button makes the key",
     async (transport) => {
       const { captured } = stubJobApi({
@@ -1247,7 +1245,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
 
   test("a choice made before the report sends one request once it arrives", async () => {
     const api = stubJobApi({ ...ONE_FOLDER_CONSOLE, holdRendezvous: true });
-    await chooseSignedReceipt("Over SFTP, run here");
+    await chooseSignedReceipt("Over SFTP");
     await flushPendingUpdates();
     expect(keyRequests(api.captured)).toEqual([]);
 
@@ -1263,7 +1261,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
       ...ONE_FOLDER_CONSOLE,
       rendezvousFails: true,
     });
-    await chooseSignedReceipt("Over SFTP, run here");
+    await chooseSignedReceipt("Over SFTP");
     await vi.waitFor(() =>
       expect(
         captured.filter(({ url }) => url === "/api/jobs/rendezvous"),
@@ -1287,9 +1285,9 @@ describe("console inviter signed receipt where the shared folder holds the worki
       ...ONE_FOLDER_CONSOLE,
       sharedKeys: [{ place: "workingFolder" }],
     });
-    await chooseSignedReceipt("Over SFTP, run here");
+    await chooseSignedReceipt("Over SFTP");
     expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();
-    await page.getByLabelText("Over a shared folder, run here").click();
+    await page.getByLabelText("Over a shared folder").click();
     await expect
       .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
       .toBeInTheDocument();
@@ -1305,7 +1303,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
 
   test("Over a shared folder: the choice warns, and only the button makes the key", async () => {
     const { captured } = stubJobApi(ONE_FOLDER_CONSOLE);
-    await chooseSignedReceipt("Over a shared folder, run here");
+    await chooseSignedReceipt("Over a shared folder");
 
     await expect
       .element(
@@ -1453,7 +1451,7 @@ describe("console inviter file-handling gate", () => {
       });
       app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
-      await page.getByLabelText("Over SFTP, run here").click();
+      await page.getByLabelText("Over SFTP").click();
       await openExchangeFiles();
       const keep = page.getByLabelText("Keep every exchange file");
       if (chosen) await setRetainMode(true);
@@ -1628,7 +1626,7 @@ describe("console inviter split-rendezvous retain gate", () => {
     // off -- the state the console's provisioning and the operator's own choice
     // disagree in, which the create gate holds.
     await expect
-      .element(page.getByLabelText("Over a shared folder, run here"))
+      .element(page.getByLabelText("Over a shared folder"))
       .toBeChecked();
     await expect
       .element(
@@ -1718,7 +1716,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     const field = page.getByLabelText("Coordination server or web app address");
     await expect.element(field).toHaveValue("");
     await expect
@@ -1810,7 +1808,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await expect
       .element(page.getByLabelText("Coordination server or web app address"))
       .toBeInTheDocument();
@@ -1898,7 +1896,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await expect
       .element(page.getByText(/^Relays through turns:relay\.example\.org/))
       .toBeInTheDocument();
@@ -1951,7 +1949,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await userEvent.fill(
       page.getByLabelText("Coordination server or web app address"),
       "wss://signal.example.org/api/",
@@ -2059,7 +2057,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await userEvent.fill(
       page.getByLabelText("Coordination server or web app address"),
       "wss://signal.example.org/api/",
@@ -2174,7 +2172,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await page.getByRole("button", { name: "Change address or relay" }).click();
     await changeRelayButton().click();
     await expect
@@ -2199,7 +2197,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await userEvent.fill(
       page.getByLabelText("Coordination server or web app address"),
       "wss://signal.example.org/api/",
@@ -2227,7 +2225,7 @@ describe("console inviter over WebRTC", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await expect
       .element(
         page.getByRole("button", { name: "Create invitation", exact: true }),
@@ -2259,7 +2257,7 @@ describe("console inviter over WebRTC", () => {
     const api = stubJobApi({ webrtc: shown });
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByLabelText("Over WebRTC, run here").click();
+    await page.getByLabelText("Over WebRTC").click();
     await expect
       .element(page.getByText("wss://signal.example.org/api/"))
       .toBeInTheDocument();
@@ -2484,7 +2482,7 @@ describe("console inviter mint and run", () => {
     await reachReviewCreate();
     // Filedrop is the default (a rendezvous mount, no sftp server) and runs here.
     await expect
-      .element(page.getByLabelText("Over a shared folder, run here"))
+      .element(page.getByLabelText("Over a shared folder"))
       .toBeChecked();
 
     await page
@@ -2553,8 +2551,8 @@ describe("console inviter names its transport in How it runs", () => {
       api: {
         sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
       },
-      card: "Over SFTP, run here",
-      label: "SFTP (command-line tool)",
+      card: "Over SFTP",
+      label: "SFTP",
       topBarNote: "SFTP",
     },
     {
@@ -2568,8 +2566,8 @@ describe("console inviter names its transport in How it runs", () => {
           folderName: "alcove",
         },
       },
-      card: "Over a shared folder, run here",
-      label: "Shared folder (command-line tool)",
+      card: "Over a shared folder",
+      label: "Shared folder",
       topBarNote: "Shared folder",
     },
   ];
@@ -2613,9 +2611,7 @@ describe("console inviter never renders the recurring-save offer", () => {
 
     // The offer's mount precondition is unreachable: SFTP is the default and the
     // Browser card is disabled, so the transport is never browser.
-    await expect
-      .element(page.getByLabelText("Over SFTP, run here"))
-      .toBeChecked();
+    await expect.element(page.getByLabelText("Over SFTP")).toBeChecked();
     await expect
       .element(page.getByLabelText("Live, in this browser"))
       .toBeDisabled();
@@ -3192,7 +3188,10 @@ describe("console inviter picker re-profile", () => {
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     const showFirstKey = async () => {
-      await page.getByRole("button", { name: "Matching keys" }).first().click();
+      await page
+        .getByRole("button", { name: /^Matching keys/ })
+        .first()
+        .click();
       const key = page.getByRole("checkbox", { name: /^Key 1 - / });
       await expect.element(key).toBeVisible();
       return key;
@@ -4307,11 +4306,9 @@ describe("console inviter with its working folder standing in for a shared folde
     });
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
+    await expect.element(page.getByLabelText("Over SFTP")).toBeChecked();
     await expect
-      .element(page.getByLabelText("Over SFTP, run here"))
-      .toBeChecked();
-    await expect
-      .element(page.getByLabelText("Over a shared folder, run here"))
+      .element(page.getByLabelText("Over a shared folder"))
       .toBeEnabled();
   });
 });

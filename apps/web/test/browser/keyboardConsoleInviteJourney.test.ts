@@ -330,7 +330,7 @@ async function chooseWebrtcByKeyboard(): Promise<void> {
       focused.type === "radio" &&
       focused.checked,
   );
-  const webrtc = page.getByLabelText("Over WebRTC, run here");
+  const webrtc = page.getByLabelText("Over WebRTC");
   for (
     let press = 0;
     press < 4 && !(webrtc.element() as HTMLInputElement).checked;

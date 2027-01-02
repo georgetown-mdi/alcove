@@ -1944,7 +1944,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(sidePanel).toMatchTextContent("How it runs");
     await expect.element(sidePanel).not.toMatchTextContent("Expires");
     await expect
-      .element(page.getByRole("radio", { name: /Over WebRTC, run here/ }))
+      .element(page.getByRole("radio", { name: /Over WebRTC/ }))
       .toBeChecked();
     await expect
       .element(page.getByText("wss://signal.example.org/api/", { exact: true }))
@@ -3905,14 +3905,14 @@ describe("the open configuration over the files it is derived across", () => {
   test.each([
     {
       channel: "sftp",
-      offered: /Over SFTP, run here/,
-      withheld: /Over a shared folder, run here/,
+      offered: /Over SFTP/,
+      withheld: /Over a shared folder/,
       runsOver: "your alcove.yaml runs over SFTP",
     },
     {
       channel: "filedrop",
-      offered: /Over a shared folder, run here/,
-      withheld: /Over SFTP, run here/,
+      offered: /Over a shared folder/,
+      withheld: /Over SFTP/,
       runsOver: "your alcove.yaml runs over a shared folder",
     },
   ] as const)(
@@ -3929,7 +3929,7 @@ describe("the open configuration over the files it is derived across", () => {
         .element(page.getByRole("radio", { name: withheld }))
         .toBeDisabled();
       await expect
-        .element(page.getByRole("radio", { name: /Over WebRTC, run here/ }))
+        .element(page.getByRole("radio", { name: /Over WebRTC/ }))
         .toBeDisabled();
       await expect
         .element(page.getByText(runsOver).first())

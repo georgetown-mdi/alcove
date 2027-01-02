@@ -293,6 +293,9 @@ interface ReceivedExchangeOutputs extends ExchangeOutputsBase {
    * name, `alcove-results-<time>.csv`. Absent for an in-browser run, whose
    * download takes {@link RESULT_DOWNLOAD_NAME}. */
   resultFileName?: string;
+  /** Whether the partner sent any column with the matched rows. Absent for a
+   * console run, whose result event does not say. */
+  partnerSentColumns?: boolean;
   /** How the entity closure grouped this result's pairs
    * ({@link ExchangeResult.entityClusters}): present on a `many-to-many` run this party holds
    * the table and rounds for, absent under every other cardinality (whose clusters

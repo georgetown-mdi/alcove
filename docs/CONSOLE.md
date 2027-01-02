@@ -331,7 +331,7 @@ The container needs network egress and DNS to the server's host and port; how to
 
 ## Running a WebRTC exchange
 
-Choose **over WebRTC, run here** on the review step to have the console's `alcove` connect to your partner, who accepts in the web app or with `alcove accept`. Set the coordination server beside that choice:
+Choose **Over WebRTC** on the review step to have the console's `alcove` connect to your partner, who accepts in the web app or with `alcove accept`. Set the coordination server beside that choice:
 
 - **The address starts empty.** Type a coordination server's `wss://` address, or a web app's `https://` address, from which the console reads `/alcove.json` as `alcove invite` does.
 - **Use the Alcove web app's server** fills in `https://psi.alcoveproject.org`: your partner accepts there, and both computers contact its coordination server. What it observes: [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).

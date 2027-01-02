@@ -129,6 +129,21 @@ describe("buildRunOutputs", () => {
     expect(revoked).toEqual([]);
   });
 
+  test("a received result says whether the partner sent a column", () => {
+    const sentColumns = (result: ExchangeResult) => {
+      const outputs = buildRunOutputs(result, prepared, recordingUrls().urls);
+      return outputs.kind === "matched" && outputs.partnerSentColumns;
+    };
+    const received = receivedResult(false);
+    expect(sentColumns(received)).toBe(true);
+    expect(
+      sentColumns({
+        ...received,
+        partnerPayload: { columns: [], rowIndices: [], rows: [] },
+      }),
+    ).toBe(false);
+  });
+
   test("the record and its keys are all a verifier needs, and the only files offered with them", async () => {
     const { urls, created, blobs } = recordingUrls();
     const built = await builtDisclosure();

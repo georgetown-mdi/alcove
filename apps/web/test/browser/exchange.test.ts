@@ -3664,6 +3664,7 @@ describe("inviter screen", () => {
         kind: "matched" as const,
         resultsUrl: URL.createObjectURL(new Blob(["a,b\n"])),
         matchedRecordCount: 1847,
+        partnerSentColumns: false,
         record: {
           recordUrl: URL.createObjectURL(new Blob(["{}"])),
           recordFileName: "alcove-record-2026-07-08T14-32.json",
@@ -3721,14 +3722,32 @@ describe("inviter screen", () => {
     await expect.element(verifyLink).toHaveAttribute("target", "_blank");
 
     // The timeline finishes whole, and the ledger fixes what happened: the
-    // invitation is consumed and the receive row reports the actual count.
+    // invitation is consumed and the receive row reports the actual count, with
+    // no columns where the partner sent none.
     const rail = document.querySelector('nav[aria-label="Exchange progress"]');
     expect((rail as Element).querySelector('[aria-current="step"]')).toBeNull();
     const ledger = document.querySelector(
       'aside[aria-label="This exchange"]',
     ) as Element;
-    expect(ledger.textContent).toContain("Invitation used");
-    expect(ledger.textContent).toContain("1,847 matched rows + shared columns");
+    const settledRows = Array.from(
+      ledger.querySelectorAll(`.${styles.ledgerRow}`),
+    );
+    expect(
+      settledRows.map(
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent,
+      ),
+    ).toEqual([
+      "You sent",
+      "You received",
+      "Matched on",
+      "Results went to",
+      "How it runs",
+    ]);
+    expect(settledRows[1].querySelector("dd")?.textContent).toBe(
+      "1,847 matched rows",
+    );
+    expect(ledger.querySelector(`.${styles.ledgerRef}`)).toBeNull();
     expect(ledger.textContent).toContain(
       "Data was encrypted locally in your browser before being sent to your partner.",
     );

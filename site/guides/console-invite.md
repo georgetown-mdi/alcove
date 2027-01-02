@@ -69,7 +69,7 @@ Under **How will this exchange run?**, choose your channel:
 
 == SFTP
 
-Choose **Over SFTP, run here**, then **Add connection**, and fill in your own account on the server:
+Choose **Over SFTP**, then **Add connection**, and fill in your own account on the server:
 
 - **SFTP server address**: the host only, such as `sftp.example.org`. For a port other than 22, choose **Advanced** and fill in **Port**.
 - **Username**: your account on the server.
@@ -82,11 +82,11 @@ The invitation holds the server and folder, never your credentials. Your partner
 
 == Shared folder
 
-Choose **Over a shared folder, run here**. It uses the shared folder you added when you started the console ([Your working folder](./console-start.md#your-working-folder)). Your partner uses the same folder from their side.
+Choose **Over a shared folder**. It uses the shared folder you added when you started the console ([Your working folder](./console-start.md#your-working-folder)). Your partner uses the same folder from their side.
 
 == WebRTC
 
-Choose **Over WebRTC, run here**, then **Use the Alcove web app's server**. It fills in `https://psi.alcoveproject.org`: your partner can accept in the web app there, and the server sees both of your network addresses, not your data.
+Choose **Over WebRTC**, then **Use the Alcove web app's server**. It fills in `https://psi.alcoveproject.org`: your partner can accept in the web app there, and the server sees both of your network addresses, not your data.
 To use another coordination server, type its `wss://` address under **Coordination server or web app address** and choose **Set address and relay**.
 
 **If a firewall may block a direct connection:** your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. To use one, choose **Set a relay** here and enter its address before you create the invitation, which then names it for your partner too ([Running a WebRTC exchange](../../docs/CONSOLE.md#running-a-webrtc-exchange)). Your partner can turn one on from their side instead: in the web app, **Use this site's relay server** under **Connection settings**; on the command line, `connection.turn`.
