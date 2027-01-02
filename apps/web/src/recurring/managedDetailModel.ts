@@ -73,6 +73,10 @@ import type {
   ManagedExchangeRecord,
   ManagedExchangeSide,
 } from "@psi/managed/managedExchangeRecord";
+import type {
+  RepeatedMissCoordination,
+  ScheduleDueness,
+} from "./scheduleSurfacingModel";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { ConfigRow } from "@components/ConfigRowList";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
@@ -81,7 +85,6 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
-import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -498,6 +501,8 @@ interface ScheduleView {
   /** Where the recurrence stands at the instant read: a window open now, or the
    * next one. */
   dueLine: string;
+  /** The next window {@link dueLine} names; absent while one is open. */
+  upcoming?: Extract<ScheduleDueness, { state: "upcoming" }>;
   /** What THIS runtime does with a schedule, and what the operator does about it:
    * an installed app meets the windows itself, an ordinary tab never does.
    * Standing copy: it holds whether or not a window is open. */
@@ -543,9 +548,11 @@ export function scheduleView(
   if (schedule === undefined) return undefined;
   const coordination = repeatedMissCoordination(schedule, record);
   const unchangedInput = unchangedInputNote(record.lastRun, inputModifiedAtMs);
+  const dueness = scheduleDueness(schedule, now, record.lastRun);
   return {
     cadence: scheduleCadenceLine(schedule),
-    dueLine: scheduleDueLine(scheduleDueness(schedule, now, record.lastRun)),
+    dueLine: scheduleDueLine(dueness),
+    ...(dueness.state === "upcoming" ? { upcoming: dueness } : {}),
     attendanceNote: scheduleAttendanceNote(installedRuntime),
     partnerText: partnerScheduleText(schedule, now),
     ...(coordination !== undefined ? { coordination } : {}),

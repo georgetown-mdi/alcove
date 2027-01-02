@@ -96,10 +96,12 @@ import {
   MAX_SCHEDULE_INTERVAL_DAYS,
   MAX_SCHEDULE_WINDOW_HOURS,
   MIN_SCHEDULE_WINDOW_HOURS,
+  SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE,
   SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
   WORKING_FOLDER_UNSUPPORTED_NOTE,
   cadenceAgainstTokenBound,
   defaultScheduleEntryFields,
+  nextWindowPastExpiry,
   resolvedFirstWindowLabel,
   scheduleEntryErrors,
   scheduleEntryFieldsFrom,
@@ -577,8 +579,8 @@ function ConfigurationView({
  *
  * A bound shorter than the stored schedule's cadence lapses the secret between
  * runs, which is said beside the bound as it is typed
- * ({@link cadenceAgainstTokenBound}). Once it is saved, {@link ScheduleEditor}
- * says it.
+ * ({@link cadenceAgainstTokenBound}). Once it is saved,
+ * {@link SavedScheduleExpiryWarning} says it.
  *
  * The working folder is offered here ({@link WorkingFolderGrantField}), schedule
  * or no schedule, since every run reads its input from it. It takes effect on
@@ -694,8 +696,9 @@ function LocalFieldsEditor({
  * The schedule's own form, closed until asked for: whether the exchange runs on
  * a schedule, and its cadence. Turning one on says where a scheduled run's
  * files go when the folder cannot take them, which the section goes on saying
- * once it is saved. That the cadence outlasts the max-age policy is said
- * outside the form, so it shows while the form is closed.
+ * once it is saved. A typed cadence that outlasts the saved max-age policy is
+ * said inside the form; {@link SavedScheduleExpiryWarning} says it of the saved
+ * one.
  */
 function ScheduleEditor({
   record,
@@ -736,9 +739,10 @@ function ScheduleEditor({
   const scheduleErrors = schedule.enabled
     ? scheduleEntryErrors(schedule, scheduleForm.seed)
     : {};
-  const cadenceProblem = schedule.enabled
-    ? cadenceAgainstTokenBound(schedule.intervalDays, record.tokenMaxAgeDays)
-    : undefined;
+  const typedCadenceProblem =
+    schedule.enabled && schedule.intervalDays !== record.schedule?.intervalDays
+      ? cadenceAgainstTokenBound(schedule.intervalDays, record.tokenMaxAgeDays)
+      : undefined;
   const [save, setSave] = useState<"saving" | "saved" | "failed">();
   // The title of the notice the tick shows, which a schedule already stored
   // has on the page.
@@ -776,67 +780,104 @@ function ScheduleEditor({
   }
 
   return (
-    <>
-      <SettingsSection
-        title="Run schedule"
-        label={
-          record.schedule === undefined
-            ? "Set up a schedule"
-            : "Change the schedule"
+    <SettingsSection
+      title="Run schedule"
+      label={
+        record.schedule === undefined
+          ? "Set up a schedule"
+          : "Change the schedule"
+      }
+      headingOrder={3}
+      opens={opens}
+    >
+      <Checkbox
+        label="Run this exchange on an agreed schedule"
+        description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
+        checked={schedule.enabled}
+        onChange={(event) =>
+          editSchedule({ enabled: event.currentTarget.checked })
         }
-        headingOrder={3}
-        opens={opens}
-      >
-        <Checkbox
-          label="Run this exchange on an agreed schedule"
-          description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
-          checked={schedule.enabled}
-          onChange={(event) =>
-            editSchedule({ enabled: event.currentTarget.checked })
-          }
-          mt="sm"
+        mt="sm"
+      />
+      {schedule.enabled && (
+        <ScheduleEntryFieldset
+          fields={schedule}
+          errors={scheduleErrors}
+          onEdit={editSchedule}
         />
-        {schedule.enabled && (
-          <ScheduleEntryFieldset
-            fields={schedule}
-            errors={scheduleErrors}
-            onEdit={editSchedule}
-          />
-        )}
-        {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
-          <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
-        )}
-        <VisuallyHidden role="status">{spokenNotice}</VisuallyHidden>
-        {schedule.enabled && record.schedule === undefined && (
-          <ScheduledFilesKeptNote />
-        )}
-        <LocalFieldsSaveFoot
-          draft={{
-            saving: save === "saving",
-            saved: save === "saved",
-            failed: save === "failed",
-          }}
-          canSave={
-            save !== "saving" &&
-            (!schedule.enabled ||
-              scheduleEntryUsable(schedule, scheduleForm.seed))
-          }
-          savedText="Schedule saved."
-          saveLabel="Save schedule"
-          onSave={saveSchedule}
-        />
-      </SettingsSection>
-      {cadenceProblem !== undefined && (
+      )}
+      {typedCadenceProblem !== undefined && (
         <Alert
           color="warn"
           title={SECRET_EXPIRES_BETWEEN_RUNS_TITLE}
           mt="sm"
           mb="sm"
         >
-          {cadenceProblem}
+          {typedCadenceProblem}
         </Alert>
       )}
-    </>
+      {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
+        <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
+      )}
+      <VisuallyHidden role="status">{spokenNotice}</VisuallyHidden>
+      {schedule.enabled && record.schedule === undefined && (
+        <ScheduledFilesKeptNote />
+      )}
+      <LocalFieldsSaveFoot
+        draft={{
+          saving: save === "saving",
+          saved: save === "saved",
+          failed: save === "failed",
+        }}
+        canSave={
+          save !== "saving" &&
+          (!schedule.enabled ||
+            scheduleEntryUsable(schedule, scheduleForm.seed))
+        }
+        savedText="Schedule saved."
+        saveLabel="Save schedule"
+        onSave={saveSchedule}
+      />
+    </SettingsSection>
+  );
+}
+
+/**
+ * That the saved schedule leaves the shared secret to expire before a run
+ * renews it: its cadence against the saved max-age policy, or else its next
+ * window against the expiry. It is outside the schedule's form, so it shows
+ * while the form is closed, and reads nothing typed there.
+ */
+function SavedScheduleExpiryWarning({
+  record,
+  upcoming,
+}: {
+  record: ManagedExchangeRecord;
+  /** The next window the section shows; absent while one is open. */
+  upcoming: { opensAt: string; opensAtMs: number } | undefined;
+}) {
+  if (record.schedule === undefined) return null;
+  const cadenceProblem = cadenceAgainstTokenBound(
+    record.schedule.intervalDays,
+    record.tokenMaxAgeDays,
+  );
+  const problem =
+    cadenceProblem ??
+    nextWindowPastExpiry(record.expires, upcoming, Date.now());
+  if (problem === undefined) return null;
+  return (
+    <Alert
+      color="warn"
+      title={
+        cadenceProblem !== undefined
+          ? SECRET_EXPIRES_BETWEEN_RUNS_TITLE
+          : SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE
+      }
+      mt="sm"
+      mb="sm"
+    >
+      {problem}
+    </Alert>
   );
 }
 
@@ -1230,6 +1271,7 @@ function RunSchedule({
         opens={view?.coordination !== undefined}
         onSave={onSave}
       />
+      <SavedScheduleExpiryWarning record={record} upcoming={view?.upcoming} />
       {view !== undefined && (
         <>
           <h3 className={styles.eyebrow}>

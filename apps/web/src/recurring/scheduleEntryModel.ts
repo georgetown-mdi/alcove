@@ -1,8 +1,8 @@
 /**
  * The pure model behind schedule entry: what the operator types for an agreed run
- * cadence, what is wrong with it, what it resolves to, the one cross-field
- * problem a stored max-token-age policy raises against it, the reading of a
- * partner's pasted copy of the schedule back into fields, and the copy for the
+ * cadence, what is wrong with it, what it resolves to, the problems the
+ * max-token-age policy and the secret's expiry raise against it, the reading of
+ * a partner's pasted copy of the schedule back into fields, and the copy for the
  * working-folder grant.
  *
  * Entry is where the host time zone is READ. {@link resolveLocalCadenceAnchor}
@@ -31,6 +31,8 @@ import {
   localCadenceFromAnchor,
   resolveLocalCadenceAnchor,
 } from "@psi/managed/managedSchedule";
+
+import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 
@@ -601,6 +603,27 @@ export function cadenceAgainstTokenBound(
 /** The title over {@link cadenceAgainstTokenBound}'s message. */
 export const SECRET_EXPIRES_BETWEEN_RUNS_TITLE =
   "The shared secret would expire between runs";
+
+/**
+ * The problem of a next window opening at or after the secret's expiry, or
+ * `undefined` where there is none: no expiry, a secret already expired, or no
+ * window still ahead.
+ */
+export function nextWindowPastExpiry(
+  expires: string | undefined,
+  upcoming: { opensAt: string; opensAtMs: number } | undefined,
+  now: number,
+): string | undefined {
+  if (expires === undefined || upcoming === undefined) return undefined;
+  if (managedExchangeLapsed({ expires }, now)) return undefined;
+  const expiresAt = new Date(expires);
+  if (upcoming.opensAtMs < expiresAt.getTime()) return undefined;
+  return `The shared secret expires ${dateTimeLabel(expiresAt)}, and the next run window opens ${upcoming.opensAt}. Run this exchange before it expires, or set an earlier first window under Run schedule.`;
+}
+
+/** The title over {@link nextWindowPastExpiry}'s message. */
+export const SECRET_EXPIRES_BEFORE_NEXT_RUN_TITLE =
+  "The shared secret expires before the next run";
 
 /**
  * The exchange's working folder, as the surfaces offer it: a folder this operator

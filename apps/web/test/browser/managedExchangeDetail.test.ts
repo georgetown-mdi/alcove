@@ -5012,6 +5012,141 @@ describe("the sections of the page closed on arrival", () => {
     );
   });
 
+  const BETWEEN_RUNS = "The shared secret would expire between runs";
+  const BEFORE_NEXT_RUN = "The shared secret expires before the next run";
+  const DAY = 86_400_000;
+
+  /** The copies of `title` on screen, inside the schedule's form or outside. */
+  const shownWarnings = (title: string) => {
+    const form = document.getElementById(
+      toggle("Change the schedule").element().getAttribute("aria-controls") ??
+        "",
+    );
+    const shown = page
+      .getByText(title)
+      .elements()
+      .filter((element) => element.checkVisibility());
+    const inForm = shown.filter((element) => form?.contains(element)).length;
+    return { inForm, outside: shown.length - inForm };
+  };
+
+  /** Saved: a window every `intervalDays`, the first `opensInDays` ahead, under
+   * an inactivity limit of `limit` days. */
+  function renderScheduled(
+    intervalDays: number,
+    limit: number | undefined,
+    {
+      opensInDays = 1,
+      expiresInDays = limit,
+    }: { opensInDays?: number; expiresInDays?: number } = {},
+  ) {
+    const anchor = new Date(Date.now() + opensInDays * DAY).toISOString();
+    const expires =
+      expiresInDays === undefined
+        ? undefined
+        : new Date(Date.now() + expiresInDays * DAY).toISOString();
+    renderClosed(
+      {},
+      {
+        schedule: { ...weekly, anchor, nextWindow: anchor, intervalDays },
+        ...(limit !== undefined ? { tokenMaxAgeDays: limit } : {}),
+        ...(expires !== undefined ? { expires } : {}),
+      },
+    );
+    return { anchor, expires };
+  }
+
+  const closeScheduleForm = async () => {
+    await clickSettled(toggle("Change the schedule"));
+    await expect
+      .poll(() => shownWarnings(BETWEEN_RUNS).inForm, {
+        message: "the schedule form had not closed",
+      })
+      .toBe(0);
+  };
+
+  test.each([
+    [
+      "a shorter cadence typed over it",
+      () => page.getByLabelText("A window opens every (days)").fill("7"),
+    ],
+    [
+      "the box unticked",
+      () =>
+        page
+          .getByRole("checkbox", {
+            name: "Run this exchange on an agreed schedule",
+          })
+          .click(),
+    ],
+  ])(
+    "a saved cadence past the limit is still said with %s and not saved",
+    async (_name, edit) => {
+      renderScheduled(30, 10);
+      await openSections("Change the schedule");
+      expect(shownWarnings(BETWEEN_RUNS)).toEqual({ inForm: 0, outside: 1 });
+
+      await edit();
+      expect(shownWarnings(BETWEEN_RUNS)).toEqual({ inForm: 0, outside: 1 });
+      await closeScheduleForm();
+      expect(shownWarnings(BETWEEN_RUNS)).toEqual({ inForm: 0, outside: 1 });
+    },
+  );
+
+  test("a typed cadence past the limit is said in the form, and only while the box is ticked", async () => {
+    renderScheduled(7, 10);
+    await openSections("Change the schedule");
+    await page.getByLabelText("A window opens every (days)").fill("30");
+    await expect
+      .poll(() => shownWarnings(BETWEEN_RUNS))
+      .toEqual({ inForm: 1, outside: 0 });
+
+    const ticked = page.getByRole("checkbox", {
+      name: "Run this exchange on an agreed schedule",
+    });
+    await ticked.click();
+    await expect
+      .poll(() => shownWarnings(BETWEEN_RUNS))
+      .toEqual({ inForm: 0, outside: 0 });
+    await ticked.click();
+    await closeScheduleForm();
+    expect(shownWarnings(BETWEEN_RUNS)).toEqual({ inForm: 0, outside: 0 });
+  });
+
+  test("a first window at or past the expiry is said outside the form", async () => {
+    const { anchor, expires } = renderScheduled(7, 30, { opensInDays: 60 });
+    await expect.element(page.getByText(BEFORE_NEXT_RUN)).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          `The shared secret expires ${dateTimeLabel(new Date(expires!))}, and the next run window opens ${dateTimeLabel(new Date(anchor))}. Run this exchange before it expires, or set an earlier first window under Run schedule.`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+    expect(openOnes()).toEqual([]);
+    await openSections("Change the schedule");
+    expect(shownWarnings(BEFORE_NEXT_RUN)).toEqual({ inForm: 0, outside: 1 });
+  });
+
+  test("the cadence's warning is not joined by the next window's", async () => {
+    renderScheduled(30, 10, { opensInDays: 60 });
+    await expect.element(page.getByText(BETWEEN_RUNS)).toBeVisible();
+    expect(page.getByText(BEFORE_NEXT_RUN).query()).toBeNull();
+  });
+
+  test.each([
+    ["an expired secret", 30, { opensInDays: 60, expiresInDays: -1 }],
+    ["no limit", undefined, { opensInDays: 60 }],
+  ])(
+    "%s raises no warning of a far first window",
+    async (_name, limit, when) => {
+      renderScheduled(7, limit, when);
+      await expect.element(toggle("Change the schedule")).toBeInTheDocument();
+      expect(page.getByText(BEFORE_NEXT_RUN).query()).toBeNull();
+    },
+  );
+
   test("the saved list's link to the Label field opens its section and lands on it", async () => {
     window.history.replaceState(null, "", `#${MANAGED_LABEL_FIELD_ID}`);
     try {

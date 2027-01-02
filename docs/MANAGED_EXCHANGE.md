@@ -2037,9 +2037,10 @@ limit](SECURITY_DESIGN.md#shared-secret-rotation-and-inactivity-limit)). It is
 set at setup and can be changed or cleared on the exchange's page; a change
 never moves the expiry later than it stood. With a limit set, the page states
 "this exchange must run within N days", and where the next scheduled window
-opens at or past the limit, the schedule entry reports it. Set a limit for a
-partnership that may go idle: rotation limits exposure only for an exchange that
-runs ([The primary controls](SECURITY_DESIGN.md#the-primary-controls)).
+opens at or past the limit, the **Run schedule** section reports it. Set a limit
+for a partnership that may go idle: rotation limits exposure only for an
+exchange that runs
+([The primary controls](SECURITY_DESIGN.md#the-primary-controls)).
 
 ### Recovery: fast re-invite
 

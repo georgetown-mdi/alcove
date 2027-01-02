@@ -13,6 +13,7 @@ import {
   buildScheduleFromEntry,
   cadenceAgainstTokenBound,
   defaultScheduleEntryFields,
+  nextWindowPastExpiry,
   resolvedFirstWindowLabel,
   scheduleEntryErrors,
   scheduleEntryFieldsFrom,
@@ -414,6 +415,39 @@ describe("a cadence weighed against the max-token-age bound", () => {
 
   test("an unusable cadence field raises nothing, leaving its own error to stand", () => {
     expect(cadenceAgainstTokenBound("", 7)).toBeUndefined();
+  });
+});
+
+describe("the next window weighed against the secret's expiry", () => {
+  const now = Date.parse("2026-01-01T00:00:00.000Z");
+  const expires = "2026-01-31T00:00:00.000Z";
+  const window = (at: string) => ({
+    opensAt: "then",
+    opensAtMs: Date.parse(at),
+  });
+
+  test("a window opening at or after the expiry is reported", () => {
+    expect(nextWindowPastExpiry(expires, window(expires), now)).toMatch(
+      /the next run window opens then\./,
+    );
+    expect(
+      nextWindowPastExpiry(expires, window("2026-03-01T00:00:00.000Z"), now),
+    ).toBeDefined();
+  });
+
+  test("a window opening before the expiry raises nothing", () => {
+    expect(
+      nextWindowPastExpiry(expires, window("2026-01-30T23:59:00.000Z"), now),
+    ).toBeUndefined();
+  });
+
+  test("no expiry, an expired secret or no window ahead raises nothing", () => {
+    const far = window("2026-03-01T00:00:00.000Z");
+    expect(nextWindowPastExpiry(undefined, far, now)).toBeUndefined();
+    expect(
+      nextWindowPastExpiry(expires, far, Date.parse(expires)),
+    ).toBeUndefined();
+    expect(nextWindowPastExpiry(expires, undefined, now)).toBeUndefined();
   });
 });
 
