@@ -20,7 +20,6 @@ import {
 } from "@exchange/ReviewCreateSection";
 import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
-import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
 
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
@@ -104,6 +103,8 @@ export function WebReviewCreateSection({
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
     onSignInChange: (signIn: SftpSignIn) => void;
+    /** This browser's own relay, as Create and the run read it. */
+    ownRelay: SftpRelayRead;
     onRelayChange: (setting: SftpRelayRead) => void;
   };
   /** The browser exchange's Allowed relays, shown in the browser transport
@@ -148,9 +149,6 @@ export function WebReviewCreateSection({
   );
   const transport = editor.transport ?? available.defaultTransport;
   const hostedSftpShown = transport === "sftp" ? hostedSftp : undefined;
-  const retainRequiredReason = separateFolders
-    ? SPLIT_PAIR_RETAIN_LOCKED_REASON
-    : undefined;
   // Read only where this browser conducts the run: a save-a-file transport
   // signs nothing here.
   const offeredSigning = transport === "browser" ? browserSigning : undefined;
@@ -245,7 +243,10 @@ export function WebReviewCreateSection({
             ) : (
               <Stack gap="md" mt="xs">
                 {!hostedSftp.fixed && (
-                  <SftpRelaySetting onChange={hostedSftp.onRelayChange} />
+                  <SftpRelaySetting
+                    setting={hostedSftp.ownRelay}
+                    onChange={hostedSftp.onRelayChange}
+                  />
                 )}
                 <HostedSftpConnectionFields
                   values={hostedSftp.values}
@@ -273,10 +274,9 @@ export function WebReviewCreateSection({
       }
       settingsCards={
         <>
-          {hostedSftpShown !== undefined && (
+          {hostedSftpShown !== undefined && !separateFolders && (
             <ExchangeFilesCard
               draft={exchangeFiles}
-              retainRequiredReason={retainRequiredReason}
               retainOnly
               fixed={hostedSftpShown.fixed}
               onChange={onExchangeFiles}

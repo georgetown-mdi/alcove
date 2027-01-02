@@ -86,6 +86,22 @@ describe("a browser SFTP host-key mismatch", () => {
     );
   });
 
+  test("asks to check the relay only where the person entered it, naming the server escaped", () => {
+    const check = "You entered your own SFTP relay.";
+    expect(
+      failureFor("security", mismatch(), { seat: "acceptor" }).message,
+    ).not.toContain(check);
+    expect(
+      failureFor("security", mismatch(), {
+        seat: "acceptor",
+        enteredRelayHost: "sftp.riverb\u0435nd.example.gov",
+      }).message,
+    ).toContain(
+      ` ${check} Check that it leads to sftp.riverb\\u0435nd.example.gov. ` +
+        BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+    );
+  });
+
   test("leaves another self-explaining security refusal its invitation title", () => {
     const refusal = markStatesItsOwnNextStep(
       new AuthenticationError(

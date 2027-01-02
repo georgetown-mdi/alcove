@@ -40,6 +40,7 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
+import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 
@@ -349,8 +350,6 @@ export function WebInviterScreen() {
     signIn: sftpSignIn,
     setSignIn: setSftpSignIn,
     dropSignIn: dropSftpSignIn,
-    ownRelay: ownSftpRelay,
-    setOwnRelay: setOwnSftpRelay,
     commit: commitHostedSftp,
     run: hostedSftpRun,
     signedIn: signedInSftp,
@@ -358,6 +357,7 @@ export function WebInviterScreen() {
     hostKeyDialog,
     serverRefusalNotice,
   } = useHostedSftpRun();
+  const [ownSftpRelay, setOwnSftpRelay] = useState(readSftpRelaySetting);
   const hostedSftpHeld = hostedSftpCreateHeld(
     hostedSftpValues,
     sftpSignIn,
@@ -1027,6 +1027,7 @@ export function WebInviterScreen() {
                         ...change,
                       })),
                     onSignInChange: setSftpSignIn,
+                    ownRelay: ownSftpRelay,
                     onRelayChange: setOwnSftpRelay,
                   },
                 }

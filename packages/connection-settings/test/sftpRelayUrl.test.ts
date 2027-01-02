@@ -9,6 +9,13 @@ import {
 
 const NAME = "the SFTP relay url";
 
+const NOT_VALID =
+  "the SFTP relay url is not a valid url; write it like " +
+  "wss://relay.example.org/sftp";
+const WRONG_START =
+  "the SFTP relay url must start with wss://, for example " +
+  "wss://relay.example.org/sftp";
+
 describe("sftpRelayUrlRefusal", () => {
   test.each([
     ["a host and path", "wss://sftp.example.org/sftp"],
@@ -34,11 +41,7 @@ describe("sftpRelayUrlRefusal", () => {
     expect(refusal).toBeInstanceOf(UsageError);
     expect(refusal?.name).toBe("SftpRelayUrlError");
     expect(refusal?.problem).toBe("notWss");
-    expect(refusal?.message).toBe(
-      "the SFTP relay url must start with wss://; write it as a wss:// url " +
-        "naming a host, an optional port, and a path, for example " +
-        "wss://sftp.example.org/sftp",
-    );
+    expect(refusal?.message).toBe(WRONG_START);
   });
 
   // One case for each refused character, so a set narrowed by a later edit
@@ -64,74 +67,59 @@ describe("sftpRelayUrlRefusal", () => {
     const refusal = sftpRelayUrlRefusal(url, NAME);
     expect(refusal).toBeInstanceOf(SftpRelayUrlError);
     expect(refusal?.problem).toBe("delimiter");
-    expect(refusal?.message).toMatch(
-      /^the SFTP relay url contains a space, a control character, or one of @ \\ \? # %;/,
+    expect(refusal?.message).toBe(
+      url.startsWith("wss://") ? NOT_VALID : WRONG_START,
     );
-  });
-
-  test("a refusal of a url holding @ does not repeat the url", () => {
-    const refusal = sftpRelayUrlRefusal(
-      "wss://user:not-a-real-password@sftp.example.org/sftp",
-      NAME,
-    );
-    expect(refusal?.message).not.toContain("not-a-real-password");
-  });
-
-  test("refuses text that is not a url", () => {
-    expect(sftpRelayUrlRefusal("sftp.example.org/sftp", NAME)?.problem).toBe(
-      "notUrl",
-    );
-    expect(sftpRelayUrlRefusal("wss://", NAME)?.problem).toBe("notUrl");
-  });
-
-  test("refuses port 0", () => {
-    expect(
-      sftpRelayUrlRefusal("wss://sftp.example.org:0/sftp", NAME)?.problem,
-    ).toBe("portZero");
   });
 
   test.each([
+    ["no scheme", "sftp.example.org/sftp", "notUrl"],
+    ["no scheme, with a port", "sftp.example.org:8443/sftp", "notWss"],
     [
-      "an upper-case host",
-      "wss://SFTP.example.org/sftp",
-      "wss://sftp.example.org/sftp",
+      "a scheme without its slashes",
+      "wss:sftp.example.org/sftp",
+      "notCanonical",
     ],
-    [
-      "the default port",
-      "wss://sftp.example.org:443/sftp",
-      "wss://sftp.example.org/sftp",
-    ],
-    [
-      "a dot segment",
-      "wss://sftp.example.org/a/../sftp",
-      "wss://sftp.example.org/sftp",
-    ],
-    [
-      "a character the parser escapes",
-      "wss://sftp.example.org/a<b",
-      "wss://sftp.example.org/a%3Cb",
-    ],
-    [
-      "a mapped label separator",
-      "wss://sftp\u3002example.org/sftp",
-      "wss://sftp.example.org/sftp",
-    ],
-  ])(
-    "refuses %s as notCanonical, naming the canonical form",
-    (_shape, url, canonical) => {
-      const refusal = sftpRelayUrlRefusal(url, NAME);
-      expect(refusal?.problem).toBe("notCanonical");
-      expect(refusal?.message).toBe(
-        `the SFTP relay url is not in canonical form; write it as ${canonical}`,
-      );
-    },
-  );
+    ["an upper-case scheme", "WSS://sftp.example.org/sftp", "notCanonical"],
+    ["a wrong scheme and a user", "ws://ana@sftp.example.org/", "delimiter"],
+  ])("names the start wanted for %s", (_shape, url, problem) => {
+    expect(sftpRelayUrlRefusal(url, NAME)).toMatchObject({
+      problem,
+      message: WRONG_START,
+    });
+  });
+
+  test.each([
+    ["no host", "wss://", "notUrl"],
+    ["port 0", "wss://sftp.example.org:0/sftp", "portZero"],
+  ])("refuses a wss url with %s as not valid", (_shape, url, problem) => {
+    expect(sftpRelayUrlRefusal(url, NAME)).toMatchObject({
+      problem,
+      message: NOT_VALID,
+    });
+  });
+
+  test.each([
+    ["an upper-case host", "wss://SFTP.example.org/sftp"],
+    ["the default port", "wss://sftp.example.org:443/sftp"],
+    ["a dot segment", "wss://sftp.example.org/a/../sftp"],
+    ["a character the parser escapes", "wss://sftp.example.org/a<b"],
+    ["a mapped label separator", "wss://sftp\u3002example.org/sftp"],
+  ])("refuses %s as notCanonical", (_shape, url) => {
+    expect(sftpRelayUrlRefusal(url, NAME)).toMatchObject({
+      problem: "notCanonical",
+      message: NOT_VALID,
+    });
+  });
 
   test("refuses a url longer than the bound, and admits one at it", () => {
     const prefix = "wss://sftp.example.org/";
     const atBound =
       prefix + "a".repeat(MAX_SFTP_RELAY_URL_LENGTH - prefix.length);
     expect(sftpRelayUrlRefusal(atBound, NAME)).toBeUndefined();
-    expect(sftpRelayUrlRefusal(`${atBound}a`, NAME)?.problem).toBe("tooLong");
+    expect(sftpRelayUrlRefusal(`${atBound}a`, NAME)).toMatchObject({
+      problem: "tooLong",
+      message: NOT_VALID,
+    });
   });
 });

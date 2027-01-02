@@ -781,17 +781,17 @@ Where such a configuration has no `connection.server.host`, a command that valid
 
 The `wss://` address of the [SFTP relay](DEPLOYMENT.md#websocket-to-tcp-proxy) in front of `connection.server`, for a partner who accepts in the web app: a browser cannot open a connection to an SFTP server itself, so it reaches the server through that relay.
 
-- **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
+- **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay`, which says that the url must start with `wss://` or that it is not valid, with an example ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
 - **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves. `alcove accept` writes the relay an SFTP invitation names here in the configuration it writes: offline, and online where your URL names the invitation's server and port. It does not write one into a configuration it keeps.
 - **In a run.** A command-line run connects to the server over SSH and does not read it.
-- **In a browser party's run.** The browser dials this relay unless its user set an SFTP relay of their own, and SSH runs through the relay, end to end between the browser and the server. The server sees the relay host's address, not the party's. What the relay's operator must deploy and allow: [DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy). `max_reconnect_attempts` bounds only what a browser party does after its first connection ([limits of the browser path](DEPLOYMENT.md#limits-of-the-browser-path)).
+- **In a browser party's run.** The browser dials this relay unless its user enters another for the exchange, and SSH runs through the relay, end to end between the browser and the server. The server sees the relay host's address, not the party's. What the relay's operator must deploy and allow: [DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy). `max_reconnect_attempts` bounds only what a browser party does after its first connection ([limits of the browser path](DEPLOYMENT.md#limits-of-the-browser-path)).
 - **On another channel.** A `filedrop` or `webrtc` connection that holds it is refused (exit 64), by `alcove invite` and `alcove exchange` alike.
 - **In the web app.** Importing this file with its `.alcove.key` asks for the SFTP relay the browser runs the exchange through, filled in from this value, and the web app's export to the command line writes the relay back here ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
 
 ```yaml
 connection:
   channel: sftp
-  sftp_relay: "wss://sftp-relay.example.org/sftp"
+  sftp_relay: "wss://relay.example.org/sftp"
   server:
     host: sftp.example.org
     path: /exchanges/agency-a-agency-b/
@@ -888,7 +888,7 @@ connection:
 ```
 
 - **Which entry is minted.** Only the TURN entry the run uses: the first one [`allowed_relays`](#connectionallowed_relays) keeps, where an entry naming Cloudflare counts as `turn.cloudflare.com`. An entry naming Cloudflare after another kept entry is not minted, and Cloudflare is not asked.
-- **What the run uses.** Each run asks Cloudflare for a credential valid for one hour and uses only the `turns:` urls on `turn.cloudflare.com` from the answer, port 443 first, so the relay's certificate is checked against Cloudflare's name. The run states when the credential expires. Cloudflare learns this machine's network address from the request, as it does from the relay.
+- **What the run uses.** Each run asks Cloudflare for a credential valid for one hour and uses only the `turns:` urls on `turn.cloudflare.com` from the answer, port 443 first, so the relay's certificate is checked against Cloudflare's name. The run states when the credential expires. Cloudflare learns this machine's network address from the request, and each party's network address from the relay.
 - **Waiting for the partner.** A connection attempt that would outlast the credential starts with a newly minted one. Once the partner connects the credential is not renewed.
 - **What is never written.** The token and the minted credential are never written to the configuration, the key file, the event stream, the log, or an error message.
 - **Refused.** An entry naming a provider sets no `url`, `username`, `credential` or `credential_type`; each is refused beside it. A `provider` other than `cloudflare` is refused too.

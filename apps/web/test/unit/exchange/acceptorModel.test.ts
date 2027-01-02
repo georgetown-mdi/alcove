@@ -30,6 +30,7 @@ import {
 } from "@exchange/acceptorModel";
 
 import { isolatedColumnName } from "@components/ColumnName";
+import { transportLedgerLabel } from "@psi/transportChooser";
 
 import { quotedKeyNames } from "../../utils/quotedKeyNames";
 
@@ -1251,7 +1252,12 @@ describe("acceptorHowItRunsLabel", () => {
   test("any hosted accept runs in the browser", () => {
     expect(acceptorHowItRunsLabel(WEBRTC_ENDPOINT, false)).toBe("Browser");
     expect(acceptorHowItRunsLabel(SINGLE_DIR_FILEDROP, false)).toBe("Browser");
-    expect(acceptorHowItRunsLabel(SINGLE_DIR_SFTP, false)).toBe("Browser");
+    expect(acceptorHowItRunsLabel(SINGLE_DIR_SFTP, false)).toBe(
+      transportLedgerLabel("sftp", "browser"),
+    );
+    expect(acceptorHowItRunsLabel(SINGLE_DIR_SFTP, false)).toBe(
+      "SFTP, in this browser",
+    );
   });
 });
 

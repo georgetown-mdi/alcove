@@ -50,6 +50,7 @@ import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/br
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
+import { withServerKeyCauseOnce } from "@psi/transport/serverKeyReadFailure";
 
 import { RETAIN_FILES_LABEL } from "./exchangeFilesModel";
 
@@ -506,13 +507,15 @@ export function webRemedyForCause(
 /**
  * `error` as the display sanitizer renders it, with the web app's remedy for
  * the catalog cause it holds after its own message and before its cause chain;
- * rendered alone where it holds none, or one this app binds no remedy for.
+ * rendered alone where it holds none, or one this app binds no remedy for. A
+ * server key that could not be read states its cause once.
  */
 export function webFailureMessage(error: unknown, seat?: ExchangeSeat): string {
   const cause = failureCauseOf(error);
   const remedy =
     cause === undefined ? undefined : webRemedyForCause(cause, seat);
+  const shown = withServerKeyCauseOnce(error);
   return remedy === undefined
-    ? sanitizeErrorForDisplay(error)
-    : sanitizeErrorForDisplayWithStep(error, remedy);
+    ? sanitizeErrorForDisplay(shown)
+    : sanitizeErrorForDisplayWithStep(shown, remedy);
 }

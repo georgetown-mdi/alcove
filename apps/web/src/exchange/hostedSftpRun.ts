@@ -17,7 +17,6 @@ import {
 } from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
-import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
 import { sftpReconnectNotices } from "@psi/transport/sftpReconnectNotice";
 import { untilAborted } from "@psi/untilAborted";
@@ -34,7 +33,6 @@ import type { PersonSshCredential } from "@psi/transport/browserSsh/browserSshCl
 import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SftpSignIn } from "./sftpSignIn";
 
 /** What a confirmed server key is kept for. */
@@ -133,6 +131,9 @@ export interface HostedSftpRun {
   connection: SFTPConnectionConfig;
   /** The SFTP relay the run dials. */
   relayUrl: string;
+  /** Whether the accepting person entered that relay for this exchange, rather
+   * than the invitation naming it. */
+  relayEntered?: boolean;
   /** What this run signs in with, held in memory only. */
   signIn: SftpSignIn;
   /** Drops the typed password or the opened key, and {@link signedInWith}.
@@ -170,7 +171,7 @@ export interface HostedSftpRun {
 /** The connection and relay a run is started on. */
 export type CommittedHostedSftp = Pick<
   HostedSftpRun,
-  "connection" | "relayUrl"
+  "connection" | "relayUrl" | "relayEntered"
 >;
 
 /** What {@link useHostedSftpRun} holds of a page's hosted SFTP run. */
@@ -180,9 +181,6 @@ export interface HostedSftpRunState {
   /** Drops the typed password or the opened key, and {@link signedInWith}, and
    * keeps the choice between the two. */
   dropSignIn: () => void;
-  /** This browser's own SFTP relay setting, followed as the page changes it. */
-  ownRelay: SftpRelayRead;
-  setOwnRelay: (setting: SftpRelayRead) => void;
   /** Fixes the connection and relay as they stand, so an edit made later
    * cannot redirect a run already going. */
   commit: (committed: CommittedHostedSftp | undefined) => void;
@@ -198,9 +196,8 @@ export interface HostedSftpRunState {
 }
 
 /**
- * A page's hosted SFTP run: what it signs in with, this browser's SFTP relay
- * setting, and what the run was started on. The password or the key is kept only
- * in this state. It is dropped when the run fails, so a retry asks for it again,
+ * A page's hosted SFTP run: what it signs in with, and what the run was started
+ * on. The password or the key is kept only in this state. It is dropped when the run fails, so a retry asks for it again,
  * and once the run finishes, but for what the offer to save the exchange can
  * keep. The run reads it each time it starts.
  */
@@ -214,11 +211,11 @@ export function useHostedSftpRun(): HostedSftpRunState {
     dropTypedSignIn();
     dropSignedInWith();
   };
-  const [ownRelay, setOwnRelay] = useState(readSftpRelaySetting);
   const [committed, setCommitted] = useState<CommittedHostedSftp>();
   const [signedIn, setSignedIn] = useState<SFTPConnectionConfig>();
-  const { confirmPresentedKey, dialog: hostKeyDialog } =
-    useHostKeyConfirmation();
+  const { confirmPresentedKey, dialog: hostKeyDialog } = useHostKeyConfirmation(
+    committed?.relayEntered,
+  );
   const { onServerRefusalWait, notice: serverRefusalNotice } =
     useServerRefusalNotice();
   const confirmedKeys = useConfirmedHostKeyMemory();
@@ -244,8 +241,6 @@ export function useHostedSftpRun(): HostedSftpRunState {
     signIn,
     setSignIn,
     dropSignIn,
-    ownRelay,
-    setOwnRelay,
     commit: setCommitted,
     run,
     signedIn,

@@ -77,7 +77,8 @@ function draftSummary(draft: ExchangeFilesDraft): string {
  * operator learns their partner must match while they can still tell them.
  *
  * The web app's SFTP inviter shows the card with `retainOnly`, which offers
- * keeping the files and none of the other settings. The bilateral notice is
+ * keeping the files and none of the other settings, and leaves the card out
+ * where separate folders decide that one. The bilateral notice is
  * left out there, since the partner's accept takes the setting from the
  * invitation.
  */

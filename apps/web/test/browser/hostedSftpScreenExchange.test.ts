@@ -523,13 +523,14 @@ async function saveFileInScreen(
   }
 }
 
-/** Accept `encoded` on the accept page, type the account, start the exchange
- * and trust the server's key. */
+/** Accept `encoded` on the accept page, type the account, and the relay where
+ * the invitation names none, start the exchange and trust the server's key. */
 async function acceptInScreen(
   encoded: string,
   username: string,
   fingerprint: string,
   mount: AppMount = app,
+  relayUrl?: string,
 ): Promise<void> {
   window.location.hash = encoded;
   mount.render(createElement(WebAcceptorScreen));
@@ -550,6 +551,11 @@ async function acceptInScreen(
     .element(screen.getByRole("heading", { name: "Confirm your columns" }))
     .toBeInTheDocument();
 
+  if (relayUrl !== undefined) {
+    await screen.getByRole("button", { name: "Set SFTP relay" }).click();
+    await userEvent.fill(screen.getByLabelText("SFTP relay url"), relayUrl);
+    await screen.getByRole("button", { name: "Save", exact: true }).click();
+  }
   await userEvent.fill(screen.getByLabelText("Username"), username);
   await userEvent.fill(
     screen.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
@@ -1098,6 +1104,8 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
           saved.invitation,
           target.username,
           target.hostKeyFingerprints.ed25519 ?? "",
+          app,
+          target.relayUrl,
         );
       reloadedPage.seat = "acceptor";
       await accept();
@@ -1441,6 +1449,8 @@ describe("the exchange file the hosted inviter screen saves", () => {
           saved.invitation,
           target.username,
           target.hostKeyFingerprints.ed25519 ?? "",
+          app,
+          target.relayUrl,
         );
         await expectCompletedWith(cli.id);
 

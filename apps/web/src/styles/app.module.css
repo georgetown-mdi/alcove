@@ -513,6 +513,32 @@
   overflow-wrap: anywhere;
 }
 
+/* Short facts, labels beside values. Every line a value wraps to stays in the
+   values' column, so none of it can pass for a fact of its own. A long value
+   breaks mid-token, so every character of it shows at 320 px. */
+.factLines,
+.factLines :is(dt, dd) {
+  margin: 0;
+}
+
+.factLines {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.factLines > div {
+  display: contents;
+}
+
+/* A value's repeated and edge spaces are part of it. */
+.factLines dd {
+  white-space: break-spaces;
+}
+
 .statusLine {
   font-weight: 600;
   margin: 0;

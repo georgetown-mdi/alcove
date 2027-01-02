@@ -37,61 +37,46 @@ export class SftpRelayUrlError extends UsageError {
   }
 }
 
-const SFTP_RELAY_URL_FORM =
-  "a wss:// url naming a host, an optional port, and a path, for example " +
-  "wss://sftp.example.org/sftp";
+/** The one SFTP relay url the messages and the fields give as an example. */
+export const SFTP_RELAY_URL_EXAMPLE = "wss://relay.example.org/sftp";
 
 /**
  * Why `url` cannot name an SFTP relay, or `undefined` when it can: a `wss:`
  * url of at most {@link MAX_SFTP_RELAY_URL_LENGTH} code units, holding none of
  * the refused characters, with a port other than 0, written as the URL
  * parser's `href` gives it back (an empty path may omit its slash). The
- * message starts with `name`, the field as its reader knows it, and repeats
- * the url only once `@` is ruled out, so no user name or password is shown.
+ * message starts with `name`, the field as its reader knows it, and never
+ * repeats the url, which can hold a user name or password.
  */
 export function sftpRelayUrlRefusal(
   url: string,
   name: string,
 ): SftpRelayUrlError | undefined {
-  if (url.length > MAX_SFTP_RELAY_URL_LENGTH)
-    return new SftpRelayUrlError(
-      "tooLong",
-      `${name} is longer than ${MAX_SFTP_RELAY_URL_LENGTH} characters`,
-    );
-  if (SFTP_RELAY_URL_REFUSED_CHARACTERS.test(url))
-    return new SftpRelayUrlError(
-      "delimiter",
-      `${name} contains a space, a control character, or one of @ \\ ? # %; ` +
-        `write it as ${SFTP_RELAY_URL_FORM}`,
-    );
+  const problem = sftpRelayUrlProblem(url);
+  if (problem === undefined) return undefined;
+  return new SftpRelayUrlError(
+    problem,
+    url.startsWith("wss://")
+      ? `${name} is not a valid url; write it like ${SFTP_RELAY_URL_EXAMPLE}`
+      : `${name} must start with wss://, for example ${SFTP_RELAY_URL_EXAMPLE}`,
+  );
+}
+
+function sftpRelayUrlProblem(url: string): SftpRelayUrlProblem | undefined {
+  if (url.length > MAX_SFTP_RELAY_URL_LENGTH) return "tooLong";
+  if (SFTP_RELAY_URL_REFUSED_CHARACTERS.test(url)) return "delimiter";
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return new SftpRelayUrlError(
-      "notUrl",
-      `${name} is not a url; write it as ${SFTP_RELAY_URL_FORM}`,
-    );
+    return "notUrl";
   }
-  if (parsed.protocol !== "wss:")
-    return new SftpRelayUrlError(
-      "notWss",
-      `${name} must start with wss://; write it as ${SFTP_RELAY_URL_FORM}`,
-    );
-  if (parsed.port === "0")
-    return new SftpRelayUrlError(
-      "portZero",
-      `${name} names port 0; write it as ${SFTP_RELAY_URL_FORM}`,
-    );
+  if (parsed.protocol !== "wss:") return "notWss";
+  if (parsed.port === "0") return "portZero";
   const canonical = parsed.href;
   const omitsEmptyPathSlash =
     parsed.pathname === "/" && `${url}/` === canonical;
-  if (url !== canonical && !omitsEmptyPathSlash)
-    return new SftpRelayUrlError(
-      "notCanonical",
-      `${name} is not in canonical form; write it as ${canonical}`,
-    );
-  return undefined;
+  return url !== canonical && !omitsEmptyPathSlash ? "notCanonical" : undefined;
 }
 
 /**

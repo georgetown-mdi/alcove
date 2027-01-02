@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+
 import { useAcceptorExchange } from "@exchange/useAcceptorExchange";
 
 import { browserAcceptorDriver } from "./browserAcceptorRun";
@@ -15,7 +17,8 @@ import type { BrowserRunExtras } from "./useBrowserRun";
 export type WebAcceptorExchange = AcceptorExchange & BrowserRunExtras;
 
 /** The web app's accept run ({@link useAcceptorExchange}), conducted in this
- * browser ({@link browserAcceptorDriver}). */
+ * browser ({@link browserAcceptorDriver}). `tryAgain` starts the run after the
+ * next render, so it runs on the settings changed in the same event. */
 export function useWebAcceptorExchange({
   launch,
   ...settings
@@ -23,6 +26,7 @@ export function useWebAcceptorExchange({
   launch: AcceptorLaunch | undefined;
 }): WebAcceptorExchange {
   const { extras, eventsFor, ...browserRun } = useBrowserRun(settings);
+  const { hostedSftp } = settings;
   const exchange = useAcceptorExchange({
     ...browserRun,
     launch,
@@ -35,6 +39,9 @@ export function useWebAcceptorExchange({
           state.raiseFailure(category, error, {
             channel:
               endpoint.channel === "webrtc" ? "browser" : endpoint.channel,
+            ...(hostedSftp?.relayEntered === true && {
+              enteredRelayHost: hostedSftp.connection.server.host,
+            }),
             ...known,
           }),
       }),
@@ -44,5 +51,15 @@ export function useWebAcceptorExchange({
     extras.rotatedSecret,
     settings,
   );
-  return { ...exchange, ...extras };
+  const [retriesAsked, setRetriesAsked] = useState(0);
+  const retryRef = useRef(exchange.tryAgain);
+  retryRef.current = exchange.tryAgain;
+  useEffect(() => {
+    if (retriesAsked > 0) retryRef.current();
+  }, [retriesAsked]);
+  return {
+    ...exchange,
+    ...extras,
+    tryAgain: () => setRetriesAsked((asked) => asked + 1),
+  };
 }

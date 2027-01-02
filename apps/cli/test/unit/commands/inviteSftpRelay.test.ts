@@ -79,17 +79,25 @@ describe("sftpRelayFlag", () => {
   });
 
   test.each([
-    ["a ws url", "ws://sftp-relay.example.org/sftp", /must start with wss:/],
-    ["a url holding a user", "wss://ana@relay.example.org/sftp", /one of @/],
+    [
+      "a ws url",
+      "ws://sftp-relay.example.org/sftp",
+      "must start with wss://, for example wss://relay.example.org/sftp",
+    ],
+    [
+      "a url holding a user",
+      "wss://ana@relay.example.org/sftp",
+      "is not a valid url; write it like wss://relay.example.org/sftp",
+    ],
     [
       "a url not in canonical form",
       "wss://Relay.example.org/sftp",
-      /canonical/,
+      "is not a valid url; write it like wss://relay.example.org/sftp",
     ],
   ])("%s is refused naming the flag", (_label, value, problem) => {
-    expect(() => sftpRelayFlag(argvWith(value))).toThrow(UsageError);
-    expect(() => sftpRelayFlag(argvWith(value))).toThrow(/^--sftp-relay /);
-    expect(() => sftpRelayFlag(argvWith(value))).toThrow(problem);
+    expect(() => sftpRelayFlag(argvWith(value))).toThrow(
+      new UsageError(`--sftp-relay ${problem}.`),
+    );
   });
 
   test("a repeated flag is refused", () => {

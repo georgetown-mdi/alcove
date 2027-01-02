@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { QuestionDialog } from "@components/QuestionDialog";
+import { enteredRelayCheck } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import styles from "@styles/app.module.css";
 
 import type {
@@ -59,8 +60,9 @@ interface Pending extends HostKeyAsked {
  * dialog answers no, as do a newer request, for the one it replaces, and the
  * holder unmounting; a request after that is answered no unasked. A saved
  * exchange's run asks over every page instead (`askAboutServerKey`).
+ * `relayEntered` is {@link HostKeyQuestion}'s.
  */
-export function useHostKeyConfirmation(): {
+export function useHostKeyConfirmation(relayEntered = false): {
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
   dialog: ReactElement;
 } {
@@ -114,6 +116,7 @@ export function useHostKeyConfirmation(): {
     <HostKeyQuestion
       asked={pending}
       trustEffect={HOST_KEY_TRUST_EFFECT}
+      relayEntered={relayEntered}
       onAnswer={(trusted) => pending?.answer(trusted)}
     />
   );
@@ -129,12 +132,16 @@ export function useHostKeyConfirmation(): {
 export function HostKeyQuestion({
   asked,
   trustEffect,
+  relayEntered = false,
   about,
   onAnswer,
 }: {
   asked: HostKeyAsked | undefined;
   /** What a yes keeps, where it replaces no fingerprint. */
   trustEffect: string;
+  /** Whether the person entered the relay the key came through for this
+   * exchange, which the question then asks them to check. */
+  relayEntered?: boolean;
   about?: ReactNode;
   onAnswer: (trusted: boolean) => void;
 }) {
@@ -163,6 +170,11 @@ export function HostKeyQuestion({
                   "administrator for the fingerprint, and trust this one " +
                   "only if the two match."}
             </Text>
+            {relayEntered && (
+              <Text size="sm" mt="xs" className={styles.wrapLongText}>
+                {enteredRelayCheck(asked.server.host)}
+              </Text>
+            )}
             <Text size="sm" mt="xs">
               {!replaces
                 ? trustEffect

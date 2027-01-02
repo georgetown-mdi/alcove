@@ -1325,7 +1325,9 @@ test("encodeInvitation refuses a relay url that is not wss", async () => {
         relayUrl: "ws://sftp.example.org/sftp",
       },
     }),
-  ).rejects.toThrow(/relayUrl must start with wss:\/\//);
+  ).rejects.toThrow(
+    "relayUrl must start with wss://, for example wss://relay.example.org/sftp",
+  );
 });
 
 test("a webrtc endpoint may not name an SFTP relay url", async () => {

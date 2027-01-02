@@ -35,6 +35,7 @@ import { BrowserSftpFolderError } from "./browserSftpFolderError";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { hostKeyRefusedAtCloseNotice } from "./sftpRefusedHostKeyNotice";
 import { markBrowserSftpRefusal } from "./browserSsh/browserSftpSignInRefusal";
+import { markServerKeyUnread } from "./serverKeyReadFailure";
 
 import type {
   BrowserSftpTransportOptions,
@@ -345,5 +346,10 @@ export function browserSftpHostKeyProbe({
   return (connection) =>
     new FileSyncConnection(
       transportFor({ relayUrl, transport, password: "never sent" }),
-    ).probeHostKeyFingerprint(connection);
+    )
+      .probeHostKeyFingerprint(connection)
+      .catch((error: unknown) => {
+        markServerKeyUnread(error);
+        throw error;
+      });
 }

@@ -63,7 +63,6 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
-import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
@@ -5206,6 +5205,11 @@ describe("a hosted SFTP invite run in this tab", () => {
   async function fillHostedSftpCard() {
     writeSftpRelaySetting(RELAY_URL);
     await reachReviewCreate();
+    await fillHostedSftpFields();
+    await openDisclosure(/How files are handled/);
+  }
+
+  async function fillHostedSftpFields() {
     await page.getByLabelText("Over SFTP, in this browser").click();
     await userEvent.fill(
       page.getByLabelText("SFTP server address"),
@@ -5220,8 +5224,41 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
-    await openDisclosure(/How files are handled/);
   }
+
+  test("names in the invitation the relay the page names, where another tab has changed this browser's own since", async () => {
+    writeSftpRelaySetting(RELAY_URL);
+    await reachReviewCreate();
+    writeSftpRelaySetting("wss://relay.lakeside.example.org/sftp");
+    await fillHostedSftpFields();
+    await expect
+      .element(page.getByText(/^SFTP relay: /))
+      .toHaveTextContent(`SFTP relay: ${RELAY_URL}`);
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await page.getByRole("button", { name: "Show full invitation" }).click();
+    const token = await decodeInvitation(
+      (document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement)
+        .value,
+    );
+    expect(token.connectionEndpoint).toMatchObject({ relayUrl: RELAY_URL });
+    expect(await acquireUpToTheOpen(0)).toMatchObject({ relayUrl: RELAY_URL });
+  });
+
+  test("names no relay and creates nothing where another tab has set one since the page opened", async () => {
+    await reachReviewCreate();
+    writeSftpRelaySetting(RELAY_URL);
+    await fillHostedSftpFields();
+    await expect
+      .element(page.getByText("No SFTP relay set."))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Create invitation" }))
+      .toBeDisabled();
+  });
 
   const keep = () => page.getByLabelText("Keep every exchange file");
 
@@ -5243,10 +5280,14 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText("Folder you write to"),
       "/exchanges/to-partner",
     );
-    await expect.element(keep()).toBeChecked();
-    await expect.element(keep()).toBeDisabled();
+    await expect.element(keep()).not.toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: /How files are handled/ }).query(),
+    ).toBeNull();
     await expect
-      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
+      .element(
+        page.getByText("Alcove then keeps every exchange file on the server."),
+      )
       .toBeInTheDocument();
 
     await page.getByRole("button", { name: "Create invitation" }).click();
@@ -5301,8 +5342,6 @@ describe("a hosted SFTP invite run in this tab", () => {
     await page.getByLabelText("Folder you write to").click();
     await userEvent.tab();
     await expect.element(missing).toBeVisible();
-    await expect.element(keep()).toBeChecked();
-    await expect.element(keep()).toBeDisabled();
 
     await page.getByRole("button", { name: "Use one folder" }).click();
     await expect.element(create).toBeEnabled();
@@ -5331,18 +5370,15 @@ describe("a hosted SFTP invite run in this tab", () => {
         page.getByLabelText("Folder you write to"),
         "/exchanges/to-partner",
       );
-      await expect.element(keep()).toBeDisabled();
-      await expect.element(keep()).toBeChecked();
+      await expect.element(keep()).not.toBeInTheDocument();
 
       await page.getByRole("button", { name: "Use one folder" }).click();
       await expect
         .element(page.getByLabelText("Folder", { exact: true }))
         .toHaveValue("/exchanges/from-partner");
+      await openDisclosure(/How files are handled/);
       await expect.element(keep()).toBeEnabled();
       expect((keep().element() as HTMLInputElement).checked).toBe(chosen);
-      expect(
-        page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON).query(),
-      ).toBeNull();
     },
   );
 

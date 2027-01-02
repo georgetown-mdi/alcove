@@ -135,9 +135,7 @@ describe("the hosted SFTP connection form", () => {
 describe("an address pasted into the server field", () => {
   let changes: Array<Partial<HostedSftpConnectionValues>>;
 
-  function renderFields(
-    fixed: { fixed?: boolean; locatorFixed?: boolean } = {},
-  ) {
+  function renderFields(fixed: { fixed?: boolean } = {}) {
     changes = [];
     function Form() {
       const [values, setValues] = useState({
@@ -223,28 +221,30 @@ describe("an address pasted into the server field", () => {
     await expect.element(refusal).not.toBeInTheDocument();
   });
 
-  test.each([{ fixed: true }, { locatorFixed: true }])(
-    "changes nothing where the server is read-only: %j",
-    async (fixed) => {
-      const host = renderFields(fixed);
-      await expect.element(host).toHaveAttribute("readonly");
-      pasteText(host.element(), "sftp://ana@sftp.example.org/drop");
-      pasteText(host.element(), "ana:hunter2@sftp.example.org");
-      await flushPendingUpdates();
-      expect(changes).toEqual([]);
-      await expect.element(host).toHaveValue("kept.example.org");
-    },
-  );
+  test("changes nothing where the server is read-only", async () => {
+    const host = renderFields({ fixed: true });
+    await expect.element(host).toHaveAttribute("readonly");
+    pasteText(host.element(), "sftp://ana@sftp.example.org/drop");
+    pasteText(host.element(), "ana:hunter2@sftp.example.org");
+    await flushPendingUpdates();
+    expect(changes).toEqual([]);
+    await expect.element(host).toHaveValue("kept.example.org");
+  });
 });
 
 describe("this browser's own SFTP relay", () => {
   function renderSetting(onChange?: (setting: SftpRelayRead) => void) {
-    app.render(
-      createElement(
-        SftpRelaySetting,
-        onChange === undefined ? {} : { onChange },
-      ),
-    );
+    function Setting() {
+      const [setting, setSetting] = useState(readSftpRelaySetting);
+      return createElement(SftpRelaySetting, {
+        setting,
+        onChange: (changed) => {
+          setSetting(changed);
+          onChange?.(changed);
+        },
+      });
+    }
+    app.render(createElement(Setting));
   }
 
   test("saves a wss url to this browser, and removes it", async () => {
@@ -314,6 +314,43 @@ describe("this browser's own SFTP relay", () => {
       kind: "set",
       url: "wss://relay.example.org/sftp",
     });
+    expect(changes).toEqual([]);
+  });
+
+  test("says a failed save or removal changed nothing, and what to do", async () => {
+    const own: SftpRelayRead = {
+      kind: "set",
+      url: "wss://relay.example.org/sftp",
+    };
+    const changes: Array<SftpRelayRead> = [];
+    app.render(
+      createElement(SftpRelaySetting, {
+        setting: own,
+        onChange: (setting) => changes.push(setting),
+        write: () => {
+          throw new Error("The operation is insecure.");
+        },
+      }),
+    );
+    await page.getByRole("button", { name: "Remove SFTP relay" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        "The SFTP relay was not removed (The operation is insecure). " +
+          "Allow this site to store data, then try again.",
+      );
+    await expect
+      .element(page.getByText(`SFTP relay: ${own.url}`))
+      .toBeVisible();
+
+    await page.getByRole("button", { name: "Change SFTP relay" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        "This browser did not save the SFTP relay (The operation is " +
+          "insecure). Allow this site to store data, then try again.",
+      );
     expect(changes).toEqual([]);
   });
 

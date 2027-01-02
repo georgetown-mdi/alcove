@@ -1,7 +1,7 @@
 /**
- * This browser's own SFTP relay: the `wss://` url a user names, used in place
- * of the SFTP relay an invitation names, kept in localStorage and so held per
- * origin. The url is held to the rule an
+ * This browser's own SFTP relay: the `wss://` url the invitations a user creates
+ * in this browser name, kept in localStorage and so held per origin. Accepting
+ * an invitation neither reads nor changes it. The url is held to the rule an
  * invitation's is (@alcove/connection-settings's `sftpRelayUrlRefusal`,
  * docs/spec/INVITATION_TOKEN.md#the-sftp-relay-url).
  */
@@ -111,32 +111,4 @@ export function writeSftpRelaySetting(url: string | undefined): void {
   if (refusal !== undefined) throw refusal;
   const value = StoredSftpRelaySchema.parse({ version: SETTING_VERSION, url });
   store.setItem(STORAGE_KEY, JSON.stringify(value));
-}
-
-/** The SFTP relay an exchange dials, and where it came from. */
-export type SftpRelayForExchange =
-  | { kind: "own"; url: string }
-  | { kind: "invitation"; url: string }
-  /** Neither this browser nor the invitation names one. */
-  | { kind: "none" }
-  /** This browser's setting cannot be read, so whether it replaces the
-   * invitation's is unknown and neither is chosen. */
-  | { kind: "unreadable" };
-
-/**
- * The SFTP relay a browser exchange over an invitation naming
- * `invitationRelayUrl` dials: this browser's own where one is set, which
- * replaces the invitation's, otherwise the invitation's. The invitation's url
- * passed the same rule at decode.
- */
-export function sftpRelayForExchange(
-  invitationRelayUrl: string | undefined,
-  read: () => SftpRelayRead = readSftpRelaySetting,
-): SftpRelayForExchange {
-  const own = read();
-  if (own.kind === "set") return { kind: "own", url: own.url };
-  if (own.kind === "unreadable") return { kind: "unreadable" };
-  return invitationRelayUrl !== undefined
-    ? { kind: "invitation", url: invitationRelayUrl }
-    : { kind: "none" };
 }

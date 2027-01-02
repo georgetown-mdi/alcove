@@ -25,11 +25,14 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
+import {
+  readSftpRelaySetting,
+  writeSftpRelaySetting,
+} from "@psi/transport/sftpRelaySetting";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebInviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
-import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { storedSignIn } from "../utils/sftpSignInFixtures";
 
@@ -143,7 +146,7 @@ async function startInviting() {
   await button("Create invitation").click();
 }
 
-async function startAccepting() {
+async function startAccepting(ownRelay?: string) {
   window.location.hash = await encodeInvitation({
     version: "2",
     linkageTerms: acceptorTerms,
@@ -162,6 +165,11 @@ async function startAccepting() {
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
   await uploadFile();
   await button("Accept and continue").click();
+  if (ownRelay !== undefined) {
+    await page.getByRole("button", { name: "Use my own SFTP relay" }).click();
+    await userEvent.fill(page.getByLabelText("SFTP relay url"), ownRelay);
+    await button("Save").click();
+  }
   await typeAccount();
   await button("Start exchange").click();
 }
@@ -235,7 +243,7 @@ async function goBack(steps: number) {
 
 describe.each([
   { seat: "an inviter's", start: startInviting },
-  { seat: "an acceptor's", start: startAccepting },
+  { seat: "an acceptor's", start: () => startAccepting() },
 ])("the SFTP sign-in of $seat finished run", ({ start }) => {
   async function finish() {
     await start();
@@ -347,6 +355,25 @@ describe.each([
     await expectHeldNoLonger();
   });
 });
+
+test.each([
+  { named: "the invitation's", ownRelay: undefined, dialed: RELAY },
+  {
+    named: "the one entered while accepting",
+    ownRelay: "wss://relay.lakeside.example.org/sftp",
+    dialed: "wss://relay.lakeside.example.org/sftp",
+  },
+])(
+  "an accepted exchange is saved with the relay its run dialed, $named",
+  async ({ ownRelay, dialed }) => {
+    await startAccepting(ownRelay);
+    expect(held.run?.relayUrl).toBe(dialed);
+    await signIn();
+    finishRun();
+    expect((await save()).sftpRelayUrl).toBe(dialed);
+    expect(readSftpRelaySetting()).toEqual({ kind: "none" });
+  },
+);
 
 describe("the SFTP sign-in of an acceptor's run left by a browser Back", () => {
   async function leaveRun() {

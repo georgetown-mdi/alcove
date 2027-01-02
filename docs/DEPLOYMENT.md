@@ -63,8 +63,8 @@ The SFTP relay (`packages/sftp-relay`) is that proxy. The operator of an SFTP se
 
 The hosted web app runs every SFTP exchange through it, as inviter or acceptor, one-off or saved. The browser dials the relay's `wss://` url from one of three places:
 
-- **Its own setting.** A user sets the url once on the exchange's SFTP card, and that browser keeps it. An invitation the browser creates names it.
-- **The invitation.** An accepting browser with no setting of its own dials the relay the invitation names. A command-line inviter names it from [`connection.sftp_relay`](EXCHANGE_REFERENCE.md#connectionsftp_relay) or `alcove invite --sftp-relay`.
+- **The SFTP card.** A user who creates an invitation sets the url once, that browser keeps it for the invitations created in it, and each of them names it. A user who accepts one can enter another relay in place of the invitation's, for that exchange only.
+- **The invitation.** An accepting browser dials the relay the invitation names unless its user enters another. A command-line inviter names it from [`connection.sftp_relay`](EXCHANGE_REFERENCE.md#connectionsftp_relay) or `alcove invite --sftp-relay`.
 - **The saved exchange.** A saved exchange keeps the relay its runs dial ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
 
 What the relay's operator can observe is in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).

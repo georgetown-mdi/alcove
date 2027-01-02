@@ -426,6 +426,9 @@ describe("an inviter's Cloudflare TURN key", () => {
       .toBeVisible();
     await button("Set a Cloudflare TURN key").click();
     await expect.element(page.getByText(TURN_PROVIDER_INTRO)).toBeVisible();
+    expect(TURN_PROVIDER_INTRO).toContain(
+      "Cloudflare learns each party's network address.",
+    );
     await expect
       .element(tokenField())
       .toHaveAccessibleDescription(TURN_PROVIDER_TOKEN_ONE_OFF);

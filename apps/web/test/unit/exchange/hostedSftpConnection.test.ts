@@ -21,7 +21,6 @@ import { acceptorHostedSftpValues } from "@web/AcceptorHostedSftpCard";
 import { emptySftpSignIn } from "@exchange/sftpSignIn";
 
 import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
-import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
 
@@ -265,61 +264,46 @@ describe("hostedSftpCreateHeld", () => {
 });
 
 describe("hostedSftpStartHeld", () => {
-  const RELAY: SftpRelayForExchange = {
-    kind: "invitation",
-    url: "wss://relay.example.org/sftp",
-  };
-
   test.each([
     [
       "no relay is set here or named by the invitation",
       FILLED,
       "pw",
-      { kind: "none" },
+      false,
       "Set the SFTP relay above to start the exchange.",
-    ],
-    [
-      "this browser's relay setting cannot be read",
-      FILLED,
-      "pw",
-      { kind: "unreadable" },
-      "Change or remove the SFTP relay setting above to start the exchange.",
     ],
     [
       "the username is blank",
       { ...FILLED, username: " " },
       "pw",
-      RELAY,
+      true,
       "Enter the username above to start the exchange.",
     ],
     [
       "the password is blank",
       FILLED,
       "",
-      RELAY,
+      true,
       "Enter the password above to start the exchange.",
     ],
     [
       "the fingerprint does not read",
       { ...FILLED, hostKeyFingerprint: "not a fingerprint" },
       "pw",
-      RELAY,
+      true,
       "Correct the server fingerprint above to start the exchange.",
     ],
   ] as const)(
     "holds the start where %s",
-    (_, values, password, relay, held) => {
+    (_, values, password, relaySet, held) => {
       expect(
-        hostedSftpStartHeld(values, { method: "password", password }, relay),
+        hostedSftpStartHeld(values, { method: "password", password }, relaySet),
       ).toBe(held);
     },
   );
 
-  test("holds nothing through either party's relay once the account is typed", () => {
-    expect(hostedSftpStartHeld(FILLED, PASSWORD, RELAY)).toBeUndefined();
-    expect(
-      hostedSftpStartHeld(FILLED, PASSWORD, { kind: "own", url: RELAY.url }),
-    ).toBeUndefined();
+  test("holds nothing once a relay is set and the account is typed", () => {
+    expect(hostedSftpStartHeld(FILLED, PASSWORD, true)).toBeUndefined();
   });
 });
 
@@ -328,12 +312,9 @@ test("a key-file sign-in holds the run until its file is open", () => {
   expect(hostedSftpCreateHeld(FILLED, signIn, true)).toBe(
     "Choose and open your private key file above to create the invitation.",
   );
-  expect(
-    hostedSftpStartHeld(FILLED, signIn, {
-      kind: "own",
-      url: "wss://relay.example.org/sftp",
-    }),
-  ).toBe("Choose and open your private key file above to start the exchange.");
+  expect(hostedSftpStartHeld(FILLED, signIn, true)).toBe(
+    "Choose and open your private key file above to start the exchange.",
+  );
 });
 
 describe("acceptedHostedSftpConnection", () => {

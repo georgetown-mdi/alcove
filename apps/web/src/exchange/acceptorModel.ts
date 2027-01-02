@@ -23,6 +23,7 @@ import { matchedOnKeyText } from "@psi/keyFieldsLine";
 import {
   TRANSPORT_LEDGER_LABELS,
   TRANSPORT_RAIL_NOTES,
+  transportLedgerLabel,
 } from "@psi/transportChooser";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 
@@ -705,14 +706,17 @@ export function acceptorRunsAsServerJob(
 
 /** The ledger's "How it runs" phrasing for an accepted endpoint. A console
  * accept runs in the command-line tool, against the shared directory, the
- * partner-named SFTP server, or the invitation's coordination server; every
- * other admitted accept runs the live exchange in this browser. */
+ * partner-named SFTP server, or the invitation's coordination server. Every
+ * other admitted accept runs in this browser, and has the inviter's label. */
 export function acceptorHowItRunsLabel(
   endpoint: AcceptEndpoint,
   consoleBuild: boolean,
 ): string {
   if (!acceptorRunsAsServerJob(endpoint, consoleBuild))
-    return TRANSPORT_LEDGER_LABELS.browser;
+    return transportLedgerLabel(
+      endpoint.channel === "sftp" ? "sftp" : "browser",
+      "browser",
+    );
   return TRANSPORT_LEDGER_LABELS[endpoint.channel];
 }
 

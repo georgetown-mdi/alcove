@@ -5338,7 +5338,8 @@ test.each([
       sftp_relay: "ws://sftp-relay.example.org/sftp",
       server: { host: "sftp.example.org", path: "/drop", username: "a" },
     },
-    "connection: sftp_relay must start with wss://",
+    "connection: sftp_relay must start with wss://, for example " +
+      "wss://relay.example.org/sftp",
   ],
   [
     "path",
