@@ -183,6 +183,10 @@ async function firstRun(
   }
 }
 
+/** The one heading, under a blank row, and the columns under it. */
+const NEW_COLUMNS_SHOWN =
+  /(^|\n)\nColumns your partner sends you that your terms do not list:\n {2}notes\n {2}county\n/;
+
 const receivedColumns = (spec: ExchangeSpec) =>
   spec.linkageTerms.payload?.receive?.map(({ name }) => name);
 
@@ -194,11 +198,8 @@ describe("an attended first run", () => {
     expect(promptConfirmMock.mock.calls[0][0]).toContain(
       "linkage_terms.payload.receive",
     );
-    expect(stderr).toContain("lists none you receive");
-    expect(stderr).toContain(
-      "columns your partner sends you that your terms do not list",
-    );
-    expect(stderr).toMatch(/notes[\s\S]*county/);
+    expect(stderr).toMatch(NEW_COLUMNS_SHOWN);
+    expect(stderr).not.toContain("declare payload columns it sends you");
     expect(aOutcome.status).toBe("fulfilled");
     expect(bOutcome.status).toBe("fulfilled");
     expect(receivedColumns(readSpec())).toEqual(["notes", "county"]);
@@ -232,13 +233,10 @@ describe("an attended first run", () => {
 });
 
 describe("an attended first run of an online setup", () => {
-  test("words the header and prompt for a configuration the run has yet to write", async () => {
+  test("words the prompt for a configuration the run has yet to write", async () => {
     promptConfirmMock.mockResolvedValue(true);
     const { stderr } = await firstRun(true, true);
-    expect(stderr).toContain(
-      "Your partner's linkage terms declare payload columns it sends you:",
-    );
-    expect(stderr).not.toContain("lists none you receive");
+    expect(stderr).toMatch(NEW_COLUMNS_SHOWN);
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
     expect(promptConfirmMock.mock.calls[0][0]).toBe(
       `Receive these columns, record them as linkage_terms.payload.receive in the configuration this run writes to ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(config))}, and continue this exchange?`,

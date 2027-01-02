@@ -71,7 +71,7 @@ import {
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { TermsStanding } from "./termsStanding";
 import { readStoredPartnershipKey } from "./termsUpdateFiles";
-import { promptConfirm } from "./util/prompt";
+import { promptConfirm, writePromptLine } from "./util/prompt";
 
 /**
  * Where a run that does not take on its partner's changed terms writes them:
@@ -113,31 +113,29 @@ export function applyCommand(paths: {
 }
 
 /**
- * Show `heading`, then `delta` in the sections every front end shows
- * (`termsDeltaSections`). Every name and value in
- * `delta` is the partner's and is escaped here.
+ * Show `delta` under a blank row, in the sections every front end shows
+ * (`termsDeltaSections`), each section's label its heading. Every name and
+ * value in `delta` is the partner's and is escaped here.
  */
-function displayTermsDelta(
-  emit: ConsentSurfaceSink,
-  heading: string,
-  delta: TermsDelta,
-): void {
-  emit(heading);
+function displayTermsDelta(emit: ConsentSurfaceSink, delta: TermsDelta): void {
+  // Spacing for the terminal alone, so a log file gets no empty record.
+  writePromptLine("");
   for (const section of termsDeltaSections(delta)) {
+    const heading = `${section.label[0].toUpperCase()}${section.label.slice(1)}`;
     switch (section.kind) {
       case "columns":
-        emit(`  ${section.label}:`);
+        emit(`${heading}:`);
         for (const column of section.columns)
-          emit(`    ${redactAndSanitizeForDisplay(column)}`);
+          emit(`  ${redactAndSanitizeForDisplay(column)}`);
         break;
       case "partnerDeduplicate":
-        emit(`  ${section.label}: ${section.value}`);
+        emit(`${heading}: ${section.value}`);
         break;
       case "otherTerms":
-        emit(`  ${section.label}:`);
+        emit(`${heading}:`);
         for (const difference of section.differences)
           emit(
-            `    ${redactAndSanitizeForDisplay(difference, {
+            `  ${redactAndSanitizeForDisplay(difference, {
               maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
             })}`,
           );
@@ -443,13 +441,7 @@ export function payloadReceiveFillConfirmation(params: {
     };
     const shownConfig =
       configPath === undefined ? undefined : shownPath(configPath);
-    displayTermsDelta(
-      emit,
-      shownConfig === undefined || savedAfterExchange || writtenAfterChecks
-        ? "Your partner's linkage terms declare payload columns it sends you:"
-        : `Your partner's linkage terms declare payload columns it sends you, and ${shownConfig} lists none you receive (linkage_terms.payload.receive):`,
-      delta,
-    );
+    displayTermsDelta(emit, delta);
     const accepted = await promptConfirm(
       shownConfig === undefined
         ? "Receive these columns and continue this exchange?"

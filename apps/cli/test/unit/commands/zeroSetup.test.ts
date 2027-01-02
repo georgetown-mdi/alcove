@@ -1300,7 +1300,9 @@ test("handler without --save at a terminal asks before taking the partner's colu
     answeringTtyStream("y"),
   );
   expect(asked).toBe(true);
-  expect(stderr).toContain("declare payload columns it sends you");
+  expect(stderr).toContain(
+    "\n\nColumns your partner sends you that your terms do not list:\n",
+  );
   expect(stderr).toContain("program");
   expect(stderr).not.toContain("alcove.yaml");
   expect(stderr).not.toContain("without asking");
@@ -1326,8 +1328,9 @@ test("handler with --save at a terminal asks to record the columns in the config
     true,
   );
   expect(asked).toBe(true);
-  expect(stderr).toContain("declare payload columns it sends you:");
-  expect(stderr).not.toContain("lists none you receive");
+  expect(stderr).toContain(
+    "\n\nColumns your partner sends you that your terms do not list:\n",
+  );
   expect(stderr).toContain("in the configuration this run saves to");
   expect(stderr).toContain("when the exchange completes");
   expect(outcome.status).toBe("rejected");
