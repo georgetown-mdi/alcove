@@ -1438,6 +1438,8 @@ Under `--json`, the verdict also arrives on stdout as one line before the exit-6
 
 This covers every SFTP connection Alcove makes: `doctor host-key`, the first-use host-key prompt, and an `exchange` run's connection, including a reconnection in connection-per-poll mode. The check runs once per run; a later reconnection answered the same way is reported as a plain connection failure.
 
+`doctor host-key` alone has two more `--json` values, for an SSH server that answered and has nothing in common with Alcove: `{"diagnosis":"no_shared_key_exchange"}`, no key exchange method, and `{"diagnosis":"no_shared_host_key_type"}`, no host key type. Check that the address and port are the right ones; if they are, ask the server's administrator to enable `ecdh-sha2-nistp256` or `diffie-hellman-group14-sha256` for the first, or to add an ECDSA or RSA host key for the second.
+
 ## Scheduling the run
 
 `alcove exchange` conducts one exchange and exits. Repeating it on a cadence is the host scheduler's job -- cron on Linux and macOS, the Task Scheduler on Windows: Alcove schedules nothing itself and leaves no process running between runs. Every scheduled run is a fresh process that reads the configuration and key file, exchanges, rotates the shared secret, writes its result, and exits.

@@ -131,19 +131,34 @@ describe("the probe body's peer answer is re-validated client-side", () => {
     });
   });
 
-  test("a server refusing connections is read as that", async () => {
+  test.each([
+    "closedUnanswered",
+    "connectionsRefused",
+    "noSharedKeyExchange",
+    "noSharedHostKeyType",
+  ])("%s is read as that, with nothing else from the body", async (kind) => {
     const result = await probeSftpHostKey(
       "sftp.example.org",
       undefined,
       probeAnswering({
         status: "unreachable",
-        peerAnswer: "connectionsRefused",
+        peerAnswer: kind,
+        peerAnswerExcerpt: "anything",
       }),
     );
-    expect(result).toEqual({
-      kind: "unreachable",
-      peerAnswer: { kind: "connectionsRefused" },
-    });
+    expect(result).toEqual({ kind: "unreachable", peerAnswer: { kind } });
+  });
+
+  test("a peer answer outside the closed vocabulary degrades to the bare category", async () => {
+    const result = await probeSftpHostKey(
+      "sftp.example.org",
+      undefined,
+      probeAnswering({
+        status: "unreachable",
+        peerAnswer: "noSharedCipher",
+      }),
+    );
+    expect(result).toEqual({ kind: "unreachable" });
   });
 
   test("a shape outside the closed vocabulary degrades to the bare category", async () => {

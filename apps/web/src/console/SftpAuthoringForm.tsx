@@ -634,8 +634,7 @@ const PROBE_ANNOUNCEMENT: Record<
 
 function probeAnnouncement(state: ProbeState): string {
   return state.phase === "error"
-    ? `Reading the fingerprint failed. ${state.spoken} You can still paste ` +
-        "the fingerprint above."
+    ? `Reading the fingerprint failed. ${state.spoken}${pasteReminder(state)}`
     : PROBE_ANNOUNCEMENT[state.phase];
 }
 
@@ -860,7 +859,8 @@ function HostKeyProbe({
                 icon={<IconAlertCircle aria-hidden />}
                 title="Could not read the fingerprint"
               >
-                {state.message} You can still paste the fingerprint above.
+                {state.message}
+                {pasteReminder(state)}
               </Alert>
               {state.peerExcerpt !== undefined && (
                 <PeerBytesField excerpt={state.peerExcerpt} />
@@ -929,6 +929,15 @@ interface ProbeErrorCopy {
    * repository, holding no value from outside it. */
   spoken: string;
   peerExcerpt?: string;
+  /** The failure would stop an exchange too, so the sentence that the
+   * fingerprint can still be pasted is left out. */
+  pastingDoesNotHelp?: true;
+}
+
+const PASTE_REMINDER = " You can still paste the fingerprint above.";
+
+function pasteReminder(copy: ProbeErrorCopy): string {
+  return copy.pastingDoesNotHelp === true ? "" : PASTE_REMINDER;
 }
 
 /** The copy of a failure whose sentence is fixed here, spoken as it is shown. */
@@ -963,6 +972,27 @@ export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
         "address is the usual cause. Ask whoever administers the server " +
         "whether this machine may reach the SFTP port.",
     );
+  if (answer.kind === "noSharedKeyExchange")
+    return {
+      ...spokenAsShown(
+        "An SSH server answered, but it shares no key exchange method with " +
+          "Alcove, so its fingerprint could not be read. Check that the " +
+          "address and port are the right ones. If they are, ask whoever " +
+          "administers the server to enable ecdh-sha2-nistp256 or " +
+          "diffie-hellman-group14-sha256.",
+      ),
+      pastingDoesNotHelp: true,
+    };
+  if (answer.kind === "noSharedHostKeyType")
+    return {
+      ...spokenAsShown(
+        "An SSH server answered, but it shares no host key type with Alcove, " +
+          "so its fingerprint could not be read. Check that the address and " +
+          "port are the right ones. If they are, ask whoever administers the " +
+          "server to add an ECDSA or RSA host key.",
+      ),
+      pastingDoesNotHelp: true,
+    };
   return {
     ...spokenAsShown(
       `${PROBE_PEER_ANSWER_SHAPE_COPY[answer.shape]} Check that the address ` +
@@ -976,8 +1006,8 @@ export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
 }
 
 /** The operator-facing copy for a probe that did not yield a fingerprint. Each
- * kind names its own cause; paste stays available throughout (the caller appends
- * that reminder). */
+ * kind names its own cause; the caller appends the reminder that the fingerprint
+ * can be pasted, except where pasting does not help. */
 function probeErrorCopy(result: ProbeSftpHostKeyResult): ProbeErrorCopy {
   switch (result.kind) {
     case "invalid":

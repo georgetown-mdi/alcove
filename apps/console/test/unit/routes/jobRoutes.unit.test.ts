@@ -2748,15 +2748,19 @@ describe("POST /api/jobs/sftp/probe reads a host key without authoring", () => {
     });
   });
 
-  test("a server refusing connections is reported as that", async () => {
+  test.each([
+    ["connections_refused", "connectionsRefused"],
+    ["no_shared_key_exchange", "noSharedKeyExchange"],
+    ["no_shared_host_key_type", "noSharedHostKeyType"],
+  ])("a %s diagnosis crosses as %s alone", async (diagnosis, peerAnswer) => {
     seedManagerWithProbe({
       STUB_EXIT_CODE: "69",
-      STUB_PROBE_STDOUT: JSON.stringify({ diagnosis: "connections_refused" }),
+      STUB_PROBE_STDOUT: JSON.stringify({ diagnosis, excerpt: "anything" }),
     });
     const response = await postProbe({ host: "sftp.example.org" });
     expect(await response.json()).toEqual({
       status: "unreachable",
-      peerAnswer: "connectionsRefused",
+      peerAnswer,
     });
   });
 

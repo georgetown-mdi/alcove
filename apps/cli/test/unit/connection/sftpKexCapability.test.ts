@@ -18,6 +18,7 @@ import {
   isUnperformableKexNegotiationFailure,
   unavailableKexPrimitives,
 } from "../../../src/connection/sftpKexCapability";
+import { nothingSharedDiagnosisOf } from "../../../src/connection/sftpNegotiationFailure";
 import type { KexPrimitive } from "../../../src/connection/sftpKexCapability";
 
 // The platform-capability constraint on the SFTP client's key-exchange offer.
@@ -380,6 +381,10 @@ describe("explainKexNegotiationFailure", () => {
     expect(explained.message).toContain("X25519");
     expect(failureRemedy(explained)).toContain("server's administrator");
     expect(explained.cause).toBe(negotiationFailure);
+    // The `doctor host-key --json` value is the same with the primitive missing.
+    expect(nothingSharedDiagnosisOf(explained)).toEqual({
+      kind: "no-shared-key-exchange",
+    });
   });
 
   test("leaves its own diagnostic alone rather than wrapping it twice", () => {
