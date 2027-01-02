@@ -10,6 +10,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { writeConfigInPlace } from "@alcove/party-files/configInPlaceEdit";
 import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
 import { windowsProgramPath } from "@alcove/party-files/windowsPrograms";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -450,6 +451,16 @@ describe.skipIf(process.platform === "win32")(
         expect(fs.readFileSync(real, "utf8")).toBe(source);
       },
     );
+
+    test("an access list not cleared keeps the failure as its cause", () => {
+      const { link } = linkedConfig(FILEDROP);
+      refuseAccessListStrip();
+      expect(
+        sanitizeErrorForDisplay(
+          thrownBy(() => writeConfigInPlace(link, FILEDROP)),
+        ),
+      ).toContain("caused by: Command failed: /bin/chmod");
+    });
 
     test.each(WRITERS)("$name: an access list not cleared", (writer) => {
       const { link, target } = linkedConfig(writer.source);

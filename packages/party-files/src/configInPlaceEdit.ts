@@ -104,8 +104,9 @@ export class ConfigWriteError extends UsageError {
     code: string | undefined,
     fault: MessageWithOperatorText,
     named: MessageWithOperatorText,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.code = code;
     this.fault = fault;
     this.named = named;
@@ -153,7 +154,15 @@ export function writeConfigInPlace(
         ? reason
         : messageWithOperatorText`${unwritten}: ${reason}`;
       throw keepOperatorSuppliedText(
-        new ConfigWriteError(fault.text, undefined, fault, named),
+        new ConfigWriteError(
+          fault.text,
+          undefined,
+          fault,
+          named,
+          err instanceof Error && err.cause !== undefined
+            ? { cause: err.cause }
+            : undefined,
+        ),
         fault,
       );
     }
