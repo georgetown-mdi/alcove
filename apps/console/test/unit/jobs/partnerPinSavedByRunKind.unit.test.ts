@@ -103,14 +103,18 @@ function authorSftp(manager: JobManager): void {
   });
 }
 
-/** A working folder holding an `alcove.yaml` over `connection` and the key
- * file beside it, as `alcove invite` or `alcove accept` leaves one. */
+/** A working folder holding an `alcove.yaml` over `connection` that signs
+ * receipts, and the key file beside it. */
 function mountedFolder(connection: Record<string, unknown>): string {
   const dataRoot = scratchDir("opened");
   fs.writeFileSync(
     path.join(dataRoot, JOB_FILE_NAMES.config),
     stringifyYaml(
-      snakeizeKeys({ connection, linkageTerms: validLinkageTerms() }),
+      snakeizeKeys({
+        connection,
+        linkageTerms: validLinkageTerms(),
+        ...SIGNED,
+      }),
     ),
   );
   fs.writeFileSync(
@@ -122,13 +126,13 @@ function mountedFolder(connection: Record<string, unknown>): string {
 }
 
 /** `intent` as a run of the opened configuration, which uses the key file
- * beside it, signing receipts. */
+ * beside it and signs receipts as the file says. */
 function openedIntent(
   intent:
     JobFiledropExchangeIntent | JobSftpExchangeIntent | JobWebrtcExchangeIntent,
 ): JobCreateIntent {
   const { sharedSecret: _omitted, ...rest } = intent;
-  return { ...rest, mountedConfigurationOpened: true, ...SIGNED };
+  return { ...rest, mountedConfigurationOpened: true };
 }
 
 async function finished(

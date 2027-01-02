@@ -593,11 +593,11 @@ interface JobView {
   logRequested: boolean;
   /** Whether this run captured a diagnostic log and the file is on disk. */
   logAvailable: boolean;
-  /** Whether this run's intent, or the kept `alcove.yaml` it ran over, asked
-   * for a signed receipt (`certificate` mode), whether or not the CLI wrote
-   * one. It separates a run that will never have a
-   * receipt from one whose receipt has not appeared, exactly as
-   * {@link logRequested} does for the log. */
+  /** Whether this run's intent, or the opened or kept `alcove.yaml` it ran
+   * over, asked for a signed receipt (`certificate` mode), whether or not the
+   * CLI wrote one. It separates a run that will never have a receipt from one
+   * whose receipt has not appeared, exactly as {@link logRequested} does for
+   * the log. */
   receiptRequested: boolean;
   /** Whether this run wrote a signed receipt and the file is on disk. */
   receiptAvailable: boolean;
@@ -688,16 +688,17 @@ export interface JobRecord {
   logPath: string | null;
   /**
    * Whether this run signs receipts (`certificate` mode). Set at creation from
-   * the intent's signing mode, or for a run over kept files from that
-   * `alcove.yaml`'s, so a run that asked for no receipt has no receipt to
-   * serve at all rather than a stamped name that happens to name no file.
+   * the intent's signing mode, or for a run of the opened `alcove.yaml` or over
+   * kept files from that file's, so a run that asked for no receipt has no
+   * receipt to serve at all rather than a stamped name that happens to name no
+   * file.
    */
   receiptRequested: boolean;
   /**
-   * Whether the kept `alcove.yaml` the run started over named a partner
-   * fingerprint. Such a run is no first contact, so the console's own pin
-   * notice is not composed for it ({@link relayedForConsole}). False for every
-   * run not over kept files: its file is not read for a pin.
+   * Whether the opened or kept `alcove.yaml` the run started over named a
+   * partner fingerprint. Such a run is no first contact, so the console's own
+   * pin notice is not composed for it ({@link relayedForConsole}). False for
+   * every other run: its file is not read for a pin.
    */
   partnerFingerprintPinnedAtCreation: boolean;
   /**
@@ -2758,36 +2759,31 @@ export class JobManager {
       intent.diagnosticRun === true
         ? workdirArtifactPath(workdir, JOB_FILE_NAMES.log)
         : null;
-    // A pair the CLI took into kept files runs that file's settings, which
-    // the review's need not match, so its hand-off is built from the file.
-    const keptDocument =
+    // A run of the opened file, or over a pair the CLI took into kept files,
+    // runs that file's settings, which the intent's need not match.
+    const fileDocument =
       workingFolderPair?.overKeptFiles === true
         ? workingFolderExchangeSpec(
             this.dataRoot,
             "the working folder's exchange configuration",
           )
-        : undefined;
+        : inPlace?.document;
     // Only a certificate-mode exchange writes one. A zero-setup run has no
-    // configuration, so no signing block, and never signs. A run over
-    // kept files signs, and holds a pin, as that file says at run start.
+    // configuration, so no signing block, and never signs.
     const receiptRequested =
-      keptDocument !== undefined
-        ? keptDocument.signing?.mode === "certificate"
+      fileDocument !== undefined
+        ? fileDocument.signing?.mode === "certificate"
         : intent.mode !== "zeroSetup" && intent.signing?.mode === "certificate";
     const partnerFingerprintPinnedAtCreation =
-      keptDocument?.signing?.partnerFingerprint !== undefined;
+      fileDocument?.signing?.partnerFingerprint !== undefined;
     const handoff = buildJobHandoff(intent, serverEntry, {
       credentialPasted: credential.pastedPaths.length > 0,
       credentialKept: this.authoredResources.keptPastedCredentials(
         credential.pastedPaths,
       ),
-      filedropSplit:
-        inPlace !== undefined && sharedFolders !== undefined
-          ? sharedFolders.legs.some(([, leg]) => leg === "inbound")
-          : this.jobRendezvousOutboundDir !== undefined,
+      filedropSplit: this.jobRendezvousOutboundDir !== undefined,
       credentials: credential.fields,
-      ...(keptDocument !== undefined ? { document: keptDocument } : {}),
-      keyStoreNamed: inPlace?.namesKeyStore === true,
+      ...(fileDocument !== undefined ? { document: fileDocument } : {}),
       ...(intent.mode === "zeroSetup" && startedByNativeLauncher()
         ? {
             localConnectionArgs: this.zeroSetupConnectionArgs(

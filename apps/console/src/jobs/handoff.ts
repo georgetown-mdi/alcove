@@ -143,14 +143,12 @@ function workingFolderHandoff(
     credentialKept,
     filedropSplit,
     credentials,
-    keyStoreNamed,
     document,
   }: {
     credentialPasted: boolean;
     credentialKept: HandoffKeptCredential | undefined;
     filedropSplit: boolean;
     credentials: Partial<Record<CredentialFileField, string>>;
-    keyStoreNamed: boolean;
     document: ExchangeSpec | undefined;
   },
 ): JobHandoff {
@@ -163,8 +161,6 @@ function workingFolderHandoff(
       ? document.connection.channel === "filedrop" &&
         document.connection.inboundPath !== undefined
       : filedropSplit;
-  const namesKeyStore =
-    document !== undefined ? document.keyStore !== undefined : keyStoreNamed;
   const connectionPaths =
     intent.channel === "sftp"
       ? credentialBindPaths(placeholderCredentials(credentials))
@@ -174,7 +170,7 @@ function workingFolderHandoff(
   return {
     mode: "exchange",
     channel: intent.channel,
-    usedKeyFile: !namesKeyStore,
+    usedKeyFile: document?.keyStore === undefined,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
     ...(intent.channel === "sftp" &&
     credentialPasted &&
@@ -334,18 +330,15 @@ interface JobHandoffRunFacts {
    */
   filedropSplit: boolean;
   /**
-   * Whether the run's configuration names a `key_store`, which holds the key
-   * in place of any key file, so there is none to copy. Absent is false.
-   */
-  keyStoreNamed?: boolean;
-  /**
    * The credential fields the server block of an exchange's `alcove.yaml`
    * states. Unread for a zero-setup run, whose server is the entry given.
    */
   credentials: Partial<Record<CredentialFileField, string>>;
   /**
-   * The working folder's `alcove.yaml` as parsed, where the console ran over
-   * one already there, whose settings the run uses rather than the intent's.
+   * The working folder's `alcove.yaml` as parsed, where the console ran the
+   * opened one or over one already there, whose settings the run uses rather
+   * than the intent's. Where it names a `key_store`, there is no key file to
+   * copy.
    */
   document?: ExchangeSpec;
   /**
@@ -367,7 +360,6 @@ export function buildJobHandoff(
     credentialPasted,
     credentialKept,
     filedropSplit,
-    keyStoreNamed = false,
     credentials,
     document,
     localConnectionArgs,
@@ -393,7 +385,6 @@ export function buildJobHandoff(
     credentialKept,
     filedropSplit,
     credentials,
-    keyStoreNamed,
     document,
   });
 }

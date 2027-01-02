@@ -19,6 +19,19 @@ interface JobSchemaIssue {
  * quotes the submitter's key names. */
 const UNRECOGNIZED_KEY_REASON = "unrecognized key";
 
+/** The field of a job body whose keys the submitter names and whose values a
+ * schema can refuse: a linkage key transform's parameters. */
+const SUBMITTER_KEYED_FIELD = "params";
+
+/** The path of one issue, stopping at the record where it goes on into one:
+ * the submitter chose the key after it. */
+function issuePath(issue: JobSchemaIssue): Array<string> {
+  const path =
+    issue.code === "invalid_key" ? issue.path.slice(0, -1) : issue.path;
+  const record = path.indexOf(SUBMITTER_KEYED_FIELD);
+  return (record === -1 ? path : path.slice(0, record + 1)).map(String);
+}
+
 /** The reason clause for one issue. */
 function issueReason(issue: JobSchemaIssue): string {
   return issue.code === "unrecognized_keys"
@@ -37,8 +50,7 @@ export function formatFirstIssue(
   if (issues.length === 0)
     throw new Error("a rejected body had no schema issue to format");
   const issue = issues[0];
-  const field =
-    issue.path.length > 0 ? issue.path.map(String).join(".") : "body";
+  const field = issuePath(issue).join(".") || "body";
   return `${field}: ${issueReason(issue)}`;
 }
 
@@ -56,7 +68,7 @@ export function formatIssues(
     throw new Error("a rejected body had no schema issue to format");
   return issues
     .map((issue) => {
-      const fieldPath = [root, ...issue.path.map(String)].join(".");
+      const fieldPath = [root, ...issuePath(issue)].join(".");
       return `${fieldPath}: ${issueReason(issue)}`;
     })
     .join("; ");
