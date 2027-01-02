@@ -658,7 +658,7 @@ interface InputSearch {
  * Occupy one open window with bounded re-attempts.
  *
  * Each attempt re-reads the stored record before it connects and runs THAT
- * record -- its secret, working folder, document, and max-age policy -- so an
+ * record -- its secret, working folder, and document -- so an
  * edit or an attended rotation landing mid-window reaches the attempts after
  * it. The same read ends the occupancy:
  *
