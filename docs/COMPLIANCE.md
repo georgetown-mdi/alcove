@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-30"
+last_reviewed: "2027-01-02"
 ---
 
 # Alcove compliance
@@ -36,7 +36,7 @@ The split is stated area by area, for the container deployment and the hosted we
 | A reviewer asks | The short answer | Where it is set out |
 |-----------------|------------------|---------------------|
 | Is Alcove suitable for our data class? | Designed for PII. PHI and education records are conditional. CJI and FTI have not been assessed: do not use Alcove for them without an independent assessment. Classified information is out of scope. | [Intended use and data classification](#intended-use-and-data-classification) |
-| What does Alcove send, store, and log, and to whom? | The partner receives the overlap, your record count, and the payload columns you designated for matched rows. Supporting services see connection metadata and, for a relay's registrar, a relay key; none sees exchange content except the administrator of a quick exchange's SFTP server or shared folder. Logs are designed to hold no PII. | [PRIVACY.md](../PRIVACY.md) |
+| What does Alcove send, store, and log, and to whom? | The partner receives the overlap, your record count, and the payload columns you designated for matched rows. Supporting services see connection metadata and, for a relay's registrar, a relay key; none sees exchange content except the administrator of a quick exchange's SFTP server or shared folder. Logs are designed to hold no value from either party's records. A log can name the partner as its terms state it, often a person's name and contact details. | [PRIVACY.md](../PRIVACY.md) |
 | Where is our data hosted? | Where you run Alcove. The web application reads and matches your file in the browser, and what leaves the browser for your partner is encrypted. | [The two deployments](SHARED_RESPONSIBILITY.md#the-two-deployments) and [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) |
 | Who at the project can access our data? | Nobody. The project never receives it in readable form, in either deployment. | [PRIVACY.md](../PRIVACY.md#the-projects-role) |
 | Who are your subprocessors? | None for a container exchange over SFTP or a shared folder. For the hosted web application, and a container WebRTC exchange that uses the project's coordination server or relays, two: Cloudflare, which serves the web pages, and Amazon Web Services (AWS), which provides the host those services run on. A WebRTC exchange that names no STUN server of its own can also ask Google's, which then learns the IP address that asks. | [Third parties](SERVICE_FACT_SHEET.md#third-parties) and [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe) |

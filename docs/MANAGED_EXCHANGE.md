@@ -32,9 +32,13 @@ exchange keeps, in this browser only:
 - the shared secret, which changes after every run;
 - the schedule you enter, the run history, and the [accounting of
   disclosures](#the-accounting-of-disclosures);
+- the password or private key an exchange over SFTP signs in with, if you save
+  it (see [An exchange run over SFTP](#an-exchange-run-over-sftp));
+- the API token of a [Cloudflare TURN key](#a-cloudflare-turn-key), if you
+  enter one;
 - a pointer to its working folder, never a copy of your input file;
-- the results and signed receipt of a scheduled run that could not be written
-  to that folder (see
+- the results, the signed receipt, and the exchange record with its
+  verification keys of a scheduled run, where that folder did not take them (see
   [Where a scheduled run's results go](#where-a-scheduled-runs-results-go)).
 
 Nothing is kept on a server. [Removing the
