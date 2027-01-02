@@ -118,8 +118,7 @@ function wordingFor(inImage: boolean) {
         "container was started with it attached.",
       otherRunReached: "The mount reached the folder either way.",
       notComparedMeaning:
-        "does not apply to the inputs given: no marker and token were " +
-        "supplied.",
+        "does not apply to the inputs given: no marker was supplied.",
       markerCheckName: MOUNT_CHECK_NAMES.marker,
       markerMissingMeaning:
         "the file the network checks left behind is not visible here. Either " +

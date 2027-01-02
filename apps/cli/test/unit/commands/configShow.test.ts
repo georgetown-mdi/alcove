@@ -14,6 +14,7 @@ import {
 import { changeableSettings } from "@alcove/party-files/changeableSettings";
 
 import { buildCli } from "../../../src/cliParser";
+import { ZERO_SETUP_OPTION_GROUPS } from "../../../src/commands/zeroSetup";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -356,6 +357,25 @@ describe("alcove config show, the listing", () => {
   const PLACEHOLDER_PROBLEM =
     "    Problem: This is still a REPLACE_WITH_... placeholder. Replace it " +
     "with this exchange's value.";
+
+  test("has the headings of the quick exchange's help, and as many waiting settings", async () => {
+    writeConfig(SFTP_CONFIG);
+    const { stdout } = await show();
+    const lines = stdout.split("\n");
+    const helpGroups = ZERO_SETUP_OPTION_GROUPS.slice(0, 4);
+    const headings = lines.filter((line) => /^[A-Z].*:$/.test(line));
+    expect(headings).toEqual(
+      expect.arrayContaining(helpGroups.map(([heading]) => heading)),
+    );
+    const [heading, options] = helpGroups[2];
+    const start = lines.indexOf(heading) + 1;
+    const end = lines.indexOf(helpGroups[3][0]);
+    expect(
+      lines
+        .slice(start, end)
+        .filter((line) => line.trim().startsWith("connection.options.")),
+    ).toHaveLength(options.length);
+  });
 
   test.each([
     ["sftp", SFTP_CONFIG],

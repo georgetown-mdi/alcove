@@ -629,8 +629,7 @@ describe("the wording in the container image and outside it", () => {
         TROUBLESHOOTING_URL,
     );
     expect(checkById(runs.notCompared, "marker").meaning).toBe(
-      "does not apply to the inputs given: no marker and token were " +
-        "supplied.",
+      "does not apply to the inputs given: no marker was supplied.",
     );
   });
 });

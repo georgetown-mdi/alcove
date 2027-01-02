@@ -76,8 +76,8 @@ const DIRECTORY_HEADING = "Exchange directory (advanced)";
 const KEY_STORE_HEADING = "Key in Vault";
 const TERMS_HEADING = "Terms, which 'alcove config set' does not change";
 
-/** The headings of the listing, in order: those of the quick exchange's help,
- * then one for the key store and one for the terms. */
+/** The headings of the listing, in order. For an SFTP exchange the first four
+ * are those of the quick exchange's help. */
 function headings(channel: Channel): string[] {
   return [
     EXCHANGE_HEADING,
