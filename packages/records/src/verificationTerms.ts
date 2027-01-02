@@ -4,11 +4,12 @@ import {
   termsResolvingPayloadReceive,
 } from "@alcove/linkage-terms/recurringTerms";
 
+import { halvesSetAside, TERMS_SET_ASIDE, usableTerms } from "./agreedTerms.ts";
 import { computeTermsHash } from "./exchangeRecord.ts";
 
-import type { AgreedTerms } from "./agreedTerms.ts";
+import type { AgreedTerms, ReadAgreedTerms } from "./agreedTerms.ts";
 import type { DualSignedRecord } from "./signedReceipt.ts";
-import type { ExchangeRecord } from "./exchangeRecord.ts";
+import type { ReadExchangeRecord } from "./exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // Which document supplies each half of the agreed terms a verification checks
@@ -36,8 +37,12 @@ export interface VerificationTermsSources {
    * envelope may hold the terms of the party opposite its holder. */
   receipt?: DualSignedRecord;
   /** The exchange record, this party's or the partner's, which states both
-   * parties' terms unless it is a version 1 record. */
-  record?: Pick<ExchangeRecord, "agreedTerms">;
+   * parties' terms unless it is a version 1 record. A half it holds that this
+   * build could not read supplies nothing and is compared with nothing. */
+  record?: Pick<
+    ReadExchangeRecord,
+    "agreedTerms" | "localIdentity" | "partnerIdentity" | "termsHash"
+  >;
   /** The agreed-terms file beside a version 1 record. Not used where
    * {@link record} states the terms. */
   agreedTermsFile?: AgreedTerms;
@@ -78,24 +83,33 @@ function sameHalf(
   }
 }
 
-// Whether the receipt's copy states the half the verifier named. With no
-// partner's half to resolve against, a receive list the named document alone
-// sets may be the one a recurring first run filled in, so it is left out of
-// the comparison. A match then, where neither pair verificationTerms hashes
-// gives the signed hash, leaves the hash not checked, never verified.
-function receiptStatesNamedHalf(
+// Whether a copy of this party's half, the record's or a receipt's, states the
+// half the verifier named. With no partner's half to resolve an unset receive
+// list against, a list only one of the two sets may be the one a recurring
+// first run filled in, so it is left out of the comparison. Such a match must
+// leave the hash not checked, never verified.
+function statesNamedHalf(
+  copy: LinkageTerms,
   named: LinkageTerms,
-  receiptTerms: LinkageTerms,
   partnerTerms: LinkageTerms | undefined,
 ): boolean {
-  const receive = named.payload?.receive;
-  const receiptHalf =
-    partnerTerms === undefined &&
-    receive !== undefined &&
-    payloadReceiveFillsOnFirstRun(receiptTerms)
-      ? { ...receiptTerms, payload: { ...receiptTerms.payload, receive } }
-      : receiptTerms;
-  return sameHalf(named, receiptHalf, partnerTerms);
+  return partnerTerms === undefined
+    ? sameHalf(
+        withUnsetReceiveFrom(copy, named),
+        withUnsetReceiveFrom(named, copy),
+        undefined,
+      )
+    : sameHalf(copy, named, partnerTerms);
+}
+
+function withUnsetReceiveFrom(
+  terms: LinkageTerms,
+  other: LinkageTerms,
+): LinkageTerms {
+  const receive = other.payload?.receive;
+  return receive !== undefined && payloadReceiveFillsOnFirstRun(terms)
+    ? { ...terms, payload: { ...terms.payload, receive } }
+    : terms;
 }
 
 interface ResolvedHalves {
@@ -103,6 +117,8 @@ interface ResolvedHalves {
   /** How many of the differing halves also name another party than the source
    * they differ from. */
   differencesNamingAnotherParty: number;
+  /** How many halves of the copy state the same terms as another source. */
+  halvesConfirmed: number;
 }
 
 // The terms the sources resolve to with the run's own copy in the order `copy`
@@ -110,37 +126,40 @@ interface ResolvedHalves {
 // one source, so a copy naming one party twice cannot match both.
 function resolveWithHalves(
   sources: VerificationTermsSources,
-  copy: AgreedTerms | undefined,
+  copy: ReadAgreedTerms | undefined,
 ): ResolvedHalves {
   const receiptTerms = sources.receipt?.partnerTerms;
-  const localTerms = sources.namedLocalTerms ?? copy?.localTerms;
-  const partnerTerms = receiptTerms ?? copy?.partnerTerms;
+  const copyOfLocal = usableTerms(copy?.localTerms);
+  const copyOfPartner = usableTerms(copy?.partnerTerms);
+  const localTerms = sources.namedLocalTerms ?? copyOfLocal;
+  const partnerTerms = receiptTerms ?? copyOfPartner;
   const agreedTermsDifferences: AgreedTermsDifference[] = [];
   let differencesNamingAnotherParty = 0;
-  if (copy !== undefined) {
-    if (
-      sources.namedLocalTerms !== undefined &&
-      !sameHalf(copy.localTerms, sources.namedLocalTerms, partnerTerms)
-    ) {
+  let halvesConfirmed = 0;
+  if (copyOfLocal !== undefined && sources.namedLocalTerms !== undefined) {
+    if (statesNamedHalf(copyOfLocal, sources.namedLocalTerms, partnerTerms))
+      halvesConfirmed += 1;
+    else {
       agreedTermsDifferences.push({ half: "localTerms", source: "named" });
-      if (copy.localTerms.identity !== sources.namedLocalTerms.identity)
+      if (copyOfLocal.identity !== sources.namedLocalTerms.identity)
         differencesNamingAnotherParty += 1;
     }
-    if (
-      receiptTerms !== undefined &&
-      !sameHalf(copy.partnerTerms, receiptTerms, localTerms)
-    ) {
+  }
+  if (copyOfPartner !== undefined && receiptTerms !== undefined) {
+    if (sameHalf(copyOfPartner, receiptTerms, localTerms)) halvesConfirmed += 1;
+    else {
       agreedTermsDifferences.push({
         half: "partnerTerms",
         source: "receipt",
       });
-      if (copy.partnerTerms.identity !== receiptTerms.identity)
+      if (copyOfPartner.identity !== receiptTerms.identity)
         differencesNamingAnotherParty += 1;
     }
   }
   return {
     terms: { localTerms, partnerTerms, agreedTermsDifferences },
     differencesNamingAnotherParty,
+    halvesConfirmed,
   };
 }
 
@@ -167,7 +186,13 @@ function localHalfDifferences(terms: VerificationTerms): number {
  * differs from the other sources in fewer halves. Orders that differ equally
  * fail the verification either way: the parties' names decide between them,
  * then which order's local half matches its source. With no other source the
- * copy is read as written, since the hash does not depend on the order.
+ * copy is read as written, since the hash does not depend on the order. A
+ * record with one half set aside has one half to compare, so where neither
+ * order differs, the one in which that half matches a source is taken: read
+ * the other way, a record no one changed could miss its own hash. Where the
+ * terms resolved so miss the record's hash, and the record's names tell the
+ * parties apart, the half read is compared with the sources naming its own
+ * party instead, so a changed configuration is reported.
  *
  * Either party's copy of the receipt serves too. Where its copy of the terms
  * states the half the verifier named, it is the partner's receipt and
@@ -181,6 +206,21 @@ function localHalfDifferences(terms: VerificationTerms): number {
 export async function verificationTerms(
   sources: VerificationTermsSources,
 ): Promise<VerificationTerms> {
+  const resolved = await resolveTerms(sources);
+  return resolved.receiptStatesLocalTerms === true
+    ? {
+        ...(await halfReadComparedByParty(
+          { ...sources, receipt: undefined },
+          resolved,
+        )),
+        receiptStatesLocalTerms: true,
+      }
+    : halfReadComparedByParty(sources, resolved);
+}
+
+async function resolveTerms(
+  sources: VerificationTermsSources,
+): Promise<VerificationTerms> {
   const { namedLocalTerms, receipt } = sources;
   if (namedLocalTerms !== undefined && receipt?.partnerTerms !== undefined) {
     const receiptTerms = receipt.partnerTerms;
@@ -189,9 +229,9 @@ export async function verificationTerms(
       receipt: undefined,
     });
     if (
-      receiptStatesNamedHalf(
-        namedLocalTerms,
+      statesNamedHalf(
         receiptTerms,
+        namedLocalTerms,
         withoutReceipt.partnerTerms,
       ) &&
       (await computeTermsHash(namedLocalTerms, receiptTerms)) !==
@@ -204,12 +244,96 @@ export async function verificationTerms(
   return resolveWithFewestDifferences(sources);
 }
 
+// The half a record states where this build could read only one.
+function onlyHalfRead(
+  copy: ReadAgreedTerms | undefined,
+): LinkageTerms | undefined {
+  return halvesSetAside(copy).length === 1
+    ? (usableTerms(copy?.localTerms) ?? usableTerms(copy?.partnerTerms))
+    : undefined;
+}
+
+async function givesHash(
+  localTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+  termsHash: string,
+): Promise<boolean> {
+  try {
+    return (await computeTermsHash(localTerms, partnerTerms)) === termsHash;
+  } catch {
+    return false;
+  }
+}
+
+// `resolved`, unless it misses the record's hash with one half set aside: then
+// the half that was read is compared with its own party's sources, told by the
+// names. Only a verification that fails changes, and it still fails: a half is
+// taken out of the terms only where a difference takes its place.
+async function halfReadComparedByParty(
+  sources: VerificationTermsSources,
+  resolved: VerificationTerms,
+): Promise<VerificationTerms> {
+  const { record, namedLocalTerms, receipt } = sources;
+  const half = onlyHalfRead(record?.agreedTerms);
+  if (
+    record === undefined ||
+    half?.identity === undefined ||
+    record.localIdentity === record.partnerIdentity ||
+    resolved.localTerms === undefined ||
+    resolved.partnerTerms === undefined ||
+    (await givesHash(
+      resolved.localTerms,
+      resolved.partnerTerms,
+      record.termsHash,
+    ))
+  )
+    return resolved;
+  const namedIsItsParty = namedLocalTerms?.identity === half.identity;
+  const receiptIsItsParty = receipt?.partnerTerms?.identity === half.identity;
+  if (!namedIsItsParty && !receiptIsItsParty) {
+    const otherParty =
+      half.identity === record.localIdentity
+        ? record.partnerIdentity
+        : record.localIdentity;
+    const sourceTerms = {
+      named: namedLocalTerms,
+      receipt: receipt?.partnerTerms,
+    };
+    return {
+      ...resolved,
+      agreedTermsDifferences: resolved.agreedTermsDifferences.filter(
+        ({ source }) => sourceTerms[source]?.identity !== otherParty,
+      ),
+    };
+  }
+  const asLocal = resolveWithHalves(sources, {
+    localTerms: half,
+    partnerTerms: TERMS_SET_ASIDE,
+  }).terms;
+  const asPartner = resolveWithHalves(sources, {
+    localTerms: TERMS_SET_ASIDE,
+    partnerTerms: half,
+  }).terms;
+  return {
+    ...(namedIsItsParty ? asLocal : asPartner),
+    agreedTermsDifferences: [
+      ...(namedIsItsParty ? asLocal.agreedTermsDifferences : []),
+      ...(receiptIsItsParty ? asPartner.agreedTermsDifferences : []),
+    ],
+  };
+}
+
 function resolveWithFewestDifferences(
   sources: VerificationTermsSources,
 ): VerificationTerms {
-  const copy = sources.record?.agreedTerms ?? sources.agreedTermsFile;
+  const copy: ReadAgreedTerms | undefined =
+    sources.record?.agreedTerms ?? sources.agreedTermsFile;
   const asWritten = resolveWithHalves(sources, copy);
-  if (copy === undefined || asWritten.terms.agreedTermsDifferences.length === 0)
+  if (
+    copy === undefined ||
+    (asWritten.terms.agreedTermsDifferences.length === 0 &&
+      halvesSetAside(copy).length === 0)
+  )
     return asWritten.terms;
   const exchanged = resolveWithHalves(sources, {
     localTerms: copy.partnerTerms,
@@ -221,6 +345,7 @@ function resolveWithFewestDifferences(
     asWritten.differencesNamingAnotherParty -
       exchanged.differencesNamingAnotherParty ||
     localHalfDifferences(asWritten.terms) -
-      localHalfDifferences(exchanged.terms);
+      localHalfDifferences(exchanged.terms) ||
+    exchanged.halvesConfirmed - asWritten.halvesConfirmed;
   return fewerWhenExchanged > 0 ? exchanged.terms : asWritten.terms;
 }

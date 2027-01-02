@@ -5,7 +5,12 @@ import {
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { AGREED_TERMS_VERSION, parseAgreedTerms } from "../src/agreedTerms.ts";
+import {
+  AGREED_TERMS_VERSION,
+  halvesSetAside,
+  parseAgreedTerms,
+  TERMS_SET_ASIDE,
+} from "../src/agreedTerms.ts";
 import {
   buildExchangeRecord,
   computeTermsHash,
@@ -71,8 +76,8 @@ describe("the agreed terms in the record", () => {
       localTerms: { ...localTerms, payload },
       partnerTerms: { ...partnerTerms, payload },
     });
-    expect(largest.agreedTerms?.localTerms.payload).toEqual(payload);
-    expect(largest.agreedTerms?.partnerTerms.payload).toEqual(payload);
+    expect(largest.agreedTerms?.localTerms).toMatchObject({ payload });
+    expect(largest.agreedTerms?.partnerTerms).toMatchObject({ payload });
   });
 
   test("terms the reader would refuse stop the build", async () => {
@@ -91,17 +96,7 @@ describe("the agreed terms in the record", () => {
 
   test.each([
     ["a member beyond the two halves", { padding: "x" }, /padding/],
-    ["a missing half", { partnerTerms: undefined }, /partnerTerms/],
-    [
-      "a key the terms schema does not read",
-      { localTerms: { ...localTerms, note: "x" } },
-      /note/,
-    ],
-    [
-      "terms the bounded schema refuses",
-      { partnerTerms: { ...partnerTerms, algorithm: "not-an-algorithm" } },
-      /algorithm/,
-    ],
+    ["an undefined half", { partnerTerms: undefined }, /partnerTerms/],
   ])("%s is refused, not dropped", async (_name, change, named) => {
     const record = await readBack(inputs);
     expect(() =>
@@ -111,6 +106,50 @@ describe("the agreed terms in the record", () => {
       }),
     ).toThrow(named);
   });
+
+  test.each(["localTerms", "partnerTerms"] as const)(
+    "a record with no %s is refused, whether or not the other half is read",
+    async (missing) => {
+      const record = await readBack(inputs);
+      const other = missing === "localTerms" ? "partnerTerms" : "localTerms";
+      for (const half of [record.agreedTerms?.[other], { unread: true }])
+        expect(() =>
+          parseExchangeRecord({ ...record, agreedTerms: { [other]: half } }),
+        ).toThrow(new RegExp(missing));
+    },
+  );
+
+  test.each([
+    [
+      "a key the terms schema does not read",
+      { localTerms: { ...localTerms, note: "x" } },
+      { localTerms: TERMS_SET_ASIDE, partnerTerms },
+      ["localTerms"],
+    ],
+    [
+      "terms the bounded schema refuses",
+      { partnerTerms: { ...partnerTerms, algorithm: "not-an-algorithm" } },
+      { localTerms, partnerTerms: TERMS_SET_ASIDE },
+      ["partnerTerms"],
+    ],
+    [
+      "two halves that are not terms",
+      { localTerms: null, partnerTerms: "x" },
+      { localTerms: TERMS_SET_ASIDE, partnerTerms: TERMS_SET_ASIDE },
+      ["localTerms", "partnerTerms"],
+    ],
+  ])(
+    "%s: the half is set aside and marked, and the rest is read",
+    async (_name, change, read, setAside) => {
+      const record = await readBack(inputs);
+      const parsed = parseExchangeRecord({
+        ...record,
+        agreedTerms: { ...record.agreedTerms, ...change },
+      });
+      expect(parsed).toEqual({ ...record, agreedTerms: read });
+      expect(halvesSetAside(parsed.agreedTerms)).toEqual(setAside);
+    },
+  );
 
   test("a stored form without them reads back as the record without them", async () => {
     const record = await readBack(inputs);

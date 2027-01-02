@@ -33,6 +33,38 @@ export interface AgreedTerms {
   partnerTerms: LinkageTerms;
 }
 
+/** Either half of {@link AgreedTerms}. */
+export type AgreedTermsHalf = keyof AgreedTerms;
+
+/** Stands in a record read from a file for a half the record states and this
+ * build's terms schema refuses: "could not read", never "holds none". */
+export const TERMS_SET_ASIDE = "terms-set-aside";
+
+/** A half of the agreed terms as a record read from a file holds it. */
+export type ReadTermsHalf = LinkageTerms | typeof TERMS_SET_ASIDE;
+
+/** {@link AgreedTerms} as a record read from a file holds them: both halves are
+ * always there, each as terms or as {@link TERMS_SET_ASIDE}. */
+export type ReadAgreedTerms = Record<AgreedTermsHalf, ReadTermsHalf>;
+
+/** The terms `half` holds, or `undefined` where there are none to use: the
+ * half was set aside, or there is no half. */
+export function usableTerms(
+  half: ReadTermsHalf | undefined,
+): LinkageTerms | undefined {
+  return half === TERMS_SET_ASIDE ? undefined : half;
+}
+
+/** The halves of `terms` this build could not read. */
+export function halvesSetAside(
+  terms: ReadAgreedTerms | undefined,
+): AgreedTermsHalf[] {
+  if (terms === undefined) return [];
+  return (["localTerms", "partnerTerms"] as const).filter(
+    (half) => terms[half] === TERMS_SET_ASIDE,
+  );
+}
+
 /** The file an earlier version of Alcove wrote beside a version 1 record. */
 export interface AgreedTermsFile extends AgreedTerms {
   version: typeof AGREED_TERMS_VERSION;
@@ -53,11 +85,32 @@ const storedLinkageTermsSchema: z.ZodType<LinkageTerms> = z
     return parsed.data;
   });
 
-/** The agreed terms as an exchange record holds them. */
+/** The agreed terms as a run writes them into its exchange record. */
 export const AgreedTermsSchema: z.ZodType<AgreedTerms> = z.strictObject({
   localTerms: storedLinkageTermsSchema,
   partnerTerms: storedLinkageTermsSchema,
 });
+
+const readTermsHalfSchema: z.ZodType<ReadTermsHalf> = z
+  .unknown()
+  .transform((raw, ctx) => {
+    if (raw === undefined) {
+      ctx.addIssue({ code: "custom", message: "must state both halves" });
+      return z.NEVER;
+    }
+    const parsed = safeParseStoredLinkageTerms(raw);
+    return parsed.success ? parsed.data : TERMS_SET_ASIDE;
+  });
+
+/** The agreed terms as an exchange record is read: a half the terms schema
+ * refuses is set aside, and a missing half or another member is refused. See
+ * docs/spec/EXCHANGE_RECORD.md ("Terms a reader cannot read"). */
+export const ReadAgreedTermsSchema: z.ZodType<ReadAgreedTerms> = z.strictObject(
+  {
+    localTerms: readTermsHalfSchema,
+    partnerTerms: readTermsHalfSchema,
+  },
+);
 
 const AgreedTermsFileSchema: z.ZodType<AgreedTermsFile> = z.strictObject({
   version: z.literal(AGREED_TERMS_VERSION),

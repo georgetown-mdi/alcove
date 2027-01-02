@@ -1,5 +1,6 @@
 import {
   AGREED_TERMS_VERSION,
+  halvesSetAside,
   parseAgreedTerms,
 } from "@alcove/records/agreedTerms";
 import {
@@ -30,14 +31,20 @@ import {
   recordedVersionMatches,
   recordedVersionReadable,
 } from "@alcove/records/recordVerification";
+import {
+  recordedRunFacts,
+  recordedRunSentences,
+} from "@alcove/records/recordedRunFacts";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { recordTermsContradictions } from "@alcove/records/recordTermsContradictions";
+import { recordTermsSetAsideSentence } from "@alcove/records/recordTermsSetAsideText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import type { AgreedTerms, AgreedTermsHalf } from "@alcove/records/agreedTerms";
 import type {
   AgreedTermsDifference,
   VerificationTerms,
@@ -61,7 +68,7 @@ import type {
 } from "@alcove/records/signedReceiptVerification";
 import type {
   CommitmentName,
-  ExchangeRecord,
+  ReadExchangeRecord,
   VerificationKeys,
 } from "@alcove/records/exchangeRecord";
 import type {
@@ -70,7 +77,6 @@ import type {
   ResultSizeStatus,
   TermsHashStatus,
 } from "@alcove/records/recordVerification";
-import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -117,7 +123,7 @@ import type { RecordTermsContradiction } from "@alcove/records/recordTermsContra
  * reason it is not. `kind: "ok"` holds the parsed value; every other kind is a
  * pre-verification outcome the page renders as a designed alert state. */
 type RecordParseResult =
-  | { kind: "ok"; record: ExchangeRecord }
+  | { kind: "ok"; record: ReadExchangeRecord }
   | { kind: "malformed"; message: string }
   | { kind: "unrecognized-version"; message: string };
 
@@ -370,6 +376,9 @@ export interface VerdictRow {
 /** The full verdict view-model the page renders. */
 export interface VerdictViewModel {
   headline: VerdictHeadline;
+  /** What the record states of a run that ended early or could not confirm the
+   * partner; empty for any other run. */
+  howTheExchangeEnded: ReadonlyArray<Displayable>;
   commitments: Array<VerdictRow>;
   /** The recorded result size's row, absent when the record has no result
    * size (only a both-output exchange records one, and that absence is not a
@@ -382,6 +391,9 @@ export interface VerdictViewModel {
   /** One row per thing the record's own fields state otherwise than the terms
    * it holds; empty when there is none. */
   recordAgainstTerms: Array<VerdictRow>;
+  /** The record's own terms this version cannot read, absent where it read
+   * them all. */
+  recordTermsNotRead?: VerdictRow;
   /** Reconstruction caveats, each composed at the display boundary where it
    * was written. */
   warnings: Array<Displayable>;
@@ -498,6 +510,14 @@ const COMMITMENT_ROWS: Record<
   },
 };
 
+// A run that ended early wrote no result file, so neither row asks for one.
+const ENDED_EARLY_COMMITMENT_EXPLANATION =
+  "This run has no result file to open this commitment with. It is not " +
+  "checked, which is not a failure.";
+const ENDED_EARLY_RESULT_SIZE_EXPLANATION =
+  "This run has no result file to recount the matched pairs from. The " +
+  "recorded number is not checked, which is not a failure.";
+
 // The recorded result size counts the matched-pairs table, and no commitment
 // covers it, so the row reports a recount of the table that did open. Its
 // mismatch copy has no altered-or-wrong-file hedge: a file that did not
@@ -567,7 +587,7 @@ type AgreedTermsCopySource = "record" | "file";
 /** Where {@link verificationTerms} reads the run's own copy from: a loaded
  * record that holds the terms is read in place of a loaded file. */
 export function agreedTermsCopySource(
-  record: Pick<ExchangeRecord, "agreedTerms"> | undefined,
+  record: Pick<ReadExchangeRecord, "agreedTerms"> | undefined,
 ): AgreedTermsCopySource {
   return record?.agreedTerms === undefined ? "file" : "record";
 }
@@ -575,12 +595,24 @@ export function agreedTermsCopySource(
 /** Why the run's own copy of the agreed terms fails a verdict: a half it states
  * differently from another source, or, as `record-hash`, terms that do not give
  * the agreed-terms hash in the loaded exchange record. */
-type AgreedTermsCopyFailure = AgreedTermsDifference | { source: "record-hash" };
+type AgreedTermsCopyFailure =
+  | AgreedTermsDifference
+  | {
+      source: "record-hash";
+      /** Set where the signed receipt supplied a half this version could not
+       * read in the record. */
+      withReceiptHalf?: true;
+    };
 
 function agreedTermsCopyExplanation(
   failure: AgreedTermsCopyFailure,
   source: AgreedTermsCopySource,
 ): string {
+  if (failure.source === "record-hash" && failure.withReceiptHalf === true)
+    return (
+      "The terms this version can read in the record, taken with the copy in " +
+      "the signed receipt, do not give the agreed-terms hash the record states."
+    );
   if (failure.source === "record-hash")
     return source === "record"
       ? "The terms the record holds do not give the agreed-terms hash the " +
@@ -615,6 +647,24 @@ function agreedTermsCopyRows(
   }));
 }
 
+/** The row for a record whose own terms this version cannot all read, the same
+ * in the record verdict and the signed verdict. */
+function recordTermsNotReadRow(
+  halves: ReadonlyArray<AgreedTermsHalf> | undefined,
+): { recordTermsNotRead?: VerdictRow } {
+  const explanation = recordTermsSetAsideSentence(halves);
+  return explanation === undefined
+    ? {}
+    : {
+        recordTermsNotRead: {
+          label: "The terms in the exchange record",
+          status: "Not checked",
+          tone: "incomplete",
+          explanation,
+        },
+      };
+}
+
 /** One failed row per contradiction, the same in the record verdict and the
  * signed verdict. */
 function recordAgainstTermsRows(
@@ -628,13 +678,81 @@ function recordAgainstTermsRows(
   }));
 }
 
-const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
+const RECEIPT_WITHOUT_TERMS =
   "The signed receipt you loaded holds no copy of either party's linkage " +
-  `terms. ${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash.`;
+  "terms.";
+
+const RECEIPT_TERMS_NOT_READ =
+  "The copy of one party's terms in the signed receipt you loaded could " +
+  "not be read, so it was not used.";
+
+/** What the page has of a signed receipt beside the record: none, one whose
+ * terms it read, or why one supplied no terms. */
+type LoadedReceiptTerms = "no-receipt" | "read" | "none-held" | "not-read";
+
+const CHECK_WITH_CONFIGURATION =
+  "alcove record verify can check the agreed-terms hash with your " +
+  "configuration (--config-file).";
+
+/** Why the hash is not checked where `halves` of the record's own terms could
+ * not be read, and what can still supply them. A receipt that supplied no
+ * terms leaves no source of the partner's half to name, and a receipt whose
+ * terms were read left the hash unchecked because it states the party whose
+ * half the record already gave, or because neither half was read. */
+function termsNotCheckedRecordTermsNotRead(
+  halves: ReadonlyArray<AgreedTermsHalf>,
+  receipt: LoadedReceiptTerms,
+): string {
+  const neitherRead = halves.length === 2;
+  const partnerNotRead = halves.includes("partnerTerms");
+  const next: Record<LoadedReceiptTerms, Array<string>> = {
+    "no-receipt": neitherRead
+      ? [
+          "If the exchange signed a receipt, alcove record verify can check " +
+            "the agreed-terms hash with your own copy of it (--signed-record) " +
+            "and your configuration (--config-file).",
+        ]
+      : partnerNotRead
+        ? [
+            "If the exchange signed a receipt, load your own copy of it to " +
+              "check the agreed-terms hash.",
+          ]
+        : [CHECK_WITH_CONFIGURATION],
+    read: neitherRead
+      ? [
+          "The signed receipt you loaded holds one party's linkage terms, not " +
+            "both. alcove record verify can check the agreed-terms hash with " +
+            "your own copy of the receipt (--signed-record) and your " +
+            "configuration (--config-file).",
+        ]
+      : [
+          "The signed receipt you loaded holds one party's linkage terms, but " +
+            "not the ones that could not be read. If it is your partner's " +
+            "copy, load your own copy instead. If it is your own copy, alcove " +
+            "record verify can check the agreed-terms hash with it " +
+            "(--signed-record) and your configuration (--config-file).",
+        ],
+    "none-held": [
+      RECEIPT_WITHOUT_TERMS,
+      ...(partnerNotRead ? [] : [CHECK_WITH_CONFIGURATION]),
+    ],
+    "not-read": [
+      RECEIPT_TERMS_NOT_READ,
+      ...(partnerNotRead ? [] : [CHECK_WITH_CONFIGURATION]),
+    ],
+  };
+  return [
+    "This version cannot read all the terms in the exchange record.",
+    ...next[receipt],
+  ].join(" ");
+}
+
+const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
+  `${RECEIPT_WITHOUT_TERMS} ${LOAD_AGREED_TERMS_FILE}, to check the ` +
+  "agreed-terms hash.";
 
 const TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE =
-  "The copy of one party's terms in the signed receipt you loaded could " +
-  `not be read, so it was not used. ${LOAD_AGREED_TERMS_FILE}, to check the ` +
+  `${RECEIPT_TERMS_NOT_READ} ${LOAD_AGREED_TERMS_FILE}, to check the ` +
   "agreed-terms hash.";
 
 // The readable name of each commitment, in the record's committed order. Fixed
@@ -712,6 +830,7 @@ export function verdictViewModel(
   receiptTermsSetAside = false,
   copySource: AgreedTermsCopySource = "file",
 ): VerdictViewModel {
+  const endedEarly = report.endedEarly === true;
   const commitments: Array<VerdictRow> = [];
   for (const name of COMMITMENT_ORDER) {
     const status = report.commitments[name];
@@ -721,24 +840,39 @@ export function verdictViewModel(
       label: COMMITMENT_LABELS[name],
       status: row.status,
       tone: row.tone,
-      explanation: row.explanation,
+      explanation:
+        endedEarly && status === "not-supplied"
+          ? ENDED_EARLY_COMMITMENT_EXPLANATION
+          : row.explanation,
     });
   }
   const termsRow = TERMS_ROWS[report.termsHash];
   const termsExplanation =
     report.termsHash !== "not-checked"
       ? undefined
-      : receiptTermsSetAside
-        ? TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE
-        : receiptHoldsNoPartnerTerms
-          ? TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS
-          : TERMS_NOT_CHECKED;
+      : report.recordTermsSetAside !== undefined
+        ? termsNotCheckedRecordTermsNotRead(
+            report.recordTermsSetAside,
+            receiptTermsSetAside
+              ? "not-read"
+              : receiptHoldsNoPartnerTerms
+                ? "none-held"
+                : signedRecordVerified
+                  ? "read"
+                  : "no-receipt",
+          )
+        : receiptTermsSetAside
+          ? TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE
+          : receiptHoldsNoPartnerTerms
+            ? TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS
+            : TERMS_NOT_CHECKED;
   const sizeRow =
     report.resultSize === undefined
       ? undefined
       : RESULT_SIZE_ROWS[report.resultSize];
   return {
     headline: headlineFor(report, copySource === "record"),
+    howTheExchangeEnded: recordedRunSentences(report),
     commitments,
     ...(sizeRow !== undefined
       ? {
@@ -746,7 +880,10 @@ export function verdictViewModel(
             label: "The recorded result size",
             status: sizeRow.status,
             tone: sizeRow.tone,
-            explanation: sizeRow.explanation,
+            explanation:
+              endedEarly && report.resultSize === "not-supplied"
+                ? ENDED_EARLY_RESULT_SIZE_EXPLANATION
+                : sizeRow.explanation,
           },
         }
       : {}),
@@ -763,6 +900,7 @@ export function verdictViewModel(
     recordAgainstTerms: recordAgainstTermsRows(
       report.recordTermsContradictions ?? [],
     ),
+    ...recordTermsNotReadRow(report.recordTermsSetAside),
     warnings: [...warnings],
     signatureNote: signedRecordVerified
       ? SIGNATURE_NOTE_WITH_SIGNED_RECORD
@@ -928,6 +1066,9 @@ interface SignedPartyViewModel {
 /** The signed verdict view-model the page renders. */
 export interface SignedVerdictViewModel {
   headline: VerdictHeadline;
+  /** What a record loaded without its keys states of its run, as the record
+   * verdict shows it; empty when there is nothing. */
+  howTheExchangeEnded: ReadonlyArray<Displayable>;
   parties: Array<SignedPartyViewModel>;
   termsHash: VerdictRow;
   /** One row per half the run's own copy of the terms states differently from
@@ -939,6 +1080,9 @@ export interface SignedVerdictViewModel {
    * the terms it holds, as the record verdict shows them; empty when there is
    * none. */
   recordAgainstTerms: Array<VerdictRow>;
+  /** The terms this version cannot read in a record loaded without its keys,
+   * as the record verdict shows them. */
+  recordTermsNotRead?: VerdictRow;
   /** Whether this receipt is the run whose exchange record was loaded beside it. */
   runBinding: VerdictRow;
   /** What to do about a slot nothing outside the record anchors, and what an
@@ -1004,6 +1148,17 @@ const SIGNED_RECORD_CONTRADICTS_ITSELF_HEADLINE: VerdictHeadline = {
     "The exchange record you loaded contradicts itself, so it was altered. " +
     "This check cannot tell which part of it was changed. The signed " +
     "receipt's own checks are below.",
+};
+
+// The receipt's own checks passed, and this is the one verdict the page shows
+// for the record beside it.
+const SIGNED_RECORD_TERMS_NOT_READ_HEADLINE: VerdictHeadline = {
+  tone: "incomplete",
+  title: "Signed receipt incomplete",
+  detail:
+    "Every check of the signed receipt passed, but this version cannot read " +
+    "all the terms in the exchange record you loaded, so that record is not " +
+    "fully checked.",
 };
 
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
@@ -1119,10 +1274,8 @@ function signedTermsNotCheckedExplanation(
     );
   const cause =
     supplied.carriedTermsSetAside === true
-      ? "The copy of one party's terms in the signed receipt you loaded " +
-        "could not be read, so it was not used."
-      : "The signed receipt you loaded holds no copy of either party's " +
-        "linkage terms.";
+      ? RECEIPT_TERMS_NOT_READ
+      : RECEIPT_WITHOUT_TERMS;
   return `${cause} ${load}`;
 }
 
@@ -1436,6 +1589,8 @@ export function signedVerdictViewModel(
   partnerSource: PartnerAnchorSource = "entered",
   copySource: AgreedTermsCopySource = "file",
   contradictions: ReadonlyArray<RecordTermsContradiction> = [],
+  howTheExchangeEnded: ReadonlyArray<Displayable> = [],
+  recordTermsSetAside: ReadonlyArray<AgreedTermsHalf> = [],
 ): SignedVerdictViewModel {
   const verdict = decideSignedReceiptVerdict(report);
   const termsRow = verdictRow(
@@ -1456,7 +1611,11 @@ export function signedVerdictViewModel(
               (termsSupplied.agreedTermsFileChecked === true &&
                 verdict.termsHash.status === "mismatch")
             ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
-            : signedHeadline(verdict.headline, partnerSource),
+            : recordTermsSetAside.length > 0 &&
+                verdict.headline.tone === "verified"
+              ? SIGNED_RECORD_TERMS_NOT_READ_HEADLINE
+              : signedHeadline(verdict.headline, partnerSource),
+    howTheExchangeEnded,
     parties: verdict.parties.map((party) =>
       signedPartyViewModel(party, partnerSource),
     ),
@@ -1469,6 +1628,7 @@ export function signedVerdictViewModel(
         : termsRow,
     agreedTermsCopy: agreedTermsCopyRows(copyFailures, copySource),
     recordAgainstTerms: recordAgainstTermsRows(contradictions),
+    ...recordTermsNotReadRow(recordTermsSetAside),
     runBinding: runBindingRow(verdict.runBinding),
     guidance: verdict.guidance.map((line) => guidanceLine(line, partnerSource)),
     // Never recomputed: deriving the binder needs the exchange session key.
@@ -1493,7 +1653,7 @@ export async function pageSignedVerdict(sources: {
   receipt: DualSignedRecord;
   carriedTermsSetAside: boolean;
   anchors: SignedRecordAnchors;
-  record?: ExchangeRecord;
+  record?: ReadExchangeRecord;
   recordReport?: RecordVerificationReport;
   terms: VerificationTerms;
   agreedTermsFile?: AgreedTerms;
@@ -1525,8 +1685,14 @@ export async function pageSignedVerdict(sources: {
       expectedTermsHash !== undefined &&
       expectedTermsHash !== record.termsHash
     )
-      copyFailures.push({ source: "record-hash" });
+      copyFailures.push({
+        source: "record-hash",
+        ...(halvesSetAside(record.agreedTerms).length > 0
+          ? { withReceiptHalf: true }
+          : {}),
+      });
   }
+  const recordOnItsOwn = recordReport === undefined ? record : undefined;
   return signedVerdictViewModel(
     report,
     {
@@ -1538,8 +1704,12 @@ export async function pageSignedVerdict(sources: {
     copyFailures,
     partnerAnchorSource(anchors),
     agreedTermsCopySource(record),
-    record !== undefined && recordReport === undefined
-      ? recordTermsContradictions(record)
-      : [],
+    recordOnItsOwn === undefined
+      ? []
+      : recordTermsContradictions(recordOnItsOwn),
+    recordOnItsOwn === undefined
+      ? []
+      : recordedRunSentences(recordedRunFacts(recordOnItsOwn)),
+    halvesSetAside(recordOnItsOwn?.agreedTerms),
   );
 }

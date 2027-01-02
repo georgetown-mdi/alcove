@@ -15,13 +15,16 @@ import {
 } from "@tabler/icons-react";
 
 import {
+  MAX_AGREED_TERMS_FILE_BYTES,
+  halvesSetAside,
+} from "@alcove/records/agreedTerms";
+import {
   deriveOurIdColumn,
   reconstructCommittedData,
   reproductionMismatchCauses,
   toRetainedResult,
   verifyExchangeRecord,
 } from "@alcove/records/recordVerification";
-import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/records/agreedTerms";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
@@ -74,11 +77,11 @@ import {
   verdictViewModel,
 } from "./verifyReceiptModel";
 
+import type { ReactNode, Ref } from "react";
 import type {
-  ExchangeRecord,
+  ReadExchangeRecord,
   VerificationKeys,
 } from "@alcove/records/exchangeRecord";
-import type { ReactNode, Ref } from "react";
 import type {
   SavedExchangePartnerValues,
   SignedRecordAnchors,
@@ -164,7 +167,7 @@ interface ParsedRecordState {
   file: ChosenFile;
   /** The labels of the files this one cleared. */
   cleared: ReadonlyArray<string>;
-  record?: ExchangeRecord;
+  record?: ReadExchangeRecord;
   alert?: string;
 }
 
@@ -206,6 +209,11 @@ const SIGNED_RECEIPT_REFUSED_TITLE = "This signed receipt could not be used";
 const TERMS_FILE_UNUSED_NOTE =
   "This file is not used: the exchange record you loaded holds the agreed " +
   "terms itself, and they are checked from there.";
+
+const TERMS_FILE_UNUSED_UNREAD_NOTE =
+  "This file is not used: such a file is used only with an exchange record " +
+  "that holds no terms, and the one you loaded holds terms this version " +
+  "cannot read.";
 
 const ONE_CSV_NOTICE =
   "Supply both the input and the result to open the commitments, or neither.";
@@ -913,6 +921,10 @@ export function VerifyReceiptScreen() {
   const termsFileUnused =
     agreedTerms?.agreedTerms !== undefined &&
     record?.record?.agreedTerms !== undefined;
+  const termsFileUnusedNote =
+    halvesSetAside(record?.record?.agreedTerms).length === 0
+      ? TERMS_FILE_UNUSED_NOTE
+      : TERMS_FILE_UNUSED_UNREAD_NOTE;
   const bothCsvSupplied = inputCsv !== undefined && resultCsv !== undefined;
   const oneCsvSupplied = (inputCsv !== undefined) !== (resultCsv !== undefined);
   // Every Verify button starts the same run, and only the record leg reads the
@@ -999,7 +1011,7 @@ export function VerifyReceiptScreen() {
           readFrom={agreedTerms?.file}
           alsoSaid={
             termsFileUnused
-              ? TERMS_FILE_UNUSED_NOTE
+              ? termsFileUnusedNote
               : saidAfterName(AGREED_TERMS_REFUSED_TITLE, agreedTerms)
           }
           onFile={(file, choice) => void onAgreedTermsFile(file, choice)}
@@ -1011,7 +1023,7 @@ export function VerifyReceiptScreen() {
           />
         )}
         {termsFileUnused && (
-          <p className={styles.small}>{TERMS_FILE_UNUSED_NOTE}</p>
+          <p className={styles.small}>{termsFileUnusedNote}</p>
         )}
       </Stack>
 
@@ -1059,6 +1071,7 @@ export function VerifyReceiptScreen() {
               focusRef={outcomeRef}
             />
             <div className={styles.stateInset}>
+              <HowTheExchangeEnded sentences={verdict.howTheExchangeEnded} />
               <h2 className={styles.stateLabel}>What was checked</h2>
               <Stack gap="xs">
                 {verdict.commitments.map((row) => (
@@ -1071,6 +1084,9 @@ export function VerifyReceiptScreen() {
                 {verdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
+                {verdict.recordTermsNotRead !== undefined && (
+                  <VerdictCheckRow row={verdict.recordTermsNotRead} />
+                )}
                 {verdict.recordAgainstTerms.map((row) => (
                   <VerdictCheckRow key={row.label} row={row} />
                 ))}
@@ -1097,6 +1113,9 @@ export function VerifyReceiptScreen() {
               focusRef={verdict === undefined ? outcomeRef : undefined}
             />
             <div className={styles.stateInset}>
+              <HowTheExchangeEnded
+                sentences={signedVerdict.howTheExchangeEnded}
+              />
               <h2 className={styles.stateLabel}>
                 What the signatures and certificates show
               </h2>
@@ -1108,6 +1127,9 @@ export function VerifyReceiptScreen() {
                 {signedVerdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
+                {signedVerdict.recordTermsNotRead !== undefined && (
+                  <VerdictCheckRow row={signedVerdict.recordTermsNotRead} />
+                )}
                 {signedVerdict.recordAgainstTerms.map((row) => (
                   <VerdictCheckRow key={row.label} row={row} />
                 ))}
@@ -1330,6 +1352,27 @@ function VerdictHeadline({
     >
       {detail}
     </Alert>
+  );
+}
+
+/** The facts a record states of its run, where it states any. */
+function HowTheExchangeEnded({
+  sentences,
+}: {
+  sentences: VerdictViewModel["howTheExchangeEnded"];
+}) {
+  if (sentences.length === 0) return null;
+  return (
+    <>
+      <h2 className={styles.stateLabel}>How the exchange ended</h2>
+      <Stack gap="xs" mb="md">
+        {sentences.map((sentence) => (
+          <Text key={sentence} size="sm">
+            {sentence}
+          </Text>
+        ))}
+      </Stack>
+    </>
   );
 }
 

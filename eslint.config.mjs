@@ -182,6 +182,8 @@ export const DISPLAYABLE_PRODUCERS = [
   "withoutAskingPartner",
   "withinPartBound",
   "compactFieldTypeLabel",
+  "recordTermsSetAsideSentence",
+  "recordedRunSentences",
 ];
 const DISPLAYABLE_PRODUCER_PATTERN = DISPLAYABLE_PRODUCERS.join("|");
 const DISPLAYABLE_VALUE = [

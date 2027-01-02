@@ -13,6 +13,7 @@ import type {
   CommittedPayload,
   ExchangeRecord,
   ExchangeRecordWithoutTerms,
+  ReadExchangeRecord,
 } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RecordVerificationReport } from "@alcove/records/recordVerification";
@@ -58,8 +59,17 @@ export const storedEntry = (
 ): ExchangeRecordWithoutTerms => exchangeRecordWithoutTerms(record);
 
 /** `record` as a read of the accounting gives it back. */
-export const readEntry = (record: ExchangeRecord): ExchangeRecord =>
+export const readEntry = (record: ExchangeRecord): ReadExchangeRecord =>
   parseExchangeRecord(storedEntry(record));
+
+/** `record` as stored with partner's terms this build's terms schema refuses. */
+export const withUnreadPartnerTerms = (record: ExchangeRecord): unknown => ({
+  ...record,
+  agreedTerms: {
+    ...record.agreedTerms,
+    partnerTerms: { ...record.agreedTerms?.partnerTerms, laterMember: "x" },
+  },
+});
 
 /** The linkage terms both sides of the fixture exchange agree, holding the
  * governance fields an accounting reads: the agreement and its purpose, the

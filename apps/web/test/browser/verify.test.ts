@@ -575,6 +575,69 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
+  test("the record of a run that ended early says so and asks for no result file", async () => {
+    const { record, keys } = await buildExchangeRecord({
+      localTerms: LOCAL_TERMS,
+      partnerTerms: PARTNER_TERMS,
+      contributedLinkageFields: ["ssn"],
+      outcome: "receipt-swap-terminated",
+      certificateMismatchObserved: true,
+      recordsExposed: 2,
+      resultSize: 2,
+      localPayloadSent,
+      partnerPayloadReceived: { columns: [], rows: [] },
+      associationTable,
+      createdAt: "2026-01-02T03:04:05.000Z",
+    });
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+
+    const verdict = page.getByTestId("verdict");
+    await expect.element(verdict.getByText("Incomplete")).toHaveFocus();
+    await expect
+      .element(
+        verdict.getByRole("heading", {
+          level: 2,
+          name: "How the exchange ended",
+        }),
+      )
+      .toBeInTheDocument();
+    const shown = verdict.element().textContent;
+    expect(shown).toContain("so it has no result file.");
+    expect(shown).toContain("or who received the data.");
+    expect(shown).toContain("This run has no result file to open");
+    expect(shown).not.toContain("Supply the input and result files you kept");
+  });
+
+  test("a record with terms this version cannot read is checked short of them, and the page says so", async () => {
+    const audit = await buildFixture();
+    const raw = JSON.parse(serializeExchangeRecord(audit.record)) as {
+      agreedTerms: { partnerTerms: Record<string, unknown> };
+    };
+    raw.agreedTerms.partnerTerms.laterMember = "x";
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", JSON.stringify(raw)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(audit.keys)),
+    );
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+
+    const verdict = page.getByTestId("verdict");
+    await expect.element(verdict.getByText("Incomplete")).toHaveFocus();
+    const shown = verdict.element().textContent;
+    expect(shown).toContain("The terms in the exchange record: Not checked");
+    expect(shown).toContain(
+      "This version of Alcove cannot read the partner's terms in the record",
+    );
+    expect(shown).not.toContain("laterMember");
+  });
+
   test("verifies the files a recurring run left in its working folder", async () => {
     const audit = await buildFixture();
     const root = await navigator.storage.getDirectory();
@@ -1466,6 +1529,27 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
+  });
+
+  test("an agreed-terms file beside a record with terms this version cannot read is not said to be checked from there", async () => {
+    const { record } = await buildFixture();
+    const raw = JSON.parse(serializeExchangeRecord(record)) as {
+      agreedTerms: { partnerTerms: Record<string, unknown> };
+    };
+    raw.agreedTerms.partnerTerms.laterMember = "x";
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", JSON.stringify(raw)));
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+    const unused =
+      "This file is not used: such a file is used only with an exchange " +
+      "record that holds no terms, and the one you loaded holds terms this " +
+      "version cannot read.";
+    await expect.element(page.getByText(unused)).toBeInTheDocument();
+    await expect
+      .poll(() => listening.heard())
+      .toContain(`You chose x.terms.json. ${unused}`);
   });
 
   test("a record whose terms were changed fails", async () => {

@@ -21,6 +21,10 @@ import {
   openManagedExchangeDatabase,
 } from "@psi/managed/managedExchangeStore";
 import {
+  UNFILED_DISCLOSURE_VERSION,
+  unfiledDisclosureKey,
+} from "@psi/unfiledDisclosure";
+import {
   appendDisclosureRecordToStore,
   readDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
@@ -38,16 +42,17 @@ import {
 } from "@psi/unfiledDisclosureStore";
 import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
   UNMIGRATED_RECORD_VERSION,
   disclosureRecord,
   readEntry,
+  storedEntry,
+  withUnreadPartnerTerms,
 } from "../utils/disclosureFixtures";
 
-import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { ReadExchangeRecord } from "@alcove/records/exchangeRecord";
 
 /**
  * The note of a run whose disclosure record never reached the accounting, driven
@@ -120,7 +125,7 @@ async function putRawStored(key: IDBValidKey, value: unknown): Promise<void> {
  * can never be silently reading a classified failure as an empty history. */
 async function accountingEntries(
   id: string,
-): Promise<ReadonlyArray<ExchangeRecord>> {
+): Promise<ReadonlyArray<ReadExchangeRecord>> {
   const read = await readDisclosureAccounting(id);
   expect(read.kind).toBe("accounting");
   return read.kind === "accounting" ? read.accounting.entries : [];
@@ -336,6 +341,30 @@ describe("filing what the note retained", () => {
     expect(await accountingEntries(created.id)).toEqual([readEntry(record)]);
     expect(await readUnfiledDisclosures(created.id)).toEqual({ kind: "none" });
     // The key itself goes, so an exchange that owes nothing holds nothing.
+    expect(await rawStored(unfiledDisclosureKey(created.id))).toBeUndefined();
+  });
+
+  test("a retained record whose terms this build cannot read is filed as any other", async () => {
+    const created = await createManagedExchange(newExchange());
+    const record = await disclosureRecord();
+    await putRawStored(unfiledDisclosureKey(created.id), {
+      version: UNFILED_DISCLOSURE_VERSION,
+      entries: [{ at: NOTED_AT, record: withUnreadPartnerTerms(record) }],
+    });
+
+    const read = await readUnfiledDisclosures(created.id);
+    expect(read.kind === "unfiled" && read.disclosures).toMatchObject([
+      { at: record.createdAt, record: { bindingNonce: record.bindingNonce } },
+    ]);
+    await fileUnfiledDisclosures(created.id);
+
+    // The accounting holds no run's terms, so the entry is the one a record
+    // read whole leaves, the agreed-terms hash included.
+    expect(await rawStored(created.id)).toEqual({
+      version: DISCLOSURE_ACCOUNTING_VERSION,
+      entries: [storedEntry(record)],
+    });
+    expect(await accountingEntries(created.id)).toEqual([readEntry(record)]);
     expect(await rawStored(unfiledDisclosureKey(created.id))).toBeUndefined();
   });
 

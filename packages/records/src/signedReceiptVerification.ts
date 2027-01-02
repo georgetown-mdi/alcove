@@ -8,7 +8,7 @@ import {
 import { checkReceiptSignatures } from "./signedReceipt.ts";
 import { computeTermsHash } from "./exchangeRecord.ts";
 
-import type { ExchangeRecord } from "./exchangeRecord.ts";
+import type { ReadExchangeRecord } from "./exchangeRecord.ts";
 import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type {
   RecordVerificationOutcome,
@@ -282,7 +282,7 @@ export interface DualSignedRecordVerificationInputs {
  * artifacts describe one run, the model docs/spec/EXCHANGE_RECORD.md sets out.
  */
 export interface SignedRecordExpectationSources {
-  record?: ExchangeRecord;
+  record?: ReadExchangeRecord;
   localTerms?: LinkageTerms;
   partnerTerms?: LinkageTerms;
 }

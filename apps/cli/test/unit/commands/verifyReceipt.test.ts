@@ -53,8 +53,9 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   firstPartyNote,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { AgreedTermsFile } from "@alcove/records/agreedTerms";
+import type { AgreedTerms, AgreedTermsFile } from "@alcove/records/agreedTerms";
 import type { RecordVerificationReport } from "@alcove/records/recordVerification";
 import type {
   DualSignedRecord,
@@ -270,6 +271,17 @@ const FAILED_HEADLINE =
   "VERIFICATION FAILED: a check below did not match. Either the exchange " +
   "record was altered, or one of the files it was checked with is not from " +
   "this exchange; this check cannot tell which.";
+
+/** What the operator is shown of the error `read` throws. */
+function refusalOf(read: () => unknown): string {
+  try {
+    read();
+  } catch (error) {
+    expect(error).toBeInstanceOf(UsageError);
+    return sanitizeErrorForDisplay(error);
+  }
+  throw new Error("the file was read");
+}
 
 const ALTERED_TERMS_HEADLINE =
   "VERIFICATION FAILED: the terms the exchange record holds do not give the " +
@@ -1074,8 +1086,8 @@ describe("reading a signed receipt", () => {
     writeFileSync(path, JSON.stringify({ version: "something-else/v1" }));
     expect(() => readVerifiableArtifact(path)).toThrow(UsageError);
     expect(() => readVerifiableArtifact(path)).toThrow(
-      `recognizes ${EXCHANGE_RECORD_VERSION} (an exchange record) and ` +
-        `${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_V2_VERSION} (a signed receipt)`,
+      `recognizes ${EXCHANGE_RECORD_VERSION} or alcove-exchange-record/v1 (an exchange record) and ` +
+        `${SIGNED_RECEIPT_V2_VERSION} or ${SIGNED_RECEIPT_VERSION} (a signed receipt)`,
     );
     // A version of neither family earns no receipt-format remedy: nothing says
     // the file is a receipt at all.
@@ -1155,7 +1167,10 @@ describe("readExchangeRecordFile / readVerificationKeysFile", () => {
     writeFileSync(recPath, JSON.stringify(bumped, null, 2));
     expect(() => readExchangeRecordFile(recPath)).toThrow(UsageError);
     expect(() => readExchangeRecordFile(recPath)).toThrow(
-      `unrecognized version (alcove-exchange-record/v0); this build recognizes ${EXCHANGE_RECORD_VERSION}`,
+      `unrecognized version; this build recognizes ${EXCHANGE_RECORD_VERSION}`,
+    );
+    expect(refusalOf(() => readExchangeRecordFile(recPath))).toContain(
+      "the version the file states: alcove-exchange-record/v0",
     );
   });
 
@@ -1167,7 +1182,10 @@ describe("readExchangeRecordFile / readVerificationKeysFile", () => {
     const recPath = join(dir, "rec.json");
     writeFileSync(recPath, JSON.stringify(later, null, 2));
     expect(() => readExchangeRecordFile(recPath)).toThrow(
-      `unrecognized version (alcove-exchange-record/v9); this build recognizes ${EXCHANGE_RECORD_VERSION}`,
+      `unrecognized version; this build recognizes ${EXCHANGE_RECORD_VERSION}`,
+    );
+    expect(refusalOf(() => readExchangeRecordFile(recPath))).toContain(
+      "the version the file states: alcove-exchange-record/v9",
     );
   });
 
@@ -1181,6 +1199,67 @@ describe("readExchangeRecordFile / readVerificationKeysFile", () => {
       /unrecognized version/,
     );
   });
+
+  test.each<[string, (path: string) => unknown, string]>([
+    [
+      "the record positional",
+      readVerifiableArtifact,
+      "alcove-exchange-record/v2 or alcove-exchange-record/v1 (an exchange " +
+        "record) and alcove-signed-receipt/v2 or alcove-signed-receipt/v1 (a " +
+        "signed receipt)",
+    ],
+    [
+      "an exchange record",
+      readExchangeRecordFile,
+      "alcove-exchange-record/v2 or alcove-exchange-record/v1",
+    ],
+    [
+      "--signed-record",
+      readSignedRecordFile,
+      "alcove-signed-receipt/v2 or alcove-signed-receipt/v1",
+    ],
+    ["the keys file", readVerificationKeysFile, "alcove-exchange-keys/v1"],
+  ])(
+    "%s: the versions read and the next step are shown whatever version the file states",
+    (_place, read, recognized) => {
+      const remedy =
+        "Check that it is the file you meant, or verify it with the version " +
+        "of Alcove that wrote it";
+      const receiptRemedy =
+        "A signed receipt of another format is not read: verify that run " +
+        "from its exchange record";
+      const path = join(tmp(), "file.json");
+      const esc = String.fromCharCode(0x1b);
+      for (const [version, nextStep] of [
+        ["x", remedy],
+        [`${esc}[31m${"v".repeat(2000)}`, remedy],
+        [`alcove-signed-receipt/${"9".repeat(2000)}`, receiptRemedy],
+        [undefined, remedy],
+        [7, remedy],
+      ] as const) {
+        writeFileSync(path, JSON.stringify({ version }));
+        const shown = refusalOf(() => read(path));
+        expect(shown).toContain(
+          `file ${path} has an unrecognized version; this build recognizes ${recognized}. ${nextStep}`,
+        );
+        expect(shown).not.toContain(esc);
+        expect(shown).toContain(
+          typeof version === "string"
+            ? `the version the file states: ${version.startsWith(esc) ? "\\x1b[31m" : version.slice(0, 20)}`
+            : "the file states no version",
+        );
+        if (typeof version === "string" && version.length > 2000)
+          expect(shown).toContain(DISPLAY_TRUNCATION_MARKER);
+      }
+    },
+  );
+});
+
+test("a readable signed receipt passed as the keys file is not called one of another format", async () => {
+  const path = await writeSignedRecord(tmp());
+  const refused = refusalOf(() => readVerificationKeysFile(path));
+  expect(refused).toContain("Check that it is the file you meant");
+  expect(refused).not.toContain("signed receipt of another format");
 });
 
 describe("handler", () => {
@@ -1902,6 +1981,84 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
+  describe("the record of a run that ended early", () => {
+    const ENDED_EARLY =
+      "  how the exchange ended: The run ended before it finished, during or " +
+      "after sending the data of the party that wrote this record, so it has " +
+      "no result file.";
+    const NOT_PINNED =
+      "  how the exchange ended: The partner presented a certificate other " +
+      "than the one pinned for them, so this run did not confirm who they " +
+      "are, or who received the data.";
+    const endedEarly: Partial<ExchangeRecordInputs> = {
+      outcome: "receipt-swap-terminated",
+      resultSize: 1,
+      associationTable: [[0], [0]],
+    };
+
+    test.each([
+      [false, [ENDED_EARLY]],
+      [true, [ENDED_EARLY, NOT_PINNED]],
+    ])(
+      "says how it ended and asks for no result file (certificate mismatch %s)",
+      async (certificateMismatchObserved, sentences) => {
+        const { recordPath } = await exchangeArtifacts({
+          ...endedEarly,
+          certificateMismatchObserved,
+        });
+        const { stdout, exits, exitCode } = await runVerify({
+          record: recordPath,
+        });
+        expect(exits).toEqual([]);
+        const lines = stdout.split("\n");
+        expect(lines[0]).toMatch(/^INCOMPLETE/);
+        expect(
+          lines.filter((line) => line.includes("how the exchange ended")),
+        ).toEqual(sentences);
+        expect(lines).toContain(
+          "  commitment localPayloadSent: not opened (this run has no result " +
+            "file to open it with)",
+        );
+        expect(lines).toContain(
+          "  result size: not checked (this run has no result file to recount " +
+            "it from)",
+        );
+        expect(stdout).not.toContain("pass the input and result files");
+        expect(stdout).not.toContain("re-supply the result file");
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+      },
+    );
+
+    test("a completed run's report says nothing of how it ended", async () => {
+      const { recordPath } = await exchangeArtifacts();
+      const { stdout } = await runVerify({ record: recordPath });
+      expect(stdout).not.toContain("how the exchange ended");
+      expect(stdout).toContain("pass the input and result files");
+    });
+
+    test("files supplied for it fail, naming another run and an altered record", async () => {
+      const { recordPath } = await exchangeArtifacts(endedEarly);
+      const inputPath = join(tmp(), "input.csv");
+      writeFileSync(inputPath, "pid,dose\nP0,10mg\nP1,20mg\n");
+      const resultPath = join(tmp(), "result.csv");
+      writeFileSync(resultPath, "pid,partner_row,status\nP1,0,x\n");
+      const { stdout, exitCode } = await runVerify({
+        record: recordPath,
+        "input-file": inputPath,
+        "result-file": resultPath,
+      });
+      expect(stdout.split("\n")[0]).toBe(
+        "VERIFICATION FAILED: the exchange record says its run ended early, " +
+          "so it has no result file. Either the result file is from another " +
+          "run, or the record was altered. The agreed terms match the record; " +
+          "only the checks against your input and result files failed. If the " +
+          "result file is from another run, check the record again without " +
+          "those files.",
+      );
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+  });
+
   describe("the agreed terms in the record", () => {
     test("re-derive the hash with nothing else supplied", async () => {
       const { recordPath } = await exchangeArtifacts();
@@ -1964,6 +2121,281 @@ describe("handler", () => {
       );
       expect(besideOthers.stdout.split("\n")[0]).toBe(FAILED_HEADLINE);
       expect(besideOthers.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+  });
+
+  describe("terms in the record that this version cannot read", () => {
+    type Half = keyof AgreedTerms;
+    const NEXT =
+      "Another version of Alcove may have written them, or they were " +
+      "changed. Check the record with the version of Alcove that wrote it.";
+    const LINES: Record<Half, string> = {
+      localTerms:
+        "  terms in the exchange record: not checked. This version of Alcove " +
+        "cannot read the terms of the party that wrote the record, so that " +
+        "party's name, the agreement and the columns the record states were " +
+        `not compared with them. ${NEXT}`,
+      partnerTerms:
+        "  terms in the exchange record: not checked. This version of Alcove " +
+        "cannot read the partner's terms in the record, so the partner's " +
+        "name and the columns the record states were not compared with them. " +
+        NEXT,
+    };
+
+    /** The artifacts of a run with `halves` of the record in a form this
+     * build's terms schema refuses, and `edit` applied. */
+    const unreadArtifacts = async (
+      halves: readonly Half[],
+      edit: (record: ExchangeRecord) => void = () => {},
+      recordOverrides: Partial<ExchangeRecordInputs> = {},
+    ): ReturnType<typeof exchangeArtifacts> => {
+      const artifacts = await exchangeArtifacts(recordOverrides);
+      const record = JSON.parse(
+        readFileSync(artifacts.recordPath, "utf8"),
+      ) as ExchangeRecord;
+      for (const half of halves)
+        Object.assign(record.agreedTerms![half], { laterMember: "x" });
+      edit(record);
+      writeFileSync(artifacts.recordPath, JSON.stringify(record));
+      return artifacts;
+    };
+    const ownConfig = () =>
+      writeYaml(YAML.stringify({ linkage_terms: baseInputs.localTerms }));
+
+    test.each<[Half, string]>([
+      ["localTerms", "pass your terms with --config-file"],
+      [
+        "partnerTerms",
+        "if the exchange signed a receipt, pass your own copy of it with " +
+          "--signed-record",
+      ],
+    ])(
+      "%s: the record is checked short of them, and the report says so",
+      async (half, remedy) => {
+        const { recordPath } = await unreadArtifacts([half]);
+        const { stdout, exits, exitCode } = await runVerify({
+          record: recordPath,
+        });
+        expect(exits).toEqual([]);
+        const lines = stdout.split("\n");
+        expect(lines[0]).toMatch(/^INCOMPLETE/);
+        expect(lines).toContain(LINES[half]);
+        expect(stdout).toContain(
+          "agreed-terms hash: not checked (this version cannot read all the " +
+            `terms in the exchange record; ${remedy})`,
+        );
+        expect(stdout).not.toContain("laterMember");
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+      },
+    );
+
+    test.each<[readonly Half[]]>([
+      [["localTerms"]],
+      [["partnerTerms"]],
+      [["localTerms", "partnerTerms"]],
+    ])(
+      "%j: with the terms from --config-file and the receipt, the hash is checked and the record is still incomplete",
+      async (halves) => {
+        const { recordPath, signedPath, pin, ownFingerprint } =
+          await unreadArtifacts(halves);
+        const { stdout, exitCode } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+          "config-file": ownConfig(),
+          "partner-fingerprint": [pin, ownFingerprint],
+        });
+        expect(stdout).toContain("agreed-terms hash: re-derives and matches");
+        expect(stdout.split("\n")[0]).toMatch(/^INCOMPLETE/);
+        expect(stdout).toContain("terms in the exchange record: not checked.");
+        expect(stdout).not.toContain("DOES NOT MATCH");
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+      },
+    );
+
+    test("a configuration whose receive list the run filled in does not fail the run's record", async () => {
+      const { recordPath } = await unreadArtifacts(
+        ["partnerTerms"],
+        undefined,
+        {
+          localTerms: {
+            ...baseInputs.localTerms,
+            payload: { send: [{ name: "dose" }] },
+          },
+        },
+      );
+      const { stdout, exits, exitCode } = await runVerify({
+        record: recordPath,
+        "config-file": ownConfig(),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout.split("\n")[0]).toMatch(/^INCOMPLETE/);
+      expect(stdout).toContain("agreed-terms hash: not checked");
+      expect(stdout).not.toContain("DOES NOT MATCH");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
+
+    test.each<[string, Half, (record: ExchangeRecord) => void]>([
+      ["name", "partnerTerms", (record) => (record.localIdentity = "Party C")],
+      [
+        "partner's name",
+        "localTerms",
+        (record) => (record.partnerIdentity = "Party C"),
+      ],
+    ])(
+      "a changed %s fails against the half that was read",
+      async (_name, half, edit) => {
+        const { recordPath } = await unreadArtifacts([half], edit);
+        const { stdout, exitCode } = await runVerify({ record: recordPath });
+        expect(stdout).toContain('The record says "Party C"');
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+      },
+    );
+
+    test("with neither half read, the remedy names both sources", async () => {
+      const { recordPath } = await unreadArtifacts([
+        "localTerms",
+        "partnerTerms",
+      ]);
+      const { stdout } = await runVerify({ record: recordPath });
+      expect(stdout).toContain(
+        "terms in the exchange record; if the exchange signed a receipt, " +
+          "pass your terms with --config-file and your own copy of the " +
+          "receipt with --signed-record)",
+      );
+    });
+
+    test.each<[string, readonly Half[], "own" | "partner's" | "empty", string]>(
+      [
+        [
+          "the partner's copy of the receipt",
+          ["partnerTerms"],
+          "partner's",
+          "; pass your terms with --config-file, or, if the signed receipt is " +
+            "your partner's copy, pass your own copy instead",
+        ],
+        [
+          "this party's copy of the receipt",
+          ["localTerms"],
+          "own",
+          "; pass your terms with --config-file, or, if the signed receipt is " +
+            "your partner's copy, pass your own copy instead",
+        ],
+        [
+          "this party's copy of the receipt",
+          ["localTerms", "partnerTerms"],
+          "own",
+          "; pass your terms with --config-file and your own copy of the " +
+            "signed receipt with --signed-record",
+        ],
+        [
+          "the partner's copy of the receipt",
+          ["localTerms", "partnerTerms"],
+          "partner's",
+          "; pass your terms with --config-file and your own copy of the " +
+            "signed receipt with --signed-record",
+        ],
+        [
+          "a receipt holding no terms",
+          ["localTerms"],
+          "empty",
+          "; pass your terms with --config-file",
+        ],
+        ["a receipt holding no terms", ["partnerTerms"], "empty", ""],
+        [
+          "a receipt holding no terms",
+          ["localTerms", "partnerTerms"],
+          "empty",
+          "",
+        ],
+      ],
+    )(
+      "beside %s, %j unread: only a remedy that can still help is named",
+      async (_receipt, halves, holds, remedy) => {
+        const { recordPath, signedPath } = await unreadArtifacts(halves);
+        const { partnerTerms: _terms, ...receipt } = JSON.parse(
+          readFileSync(signedPath, "utf8"),
+        );
+        const partnerTerms = {
+          own: baseInputs.partnerTerms,
+          "partner's": baseInputs.localTerms,
+          empty: undefined,
+        }[holds];
+        writeFileSync(signedPath, JSON.stringify({ ...receipt, partnerTerms }));
+        const { stdout } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+        });
+        expect(stdout).toContain(
+          "agreed-terms hash: not checked (this version cannot read all the " +
+            `terms in the exchange record${remedy})`,
+        );
+      },
+    );
+
+    test("a changed configuration is named as what the readable half differs from", async () => {
+      const { recordPath } = await unreadArtifacts(["partnerTerms"]);
+      const { stdout, exitCode } = await runVerify({
+        record: recordPath,
+        "config-file": writeYaml(
+          YAML.stringify({
+            linkage_terms: { ...baseInputs.localTerms, date: "2020-02-02" },
+          }),
+        ),
+      });
+      expect(stdout).toContain(
+        "  exchange record: its copy of your terms DOES NOT MATCH the terms in " +
+          "--config-file",
+      );
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+
+    test("a changed hash fails beside the sources of the terms, with the two-cause headline", async () => {
+      const { recordPath, signedPath } = await unreadArtifacts(
+        ["partnerTerms"],
+        (record) => (record.termsHash = "b3RoZXItaGFzaA"),
+      );
+      const { stdout, exitCode } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": ownConfig(),
+      });
+      expect(stdout).toContain("agreed-terms hash: DOES NOT MATCH");
+      expect(stdout.split("\n")[0]).toBe(FAILED_HEADLINE);
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+
+    test("a terms file beside it is not read, and the reason given holds", async () => {
+      const { recordPath } = await unreadArtifacts(["partnerTerms"]);
+      writeAgreedTerms(recordPath);
+      const { stdout, stderr } = await runVerify({
+        record: recordPath,
+        "log-level": "info",
+      });
+      expect(stdout).toContain("agreed-terms hash: not checked");
+      expect(stderr).toContain(
+        "rec.terms.json was not read: such a file is used only with an " +
+          "exchange record that holds no terms, and this one holds terms " +
+          "this version cannot read",
+      );
+      expect(stderr).not.toContain("they are checked from there");
+    });
+
+    test.each<[string, (record: ExchangeRecord) => void]>([
+      ["no terms", (record) => delete record.agreedTerms],
+      [
+        "one half",
+        (record) =>
+          delete (record.agreedTerms as Partial<AgreedTerms>).partnerTerms,
+      ],
+      [
+        "a member beside the halves",
+        (record) => Object.assign(record.agreedTerms!, { padding: "x" }),
+      ],
+    ])("a record holding %s is refused", async (_name, edit) => {
+      const { recordPath } = await unreadArtifacts([], edit);
+      const { stdout, exits } = await runVerify({ record: recordPath });
+      expect(stdout).toBe("");
+      expect(exits).toEqual([64]);
     });
   });
 
@@ -3149,7 +3581,9 @@ describe("handler", () => {
       "signed-record": signedPath,
     });
     expect(exits).toEqual([64]);
-    expect(stderr).toContain("unrecognized version (alcove-signed-receipt/v3)");
+    expect(stderr).toContain(
+      "the version the file states: alcove-signed-receipt/v3",
+    );
     expect(stderr).toContain("verify that run from its exchange record");
     expect(stdout).toBe("");
   });

@@ -3,7 +3,9 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import type { ExchangeRecord } from "./exchangeRecord.ts";
+import { usableTerms } from "./agreedTerms.ts";
+
+import type { ExchangeRecord, ReadExchangeRecord } from "./exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -233,41 +235,11 @@ function columnsTheTermsSend(
     : (sender.payload?.send ?? []);
 }
 
-/**
- * Everything the record's own party names, agreement and payload columns state
- * otherwise than the terms the same record holds, and columns sent that it
- * lists beside a count of no match; empty for a record a run wrote, and for one
- * that holds no terms. Which part was changed cannot be told, and a change made
- * to the fields, the terms and their hash together is not seen.
- */
-export function recordTermsContradictions(
-  record: ExchangeRecord,
+function agreementContradictions(
+  agreement: ExchangeRecord["governance"]["legalAgreement"],
+  termsAgreement: LinkageTerms["legalAgreement"],
 ): RecordTermsContradiction[] {
-  if (record.agreedTerms === undefined) return [];
-  const { localTerms, partnerTerms } = record.agreedTerms;
-  const { governance } = record;
-  const agreement = governance.legalAgreement;
-  const termsAgreement = localTerms.legalAgreement;
-
-  // Only a stated result size says whether any record matched, and so whether
-  // an empty list is missing columns.
-  const someMatched = record.resultSize !== undefined && record.resultSize > 0;
-  const columnsAreOwed = (recorded: PayloadColumns): boolean =>
-    recorded.length > 0 || someMatched;
-
   return [
-    ...valueContradictions(
-      "localIdentity",
-      displayText`name of the party that wrote the record`,
-      record.localIdentity,
-      localTerms.identity,
-    ),
-    ...valueContradictions(
-      "partnerIdentity",
-      displayText`partner's name`,
-      record.partnerIdentity,
-      partnerTerms.identity,
-    ),
     ...valueContradictions(
       "legalAgreement",
       displayText`agreement's reference`,
@@ -286,27 +258,82 @@ export function recordTermsContradictions(
       agreement?.expirationDate,
       termsAgreement?.expirationDate,
     ),
+  ];
+}
+
+/**
+ * Everything the record's own party names, agreement and payload columns state
+ * otherwise than the terms the same record holds, and columns sent that it
+ * lists beside a count of no match; empty for a record a run wrote, and for one
+ * that holds no terms. A field that only a half set aside gives is not
+ * compared. Which part was changed cannot be told, and a change made to the
+ * fields, the terms and their hash together is not seen.
+ */
+export function recordTermsContradictions(
+  record: ReadExchangeRecord,
+): RecordTermsContradiction[] {
+  if (record.agreedTerms === undefined) return [];
+  const localTerms = usableTerms(record.agreedTerms.localTerms);
+  const partnerTerms = usableTerms(record.agreedTerms.partnerTerms);
+  const { governance } = record;
+
+  // Only a stated result size says whether any record matched, and so whether
+  // an empty list is missing columns.
+  const someMatched = record.resultSize !== undefined && record.resultSize > 0;
+  const columnsAreOwed = (recorded: PayloadColumns): boolean =>
+    recorded.length > 0 || someMatched;
+
+  // Each list of columns follows from both parties' terms.
+  const bothTerms =
+    localTerms !== undefined && partnerTerms !== undefined
+      ? { localTerms, partnerTerms }
+      : undefined;
+
+  return [
+    ...(localTerms !== undefined
+      ? valueContradictions(
+          "localIdentity",
+          displayText`name of the party that wrote the record`,
+          record.localIdentity,
+          localTerms.identity,
+        )
+      : []),
+    ...(partnerTerms !== undefined
+      ? valueContradictions(
+          "partnerIdentity",
+          displayText`partner's name`,
+          record.partnerIdentity,
+          partnerTerms.identity,
+        )
+      : []),
+    ...(localTerms !== undefined
+      ? agreementContradictions(
+          governance.legalAgreement,
+          localTerms.legalAgreement,
+        )
+      : []),
     ...(record.resultSize === 0
       ? sentBesideNoMatch(governance.payloadSent)
-      : columnsAreOwed(governance.payloadSent)
+      : bothTerms !== undefined && columnsAreOwed(governance.payloadSent)
         ? columnContradictions(
             "payloadSent",
             displayText`columns sent`,
             governance.payloadSent,
-            columnsTheTermsSend(localTerms, partnerTerms),
-            localTerms.payload?.send ?? [],
+            columnsTheTermsSend(bothTerms.localTerms, bothTerms.partnerTerms),
+            bothTerms.localTerms.payload?.send ?? [],
           )
         : []),
     // A run that ended early may have ended because the columns received were
     // not the agreed ones, and its record states them as they came.
-    ...(record.outcome === "completed" &&
+    ...(bothTerms !== undefined &&
+    record.outcome === "completed" &&
     columnsAreOwed(governance.payloadReceived)
       ? columnContradictions(
           "payloadReceived",
           displayText`columns received`,
           governance.payloadReceived,
-          columnsTheTermsSend(partnerTerms, localTerms),
-          localTerms.payload?.receive ?? [],
+          columnsTheTermsSend(bothTerms.partnerTerms, bothTerms.localTerms),
+          bothTerms.localTerms.payload?.receive ?? [],
         )
       : []),
   ];

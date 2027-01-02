@@ -37,8 +37,8 @@ import {
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
 
-import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
+import type { ReadExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ZodType } from "zod";
 
 /** The format version this build writes for a stored accounting. A reader
@@ -89,7 +89,7 @@ export const DISCLOSURE_ACCOUNTING_MIGRATIONS: FormatMigrations<string> =
 export interface DisclosureAccounting {
   version: typeof DISCLOSURE_ACCOUNTING_VERSION;
   /** The runs' self-attested exchange records, in run order. */
-  entries: ReadonlyArray<ExchangeRecord>;
+  entries: ReadonlyArray<ReadExchangeRecord>;
 }
 
 /**
@@ -466,7 +466,7 @@ export function mergeIntoStoredDisclosureAccounting(
  */
 export function appendDisclosureRecord(
   current: DisclosureAccounting | undefined,
-  record: ExchangeRecord,
+  record: ReadExchangeRecord,
 ): DisclosureAccounting {
   if (current === undefined)
     return { version: DISCLOSURE_ACCOUNTING_VERSION, entries: [record] };

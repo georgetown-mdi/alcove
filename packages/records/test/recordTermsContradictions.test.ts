@@ -18,6 +18,7 @@ import { recordTermsContradictions } from "../src/recordTermsContradictions.ts";
 import type {
   ExchangeRecord,
   ExchangeRecordInputs,
+  ReadExchangeRecord,
 } from "../src/exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -71,7 +72,7 @@ type Governance = ExchangeRecord["governance"];
 function edited(
   fields: Partial<ExchangeRecord>,
   governance: Partial<Governance> = {},
-): ExchangeRecord {
+): ReadExchangeRecord {
   return parseExchangeRecord(
     JSON.parse(
       serializeExchangeRecord({
@@ -83,7 +84,7 @@ function edited(
   );
 }
 
-const found = (record: ExchangeRecord) =>
+const found = (record: ReadExchangeRecord) =>
   recordTermsContradictions(record).map(
     ({ field, subject, explanation }) => `${field}: ${subject}: ${explanation}`,
   );
@@ -97,7 +98,7 @@ describe("recordTermsContradictions", () => {
     expect(found(edited({}))).toEqual([]);
   });
 
-  test.each<[string, ExchangeRecord, string]>([
+  test.each<[string, ReadExchangeRecord, string]>([
     [
       "this party's name",
       edited({ localIdentity: "Party C" }),
@@ -272,7 +273,7 @@ describe("recordTermsContradictions", () => {
     expect(long).toContain(`its terms say "Evaluation".`);
   });
 
-  test.each<[string, ExchangeRecord, string]>([
+  test.each<[string, ReadExchangeRecord, string]>([
     [
       "one column the terms list",
       edited({ resultSize: 0 }, { payloadSent: [{ name: "dose" }] }),
@@ -466,7 +467,7 @@ describe("the verdict on a record that contradicts its terms", () => {
     partnerPayloadReceived: inputs.partnerPayloadReceived,
     associationTable: [[0], [0]],
   };
-  const verify = (record: ExchangeRecord, supplied = data) =>
+  const verify = (record: ReadExchangeRecord, supplied = data) =>
     verifyExchangeRecord(record, keys, {
       data: supplied,
       localTerms,

@@ -1,5 +1,7 @@
+import { halvesSetAside } from "./agreedTerms.ts";
 import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.ts";
 import { recordTermsContradictions } from "./recordTermsContradictions.ts";
+import { recordedRunFacts } from "./recordedRunFacts.ts";
 import { readRowColumn } from "@alcove/csv/file";
 import { readableFormatVersions } from "@alcove/document-schema/formatMigration";
 import {
@@ -15,6 +17,7 @@ import type {
   CommitmentName,
   CommittedPayload,
   ExchangeRecord,
+  ReadExchangeRecord,
   VerificationKeys,
 } from "./exchangeRecord.ts";
 import type { CanonicalValue } from "@alcove/document-schema/canonical";
@@ -24,7 +27,9 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { AgreedTermsDifference } from "./verificationTerms.ts";
+import type { AgreedTermsHalf } from "./agreedTerms.ts";
 import type { RecordTermsContradiction } from "./recordTermsContradictions.ts";
+import type { RecordedRunFacts } from "./recordedRunFacts.ts";
 
 // The verification consumer for the self-attested exchange record: it reads
 // a stored record and its verification keys, re-derives the record's
@@ -111,14 +116,15 @@ export type ResultSizeStatus =
  *   unchecked and nothing failed.
  * - `incomplete`: nothing was contradicted, but something could not be
  *   checked (a commitment whose data was not re-supplied, a missing salt,
- *   terms not supplied, or a result size with no opened pairing to
- *   recount). Distinct from `verified` so "we did not check" is never
- *   reported as "it checked out".
+ *   terms not supplied, a half of the record's own terms this build cannot
+ *   read, or a result size with no opened pairing to recount). Distinct from
+ *   `verified` so "we did not check" is never reported as "it checked out".
  */
 export type RecordVerificationOutcome = "verified" | "incomplete" | "failed";
 
-/** The structured result of {@link verifyExchangeRecord}. */
-export interface RecordVerificationReport {
+/** The structured result of {@link verifyExchangeRecord}. The facts of the
+ * recorded run stand beside the checks and change no outcome. */
+export interface RecordVerificationReport extends RecordedRunFacts {
   outcome: RecordVerificationOutcome;
   termsHash: TermsHashStatus;
   /** Per-commitment status, one entry per commitment present in the record (plus a
@@ -137,6 +143,9 @@ export interface RecordVerificationReport {
   /** Where the record contradicts itself
    * ({@link recordTermsContradictions}). Omitted when there is nothing. */
   recordTermsContradictions?: RecordTermsContradiction[];
+  /** The halves of the record's own terms this build could not read, so the
+   * record is never `verified`. Omitted when there is none. */
+  recordTermsSetAside?: AgreedTermsHalf[];
 }
 
 /** The data a caller re-supplies to open a record's commitments and re-derive its
@@ -226,7 +235,8 @@ export function resuppliedFilesAreFromAnotherRun(
  * the same record states: an alteration of the record, which no other file the
  * verification read can cause. A difference from a configuration or a receipt
  * means the hash was checked with terms other than the record's, so it is not
- * one.
+ * one, and neither is a mismatch where a half of the record's terms could not
+ * be read.
  *
  * @param recordHoldsTerms whether the record states `agreedTerms`, which a
  *   version 1 record does not.
@@ -238,7 +248,8 @@ export function recordTermsDoNotGiveItsHash(
   return (
     recordHoldsTerms &&
     report.termsHash === "mismatch" &&
-    report.agreedTermsDifferences === undefined
+    report.agreedTermsDifferences === undefined &&
+    report.recordTermsSetAside === undefined
   );
 }
 
@@ -335,7 +346,7 @@ function checkResultSize(
  * produces a verdict.
  */
 export async function verifyExchangeRecord(
-  record: ExchangeRecord,
+  record: ReadExchangeRecord,
   keys: VerificationKeys,
   inputs: RecordVerificationInputs = {},
 ): Promise<RecordVerificationReport> {
@@ -433,6 +444,9 @@ export async function verifyExchangeRecord(
   const contradictions = recordTermsContradictions(record);
   if (contradictions.length > 0) anyMismatch = true;
 
+  const recordTermsSetAside = halvesSetAside(record.agreedTerms);
+  if (recordTermsSetAside.length > 0) anyUnverified = true;
+
   const outcome: RecordVerificationOutcome = anyMismatch
     ? "failed"
     : anyUnverified
@@ -447,6 +461,8 @@ export async function verifyExchangeRecord(
     ...(contradictions.length > 0
       ? { recordTermsContradictions: contradictions }
       : {}),
+    ...(recordTermsSetAside.length > 0 ? { recordTermsSetAside } : {}),
+    ...recordedRunFacts(record),
   };
 }
 
@@ -465,7 +481,7 @@ interface ReconstructionSources {
   /** The parsed record being verified -- its governance holds the committed
    * column names, so the reconstruction does not have to un-prefix the result's
    * `their_`-disambiguated headers. */
-  record: ExchangeRecord;
+  record: Pick<ExchangeRecord, "commitments" | "governance">;
   /** The holder's retained input CSV rows (the input it contributed). */
   inputRows: readonly CSVRow[];
   /** The holder's retained result file (association table + received payload). */

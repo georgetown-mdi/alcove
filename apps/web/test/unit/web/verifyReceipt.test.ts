@@ -336,6 +336,53 @@ describe("verdictViewModel: wrong keys (missing salt is distinct from tamper)", 
   });
 });
 
+describe("verdictViewModel: a run that ended early", () => {
+  test.each([false, true])(
+    "says how it ended and asks for no result file (certificate mismatch %s)",
+    async (certificateMismatchObserved) => {
+      const { record, keys } = await buildExchangeRecord({
+        ...baseInputs,
+        outcome: "receipt-swap-terminated",
+        certificateMismatchObserved,
+        resultSize: 2,
+      });
+      const view = verdictViewModel(
+        await verifyExchangeRecord(record, keys),
+        [],
+      );
+      expect(view.headline.title).toBe("Incomplete");
+      expect(view.howTheExchangeEnded).toEqual([
+        "The run ended before it finished, during or after sending the data " +
+          "of the party that wrote this record, so it has no result file.",
+        ...(certificateMismatchObserved
+          ? [
+              "The partner presented a certificate other than the one pinned " +
+                "for them, so this run did not confirm who they are, or who " +
+                "received the data.",
+            ]
+          : []),
+      ]);
+      for (const row of view.commitments) {
+        expect(row.status).toBe("Not opened");
+        expect(row.explanation).toBe(
+          "This run has no result file to open this commitment with. It is " +
+            "not checked, which is not a failure.",
+        );
+      }
+      expect(view.resultSize?.explanation).toBe(
+        "This run has no result file to recount the matched pairs from. The " +
+          "recorded number is not checked, which is not a failure.",
+      );
+    },
+  );
+
+  test("a completed run says nothing of how it ended", async () => {
+    const { record, keys } = await fixtures();
+    const report = await verifyExchangeRecord(record, keys);
+    expect(verdictViewModel(report, []).howTheExchangeEnded).toEqual([]);
+  });
+});
+
 describe("verdictViewModel: no re-supply", () => {
   test("without data or terms, the incomplete with per-row supply-your-files copy", async () => {
     const { record, keys } = await fixtures();

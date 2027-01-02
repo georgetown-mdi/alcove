@@ -7,6 +7,7 @@ import {
   parseExchangeRecord,
   serializeExchangeRecord,
 } from "@alcove/records/exchangeRecord";
+import { halvesSetAside, usableTerms } from "@alcove/records/agreedTerms";
 import { runExchange } from "../src/exchange.ts";
 import { ConnectionError } from "@alcove/errors/errors";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
@@ -21,7 +22,10 @@ import { recordTermsContradictions } from "@alcove/records/recordTermsContradict
 import { prepared, withSentNote } from "./preparedExchange.ts";
 import { withHostilePayload } from "./hostilePayload.ts";
 
-import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
+import type {
+  ExchangeRecord,
+  ReadExchangeRecord,
+} from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -75,10 +79,11 @@ async function recordsOf(
 
 /** Asserts that `record` exists and contradicts nothing it holds. */
 function expectNoContradiction(
-  record: ExchangeRecord | undefined,
-): ExchangeRecord {
+  record: ReadExchangeRecord | undefined,
+): ReadExchangeRecord {
   if (record === undefined) throw new Error("the run left no record");
   expect(record.agreedTerms).toBeDefined();
+  expect(halvesSetAside(record.agreedTerms)).toEqual([]);
   expect(recordTermsContradictions(record)).toEqual([]);
   return record;
 }
@@ -137,10 +142,9 @@ describe("a completed run's record", () => {
       "note",
       "clinic",
     ]);
-    expect(columnNames(ours.agreedTerms!.localTerms.payload!.send!)).toEqual([
-      "clinic",
-      "note",
-    ]);
+    expect(
+      columnNames(usableTerms(ours.agreedTerms!.localTerms)!.payload!.send!),
+    ).toEqual(["clinic", "note"]);
     expect(ours.governance.payloadSent[1].description).toBe("Where seen");
     expect(ours.governance.payloadReceived).toEqual([
       { name: "note", description: "Their note" },
@@ -160,7 +164,9 @@ describe("a completed run's record", () => {
     for (const record of records.map(expectNoContradiction)) {
       expect(record.resultSize).toBe(0);
       expect(record.governance.payloadSent).toEqual([]);
-      expect(record.agreedTerms!.localTerms.payload?.send).not.toEqual([]);
+      expect(
+        usableTerms(record.agreedTerms!.localTerms)?.payload?.send,
+      ).not.toEqual([]);
     }
   });
 
