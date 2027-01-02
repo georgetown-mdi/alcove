@@ -511,36 +511,48 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       }}
       onAccepted={(passed) => void readAcceptedFile(passed, csvDelimiter)}
       offersBlankColumns
-      columnsStep={(shared) => (
-        <WebAcceptorColumnsStep
-          {...shared}
-          hostedSftp={
-            hostedSftpEndpoint === undefined
-              ? undefined
-              : {
-                  card: {
-                    endpoint: hostedSftpEndpoint,
-                    account: hostedSftpAccount,
-                    signIn: hostedSftp.signIn,
-                    onAccountChange: (change) =>
-                      setHostedSftpAccount((account) => ({
-                        ...account,
-                        ...change,
-                      })),
-                    onSignInChange: hostedSftp.setSignIn,
-                  },
-                  held: hostedSftpHeld,
-                }
-          }
-          browserSigning={browserSigning}
-          committedName={committedName}
-          partnerSigns={partnerSigns}
-          keysNamedOnReview={heldKeys.kind !== "none"}
-          signingProblem={signingProblem}
-          onMakingSigningKey={setMakingSigningKey}
-          onBrowserSigning={chooseSigning}
-        />
-      )}
+      columnsStep={(shared, _invitation, leaveRun) => {
+        // A retry dials what its run was started on, so a change to the card
+        // after a failure discards that run.
+        const discardFailedRun = () => {
+          if (exchange.failure !== undefined) leaveRun();
+        };
+        return (
+          <WebAcceptorColumnsStep
+            {...shared}
+            hostedSftp={
+              hostedSftpEndpoint === undefined
+                ? undefined
+                : {
+                    card: {
+                      endpoint: hostedSftpEndpoint,
+                      account: hostedSftpAccount,
+                      signIn: hostedSftp.signIn,
+                      onAccountChange: (change) => {
+                        discardFailedRun();
+                        setHostedSftpAccount((account) => ({
+                          ...account,
+                          ...change,
+                        }));
+                      },
+                      onSignInChange: (signIn) => {
+                        discardFailedRun();
+                        hostedSftp.setSignIn(signIn);
+                      },
+                    },
+                    held: hostedSftpHeld,
+                  }
+            }
+            browserSigning={browserSigning}
+            committedName={committedName}
+            partnerSigns={partnerSigns}
+            keysNamedOnReview={heldKeys.kind !== "none"}
+            signingProblem={signingProblem}
+            onMakingSigningKey={setMakingSigningKey}
+            onBrowserSigning={chooseSigning}
+          />
+        );
+      }}
       signingHeld={signingProblem !== undefined}
       prepareStart={prepareStart}
       tokenCleared={

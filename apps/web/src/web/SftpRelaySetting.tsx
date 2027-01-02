@@ -80,10 +80,11 @@ function invitationRelayUse({ host, port }: InvitationSftpServer): string {
 
 /**
  * The SFTP relay a person gives: one line until they open it, then the url
- * field with Save. Save refuses a blank url; Remove is the one way to clear the
- * setting. An inviter's is kept in this browser's storage for the invitations
- * created in it. With `invitation`, it is for that exchange alone and nothing is
- * stored; where none is given, the line names the invitation's relay.
+ * field with Save, under that line where the invitation names a relay. Save
+ * refuses a blank url; Remove is the one way to clear the setting. An
+ * inviter's is kept in this browser's storage for the invitations created in
+ * it. With `invitation`, it is for that exchange alone and nothing is stored;
+ * where none is given, the line names the invitation's relay.
  * `setting` is the one the run dials by, held by the caller and never read from
  * storage here: another tab can change what is stored, and the line names the
  * relay the run uses. `onChange` gets each save or removal once it is stored.
@@ -150,6 +151,11 @@ export function SftpRelaySetting({
     };
     return (
       <Stack gap="sm">
+        {invitation?.relayUrl !== undefined && (
+          <Text size="sm" className={styles.wrapLongText}>
+            {summaryOf(setting, invitation)}
+          </Text>
+        )}
         <TextInput
           ref={fieldRef}
           label="SFTP relay url"

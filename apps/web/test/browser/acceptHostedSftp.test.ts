@@ -27,9 +27,14 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
+import { STEP_STATE_KEY } from "@exchange/stepHistory";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
-import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
+import {
+  TEST_RUN_COMPLETION,
+  lifecycleCall,
+  lifecycleCalls,
+} from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
@@ -220,6 +225,26 @@ async function typeAccountAndStart(signIn = () => typePassword()) {
   await start().click();
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
   return lifecycleCall(0);
+}
+
+const tryAgain = () => page.getByRole("button", { name: "Try again" });
+
+/** Move through browser history and return the step the entry settled on. */
+async function travel(direction: "back" | "forward"): Promise<unknown> {
+  const landed = new Promise<void>((resolve) => {
+    window.addEventListener("popstate", () => resolve(), { once: true });
+  });
+  window.history[direction]();
+  await landed;
+  return (window.history.state as Record<string, unknown>)[STEP_STATE_KEY];
+}
+
+/** Go back from the launched run to the card it was started on. */
+async function backToColumns() {
+  expect(await travel("back")).toBe("columns");
+  await expect
+    .element(page.getByRole("heading", { name: "Confirm your columns" }))
+    .toBeInTheDocument();
 }
 
 /** Run the captured run's acquire up to its open, answering the key question
@@ -608,6 +633,158 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(sftpRunHarness.openedWith[2]).toMatchObject({
       relayUrl: INVITATION_RELAY,
     });
+  });
+
+  const typedFingerprint = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+  test.each([
+    {
+      change: "a relay of their own saved",
+      edit: useOwnRelay,
+      opens: { relayUrl: OWN_RELAY },
+    },
+    {
+      change: "their own relay removed",
+      before: useOwnRelay,
+      edit: () =>
+        page.getByRole("button", { name: "Remove SFTP relay" }).click(),
+      opens: { relayUrl: INVITATION_RELAY },
+    },
+    {
+      change: "another username",
+      edit: () => userEvent.fill(page.getByLabelText("Username"), "alex"),
+      opens: { connection: { server: { username: "alex" } } },
+    },
+    {
+      change: "a typed fingerprint",
+      edit: () =>
+        userEvent.fill(
+          page.getByLabelText("Server fingerprint"),
+          typedFingerprint,
+        ),
+      opens: {
+        connection: { server: { hostKeyFingerprint: [typedFingerprint] } },
+      },
+    },
+    {
+      change: "a password typed again",
+      edit: () => typePassword(RETYPED),
+      opens: { password: RETYPED },
+    },
+  ])(
+    "after a failed run, Back and $change, Forward offers no retry and Start dials it",
+    async ({ before, edit, opens }) => {
+      expectConsole("error", /^Error: The SFTP session closed\.$/);
+      await reachColumns();
+      await before?.();
+      (await typeAccountAndStart()).onError({
+        category: "exchange",
+        error: new Error("The SFTP session closed."),
+      });
+      await failureArea();
+
+      await backToColumns();
+      await edit();
+      expect(await travel("forward")).toBe("columns");
+      expect(tryAgain().query()).toBeNull();
+
+      await typePassword(RETYPED);
+      await start().click();
+      await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+      // A typed fingerprint is compared at sign-in, with no question asked.
+      const typed =
+        "connection" in opens &&
+        "hostKeyFingerprint" in opens.connection.server;
+      await acquire(
+        1,
+        typed ? undefined : "Trust this fingerprint",
+        "relayUrl" in opens && opens.relayUrl === OWN_RELAY,
+      );
+      expect(sftpRunHarness.openedWith).toHaveLength(1);
+      expect(sftpRunHarness.openedWith[0]).toMatchObject(opens);
+    },
+  );
+
+  test("a change made while the run is under way leaves it running", async () => {
+    expectConsole("error", /^Error: The SFTP session closed\.$/);
+    await reachColumns();
+    const first = await typeAccountAndStart();
+
+    await backToColumns();
+    await userEvent.fill(page.getByLabelText("Username"), "alex");
+    await useOwnRelay();
+    expect(await travel("forward")).toBe("launched");
+    expect(lifecycleCalls).toHaveLength(1);
+
+    first.onError({
+      category: "exchange",
+      error: new Error("The SFTP session closed."),
+    });
+    await failureArea();
+    await expect.element(tryAgain()).toBeInTheDocument();
+  });
+
+  test("a change made after a finished run keeps its results", async () => {
+    await reachColumns();
+    (await typeAccountAndStart()).onResult(
+      {
+        kind: "matched",
+        resultsUrl: URL.createObjectURL(new Blob(["a,b\n"])),
+        matchedRecordCount: 12,
+      },
+      TEST_RUN_COMPLETION,
+    );
+    const complete = () => page.getByRole("heading", { level: 1 });
+    await expect.element(complete()).toMatchTextContent("Exchange complete");
+
+    await backToColumns();
+    await userEvent.fill(page.getByLabelText("Username"), "alex");
+    expect(await travel("forward")).toBe("launched");
+    await expect.element(complete()).toMatchTextContent("Exchange complete");
+  });
+
+  for (const width of [1280, 390])
+    test(`keeps the invitation's relay named above the open field until Save, at ${width} px`, async () => {
+      const before = window.innerWidth;
+      await page.viewport(width, 900);
+      try {
+        await reachColumns();
+        await userEvent.fill(page.getByLabelText("Username"), "sam");
+        await typePassword();
+        await page
+          .getByRole("button", { name: "Use my own SFTP relay" })
+          .click();
+        await userEvent.fill(relayField(), OWN_RELAY);
+        const named = fromInvitation().element();
+        expect(named.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          relayField().element().getBoundingClientRect().top,
+        );
+        expect(named.scrollWidth).toBeLessThanOrEqual(named.clientWidth);
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+        await expect.element(start()).toBeEnabled();
+
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        const own = page.getByText(
+          `SFTP relay: ${OWN_RELAY}, yours instead of the invitation's.`,
+        );
+        await expect.element(own).toBeInTheDocument();
+        expect(fromInvitation().query()).toBeNull();
+
+        await page.getByRole("button", { name: "Change SFTP relay" }).click();
+        await expect.element(relayField()).toHaveValue(OWN_RELAY);
+        await expect.element(own).toBeInTheDocument();
+      } finally {
+        await page.viewport(before, 900);
+      }
+    });
+
+  test("names no relay above the open field where the invitation names none", async () => {
+    const { relayUrl: _, ...withoutRelay } = ENDPOINT;
+    await reachColumns(withoutRelay);
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
+    await expect.element(relayField()).toHaveFocus();
+    expect(
+      page.getByText(/^(SFTP relay:|No SFTP relay set)/).query(),
+    ).toBeNull();
   });
 
   test.each([
