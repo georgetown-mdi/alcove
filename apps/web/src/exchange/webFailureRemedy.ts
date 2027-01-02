@@ -8,6 +8,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_CONNECTION_CLOSED_REMEDY,
   PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -325,6 +326,9 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
+  // A saved exchange's. A one-off run states each side's own way back in
+  // (CONNECTION_CLOSED_STEPS in runFailure.ts).
+  "partner-connection-closed": () => PARTNER_CONNECTION_CLOSED_REMEDY,
   // A one-shot exchange states this in noDirectConnectionStep and a saved one
   // in savedRelayStep, each naming where that run's relay is turned on.
   "no-direct-connection": undefined,

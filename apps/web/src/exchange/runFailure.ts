@@ -171,6 +171,7 @@ import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
 
 import {
+  PARTNER_CONNECTION_CLOSED_TITLE,
   PARTNER_DATA_UNUSABLE_PROBLEM,
   PARTNER_DATA_UNUSABLE_REMEDY,
   PARTNER_DATA_UNUSABLE_TITLE,
@@ -1875,6 +1876,18 @@ const CHECK_INVITATION_FOLDERS =
   `If your partner was running it too, ${ONE_FOLDER_AGAINST_TWO}: ask them ` +
   "to use the folders the invitation names.";
 
+/** How each side of a one-off exchange gets both parties connected again after
+ * the connection closed: the inviter's invitation can be opened again, and the
+ * acceptor's partner can also send a new one. */
+const CONNECTION_CLOSED_STEPS: Readonly<Record<ExchangeSeat, string>> = {
+  inviter:
+    "Ask them to choose Try again on their page, or to open your invitation " +
+    "again, then choose Try again here.",
+  acceptor:
+    "Ask them to choose Try again on their page or to send you a new " +
+    "invitation, then choose Try again here.",
+};
+
 /** A partner who never connected, or a connection that failed or stopped for a
  * cause this browser can name. */
 function connectionContent(
@@ -1948,6 +1961,14 @@ function connectionContent(
       category,
       title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
       message: `${failureCauseSentence(ownCause)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+    };
+  // The connection closed mid-run. The close does not say who ended it or what
+  // had been sent, so neither does the copy, and there is no report to show.
+  if (ownCause?.kind === "partner-connection-closed")
+    return {
+      category,
+      title: PARTNER_CONNECTION_CLOSED_TITLE,
+      message: `${failureCauseSentence(ownCause)} ${CONNECTION_CLOSED_STEPS[seat]}`,
     };
   // The channel the partner opened can lose or reorder messages, and this
   // browser refused it before any frame: no setting here changes what the

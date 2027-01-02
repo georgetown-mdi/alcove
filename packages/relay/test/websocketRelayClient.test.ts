@@ -1052,11 +1052,17 @@ describe("pacing", () => {
   test("a send on a socket that left open without an event hands nothing over", async () => {
     const { socket, connection } = await openStarted();
     socket.readyState = 2;
-    await expect(connection.send("never sent")).rejects.toMatchObject({
+    const failure = await connection
+      .send("never sent")
+      .catch((e: unknown) => e);
+    expect(failure).toMatchObject({
       kind: "transport",
       message:
         "the connection to the exchange partner closed before a message " +
         "could be sent",
+    });
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "partner-connection-closed",
     });
     expect(socket.binarySent()).toEqual([]);
   });
@@ -1444,7 +1450,7 @@ describe.each([
     socket.closedByRelay(1000);
     expect(await connection.receive()).toBe("final");
     await expect(connection.receive()).rejects.toThrow(
-      "peer connection closed",
+      "The connection to your partner closed before the exchange finished.",
     );
     await connection.close();
     expect(socket.binarySent()).toEqual([]);

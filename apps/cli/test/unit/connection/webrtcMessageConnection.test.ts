@@ -480,7 +480,9 @@ test("the close sentinel half-closes: a queued frame is drained before it", asyn
     (err: unknown) => err as ConnectionError,
   );
   expect(after?.kind).toBe("transport");
-  expect(after?.message).toContain("peer connection closed");
+  expect(after?.message).toContain(
+    "The connection to your partner closed before the exchange finished.",
+  );
 });
 
 test("a partial frame followed by the close sentinel is discarded and the close is clean", async () => {
@@ -499,7 +501,10 @@ test("a partial frame followed by the close sentinel is discarded and the close 
     (err: unknown) => err as ConnectionError,
   );
   expect(after?.kind).toBe("transport");
-  expect(after?.message).toBe("peer connection closed");
+  expect(after?.message).toBe(
+    "The connection to your partner closed before the exchange finished.",
+  );
+  expect(failureCauseOf(after)).toEqual({ kind: "partner-connection-closed" });
   await settleTeardown();
   expect(channel.teardown).toEqual(["channel", "session"]);
   expect(closed()).toBe(1);

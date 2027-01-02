@@ -15,6 +15,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 
 import { openWebRtcPeerSession } from "./weriftPeer";
@@ -306,10 +307,7 @@ export function webRtcMessageConnection(
       });
 
       channel.onmessage = ({ data }) => framed.accept(data);
-      channel.onclose = () =>
-        controls.finish(
-          new ConnectionError("peer connection closed", "transport"),
-        );
+      channel.onclose = () => controls.finish(partnerConnectionClosedError());
       channel.onerror = ({ error }) =>
         controls.fail(asConnectionError(error, "transport"));
       // A partner that vanishes -- crashed, or cut off -- closes neither the

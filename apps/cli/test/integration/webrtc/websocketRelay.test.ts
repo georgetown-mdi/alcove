@@ -209,7 +209,7 @@ async function exchangeAndClose(pair: {
   expect(await pair.inviter.receive()).toEqual({ from: "acceptor" });
   const closing = pair.inviter.close();
   await expect(pair.acceptor.receive()).rejects.toThrow(
-    "peer connection closed",
+    "The connection to your partner closed before the exchange finished.",
   );
   await pair.acceptor.close().catch(() => {});
   await closing;
@@ -228,7 +228,9 @@ test("two parties pair through the relay, exchange wrapped frames, and the close
   await acceptor.send(final);
   const closing = acceptor.close();
   expect(digest(await inviter.receive())).toBe(digest(final));
-  await expect(inviter.receive()).rejects.toThrow("peer connection closed");
+  await expect(inviter.receive()).rejects.toThrow(
+    "The connection to your partner closed before the exchange finished.",
+  );
   await inviter.close().catch(() => {});
   await expect(closing).resolves.toBeUndefined();
 }, 60_000);
@@ -264,7 +266,9 @@ test("a payload frame crosses the relay only inside the wrap", async () => {
   expect(contains(Buffer.concat(forwarded))).toBe(false);
 
   const closing = inviter.close();
-  await expect(acceptor.receive()).rejects.toThrow("peer connection closed");
+  await expect(acceptor.receive()).rejects.toThrow(
+    "The connection to your partner closed before the exchange finished.",
+  );
   await acceptor.close().catch(() => {});
   await closing;
 }, 60_000);
@@ -324,7 +328,9 @@ test("a sender the relay paces keeps its socket's buffer within the send window"
     SEND_WINDOW_BYTES + RELAY_MAX_MESSAGE_BYTES,
   );
   const closing = inviter.close();
-  await expect(acceptor.receive()).rejects.toThrow("peer connection closed");
+  await expect(acceptor.receive()).rejects.toThrow(
+    "The connection to your partner closed before the exchange finished.",
+  );
   await acceptor.close().catch(() => {});
   await closing;
 }, 60_000);

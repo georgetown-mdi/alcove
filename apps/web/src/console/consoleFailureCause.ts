@@ -17,6 +17,7 @@ import {
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_CONNECTION_CLOSED_REMEDY,
   PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -71,6 +72,7 @@ import {
   WRITE_WITHOUT_RENAMING_LABEL,
 } from "@exchange/exchangeFilesModel";
 import {
+  PARTNER_CONNECTION_CLOSED_TITLE,
   PARTNER_STOPPED_RESPONDING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
   sameNameAfterLeftoverStep,
@@ -1056,6 +1058,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   "partner-left-before-start": () => ({
     title: "Your partner left before the exchange started",
     remedy: PARTNER_LEFT_BEFORE_START_REMEDY,
+  }),
+  "partner-connection-closed": () => ({
+    title: PARTNER_CONNECTION_CLOSED_TITLE,
+    remedy: PARTNER_CONNECTION_CLOSED_REMEDY,
   }),
   "no-direct-connection": noDirectConnection,
   // The console's cards set no provider TURN key: a run reaches one only

@@ -8,6 +8,7 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 import { describe, expect, test, vi } from "vitest";
 import { LOCAL_FAULT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
@@ -222,7 +223,7 @@ describe("a partner that stopped responding during matching", () => {
     const stored = {
       ...record(),
       lastRun: rerunFailureLastRun(
-        new ConnectionError("peer connection closed", "transport"),
+        partnerConnectionClosedError(),
         RUN_AT,
         false,
         true,

@@ -1460,7 +1460,7 @@ What ends the wait on a partner that has gone is whichever comes first:
 - **The transport's own detection of a partner that closed or was lost.**
   - On the web transport a partner page's teardown arrives as an immediate
     channel close ([The clean close](#the-clean-close)), which fails the waiting
-    receive with `peer connection closed`. A partner that crashes or loses its
+    receive with the catalog's `partner-connection-closed` cause. A partner that crashes or loses its
     network is reported by PeerJS closing the connection when ICE fails; how
     long Chromium takes to report it mid-exchange is not measured.
   - On the CLI the peer connection reaching `failed` or `closed` fails the

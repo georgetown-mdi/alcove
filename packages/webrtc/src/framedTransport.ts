@@ -1,9 +1,11 @@
-import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
+import { asConnectionError } from "@alcove/errors/errors";
+import { partnerConnectionClosedError } from "@alcove/failure-causes/failureCause";
 
 import { PeerJsFrameEncoder, toFrameBytes } from "./peerjsWire.ts";
 import { BoundedInboundFrames } from "./webrtcInboundBounds.ts";
 
 import type { TransportControls } from "@alcove/connection/messageConnection";
+import type { ConnectionError } from "@alcove/errors/errors";
 
 /** The send window's high mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
 export const SEND_WINDOW_BYTES = 1024 * 1024;
@@ -54,10 +56,9 @@ export interface FramedTransport {
  * chunks were handed over.
  */
 export function sendCutError(): ConnectionError {
-  return new ConnectionError(
+  return partnerConnectionClosedError(
     "the connection to the exchange partner closed before a message " +
       "could be sent",
-    "transport",
   );
 }
 
@@ -140,9 +141,7 @@ export function framedTransport(
         // sentinel travels the same ordered path behind every frame the
         // partner already sent, so a final frame may still be queued here and
         // must be drained before the close is reported.
-        controls.finish(
-          new ConnectionError("peer connection closed", "transport"),
-        );
+        controls.finish(partnerConnectionClosedError());
         return;
       }
       controls.deliver(outcome.value, outcome.receivedBytes);

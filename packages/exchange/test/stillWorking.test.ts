@@ -16,7 +16,10 @@ import {
 } from "@alcove/connection/messageConnection";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { SINGLE_CALL_ENVELOPE_VERSION } from "@alcove/connection/envelopeSize";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  partnerConnectionClosedError,
+} from "@alcove/failure-causes/failureCause";
 import {
   isPartnerStopAtMatchingStart,
   olderVersionOf,
@@ -908,8 +911,7 @@ describe("a partner on an older version", () => {
 
 describe("a connection that ended with the partner's abort queued", () => {
   const sessionKey = new Uint8Array(32).fill(0x42);
-  const closed = () =>
-    new ConnectionError("peer connection closed", "transport");
+  const closed = () => partnerConnectionClosedError();
 
   // An encrypted connection holding the partner's abort unread, its transport
   // driven by the test, and a further envelope from the partner not yet

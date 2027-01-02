@@ -865,6 +865,14 @@ export type FailureCause =
     }
   | {
       /**
+       * The connection to the partner closed before the exchange finished. A
+       * partner that ended its run, one whose process or page ended, and a
+       * lost network can all close it, so the cause names none of them.
+       */
+      readonly kind: "partner-connection-closed";
+    }
+  | {
+      /**
        * Both parties were online and exchanged session descriptions, and no
        * network path between them opened a data channel.
        */
@@ -1119,6 +1127,7 @@ export const FAILURE_CAUSE_KINDS = [
   "coordination-key-refused",
   "coordination-certificate-unverified",
   "partner-left-before-start",
+  "partner-connection-closed",
   "no-direct-connection",
   "turn-key-refused",
   "turn-credential-not-minted",
@@ -1608,6 +1617,7 @@ const FROM_UNTRUSTED: {
     oneOf(MEETING_SERVERS, at)
       ? { kind: "partner-left-before-start", at }
       : undefined,
+  "partner-connection-closed": () => ({ kind: "partner-connection-closed" }),
   "no-direct-connection": ({ relay }) =>
     oneOf(NO_DIRECT_CONNECTION_RELAYS, relay)
       ? { kind: "no-direct-connection", relay }
@@ -2503,6 +2513,8 @@ const SENTENCES: {
       ? "Your partner left the WebSocket relay before the exchange started."
       : "Your partner left the coordination server before the connection " +
         "to them opened.",
+  "partner-connection-closed": () =>
+    "The connection to your partner closed before the exchange finished.",
   "no-direct-connection": ({ relay }) =>
     "You and your partner were both online, but " +
     NO_DIRECT_CONNECTION_SENTENCE_ENDS[relay],
@@ -2775,6 +2787,11 @@ export const PARTNER_LEFT_BEFORE_START_REMEDY =
   "Agree on a time with your partner, then both of you run the exchange " +
   "again.";
 
+/** The remedy for a connection that closed before the exchange finished, which
+ * ends the run on both sides. */
+export const PARTNER_CONNECTION_CLOSED_REMEDY =
+  "Ask your partner to run the exchange again, then run it again yourself.";
+
 /** What a relay does for two parties whose networks let no direct connection
  * open. */
 export const RELAY_GETS_ROUND_IT = "A relay usually gets round this.";
@@ -2890,6 +2907,22 @@ export function partnerStoppedRespondingError(
   const cause: FailureCause = { kind: "partner-stopped-responding", silentMs };
   return markFailureCause(
     new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
+  );
+}
+
+/**
+ * The `transport` failure of a connection that closed before the exchange
+ * finished, tagged with the `partner-connection-closed` cause.
+ * `message` takes the place of the catalog's sentence where the operation that
+ * met the close says more of it.
+ */
+export function partnerConnectionClosedError(
+  message?: string,
+): ConnectionError {
+  const cause: FailureCause = { kind: "partner-connection-closed" };
+  return markFailureCause(
+    new ConnectionError(message ?? failureCauseSentence(cause), "transport"),
     cause,
   );
 }

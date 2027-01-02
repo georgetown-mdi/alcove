@@ -21,6 +21,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
@@ -1198,9 +1199,7 @@ describe("runExchangeLifecycle", () => {
     // A transport-kind failure (peer unreachable / timeout) is passed through by
     // authenticateExchange unchanged, so it is the generic retryable category, not
     // the non-retryable security one.
-    mockedAuthenticate.mockRejectedValue(
-      new ConnectionError("peer connection closed", "transport"),
-    );
+    mockedAuthenticate.mockRejectedValue(partnerConnectionClosedError());
     const { acquire } = makeResources();
     const s = seams();
 

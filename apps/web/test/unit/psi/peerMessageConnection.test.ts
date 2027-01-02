@@ -470,7 +470,10 @@ describe("openPeerMessageConnection", () => {
     expect(err).toBeInstanceOf(ConnectionError);
     expect((err as ConnectionError).kind).toBe("transport");
     // The clean close (first to latch) supplies the error, not the late ICE one.
-    expect((err as ConnectionError).message).toBe("peer connection closed");
+    expect((err as ConnectionError).message).toBe(
+      "The connection to your partner closed before the exchange finished.",
+    );
+    expect(failureCauseOf(err)).toEqual({ kind: "partner-connection-closed" });
   });
 
   test("send after close rejects and does not reach the channel", async () => {
@@ -902,6 +905,8 @@ describe("the wait through a partner's PSI step", () => {
     const failure = (await received) as ConnectionError;
 
     expect(failure.kind).toBe("transport");
-    expect(failure.message).toBe("peer connection closed");
+    expect(failure.message).toBe(
+      "The connection to your partner closed before the exchange finished.",
+    );
   });
 });

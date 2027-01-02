@@ -397,6 +397,7 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "partner-connection-closed": [{ kind: "partner-connection-closed" }],
   "no-direct-connection": [
     { kind: "no-direct-connection", relay: "none" },
     { kind: "no-direct-connection", relay: "turn" },
@@ -825,6 +826,7 @@ describe("the failure-cause catalog", () => {
         "coordination-key-refused",
         "coordination-certificate-unverified",
         "partner-left-before-start",
+        "partner-connection-closed",
       ] as const
     ).flatMap((kind) =>
       SAMPLES[kind].map((cause: FailureCause) => failureCauseSentence(cause)),
@@ -845,6 +847,7 @@ describe("the failure-cause catalog", () => {
       "The connection to the coordination server failed, and this run's connections may go through a proxy, so this run did not check whether the server's TLS certificate was the cause.",
       "Your partner left the coordination server before the connection to them opened.",
       "Your partner left the WebSocket relay before the exchange started.",
+      "The connection to your partner closed before the exchange finished.",
     ]);
   });
 

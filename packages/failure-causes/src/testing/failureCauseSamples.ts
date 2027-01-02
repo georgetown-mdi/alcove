@@ -109,6 +109,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     kind: "partner-left-before-start",
     at: "coordination-server",
   },
+  "partner-connection-closed": { kind: "partner-connection-closed" },
   "no-direct-connection": { kind: "no-direct-connection", relay: "none" },
   "turn-key-refused": {
     kind: "turn-key-refused",

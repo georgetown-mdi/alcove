@@ -47,6 +47,7 @@ import {
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_CONNECTION_CLOSED_REMEDY,
   PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_RELAY_SETTINGS,
@@ -1150,6 +1151,7 @@ export const CLI_FAILURE_REMEDIES: {
         "cause, run with NODE_USE_ENV_PROXY=0, which connects without the " +
         "proxy.",
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
+  "partner-connection-closed": () => PARTNER_CONNECTION_CLOSED_REMEDY,
   "no-direct-connection": noDirectConnection,
   "turn-key-refused": ({ provider, status }) =>
     status === 404

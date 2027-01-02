@@ -612,6 +612,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
+    { kind: "partner-connection-closed" },
     { kind: "no-direct-connection", relay: "none" },
     { kind: "no-direct-connection", relay: "turn" },
     { kind: "no-direct-connection", relay: "websocket" },

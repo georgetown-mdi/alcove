@@ -454,6 +454,11 @@ export function reinviteIfRunsKeepFailing(
 export const PARTNER_STOPPED_RESPONDING_TITLE =
   "Your partner stopped responding";
 
+/** The title over a run whose connection to the partner closed before it
+ * finished; shared by the one-shot exchange and the console. */
+export const PARTNER_CONNECTION_CLOSED_TITLE =
+  "The connection to your partner closed";
+
 /** The copy for a run that failed on the catalog's `partner-stopped-responding`
  * cause: the catalog's sentence, which states the time waited, and the
  * catalog's remedy, since the web app offers no setting for that wait.
