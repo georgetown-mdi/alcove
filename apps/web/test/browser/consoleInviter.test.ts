@@ -784,6 +784,21 @@ describe("console inviter file picker states", () => {
     await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
   });
 
+  test("a file's Select button ends where Refresh does", async () => {
+    await page.viewport(1280, 900);
+    stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
+    app.render(createElement(ConsoleInviterScreen));
+    const rightEdge = async (name: string) => {
+      const button = page.getByRole("button", { name });
+      await expect.element(button).toBeVisible();
+      return button.element().getBoundingClientRect().right;
+    };
+    expect(await rightEdge("Select clients.csv")).toBeCloseTo(
+      await rightEdge("Refresh"),
+      0,
+    );
+  });
+
   test("a separate input folder is named the input folder, as on the verify page", async () => {
     stubJobApi({
       listing: {
@@ -1456,7 +1471,7 @@ describe("console inviter file-handling gate", () => {
       const keep = page.getByLabelText("Keep every exchange file");
       if (chosen) await setRetainMode(true);
 
-      await page.getByRole("button", { name: "Add connection" }).click();
+      await page.getByRole("button", { name: "Set up connection" }).click();
       await userEvent.fill(
         page.getByLabelText("SFTP server address"),
         "dr.example.gov",

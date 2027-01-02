@@ -277,9 +277,10 @@ describe("the accept page over a kept alcove.yaml", () => {
         ...none,
         connectionTuningProblems: ["Say why."],
       }),
-    ).toBe(
-      "Resolve the connection-tuning settings above before you can start. The problem: Say why.",
-    );
+    ).toEqual({
+      line: "Resolve the connection-tuning settings above before you can start. The problem: Say why.",
+      kind: "refused",
+    });
   });
 });
 

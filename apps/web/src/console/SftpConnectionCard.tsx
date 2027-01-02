@@ -165,7 +165,7 @@ export function SftpConnectionCard({
         <Text size="sm">No SFTP connection set up for this exchange yet.</Text>
         <Group gap="sm">
           <Button ref={triggerRef} size="xs" onClick={openForm}>
-            Add connection
+            Set up connection
           </Button>
         </Group>
       </Stack>

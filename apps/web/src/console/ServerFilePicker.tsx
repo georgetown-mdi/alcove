@@ -492,7 +492,7 @@ function ListingView({
               <Table.Th scope="col">Name</Table.Th>
               <Table.Th scope="col">Size</Table.Th>
               <Table.Th scope="col">Modified</Table.Th>
-              <Table.Th scope="col" />
+              <Table.Th scope="col" className={styles.rowAction} />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -521,7 +521,7 @@ function ListingView({
                   <Table.Td>
                     {dateTimeLabel(new Date(file.modifiedAt))}
                   </Table.Td>
-                  <Table.Td>
+                  <Table.Td className={styles.rowAction}>
                     <Button
                       size="xs"
                       variant="light"

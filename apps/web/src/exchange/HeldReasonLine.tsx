@@ -7,14 +7,17 @@ import type { HeldReason } from "@psi/heldReason";
 export function HeldReasonLine({
   reason,
   id,
+  testId,
 }: {
   reason: HeldReason;
   /** For a button that names the line as its description. */
   id?: string;
+  testId?: string;
 }) {
   return (
     <p
       id={id}
+      data-testid={testId}
       className={
         reason.kind === "refused"
           ? `${styles.statusLine} ${styles.statusLineDanger}`

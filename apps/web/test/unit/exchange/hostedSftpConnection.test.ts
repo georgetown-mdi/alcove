@@ -278,6 +278,7 @@ describe("hostedSftpStartHeld", () => {
       "pw",
       false,
       "Set the SFTP relay above to start the exchange.",
+      "waiting",
     ],
     [
       "the username is blank",
@@ -285,6 +286,7 @@ describe("hostedSftpStartHeld", () => {
       "pw",
       true,
       "Enter the username above to start the exchange.",
+      "waiting",
     ],
     [
       "the password is blank",
@@ -292,6 +294,7 @@ describe("hostedSftpStartHeld", () => {
       "",
       true,
       "Enter the password above to start the exchange.",
+      "waiting",
     ],
     [
       "the fingerprint does not read",
@@ -299,15 +302,25 @@ describe("hostedSftpStartHeld", () => {
       "pw",
       true,
       "Correct the server fingerprint above to start the exchange.",
+      "refused",
     ],
   ] as const)(
     "holds the start where %s",
-    (_, values, password, relaySet, held) => {
+    (_, values, password, relaySet, line, kind) => {
       expect(
         hostedSftpStartHeld(values, { method: "password", password }, relaySet),
-      ).toBe(held);
+      ).toEqual({ line, kind });
     },
   );
+
+  test("refuses an invitation whose server cannot be used", () => {
+    expect(
+      hostedSftpStartHeld({ ...FILLED, port: "0x16" }, PASSWORD, true),
+    ).toEqual({
+      line: "This invitation's SFTP server cannot be used. Ask your partner to send a new invitation.",
+      kind: "refused",
+    });
+  });
 
   test("holds nothing once a relay is set and the account is typed", () => {
     expect(hostedSftpStartHeld(FILLED, PASSWORD, true)).toBeUndefined();
@@ -319,9 +332,10 @@ test("a key-file sign-in holds the run until its file is open", () => {
   expect(hostedSftpCreateHeld(FILLED, signIn, true)?.line).toBe(
     "Choose and open your private key file above to create the invitation.",
   );
-  expect(hostedSftpStartHeld(FILLED, signIn, true)).toBe(
-    "Choose and open your private key file above to start the exchange.",
-  );
+  expect(hostedSftpStartHeld(FILLED, signIn, true)).toEqual({
+    line: "Choose and open your private key file above to start the exchange.",
+    kind: "waiting",
+  });
 });
 
 describe("acceptedHostedSftpConnection", () => {

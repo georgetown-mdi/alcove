@@ -243,7 +243,7 @@ describe("the sample partner file on the consent step", () => {
       await expect
         .element(
           page.getByRole("combobox", {
-            name: `How column ${isolatedColumnName(column)} is used`,
+            name: `How it is used: ${isolatedColumnName(column)}`,
             exact: true,
           }),
         )
@@ -349,7 +349,7 @@ describe("the sample partner file on the consent step", () => {
     expect(
       page
         .getByRole("combobox", {
-          name: `How column ${isolatedColumnName("dob")} is used`,
+          name: `How it is used: ${isolatedColumnName("dob")}`,
           exact: true,
         })
         .query(),

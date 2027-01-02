@@ -15,11 +15,8 @@ import { answersRows, inviterCreateStatus } from "@psi/inviterModel";
 import styles from "@styles/app.module.css";
 import { transportRunMode } from "@psi/transportChooser";
 
-import {
-  INVITER_RESET_STATEMENT,
-  ResetToDefaultsButton,
-} from "./ResetToDefaultsButton";
-import { HeldReasonLine } from "./HeldReasonLine";
+import { INVITER_RESET_STATEMENT } from "./ResetToDefaultsButton";
+import { StepFoot } from "./StepFoot";
 import { StepNotice } from "./StepNotice";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
@@ -360,22 +357,23 @@ export function ReviewCreateSection({
         </p>
       </VisuallyHidden>
       {beforeCreate}
-      <div className={styles.workFoot}>
+      <StepFoot
+        reset={{ disabled: minting, resets: INVITER_RESET_STATEMENT, onReset }}
+        held={
+          createStatus.ready
+            ? undefined
+            : {
+                reason: {
+                  line: createStatus.statusLine,
+                  kind: createStatus.kind,
+                },
+              }
+        }
+      >
         <BusyButton disabled={!canCreate} busy={minting} onClick={onCreate}>
           {createLabel}
         </BusyButton>
-        <ResetToDefaultsButton
-          variant="default"
-          disabled={minting}
-          resets={INVITER_RESET_STATEMENT}
-          onReset={onReset}
-        />
-        {!createStatus.ready && (
-          <HeldReasonLine
-            reason={{ line: createStatus.statusLine, kind: createStatus.kind }}
-          />
-        )}
-      </div>
+      </StepFoot>
     </>
   );
 }

@@ -6,6 +6,7 @@ import { SignedReceiptCard } from "./SignedReceiptCard";
 import type { AcceptorColumnsStepProps } from "@exchange/AcceptorColumnsStep";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { ComponentProps } from "react";
+import type { HeldReason } from "@psi/heldReason";
 
 /**
  * The web app's columns step: {@link AcceptorColumnsStep} with the account on
@@ -28,7 +29,7 @@ export function WebAcceptorColumnsStep({
   hostedSftp:
     | {
         card: ComponentProps<typeof AcceptorHostedSftpCard>;
-        held: string | undefined;
+        held: HeldReason | undefined;
       }
     | undefined;
   browserSigning: BrowserSigningChoice;

@@ -1951,7 +1951,7 @@ async function openDirectServerForm() {
   await expect
     .element(page.getByRole("heading", { level: 1, name: "The agreed server" }))
     .toBeInTheDocument();
-  await page.getByRole("button", { name: "Add connection" }).click();
+  await page.getByRole("button", { name: "Set up connection" }).click();
   await userEvent.fill(
     page.getByLabelText("SFTP server address"),
     "sftp.agreed.example",

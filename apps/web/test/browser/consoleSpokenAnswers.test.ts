@@ -193,7 +193,7 @@ test("a credential file's picker focuses each folder it opens, then its button a
     },
   });
   await reachAgreedServer();
-  await button("Add connection").click();
+  await button("Set up connection").click();
   await button("Choose credential file").click();
   await expect.element(button("Open ssh")).toBeInTheDocument();
   await button("Open ssh").click();
@@ -281,7 +281,7 @@ test("standing advice about the shared folders is a note, not a status", async (
 test("saving a connection says so and focuses the button that edits it", async () => {
   stubConsoleJobApi();
   await reachAgreedServer();
-  await button("Add connection").click();
+  await button("Set up connection").click();
   await userEvent.fill(
     page.getByLabelText("SFTP server address"),
     "sftp.partner.example",

@@ -105,10 +105,11 @@ import type { PreparedExchange } from "@alcove/exchange/exchange";
 const INSTRUCTIONS_HOME_URL = "https://alcoveproject.org/instructions";
 
 // The grid's control labels isolate the header they name (the treatment
-// MatchingSharingSection applies), so selectors derive the label from the
+// MetadataGrid applies), so selectors derive the label from the
 // same function rather than restating its output.
 const typeLabel = (name: string) => `Type for ${isolatedColumnName(name)}`;
-const usedLabel = (name: string) => `How ${isolatedColumnName(name)} is used`;
+const usedLabel = (name: string) =>
+  `How it is used: ${isolatedColumnName(name)}`;
 
 // The exchange screens touch the router boundary (the lobby's Links). This
 // suite asserts the screen's structure, landmarks, and tokens, not navigation.

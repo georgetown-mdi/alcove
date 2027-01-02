@@ -779,6 +779,15 @@
 
 .columnGrid tbody th {
   overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--app-rule-soft);
+}
+
+.columnGrid td:last-child {
+  padding-inline-end: 0;
+}
+
+.columnGridLabel {
+  display: none;
 }
 
 .columnGrid select,
@@ -792,10 +801,6 @@
    In the second range the ledger beside the work column leaves it as narrow. Not
    a container query: Safari with VoiceOver can crash on a table inside one. */
 @media (width <= 793px), (1080px < width <= 1117px) {
-  .columnGrid {
-    border-inline: none;
-  }
-
   /* Out of sight, so a screen reader still has the column headers. */
   .columnGrid thead {
     position: absolute;
@@ -821,6 +826,14 @@
 
   .columnGrid tr {
     padding: 8px 0;
+  }
+
+  .columnGridLabel {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--app-secondary);
   }
 }
 
@@ -1761,6 +1774,19 @@
 
   .fileList :global(.mantine-Button-label) {
     overflow-wrap: normal;
+  }
+}
+
+/* A file list's button ends where the Refresh above the list does. */
+th.rowAction,
+td.rowAction {
+  padding-inline-end: 0;
+  text-align: end;
+}
+
+@media (min-width: 601px) {
+  .rowAction {
+    width: 1%;
   }
 }
 

@@ -379,10 +379,12 @@ describe("acceptor columns step: a disagreeing non-empty declaration", () => {
     // The use the grid states for the column the offer names. The label contains
     // the isolate as characters (a string sink cannot hold the markup), so the
     // query is built from the same helper the grid labels with.
-    const use = app.container.querySelector<HTMLInputElement>(
-      `[aria-label="How column ${isolatedColumnName("record_id")} is used"]`,
+    const use = app.container.querySelector<HTMLSelectElement>(
+      `[aria-label="How it is used: ${isolatedColumnName("record_id")}"]`,
     );
-    expect(use?.value).toBe("Record identifier - not sent");
+    expect(use?.selectedOptions[0].textContent).toBe(
+      "Record identifier - not sent",
+    );
   });
 
   test("bounds the declared-name list, and counts the rest, when the declaration is flooded", async () => {

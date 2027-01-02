@@ -1446,7 +1446,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(
         page.getByLabelText(
-          `How ${isolatedColumnName("program_code")} is used`,
+          `How it is used: ${isolatedColumnName("program_code")}`,
         ),
       )
       .toHaveValue("payload");
@@ -6129,7 +6129,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       const noneSent = page.getByText("No columns are sent to your partner");
       const chips = () =>
         [...document.querySelectorAll("li")].map((item) => item.textContent);
-      const use = page.getByLabelText(/How .*client_id.* is used/);
+      const use = page.getByLabelText(/How it is used: .*client_id/);
       await expect.element(use).toHaveValue("ignored");
       expect(chips()).toContain("client_id");
       expect(noneSent.query()).toBeNull();
@@ -6183,7 +6183,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
 
       window.history.back();
-      const use = page.getByLabelText(/How .*program_code.* is used/);
+      const use = page.getByLabelText(/How it is used: .*program_code/);
       await expect.element(use).toBeInTheDocument();
       expect(app.container.textContent).not.toContain(CHANGE_WITH_SELECTS);
       await userEvent.selectOptions(use, "payload");
@@ -6215,7 +6215,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await page
         .getByRole("button", { name: "Continue to matching & sharing" })
         .click();
-      const use = page.getByLabelText(/How .*program_code.* is used/);
+      const use = page.getByLabelText(/How it is used: .*program_code/);
       await userEvent.selectOptions(use, "payload");
       await userEvent.selectOptions(use, "ignored");
       await page
@@ -6288,7 +6288,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
   }
   const OWN_COLUMNS_LABEL =
     "What your result file holds beside your partner's values";
-  const IDENTIFIER_USE = /How .*client_id.* is used/;
+  const IDENTIFIER_USE = /How it is used: .*client_id/;
 
   test.each(
     CHANNELS.flatMap((channel) =>

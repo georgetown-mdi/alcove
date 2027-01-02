@@ -430,7 +430,7 @@ describe("the accept screen", () => {
   test("holds the start over a blank column, and not over a filled one", () => {
     const { blank, blockedOver } = accepted(fileWith("", ""));
     expect(blank).toEqual([SSN]);
-    expect(blockedOver([SSN])).toBe(SSN_PROBLEM);
+    expect(blockedOver([SSN])).toEqual({ line: SSN_PROBLEM, kind: "refused" });
     expect(blockedOver([])).toBeUndefined();
     expect(accepted(fileWith("223456789")).blank).toEqual([]);
   });
@@ -440,10 +440,12 @@ describe("the accept screen", () => {
     (value) => {
       const { blank, blockedOver } = accepted(fileWith(value, ""));
       expect(blank).toEqual([LAST_FOUR]);
-      expect(blockedOver([LAST_FOUR])).toBe(
-        `${LAST_FOUR_REASON} Choose a corrected file, or tick "May be blank" ` +
+      expect(blockedOver([LAST_FOUR])).toEqual({
+        line:
+          `${LAST_FOUR_REASON} Choose a corrected file, or tick "May be blank" ` +
           "beside the column.",
-      );
+        kind: "refused",
+      });
     },
   );
 

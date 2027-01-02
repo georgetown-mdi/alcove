@@ -52,12 +52,20 @@ import {
 } from "@exchange/exchangeFilesModel";
 
 import {
+  IDENTITY_MISSING_PROBLEM,
   RECEIPTS_DEFAULT,
+  UNNAMED_PARTY_PROBLEM,
   receiptsWithResolvedIdentity,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
+import {
+  MAKING_SIGNING_KEY,
+  NO_SIGNING_IDENTITY_PROBLEM,
+} from "@psi/browserSigning";
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
+import { SWEEP_UNCONFIRMED_PROBLEM } from "@psi/runDiagnosticsModel";
 import { dateInputFormatsForColumns } from "@psi/authoring/advancedInvite";
+import { inviterCreateStatus } from "@psi/inviterModel";
 
 import {
   DISCLOSURE_LABELS,
@@ -1265,9 +1273,12 @@ describe("acceptor launch gates", () => {
   test("an unsatisfiable file disables launch (satisfiableKeyCount === 0) and says which columns to set", () => {
     const { editorState } = editorFor(["notes"], nameTerms);
     const verdict = acceptorVerdict(["notes"], nameTerms, editorState);
-    expect(acceptorLaunchBlockedReason(verdict, editorState, nameTerms)).toBe(
-      "Set your columns to the missing field types above before you can start.",
-    );
+    expect(
+      acceptorLaunchBlockedReason(verdict, editorState, nameTerms),
+    ).toEqual({
+      line: "Set your columns to the missing field types above before you can start.",
+      kind: "refused",
+    });
   });
 
   test("a satisfiable file enables launch", () => {
@@ -1294,10 +1305,14 @@ describe("acceptor launch gates", () => {
     );
     expect(verdict.kind).toBe("partial");
     expect(verdict.fullySatisfied).toBe(false);
-    expect(acceptorLaunchBlockedReason(verdict, editorState, nameTerms)).toBe(
-      "Cover the remaining agreed linkage keys above before you can start, " +
+    expect(
+      acceptorLaunchBlockedReason(verdict, editorState, nameTerms),
+    ).toEqual({
+      line:
+        "Cover the remaining agreed linkage keys above before you can start, " +
         "or agree on terms with your partner over the keys both files can supply.",
-    );
+      kind: "refused",
+    });
   });
 
   test("a dead key disables launch and sends the operator to the partner", () => {
@@ -1312,10 +1327,12 @@ describe("acceptor launch gates", () => {
     expect(verdict.fullySatisfied).toBe(false);
     expect(
       acceptorLaunchBlockedReason(verdict, editorState, deadDobTerms),
-    ).toBe(
-      "Ask your partner for a corrected invitation before you can start: " +
+    ).toEqual({
+      line:
+        "Ask your partner for a corrected invitation before you can start: " +
         "a linkage key's rule drops every record.",
-    );
+      kind: "refused",
+    });
   });
 
   test("several dead keys give their count beside the disabled launch", () => {
@@ -1330,10 +1347,14 @@ describe("acceptor launch gates", () => {
     const { editorState } = editorFor(columns, twoDeadKeys);
     const verdict = acceptorVerdict(columns, twoDeadKeys, editorState);
     expect(verdict.deadKeyCount).toBe(2);
-    expect(acceptorLaunchBlockedReason(verdict, editorState, twoDeadKeys)).toBe(
-      "Ask your partner for a corrected invitation before you can start: " +
+    expect(
+      acceptorLaunchBlockedReason(verdict, editorState, twoDeadKeys),
+    ).toEqual({
+      line:
+        "Ask your partner for a corrected invitation before you can start: " +
         "2 linkage keys have a rule that drops every record.",
-    );
+      kind: "refused",
+    });
   });
 
   test("the dead-key notice says the exchange cannot start and names the partner's remedy", () => {
@@ -1360,9 +1381,12 @@ describe("acceptor launch gates", () => {
     const verdict = acceptorVerdict(columns, nameTerms, editorState);
     expect(verdict.kind).toBe("allClear");
     expect(acceptorHasIdentifierConflict(editorState.metadata)).toBe(true);
-    expect(acceptorLaunchBlockedReason(verdict, editorState, nameTerms)).toBe(
-      "Choose a single record identifier column above before you can start.",
-    );
+    expect(
+      acceptorLaunchBlockedReason(verdict, editorState, nameTerms),
+    ).toEqual({
+      line: "Choose a single record identifier column above before you can start.",
+      kind: "refused",
+    });
   });
 
   test("a mid-edit cleaning step disables launch (standardization invalid) and points at the steps", () => {
@@ -1392,9 +1416,10 @@ describe("acceptor launch gates", () => {
     const verdict = acceptorVerdict(columns, dobTerms, withInvalid.editorState);
     expect(
       acceptorLaunchBlockedReason(verdict, withInvalid.editorState, dobTerms),
-    ).toBe(
-      "Finish, fix, or remove the highlighted cleaning steps above before you can start.",
-    );
+    ).toEqual({
+      line: "Finish, fix, or remove the highlighted cleaning steps above before you can start.",
+      kind: "refused",
+    });
   });
 
   // The step's own gates, which the model cannot derive: an SFTP accept with no
@@ -1425,7 +1450,7 @@ describe("acceptor launch gates", () => {
         nameTerms,
         { ...blocks, offline: true },
       ),
-    ).toBe(OFFLINE_EXCHANGE_REASON);
+    ).toEqual({ line: OFFLINE_EXCHANGE_REASON, kind: "waiting" });
     // Only the offline direction gates: a device reporting a connection is not
     // treated as a promise that the partner is reachable, so it blocks nothing.
     expect(
@@ -1459,10 +1484,12 @@ describe("acceptor launch gates", () => {
         nameTerms,
         { ...blocks, deduplicatePairRefused: true },
       ),
-    ).toBe(
-      "Go back to the terms and resolve the duplicate-matching settings " +
+    ).toEqual({
+      line:
+        "Go back to the terms and resolve the duplicate-matching settings " +
         "before you can start.",
-    );
+      kind: "refused",
+    });
     expect(
       acceptorLaunchBlockedReason(
         satisfiableVerdict,
@@ -1494,11 +1521,13 @@ describe("acceptor launch gates", () => {
         nameTerms,
         { ...blocks, deduplicateChangedAfterConsent: true },
       ),
-    ).toBe(
-      "This exchange runs with the duplicate-matching setting you accepted, " +
+    ).toEqual({
+      line:
+        "This exchange runs with the duplicate-matching setting you accepted, " +
         "which is not the one now on the terms step. Accept again to apply " +
         "the change, or set the control back.",
-    );
+      kind: "waiting",
+    });
     // The refused pair speaks first: its own control clears both.
     expect(
       acceptorLaunchBlockedReason(
@@ -1511,10 +1540,12 @@ describe("acceptor launch gates", () => {
           deduplicateChangedAfterConsent: true,
         },
       ),
-    ).toBe(
-      "Go back to the terms and resolve the duplicate-matching settings " +
+    ).toEqual({
+      line:
+        "Go back to the terms and resolve the duplicate-matching settings " +
         "before you can start.",
-    );
+      kind: "refused",
+    });
   });
 
   test("offline speaks ahead of the screen's own problems, which no edit here can outrun", () => {
@@ -1536,7 +1567,7 @@ describe("acceptor launch gates", () => {
         runDiagnosticsProblems: [],
         receiptsProblems: [],
       }),
-    ).toBe(OFFLINE_EXCHANGE_REASON);
+    ).toEqual({ line: OFFLINE_EXCHANGE_REASON, kind: "waiting" });
   });
 
   test("an unauthored transport connection disables launch and names the connection card", () => {
@@ -1556,11 +1587,17 @@ describe("acceptor launch gates", () => {
           receiptsProblems: [],
         },
       ),
-    ).toBe("Set up the SFTP connection above before you can start.");
+    ).toEqual({
+      line: "Set up the SFTP connection above before you can start.",
+      kind: "waiting",
+    });
   });
 
   test("a held connection names the field its card still needs", () => {
-    const held = "Enter the password above to start the exchange.";
+    const held = {
+      line: "Correct the server fingerprint above to start the exchange.",
+      kind: "refused" as const,
+    };
     expect(
       acceptorLaunchBlockedReason(
         satisfiableVerdict,
@@ -1578,7 +1615,7 @@ describe("acceptor launch gates", () => {
           receiptsProblems: [],
         },
       ),
-    ).toBe(held);
+    ).toEqual(held);
   });
 
   test("a refused file-handling combination disables launch and names those settings", () => {
@@ -1598,9 +1635,10 @@ describe("acceptor launch gates", () => {
           receiptsProblems: [],
         },
       ),
-    ).toBe(
-      "Resolve the file-handling settings above before you can start. The problem: Say why.",
-    );
+    ).toEqual({
+      line: "Resolve the file-handling settings above before you can start. The problem: Say why.",
+      kind: "refused",
+    });
   });
 
   test("a refused connection-tuning value names that card rather than the file-handling one", () => {
@@ -1631,9 +1669,10 @@ describe("acceptor launch gates", () => {
         nameTerms,
         stepBlocks,
       ),
-    ).toBe(
-      `Resolve the connection-tuning settings above before you can start. The problem: ${problem}`,
-    );
+    ).toEqual({
+      line: `Resolve the connection-tuning settings above before you can start. The problem: ${problem}`,
+      kind: "refused",
+    });
   });
 
   test("a diverging signing identity holds the launch in its own words", () => {
@@ -1670,8 +1709,119 @@ describe("acceptor launch gates", () => {
             : {}),
         },
       ),
-    ).toBe(statement);
+    ).toEqual({ line: statement, kind: "refused" });
   });
+
+  const noStepBlocks = {
+    offline: false,
+    deduplicatePairRefused: false,
+    deduplicateChangedAfterConsent: false,
+    connectionBlocked: false,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
+    receiptsProblems: [],
+  };
+  const noInviterGates = {
+    runWithheld: undefined,
+    configurationBusy: undefined,
+    transportUnavailable: undefined,
+    offlineBlocked: false,
+    connectionIncomplete: false,
+    hostedSftpHeld: undefined,
+    coordinationServerHeld: undefined,
+    connectionSettingsBlocked: false,
+    allowedRelaysBlocked: false,
+    splitDirectoryProblem: undefined,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
+    receiptsProblems: [],
+    otherSettingsBlocked: false,
+    openedRelayBlocked: false,
+    signingIdentityDivergence: undefined,
+    problemCount: 0,
+  };
+  const oneCard = (
+    card:
+      | "exchangeFilesProblems"
+      | "connectionTuningProblems"
+      | "runDiagnosticsProblems"
+      | "receiptsProblems",
+    ...problems: Array<string>
+  ) => ({ step: { [card]: problems }, invite: { [card]: problems } });
+  const signing = (problem: string) => ({
+    step: { signingIdentityDivergence: problem },
+    invite: { signingIdentityDivergence: problem },
+  });
+
+  test.each([
+    [
+      "no network",
+      { step: { offline: true }, invite: { offlineBlocked: true } },
+      "waiting",
+    ],
+    [
+      "no connection",
+      {
+        step: { connectionBlocked: true },
+        invite: { connectionIncomplete: true },
+      },
+      "waiting",
+    ],
+    [
+      "a refused file-handling choice",
+      oneCard("exchangeFilesProblems", "Say why."),
+      "refused",
+    ],
+    [
+      "a refused connection-tuning value",
+      oneCard("connectionTuningProblems", "Say why."),
+      "refused",
+    ],
+    [
+      "an unconfirmed sweep",
+      oneCard("runDiagnosticsProblems", SWEEP_UNCONFIRMED_PROBLEM),
+      "waiting",
+    ],
+    [
+      "no signing identity yet",
+      oneCard("receiptsProblems", IDENTITY_MISSING_PROBLEM),
+      "waiting",
+    ],
+    [
+      "no name yet",
+      oneCard("receiptsProblems", UNNAMED_PARTY_PROBLEM),
+      "waiting",
+    ],
+    [
+      "a step not taken beside a refused value",
+      oneCard("receiptsProblems", IDENTITY_MISSING_PROBLEM, "Say why."),
+      "refused",
+    ],
+    ["a signing key being made", signing(MAKING_SIGNING_KEY), "waiting"],
+    [
+      "signed receipts not set",
+      signing(NO_SIGNING_IDENTITY_PROBLEM),
+      "waiting",
+    ],
+    ["a diverging signing name", signing("Say why."), "refused"],
+  ] as const)(
+    "%s holds the launch in the kind the inviting party's create has",
+    (_, { step, invite }, kind) => {
+      expect(
+        acceptorLaunchBlockedReason(
+          satisfiableVerdict,
+          satisfiable.editorState,
+          nameTerms,
+          { ...noStepBlocks, ...step },
+        )?.kind,
+      ).toBe(kind);
+      expect(
+        inviterCreateStatus({ ...noInviterGates, ...invite }),
+      ).toMatchObject({ ready: false, kind });
+    },
+  );
 
   test("omitting the step's own gates is the same as none of them being set", () => {
     // The default the model tests read, stated once so it is a decision rather than
@@ -1682,7 +1832,7 @@ describe("acceptor launch gates", () => {
         satisfiable.editorState,
         nameTerms,
       ),
-    ).toBe(
+    ).toEqual(
       acceptorLaunchBlockedReason(
         satisfiableVerdict,
         satisfiable.editorState,
@@ -1723,9 +1873,10 @@ describe("acceptor launch gates", () => {
         runDiagnosticsProblems: [],
         receiptsProblems: [],
       }),
-    ).toBe(
-      "Set your columns to the missing field types above before you can start.",
-    );
+    ).toEqual({
+      line: "Set your columns to the missing field types above before you can start.",
+      kind: "refused",
+    });
   });
 });
 
@@ -1770,9 +1921,12 @@ describe("a marked column whose name is too long to include", () => {
     expect(
       acceptorOverlongDisclosedColumns(nameTerms, editorState.metadata),
     ).toEqual([3]);
-    expect(acceptorLaunchBlockedReason(verdict, editorState, nameTerms)).toBe(
-      "Resolve the column name that is too long to send above before you can start.",
-    );
+    expect(
+      acceptorLaunchBlockedReason(verdict, editorState, nameTerms),
+    ).toEqual({
+      line: "Resolve the column name that is too long to send above before you can start.",
+      kind: "refused",
+    });
   });
 
   test("the bound counts UTF-16 code units, not the code points the display cut counts", () => {
@@ -1817,9 +1971,12 @@ describe("a marked column whose name is too long to include", () => {
     expect(
       acceptorOverlongDisclosedColumns(nameTerms, editorState.metadata),
     ).toEqual([3, 4]);
-    expect(acceptorLaunchBlockedReason(verdict, editorState, nameTerms)).toBe(
-      "Resolve the column names that are too long to send above before you can start.",
-    );
+    expect(
+      acceptorLaunchBlockedReason(verdict, editorState, nameTerms),
+    ).toEqual({
+      line: "Resolve the column names that are too long to send above before you can start.",
+      kind: "refused",
+    });
   });
 
   test("says nothing when the inviting party is entitled to no result", () => {
@@ -2039,10 +2196,12 @@ describe("the invitation's declared payload set against the marks", () => {
         halfCleared.editorState,
         terms,
       ),
-    ).toBe(
-      "Cover the remaining agreed linkage keys above before you can start, " +
+    ).toEqual({
+      line:
+        "Cover the remaining agreed linkage keys above before you can start, " +
         "or agree on terms with your partner over the keys both files can supply.",
-    );
+      kind: "refused",
+    });
 
     const cleared = setColumnDisclosure(partly, "first_name", "match").metadata;
     const edited = editorFor(columns, terms, { metadata: cleared });
@@ -2154,10 +2313,12 @@ describe("the invitation's declared payload set against the marks", () => {
         widened.editorState,
         terms,
       ),
-    ).toBe(
-      "Cover the remaining agreed linkage keys above before you can start, " +
+    ).toEqual({
+      line:
+        "Cover the remaining agreed linkage keys above before you can start, " +
         "or agree on terms with your partner over the keys both files can supply.",
-    );
+      kind: "refused",
+    });
   });
 
   test("a declared column the file keeps as its record identifier is offered too, and stays the identifier", () => {
@@ -2692,7 +2853,9 @@ describe("the invitation's declared payload set against the marks", () => {
         expect(
           acceptorLaunchBlockedReason(verdict, editorState, terms),
           `${shape} / ${marks}`,
-        ).toBe(acceptorLaunchBlockedReason(verdict, editorState, undeclared));
+        ).toEqual(
+          acceptorLaunchBlockedReason(verdict, editorState, undeclared),
+        );
       }
   });
 });
@@ -2781,11 +2944,13 @@ describe("the acceptor's shared-value limit and last-name rule", () => {
         emailTerms,
       );
     };
-    expect(withLimit(0)).toBe(
-      "Fix or clear the highlighted limit on people sharing one value in " +
+    expect(withLimit(0)).toEqual({
+      line:
+        "Fix or clear the highlighted limit on people sharing one value in " +
         "the Email address cleaning above before you can start.",
-    );
-    expect(withLimit(2.5)).toBe(withLimit(0));
+      kind: "refused",
+    });
+    expect(withLimit(2.5)).toEqual(withLimit(0));
     expect(withLimit(1)).toBeUndefined();
   });
 
@@ -2807,10 +2972,12 @@ describe("the acceptor's shared-value limit and last-name rule", () => {
         strayOutput,
         emailTerms,
       ),
-    ).toBe(
-      "Fix or clear the highlighted limit on people sharing one value in " +
+    ).toEqual({
+      line:
+        "Fix or clear the highlighted limit on people sharing one value in " +
         "a field's cleaning above before you can start.",
-    );
+      kind: "refused",
+    });
   });
 });
 

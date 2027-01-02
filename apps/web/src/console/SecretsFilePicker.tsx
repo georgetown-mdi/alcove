@@ -332,7 +332,7 @@ function renderListing(
         <Table.Thead>
           <Table.Tr>
             <Table.Th scope="col">Name</Table.Th>
-            <Table.Th scope="col" />
+            <Table.Th scope="col" className={styles.rowAction} />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -348,7 +348,7 @@ function renderListing(
                     </Badge>
                   )}
                 </Table.Td>
-                <Table.Td>
+                <Table.Td className={styles.rowAction}>
                   {entry.kind === "dir" ? (
                     <Button
                       size="xs"

@@ -83,9 +83,10 @@ describe("the count-only launch gate (the acceptor's own marked columns)", () =>
       editorState,
       countOnlyTerms,
     );
-    expect(reason).toBe(
-      "Unmark the columns you send above before you can start: a count-only exchange sends none.",
-    );
+    expect(reason).toEqual({
+      line: "Unmark the columns you send above before you can start: a count-only exchange sends none.",
+      kind: "refused",
+    });
   });
 
   test("a file with an id column arrives launchable, and marking the id blocks", () => {
@@ -107,9 +108,12 @@ describe("the count-only launch gate (the acceptor's own marked columns)", () =>
         "identifier-sent",
       ).metadata,
     };
-    expect(acceptorLaunchBlockedReason(verdict, marked, countOnlyTerms)).toBe(
-      "Unmark the columns you send above before you can start: a count-only exchange sends none.",
-    );
+    expect(
+      acceptorLaunchBlockedReason(verdict, marked, countOnlyTerms),
+    ).toEqual({
+      line: "Unmark the columns you send above before you can start: a count-only exchange sends none.",
+      kind: "refused",
+    });
   });
 
   test("the same file under psi terms launches, so the gate is the algorithm's", () => {
@@ -133,11 +137,15 @@ describe("the count-only launch gate (the acceptor's own marked columns)", () =>
         steps: [{ function: "split_on", params: { delimiter: "-" } }],
       })),
     };
-    expect(acceptorLaunchBlockedReason(verdict, split, countOnlyTerms)).toBe(
-      "Your partner chose a count-only exchange, which cannot run the Split " +
-        "on step in your cleaning, because the invitation does not state how " +
-        "many parts it adds to each record. Remove that step before you can " +
-        "start.",
+    expect(acceptorLaunchBlockedReason(verdict, split, countOnlyTerms)).toEqual(
+      {
+        line:
+          "Your partner chose a count-only exchange, which cannot run the Split " +
+          "on step in your cleaning, because the invitation does not state how " +
+          "many parts it adds to each record. Remove that step before you can " +
+          "start.",
+        kind: "refused",
+      },
     );
     expect(
       acceptorLaunchBlockedReason(verdict, split, {
