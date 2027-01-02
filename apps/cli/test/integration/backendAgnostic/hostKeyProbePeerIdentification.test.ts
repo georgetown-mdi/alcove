@@ -132,9 +132,11 @@ test(
         () => undefined,
         (err: unknown) => err,
       );
-      expect(displayLinks(raised)).toContain(
-        failureCauseSentence({ kind: "sftp-connections-refused" }),
-      );
+      const sentence = failureCauseSentence({
+        kind: "sftp-connections-refused",
+      });
+      expect(displayLinks(raised)[0]).toContain(sentence);
+      expect(displayLinks(raised).join("\n").split(sentence)).toHaveLength(2);
       expect(failureRemedy(raised)).toBe(SFTP_CONNECTIONS_REFUSED_REMEDY);
       expect(
         probeDiagnosisJsonLine(peerIdentificationDiagnosisOf(raised)!),
