@@ -74,13 +74,17 @@ Approval at the algorithm-standard level is not module-certificate approval; [CO
 
 When the negotiation selects an AES-GCM cipher, the MAC list is not used: those suites provide their own integrity, and the handshake records an empty MAC in both directions. The `hmac` list governs a run that falls back to a CTR cipher. Leaving it unset lets a CTR fallback negotiate `hmac-sha1`.
 
-### A misspelled algorithm name fails the dial
+### What a mistake in a list does
 
-An algorithm name the SSH library does not know is refused when the connection is dialed, rather than dropped from the list: the error names `connection.provider_options.algorithms` and gives `Unsupported algorithm: <name>` as its cause. A typo in the block above fails the run rather than widening the offer.
+- **A misspelled name in a list fails the run.** A name the SSH library does not know is refused when the connection is dialed, rather than dropped from the list: the error names `connection.provider_options.algorithms` and gives `Unsupported algorithm: <name>` as its cause. `alcove check` does not report it.
+- **A value that is neither a list nor a map is refused when the file is read.** One name written without its leading `- `, one `@path`, or a blank value is a problem in `alcove check`, and the run ends before it connects. The message names the setting and shows the list form.
+- **An empty list, or a map with none of `append`, `prepend`, and `remove`, narrows nothing.** The run goes on and offers the SSH library's default algorithms of that kind, which on an ordinary runtime include ones that are not approved. `alcove check` and the run each give a warning naming the setting.
+
+Use lists for this profile. A kind of algorithm also takes a map of `append`, `prepend`, and `remove`, which changes the SSH library's defaults rather than replacing them. A misspelled name under `remove` removes nothing, and neither `alcove check` nor the run reports it.
 
 ## Host-key types cannot be constrained
 
-`serverHostKey` is dropped from the `algorithms` passthrough: which host-key types a client accepts is a host-key-trust decision, and Alcove does not let a configuration file weaken it ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options)). Setting it logs an informational line naming the dropped sub-key and changes nothing.
+`serverHostKey` is dropped from the `algorithms` passthrough: which host-key types a client accepts is a host-key-trust decision, and Alcove does not let a configuration file weaken it ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options)). Setting it changes nothing, and `alcove check` and the run each give a warning naming it.
 
 **`ssh-rsa`, which signs with SHA-1, stays in the host-key offer and cannot be excluded from negotiation.** On an ordinary runtime a dial made with the profile above offers, in order, `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `rsa-sha2-512`, `rsa-sha2-256`, `ssh-rsa`, and the server picks from that list; from inside a FIPS-configured image the same dial offers that list without `ssh-ed25519` ([The default offer measured inside the image](#the-default-offer-measured-inside-the-image)). A server that offers only `ssh-rsa` is negotiated with, and no client-side setting refuses it.
 
@@ -93,7 +97,7 @@ Closing that gap is a server-side change: see [What to ask of the partner's serv
 
 ## When nothing approved overlaps
 
-**The run fails at negotiation. It never proceeds on an unapproved algorithm.** A partner's server with nothing approved to offer produces a failed exchange, not a downgraded one.
+**In the key exchange, cipher, and MAC categories, the run fails at negotiation and never proceeds on an unapproved algorithm.** A partner's server with nothing approved to offer in one of the three produces a failed exchange, not a downgraded one. The host-key type is not among them: see [Host-key types cannot be constrained](#host-key-types-cannot-be-constrained).
 
 Against a server restricted to a non-approved set in any one of the three categories, the failure arrives before authentication and before any SFTP session exists, so no exchange file is read or written. The message names the category:
 
@@ -157,7 +161,7 @@ Alcove enforces none of the following; it constrains only what this side offers 
 - Restrict `HostKeyAlgorithms` to exclude `ssh-rsa`, and offer an `ecdsa-sha2-nistp256` or `rsa-sha2-256`/`rsa-sha2-512` host key. This is the only place the SHA-1 host-key signature can be closed.
 - Publish the host key's SHA-256 fingerprint out of band so the pin can be set before the first run.
 
-A partner who applies none of this is still reachable: the exchange either meets an approved algorithm in each category or does not run.
+A partner who applies none of this is still reachable: the exchange either meets an approved algorithm in each of the key exchange, cipher, and MAC categories or does not run. The host-key type has no such limit on your side.
 
 ## See also
 

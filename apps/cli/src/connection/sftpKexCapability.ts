@@ -265,7 +265,7 @@ function constrainKexValue(
   // Neither a list nor a modifier: ssh2 ignores such a value and falls back to
   // its defaults (measured), so replacing it withholds nothing the operator was
   // getting, and leaving it would offer the algorithms this process cannot
-  // perform. The logged line is what tells an operator their setting was inert.
+  // perform. A configuration file with such a value is refused when it is read.
   log.info(
     `ignoring connection.provider_options.algorithms.kex: expected a list of ` +
       `algorithm names or an append/prepend/remove object. Offering ssh2's ` +

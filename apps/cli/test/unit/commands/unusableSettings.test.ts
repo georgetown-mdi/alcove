@@ -50,6 +50,7 @@ beforeEach(() => {
   keyFile = path.join(dir, ".alcove.key");
   input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
+  fs.writeFileSync(path.join(dir, "names"), SECRET);
 });
 
 afterEach(() => {
@@ -153,6 +154,23 @@ const CASES: Array<{ name: string; config: object; setting: string }> = [
     },
     setting: "connection.provider_options",
   },
+  ...[
+    { kind: "cipher", form: "one name", value: SECRET },
+    { kind: "hmac", form: "one @path", value: "@names" },
+    { kind: "kex", form: "a blank value", value: null },
+    { kind: "compress", form: "a number", value: 1 },
+  ].map(({ kind, form, value }) => ({
+    name: `${form} where ${kind} takes a list`,
+    config: {
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.invalid", username: "agency-a" },
+        provider_options: { algorithms: { [kind]: value } },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    },
+    setting: "connection.provider_options",
+  })),
   {
     name: "a host key pin naming no file",
     config: sftpConfig({ host_key_fingerprint: "@" }),

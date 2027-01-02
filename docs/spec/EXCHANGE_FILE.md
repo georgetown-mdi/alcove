@@ -586,7 +586,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | A setting that takes an [`@path` reference](#the-settings-that-name-a-path) | An `@` with no path after it, anywhere in the map for `connection.provider_options`. The schema itself refuses it in `key_store.auth.service_account_token` |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets, or with a zone such as `%eth0`, is refused |
 | `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character, or a value that starts with `._` |
-| `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, or an `algorithms` that is not a map |
+| `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, an `algorithms` that is not a map, or a `cipher`, `hmac`, `kex`, or `compress` under it that is neither a list nor a map, a blank one included |
 | `standardization`, an `output` | A name no linkage field has |
 | `standardization`, a step | A function Alcove does not have, a `params` key the function does not take, or a value it cannot run with, such as a pattern outside the [transform regular expressions](TRANSFORM_REGEX_DIALECT.md) |
 | `standardization`, a `parse_date` step | An `input_format` that matches no date, or an `output_format` that holds no part of one |
@@ -669,6 +669,7 @@ problems](CLI_STDOUT_LINES.md#a-setting-a-run-does-not-use).
 | Setting | Not used |
 | --- | --- |
 | `connection.provider_options`, `sftp` | A name that is not [an option Alcove takes](../EXCHANGE_REFERENCE.md#connectionprovider_options), under `algorithms` included |
+| `connection.provider_options.algorithms`, `sftp` | A `cipher`, `hmac`, `kex`, or `compress` that is an empty list, or a map with none of `append`, `prepend`, and `remove`. The run then offers the SFTP library's default algorithms of that kind |
 | `connection.provider_options`, `webrtc` | Whatever it holds, with one warning for the block |
 | `connection.server.username`, `webrtc` | Always: a coordination server takes no username |
 | `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting |
@@ -687,7 +688,7 @@ Limits:
 
 - Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
 - A `payload.send` column that the input has and the metadata does not send draws no warning: the display before an `alcove exchange` run names it, with the edit that sends it (`renderExchangeDisclosure`, `apps/cli/src/exchangeDisclosure.ts`).
-- `algorithms` is checked only for being a map, not for what its lists hold. A name the SFTP library does not know fails a run before it reaches the server, with an error naming `connection.provider_options.algorithms`; `alcove check` does not report it.
+- Under `algorithms`, each kind is checked only for being a list or a map, and for being an empty list or a map with none of `append`, `prepend`, and `remove`. The entries of a list are not checked, nor the values in such a map, nor a key beside one of those three. A name in a list, or under `append` or `prepend`, that the SFTP library does not know fails a run as it dials, before it reaches the server, with an error naming `connection.provider_options.algorithms`; `alcove check` does not report it. A name under `remove` that is not among the library's defaults removes nothing, and neither `alcove check` nor the run reports it.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
 - The warning that `connection.allowed_relays` left out every TURN url quotes the urls it left out, those the partner's invitation set included, which no rule here refuses.
