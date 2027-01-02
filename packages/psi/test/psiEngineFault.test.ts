@@ -215,6 +215,36 @@ describe.each(LIVES)("%s", (name, role, mode, secretKey, use) => {
   );
 });
 
+test("an argument the engine refuses over this party's own values keeps the engine's message", async () => {
+  const failure = engineError(3, false, "the buffers differ in length");
+  const raised = await raisedBy(() =>
+    life(
+      failingPsiLibrary(wasm, "maskValues", failure),
+      "starter",
+      "identifier-revealing",
+      undefined,
+      (engine) => engine.createServerSetup(SERVER_VALUES),
+    ),
+  );
+  expect(raised).toBe(failure);
+  expect(isPsiLibraryFailure(raised)).toBe(false);
+});
+
+test("a key of the wrong length keeps the engine's message", async () => {
+  const shortKey = CLIENT_KEY.subarray(1);
+  const refusal = await raisedBy(async () => wasm.keyFromBytes(0, shortKey));
+  expect(refusal).toMatchObject({ code: 3, engineStopped: false });
+
+  const raised = await raisedBy(() =>
+    life(wasm, "joiner", "identifier-revealing", shortKey, async () => {}),
+  );
+  expect(raised).toMatchObject({
+    name: "PackedEngineError",
+    message: (refusal as Error).message,
+  });
+  expect(isPsiLibraryFailure(raised)).toBe(false);
+});
+
 describe("a partner's data refused by an engine that then stops in the cleanup", () => {
   const descending = new Uint8Array(setup.byteLength);
   for (let at = 0; at < SERVER_VALUES.length; at += 1)

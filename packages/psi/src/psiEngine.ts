@@ -157,7 +157,9 @@ function engineOperation<T>(run: () => T): T {
     if (
       !isEngineError(error) ||
       isPsiLibraryFailure(error) ||
-      (error.code === ENGINE_STATUS.FAILED_PRECONDITION && !error.engineStopped)
+      ((error.code === ENGINE_STATUS.FAILED_PRECONDITION ||
+        error.code === ENGINE_STATUS.INVALID_ARGUMENT) &&
+        !error.engineStopped)
     )
       throw error;
     throw new Error(
