@@ -205,8 +205,7 @@ its own probe left, and the console's sweep one a pasted credential's write left
 **What the removal deletes.** From a folder at the name, only an entry called
 `alcove.tmp`, and then the folder if it is empty. A folder that holds anything
 else stays, and refuses the write. A symlink at either name is deleted and not
-followed. A file at the folder's name, which an earlier version of Alcove left,
-is deleted as before.
+followed. A file at the folder's name is deleted.
 
 Stated limits:
 
@@ -952,6 +951,9 @@ run that ends during this write has them.
   and flushes the folder on its main thread, and no signal is handled while such
   a call does not return. With the main thread blocked on that FIFO, the process
   was still there 13 s after the first of two signals, until `SIGKILL`.
+  **Limit:** on Windows, where the volume puts off the deletion of an open file
+  (a network share or a FAT volume), the folder can stay, empty, after a stopped
+  run, and the run then names it; this was not run.
 - **The process is killed, or the power fails.** `<result>.csv.tmp.<process id>`
   stays in the output folder, owner-only, with the rows written so far; on macOS
   and Windows it is a folder with the temp file in it. No later
