@@ -1381,8 +1381,11 @@ are the ordering authority for that path, and it is fail-closed at each step:
    `signing.partner_fingerprint` immediately before the key file, so a run
    refused before then leaves neither.
    Limits: an SFTP private key the transport cannot parse is refused only at
-   the dial, after the key file is written; and a refused run can also leave the
-   key file's parent directory and the output folder the pre-flight created.
+   the dial, after the key file is written. On a volume where a hard link works
+   and a rename does not, the run is refused after the key file is written too,
+   since this check tests only the hard link. A run refused before the write can
+   still leave the key file's parent directory and the output folder, with any
+   missing folder above them, which the pre-flight created.
    The `--invitation` value is never `@`-resolved into `argv`; its `@`-file form
    (`--invitation "@code.txt"`) is read at decode time, keeping the code out of
    shell history and the process argument list.

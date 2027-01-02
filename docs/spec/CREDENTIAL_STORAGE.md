@@ -551,9 +551,11 @@ write (`ls -le` to inspect, `chmod -N` to clear) is in
 ## Writable-and-readable-parent pre-flight
 
 Before the handshake of a recurring exchange or an online setup, Alcove
-validates that the key file can be written, because a write of the rotated shared secret that fails at the
-terms exchange can desynchronize the two parties' tokens and force a
-re-invitation. On POSIX the key file's parent directory must be both writable
+validates that the key file can be written, because a write of the rotated
+shared secret that fails at the terms exchange can desynchronize the two
+parties' tokens and force a re-invitation. A quick exchange with `--save` is not
+checked: on a volume that cannot hold the key file, it completes, and says that
+the configuration and key were not saved. On POSIX the key file's parent directory must be both writable
 and readable by the owner: the post-write parent-directory `fsync` opens the
 parent for reading, so a write-only (mode `0o300`) parent that passes a naive
 writability check would still fail the durability flush after rotation. The
@@ -630,9 +632,9 @@ writes with. In order:
 
 Each rejection is a usage error (exit 64) that says what is wrong with the key
 path, its parent, or its volume, states the remedy to apply before running the
-exchange, and ends with the one consequence every rejection shares: otherwise saving the
-rotated key would fail after the key exchange and both parties would need to
-re-invite. That failure is what the pre-flight exists to prevent.
+exchange, and ends with the one consequence every rejection shares: otherwise
+saving the rotated key would fail after the key exchange and both parties would
+need to re-invite. That failure is what the pre-flight exists to prevent.
 
 ## Windows write discipline and load check
 
