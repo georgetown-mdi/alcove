@@ -222,7 +222,7 @@ describe("a common ID in the column table", () => {
   /** The use the table shows for the column. */
   function shownUse(name: string): string | undefined {
     return page
-      .getByLabelText(`How ${isolatedColumnName(name)} is used`)
+      .getByLabelText(`How it is used: ${isolatedColumnName(name)}`)
       .element()
       .querySelector("option:checked")?.textContent;
   }

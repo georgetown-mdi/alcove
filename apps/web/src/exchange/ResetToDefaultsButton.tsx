@@ -5,12 +5,10 @@ import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
  * what the reset replaces: the reset discards edits that have no undo.
  */
 export function ResetToDefaultsButton({
-  variant,
   disabled = false,
   resets,
   onReset,
 }: {
-  variant: "default" | "subtle";
   disabled?: boolean;
   /** What the reset replaces, stated in the confirm. */
   resets: string;
@@ -19,7 +17,7 @@ export function ResetToDefaultsButton({
   return (
     <ConfirmedActionButton
       label="Reset to defaults"
-      variant={variant}
+      variant="default"
       disabled={disabled}
       statement={resets}
       onConfirm={onReset}

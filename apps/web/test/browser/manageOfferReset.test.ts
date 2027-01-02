@@ -114,7 +114,7 @@ async function mintOverOverlongHeader() {
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
   await page
-    .getByLabelText(`How ${isolatedColumnName(OVERLONG_HEADER)} is used`)
+    .getByLabelText(`How it is used: ${isolatedColumnName(OVERLONG_HEADER)}`)
     .selectOptions("ignored");
   await page
     .getByRole("button", { name: "Continue to review & create" })
@@ -158,12 +158,12 @@ async function launchOverOverlongHeader() {
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))
     .toBeInTheDocument();
-  await userEvent.click(
+  await userEvent.selectOptions(
     page.getByRole("combobox", {
-      name: `How column ${isolatedColumnName(OVERLONG_HEADER)} is used`,
+      name: `How it is used: ${isolatedColumnName(OVERLONG_HEADER)}`,
     }),
+    "Ignored",
   );
-  await userEvent.click(page.getByRole("option", { name: "Ignored" }));
   await page.getByRole("button", { name: "Start exchange" }).click();
 }
 

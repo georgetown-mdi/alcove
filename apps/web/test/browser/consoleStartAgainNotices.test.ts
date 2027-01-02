@@ -162,7 +162,7 @@ test.each([
         ...(onWindows ? { onWindows: true } : {}),
       }),
     );
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     await expect
       .element(page.getByLabelText("File reference"))
       .toHaveAccessibleDescription(

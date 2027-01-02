@@ -262,7 +262,7 @@ const reachReviewCreate = () => reachSharedReviewCreate({ console: true });
 
 /** Open the authoring form and fill the recognizable connection fields. */
 async function openAndFillForm() {
-  await page.getByRole("button", { name: "Add connection" }).click();
+  await page.getByRole("button", { name: "Set up connection" }).click();
   await userEvent.fill(
     page.getByLabelText("SFTP server address"),
     "sftp.partner.example",
@@ -459,7 +459,7 @@ function firstPartyTextAfterPeerBytes(peerBytes: Element): Array<string> {
 /** Open the form and fill host + username only, leaving the fingerprint EMPTY so
  * the host-key probe can fill it. */
 async function openFormForProbe() {
-  await page.getByRole("button", { name: "Add connection" }).click();
+  await page.getByRole("button", { name: "Set up connection" }).click();
   await userEvent.fill(
     page.getByLabelText("SFTP server address"),
     "sftp.partner.example",
@@ -490,7 +490,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     const host = page.getByLabelText("SFTP server address");
     await userEvent.type(host, "sftp://");
     await expect.element(host).toHaveValue("sftp://");
@@ -503,7 +503,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     const host = page.getByLabelText("SFTP server address");
     expect(pasteText(host.element(), "sftp://u:se@cret@host/a?b")).toBe(false);
     await expect.element(host).toHaveValue("");
@@ -516,7 +516,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     const host = page.getByLabelText("SFTP server address");
     pasteText(host.element(), "sftp://ana:hunter2@sftp.example.org:2222/drop");
     await expect.element(host).toHaveValue("sftp.example.org");
@@ -557,7 +557,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     const host = page.getByLabelText("SFTP server address");
     const username = page.getByLabelText("Username");
     const port = page.getByLabelText("Port");
@@ -1022,7 +1022,7 @@ describe("console SFTP connection authoring", () => {
     const api = stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     await userEvent.fill(
       page.getByLabelText("SFTP server address"),
       "sftp.partner.example",
@@ -1053,7 +1053,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi();
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Add connection" }).click();
+    await page.getByRole("button", { name: "Set up connection" }).click();
     await expect
       .element(page.getByLabelText("SFTP server address"))
       .toHaveFocus();

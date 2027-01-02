@@ -224,7 +224,7 @@ async function fillConnectionForm(): Promise<void> {
       onCleared: () => undefined,
     }),
   );
-  await button("Add connection").click();
+  await button("Set up connection").click();
   await userEvent.fill(
     page.getByLabelText("SFTP server address"),
     "sftp.partner.example",

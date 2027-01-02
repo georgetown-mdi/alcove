@@ -29,12 +29,13 @@ import {
   useSpokenAfterOthers,
 } from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
+import { MetadataGrid, columnsSentSummary } from "@components/MetadataGrid";
 import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
-import { MetadataGrid } from "@components/MetadataGrid";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
+import { setColumnDisclosure, setColumnType } from "@psi/metadataEditing";
 import { overlongColumnsAlert } from "@psi/columnNames";
 
 import styles from "@styles/app.module.css";
@@ -59,11 +60,9 @@ import {
   deadKeyNotice,
 } from "./acceptorColumnsModel";
 
-import {
-  ACCEPTOR_RESET_STATEMENT,
-  ResetToDefaultsButton,
-} from "./ResetToDefaultsButton";
+import { ACCEPTOR_RESET_STATEMENT } from "./ResetToDefaultsButton";
 import { ReviewLine } from "./KeptConfigurationReview";
+import { StepFoot } from "./StepFoot";
 
 import type {
   AcceptorColumnsState,
@@ -265,6 +264,23 @@ export function AcceptorColumnsStep({
     verdict.kind === "allClear"
       ? undefined
       : acceptorPartnerNote(columns, linkageTerms, editorState);
+  const [demotionNotice, setDemotionNotice] = useState("");
+  // Landing a column on the identifier role displaces any prior identifier to
+  // `ignored`, which assistive tech would otherwise miss.
+  const applyColumnEdit = ({
+    metadata,
+    demotedIdentifiers,
+  }: ReturnType<typeof setColumnType>) => {
+    setDemotionNotice(
+      demotedIdentifiers.length === 0
+        ? ""
+        : `${demotedIdentifiers.map(isolatedColumnName).join(", ")} ${
+            demotedIdentifiers.length === 1 ? "is" : "are"
+          } no longer the record identifier and will not be sent; only one ` +
+            "column can be the record identifier.",
+    );
+    onMetadataChange(metadata);
+  };
   const disclosed = acceptorDisclosedColumns(editorState.metadata);
   // Whether the payload step transmits anything at all from this machine: it
   // sends only to a partner entitled to the result, so an invitation giving the
@@ -325,6 +341,11 @@ export function AcceptorColumnsStep({
   // do. The reason IS the gate: the button is disabled exactly while there is a
   // sentence to describe it with, so no state can disable it silently.
   const launchBlockedReasonId = useId();
+  const heldLine = (line = "") => ({
+    reason: { line, kind: "waiting" as const },
+    id: launchBlockedReasonId,
+    testId: "launch-blocked-reason",
+  });
   const launchBlockedReason = acceptorLaunchBlockedReason(
     verdict,
     editorState,
@@ -420,7 +441,7 @@ export function AcceptorColumnsStep({
           )}
         </Stack>
         {startWarning}
-        <div className={styles.workFoot}>
+        <StepFoot held={heldLine(keptLaunchBlockedReason)}>
           <Button
             onClick={onLaunch}
             disabled={keptLaunchBlockedReason !== undefined}
@@ -435,14 +456,7 @@ export function AcceptorColumnsStep({
           <VisuallyHidden role="status" data-testid="verdict-announcement">
             {announcement}
           </VisuallyHidden>
-          <p
-            id={launchBlockedReasonId}
-            className={`${styles.small} ${styles.sub}`}
-            data-testid="launch-blocked-reason"
-          >
-            {keptLaunchBlockedReason}
-          </p>
-        </div>
+        </StepFoot>
       </>
     );
   }
@@ -545,8 +559,7 @@ export function AcceptorColumnsStep({
 
         {/* Directly under the verdict, co-located because it is what the operator
             acts on next: the quick-fix remap, for each field type still missing
-            and each one supplied here; once none is missing, the static "what
-            you'll send" summary. */}
+            and each one supplied here. */}
         {mapperEntries.length > 0 && (
           <Paper withBorder p="md">
             <Text size="sm" fw={600} mb="xs">
@@ -604,46 +617,6 @@ export function AcceptorColumnsStep({
             />
           </DisclosureSection>
         )}
-        {!fieldsMissing && (
-          <Paper withBorder p="md">
-            <Text size="sm" fw={600} mb={4}>
-              What you will send to your partner
-            </Text>
-            {!partnerReceivesResult ? (
-              // The direction answers this panel ahead of the operator's own marks,
-              // so it takes the slot rather than qualifying a list beneath it, and
-              // renders at normal weight (not the dimmed empty-state voice): it is a
-              // statement about what leaves, not an absence of one.
-              <Text size="xs">{OUTBOUND_SEND_NO_PAYLOAD_SENTENCE}</Text>
-            ) : disclosed.length === 0 ? (
-              <Text size="xs" c="dimmed">
-                No additional columns. Your columns are used only to find
-                matches; for each matched row you receive the columns your
-                partner marks as sent.
-              </Text>
-            ) : (
-              <Text size="xs">
-                {/* The operator's OWN CSV headers, shown through the same
-                    ColumnName every column-name surface on this screen uses, so
-                    the name here reads exactly as it does in the grid row the
-                    operator marked. This sentence puts copy in one text block
-                    with the names -- separators and full stop -- so the isolate
-                    class's residual reaches something here (what the isolation
-                    does not contain is stated on ColumnName); the reordering is
-                    driven in accept.test.ts's panel measurement. */}
-                For each matched row:{" "}
-                {disclosed.map((column, index) => (
-                  <Fragment key={column}>
-                    {index > 0 && ", "}
-                    <ColumnName name={column} />
-                  </Fragment>
-                ))}
-                .
-              </Text>
-            )}
-          </Paper>
-        )}
-
         {/* The marks differ from the invitation's expected list. The partner's
             run is offered the difference as a terms change before any data
             moves, so this informs and does not hold the launch. Not a live
@@ -730,15 +703,68 @@ export function AcceptorColumnsStep({
 
         <MetadataGrid
           metadata={columnsState.metadata}
-          onChange={onMetadataChange}
-          caption="Your columns: type and use"
-          partnerReceivesResult={partnerReceivesResult}
+          onColumnType={(column, type) =>
+            applyColumnEdit(setColumnType(columnsState.metadata, column, type))
+          }
+          onColumnDisclosure={(column, choice) =>
+            applyColumnEdit(
+              setColumnDisclosure(columnsState.metadata, column, choice),
+            )
+          }
+          sendSummary={
+            partnerReceivesResult
+              ? columnsSentSummary(disclosed)
+              : OUTBOUND_SEND_NO_PAYLOAD_SENTENCE
+          }
+          editNotice={
+            <VisuallyHidden component="span">{demotionNotice}</VisuallyHidden>
+          }
           rowLabelColumn={
             labelingMetadata.find((column) => column.role === "identifier")
               ?.name
           }
-          {...(blankColumns !== undefined ? { blankColumns } : {})}
+          blankColumns={blankColumns}
         />
+
+        {!fieldsMissing && (
+          <Paper withBorder p="md">
+            <Text size="sm" fw={600} mb={4}>
+              What you will send to your partner
+            </Text>
+            {!partnerReceivesResult ? (
+              // The direction answers this panel ahead of the operator's own marks,
+              // so it takes the slot rather than qualifying a list beneath it, and
+              // renders at normal weight (not the dimmed empty-state voice): it is a
+              // statement about what leaves, not an absence of one.
+              <Text size="xs">{OUTBOUND_SEND_NO_PAYLOAD_SENTENCE}</Text>
+            ) : disclosed.length === 0 ? (
+              <Text size="xs" c="dimmed">
+                No additional columns. Your columns are used only to find
+                matches; for each matched row you receive the columns your
+                partner marks as sent.
+              </Text>
+            ) : (
+              <Text size="xs">
+                {/* The operator's OWN CSV headers, shown through the same
+                    ColumnName every column-name surface on this screen uses, so
+                    the name here reads exactly as it does in the grid row the
+                    operator marked. This sentence puts copy in one text block
+                    with the names -- separators and full stop -- so the isolate
+                    class's residual reaches something here (what the isolation
+                    does not contain is stated on ColumnName); the reordering is
+                    driven in accept.test.ts's panel measurement. */}
+                For each matched row:{" "}
+                {disclosed.map((column, index) => (
+                  <Fragment key={column}>
+                    {index > 0 && ", "}
+                    <ColumnName name={column} />
+                  </Fragment>
+                ))}
+                .
+              </Text>
+            )}
+          </Paper>
+        )}
 
         {!standardizationValid && (
           <Text size="xs" c="error" role="alert">
@@ -764,7 +790,10 @@ export function AcceptorColumnsStep({
       </Stack>
 
       {startWarning}
-      <div className={styles.workFoot}>
+      <StepFoot
+        reset={{ resets: ACCEPTOR_RESET_STATEMENT, onReset }}
+        held={heldLine(launchBlockedReason)}
+      >
         <Button
           onClick={onLaunch}
           disabled={launchDisabled}
@@ -776,19 +805,7 @@ export function AcceptorColumnsStep({
         >
           Start exchange
         </Button>
-        <ResetToDefaultsButton
-          variant="subtle"
-          resets={ACCEPTOR_RESET_STATEMENT}
-          onReset={onReset}
-        />
-        <p
-          id={launchBlockedReasonId}
-          className={`${styles.small} ${styles.sub}`}
-          data-testid="launch-blocked-reason"
-        >
-          {launchBlockedReason}
-        </p>
-      </div>
+      </StepFoot>
     </>
   );
 }

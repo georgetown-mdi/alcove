@@ -537,7 +537,7 @@ test("console invite: the SFTP connection form, its field error and a refused sa
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
 
-  await activate(control("button", "Add connection"));
+  await activate(control("button", "Set up connection"));
   await expect
     .element(page.getByLabelText("SFTP server address"))
     .toHaveFocus();
@@ -565,7 +565,7 @@ test("console invite: the SFTP connection form, its field error and a refused sa
  * types the server address. */
 async function openSftpFormByKeyboard(): Promise<void> {
   await reachReviewByKeyboard();
-  await activate(control("button", "Add connection"));
+  await activate(control("button", "Set up connection"));
   await expect
     .element(page.getByLabelText("SFTP server address"))
     .toHaveFocus();

@@ -14,10 +14,16 @@ import {
   editorWithColumnType,
 } from "@psi/inviterEditor";
 
+import {
+  acceptorColumnsEditorState,
+  acceptorInitialColumnsState,
+  acceptorVerdict,
+} from "@exchange/acceptorColumnsModel";
+import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
 import { MatchingSharingSection } from "@exchange/MatchingSharingSection";
-import { MetadataGrid } from "@components/MetadataGrid";
 import styles from "@styles/app.module.css";
 
+import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 import { lostContent } from "./reflowChecks";
 
@@ -43,6 +49,16 @@ const metadata = (() => {
   ).editor;
   return editorWithColumnType(sent, csv, "notes", "ssn4").editor.draft.metadata;
 })();
+
+const columnsState = {
+  ...acceptorInitialColumnsState(csv.columns),
+  metadata,
+};
+const editorState = acceptorColumnsEditorState(
+  columnsState,
+  acceptorTerms,
+  csv.rawRows,
+);
 
 const noop = () => undefined;
 
@@ -71,10 +87,18 @@ const GRIDS: Array<[name: string, node: () => ReactElement]> = [
   [
     "the acceptor's",
     () =>
-      createElement(MetadataGrid, {
-        metadata,
-        onChange: noop,
-        caption: "Your columns",
+      createElement(AcceptorColumnsStep, {
+        linkageTerms: acceptorTerms,
+        columns: csv.columns,
+        sanitizedColumnPositions: [],
+        columnsState,
+        editorState,
+        verdict: acceptorVerdict(csv.columns, acceptorTerms, editorState),
+        onMetadataChange: noop,
+        onRemap: noop,
+        onReset: noop,
+        onLaunch: noop,
+        onBack: noop,
       }),
   ],
 ];
@@ -87,24 +111,14 @@ afterAll(async () => {
   await page.viewport(1280, 800);
 });
 
-/** The choice `control` shows. */
-function shownChoice(control: HTMLSelectElement | HTMLInputElement): string {
-  return control instanceof HTMLSelectElement
-    ? control.selectedOptions[0].text
-    : control.value;
-}
-
 /** Each menu under the page too narrow for the choice it shows. */
 function cutChoices(): Array<string> {
   const context = document.createElement("canvas").getContext("2d")!;
-  const menus = app.container.querySelectorAll<
-    HTMLSelectElement | HTMLInputElement
-  >('table select, table input[role="combobox"], table input[aria-haspopup]');
+  const menus = app.container.querySelectorAll("table select");
   expect(menus).toHaveLength(2 * csv.columns.length);
   return [...menus].flatMap((menu) => {
     const style = getComputedStyle(menu);
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    // Not clientWidth, which leaves out a text input's padding.
     const room = [
       style.paddingLeft,
       style.paddingRight,
@@ -114,7 +128,7 @@ function cutChoices(): Array<string> {
       (left, edge) => left - parseFloat(edge),
       menu.getBoundingClientRect().width,
     );
-    const choice = shownChoice(menu);
+    const choice = (menu as HTMLSelectElement).selectedOptions[0].text;
     const needed = context.measureText(choice).width;
     return needed > room
       ? [`${choice}: ${Math.ceil(needed)} px in ${Math.floor(room)}`]
@@ -170,6 +184,46 @@ describe.each(GRIDS)("%s column grid", (_name, node) => {
     ].map((cell) => cell.getBoundingClientRect().top);
     return type === use;
   }
+
+  /** The words shown over each menu, by the menu's name. */
+  function menuLabels(): Array<[name: string, shown: string]> {
+    return [...app.container.querySelectorAll("table select")].map((menu) => {
+      const label = menu.closest("td")?.querySelector("[aria-hidden]");
+      const above =
+        label instanceof HTMLElement &&
+        label.checkVisibility() &&
+        label.getBoundingClientRect().bottom <=
+          menu.getBoundingClientRect().top;
+      return [
+        menu.getAttribute("aria-label") ?? "",
+        above ? label.textContent : "",
+      ];
+    });
+  }
+
+  test("labels each menu with its header word where the header row is out of sight", async () => {
+    await renderAt(390);
+    const labels = menuLabels();
+    expect(labels.map(([, shown]) => shown)).toEqual(
+      csv.columns.flatMap(() => ["Type", "How it is used"]),
+    );
+    for (const [name, shown] of labels) expect(name).toContain(shown);
+
+    await renderAt(1280);
+    expect(menuLabels().map(([, shown]) => shown)).toEqual(
+      csv.columns.flatMap(() => ["", ""]),
+    );
+  });
+
+  test("has no side borders where its menus are stacked", async () => {
+    await renderAt(390);
+    for (const element of app.container.querySelectorAll(
+      "table, tbody th, tbody td",
+    )) {
+      const { borderLeftWidth, borderRightWidth } = getComputedStyle(element);
+      expect([borderLeftWidth, borderRightWidth]).toEqual(["0px", "0px"]);
+    }
+  });
 
   describe.each([0, 15])("with a %i px scrollbar", (scrollbar) => {
     test.each([320, 349, 350, 375, 793, 1081, 1117])(

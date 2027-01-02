@@ -69,7 +69,7 @@ Under **How will this exchange run?**, choose your channel:
 
 == SFTP
 
-Choose **Over SFTP**, then **Add connection**, and fill in your own account on the server:
+Choose **Over SFTP**, then **Set up connection**, and fill in your own account on the server:
 
 - **SFTP server address**: the host only, such as `sftp.example.org`. For a port other than 22, choose **Advanced** and fill in **Port**.
 - **Username**: your account on the server.

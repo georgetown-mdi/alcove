@@ -447,14 +447,12 @@ test("accept: a check that does not end speaks what the page says, not the old p
   sweep.held = "pending";
   onTestFinished(restoreConnectivity);
   setConnectivity(false);
-  await userEvent.click(
+  await userEvent.selectOptions(
     page.getByRole("combobox", {
-      name: `How column ${isolatedColumnName("first_name")} is used`,
+      name: `How it is used: ${isolatedColumnName("first_name")}`,
       exact: true,
     }),
-  );
-  await userEvent.click(
-    page.getByRole("option", { name: "Used to match - sent to your partner" }),
+    "Used to match - sent to your partner",
   );
   await expect
     .poll(region)

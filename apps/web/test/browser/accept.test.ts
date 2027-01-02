@@ -90,7 +90,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import { MetadataGrid } from "@components/MetadataGrid";
 
-import { SEMANTIC_TYPE_LABELS, applyDisclosure } from "@psi/metadataEditing";
+import { applyDisclosure, setColumnType } from "@psi/metadataEditing";
 
 import { acceptorTerms, encodeAcceptToken } from "./acceptFixtures";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -356,14 +356,12 @@ async function consentAndName() {
 
 /** Mark `column` as sent on the columns step, through the grid's own control. */
 async function markSent(column: string) {
-  await userEvent.click(
+  await userEvent.selectOptions(
     page.getByRole("combobox", {
-      name: `How column ${isolatedColumnName(column)} is used`,
+      name: `How it is used: ${isolatedColumnName(column)}`,
       exact: true,
     }),
-  );
-  await userEvent.click(
-    page.getByRole("option", { name: "Sent to your partner" }),
+    "Sent to your partner",
   );
 }
 
@@ -1083,7 +1081,7 @@ describe("acceptor screen: the separator changed while the file is read", () => 
     await expect
       .element(
         page.getByRole("combobox", {
-          name: `How column ${isolatedColumnName("last_name")} is used`,
+          name: `How it is used: ${isolatedColumnName("last_name")}`,
           exact: true,
         }),
       )
@@ -1434,14 +1432,12 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // Retype both matching columns to Other: no key can match, so a gate the
     // operator opened themselves closes the launch after the step was mounted.
     for (const columnName of ["first_name", "last_name"]) {
-      await userEvent.click(
+      await userEvent.selectOptions(
         page.getByRole("combobox", {
-          name: `Type for column ${isolatedColumnName(columnName)}`,
+          name: `Type for ${isolatedColumnName(columnName)}`,
           exact: true,
         }),
-      );
-      await userEvent.click(
-        page.getByRole("option", { name: "Other (not used for matching)" }),
+        "Other (not used for matching)",
       );
     }
     await expect
@@ -1490,12 +1486,14 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     const useOf = (column: string) =>
       page
         .getByRole("combobox", {
-          name: `How column ${isolatedColumnName(column)} is used`,
+          name: `How it is used: ${isolatedColumnName(column)}`,
           exact: true,
         })
-        .element() as HTMLInputElement;
-    expect(useOf("Medicaid ID").value).toBe("Record identifier - not sent");
-    expect(useOf("last_name").value).toBe("Used to match - not sent");
+        .element() as HTMLSelectElement;
+    const shownUse = (column: string) =>
+      useOf(column).selectedOptions[0].textContent;
+    expect(shownUse("Medicaid ID")).toBe("Record identifier - not sent");
+    expect(shownUse("last_name")).toBe("Used to match - not sent");
   });
 
   test("Reset to defaults restores the file-derived defaults", async () => {
@@ -1506,12 +1504,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
 
     // Retype first_name to a non-matching type via the grid, dropping a key.
     const typeSelect = page.getByRole("combobox", {
-      name: `Type for column ${isolatedColumnName("first_name")}`,
+      name: `Type for ${isolatedColumnName("first_name")}`,
     });
-    await userEvent.click(typeSelect);
-    await userEvent.click(
-      page.getByRole("option", { name: "Other (not used for matching)" }),
-    );
+    await userEvent.selectOptions(typeSelect, "Other (not used for matching)");
     await expect
       .element(page.getByText("1 of 2 keys can match"))
       .toBeInTheDocument();
@@ -1550,8 +1545,10 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       const [metadata, setMetadata] = useState(initial);
       return createElement(MetadataGrid, {
         metadata,
-        onChange: setMetadata,
-        caption: "Your columns and how each is used",
+        onColumnType: (column, type) =>
+          setMetadata(setColumnType(metadata, column, type).metadata),
+        onColumnDisclosure: () => undefined,
+        sendSummary: "",
       });
     }
     app.render(createElement(GridHarness, { initial: twoIdentifiers }));
@@ -1567,7 +1564,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // whether it read that or the shorter name's prefix.)
     for (const columnName of ["id", "identifier"]) {
       const control = page.getByRole("combobox", {
-        name: `Type for column ${isolatedColumnName(columnName)}`,
+        name: `Type for ${isolatedColumnName(columnName)}`,
         exact: true,
       });
       expect(control.element().getAttribute("aria-invalid")).toBe("true");
@@ -1576,7 +1573,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
 
     // A non-identifier Type control has no stale error association.
     const bystander = page.getByRole("combobox", {
-      name: `Type for column ${isolatedColumnName("first_name")}`,
+      name: `Type for ${isolatedColumnName("first_name")}`,
       exact: true,
     });
     expect(bystander.element().getAttribute("aria-invalid")).toBeNull();
@@ -1585,16 +1582,13 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // Retype one identifier to Other: the conflict clears and no control keeps a
     // stale aria-invalid/association.
     const idControl = page.getByRole("combobox", {
-      name: `Type for column ${isolatedColumnName("identifier")}`,
+      name: `Type for ${isolatedColumnName("identifier")}`,
       exact: true,
     });
-    await userEvent.click(idControl);
-    await userEvent.click(
-      page.getByRole("option", { name: "Other (not used for matching)" }),
-    );
+    await userEvent.selectOptions(idControl, "Other (not used for matching)");
     expect(page.getByTestId("identifier-conflict").query()).toBeNull();
     const survivor = page.getByRole("combobox", {
-      name: `Type for column ${isolatedColumnName("id")}`,
+      name: `Type for ${isolatedColumnName("id")}`,
       exact: true,
     });
     expect(survivor.element().getAttribute("aria-invalid")).toBeNull();
@@ -1634,18 +1628,14 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
   test("a column used to match can also be sent, and still matches", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
     const control = page.getByRole("combobox", {
-      name: `How column ${isolatedColumnName("first_name")} is used`,
+      name: `How it is used: ${isolatedColumnName("first_name")}`,
       exact: true,
     });
-    await userEvent.click(control);
-    await userEvent.click(
-      page.getByRole("option", {
-        name: "Used to match - sent to your partner",
-      }),
+    await userEvent.selectOptions(
+      control,
+      "Used to match - sent to your partner",
     );
-    await expect
-      .element(control)
-      .toHaveValue("Used to match - sent to your partner");
+    await expect.element(control).toHaveValue("match-sent");
     await expect
       .element(page.getByText("For each matched row: first_name."))
       .toBeInTheDocument();
@@ -2053,15 +2043,13 @@ describe("acceptor columns step: several Common ID fields", () => {
     await expect.element(medicaid).toHaveValue("notes");
     await expect.element(medicaid).toHaveFocus();
     const notesType = page.getByRole("combobox", {
-      name: `Type for column ${isolatedColumnName("notes")}`,
+      name: `Type for ${isolatedColumnName("notes")}`,
     });
-    await expect.element(notesType).toHaveValue(SEMANTIC_TYPE_LABELS.common_id);
+    await expect.element(notesType).toHaveValue("common_id");
 
     await userEvent.selectOptions(medicaid, "program_no");
     await expect.element(medicaid).toHaveValue("program_no");
-    await expect
-      .element(notesType)
-      .not.toHaveValue(SEMANTIC_TYPE_LABELS.common_id);
+    await expect.element(notesType).not.toHaveValue("common_id");
   });
 });
 
@@ -2133,9 +2121,9 @@ describe("acceptor columns step: one column name across the screen", () => {
     // element name alone.
     const isolates = [...app.container.querySelectorAll("bdi")];
     expect(isolates.map((element) => element.textContent)).toEqual([
-      bidiColumn,
       "first_name",
       "last_name",
+      bidiColumn,
       bidiColumn,
     ]);
     for (const element of isolates) {
@@ -2146,14 +2134,12 @@ describe("acceptor columns step: one column name across the screen", () => {
     // instead. Read off the DOM rather than through a role query, since what is
     // pinned is the label the app emits.
     const labels = [
-      ...app.container.querySelectorAll("[aria-label^='Type for column ']"),
-      ...app.container.querySelectorAll("[aria-label^='How column ']"),
+      ...app.container.querySelectorAll("[aria-label^='Type for ']"),
+      ...app.container.querySelectorAll("[aria-label^='How it is used: ']"),
     ].map((element) => element.getAttribute("aria-label"));
+    expect(labels).toContain(`Type for ${isolatedColumnName(bidiColumn)}`);
     expect(labels).toContain(
-      `Type for column ${isolatedColumnName(bidiColumn)}`,
-    );
-    expect(labels).toContain(
-      `How column ${isolatedColumnName(bidiColumn)} is used`,
+      `How it is used: ${isolatedColumnName(bidiColumn)}`,
     );
 
     // And nothing anywhere on the step shows the escaped form -- the whole step,

@@ -108,7 +108,8 @@ const INSTRUCTIONS_HOME_URL = "https://alcoveproject.org/instructions";
 // MatchingSharingSection applies), so selectors derive the label from the
 // same function rather than restating its output.
 const typeLabel = (name: string) => `Type for ${isolatedColumnName(name)}`;
-const usedLabel = (name: string) => `How ${isolatedColumnName(name)} is used`;
+const usedLabel = (name: string) =>
+  `How it is used: ${isolatedColumnName(name)}`;
 
 // The exchange screens touch the router boundary (the lobby's Links). This
 // suite asserts the screen's structure, landmarks, and tokens, not navigation.
