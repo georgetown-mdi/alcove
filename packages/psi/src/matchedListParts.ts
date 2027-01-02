@@ -328,8 +328,8 @@ export interface ListPartContext {
 
 /**
  * Receives the parts of one list sent by {@link sendMatchedList}, reading
- * each as it arrives, and returns the read parts in order once their entries
- * add up to the declared count.
+ * each as it arrives, and resolves once their entries add up to the declared
+ * count. It keeps nothing of a part after `readPart` returns.
  *
  * Each part's header is checked first: the list's declared entry count
  * against `bound.entries` at the first part, and each part's index and
@@ -350,23 +350,19 @@ export interface ListPartContext {
  *   refusal, or "" for none.
  * @param what - The list awaited, named in every refusal.
  * @param bound - What this party admits of the list.
- * @param readPart - Reads one part's body and returns it with its entry
- *   count; it throws on a body of the wrong shape.
+ * @param readPart - Reads one part's body and returns its entry count; it
+ *   throws on a body of the wrong shape.
  */
-export async function receiveListParts<T>(
+export async function readListParts(
   conn: MessageConnection,
   participantId: string,
   what: string,
   bound: MatchedListBound,
-  readPart: (
-    body: Uint8Array,
-    context: ListPartContext,
-  ) => { readonly part: T; readonly entries: number },
-): Promise<Array<T>> {
+  readPart: (body: Uint8Array, context: ListPartContext) => number,
+): Promise<void> {
   const refuse = (detail: string, partnerValue?: string): ConnectionError =>
     refusal(participantId, what, detail, partnerValue);
   const { entries: maxEntries } = bound;
-  const parts: Array<T> = [];
   let count = 1;
   let entries = 0;
   let filled = 0;
@@ -416,19 +412,40 @@ export async function receiveListParts<T>(
       );
     const body = part.subarray(MATCHED_LIST_PART_HEADER_BYTES);
     if (body.byteLength === 0) throw refuse(`part ${index} has no body`);
-    const parsed = readPart(body, {
+    const partEntries = readPart(body, {
       remainingEntries: entries - filled,
       refuse: (detail) => refuse(`part ${index} ${detail}`),
     });
-    if (parsed.entries === 0 && entries > 0)
+    if (partEntries === 0 && entries > 0)
       throw refuse(`part ${index} holds no entries`);
-    if (parsed.entries > entries - filled)
+    if (partEntries > entries - filled)
       throw refuse(`part ${index} runs past the list's declared entries`);
-    filled += parsed.entries;
+    filled += partEntries;
     heldPartBytes += part.byteLength;
-    parts.push(parsed.part);
   }
   if (filled !== entries)
     throw refuse("ends short of the list's declared entries");
+}
+
+/**
+ * {@link readListParts} for a list kept as its parts: returns what `readPart`
+ * made of each part, in order.
+ */
+export async function receiveListParts<T>(
+  conn: MessageConnection,
+  participantId: string,
+  what: string,
+  bound: MatchedListBound,
+  readPart: (
+    body: Uint8Array,
+    context: ListPartContext,
+  ) => { readonly part: T; readonly entries: number },
+): Promise<Array<T>> {
+  const parts: Array<T> = [];
+  await readListParts(conn, participantId, what, bound, (body, context) => {
+    const { part, entries } = readPart(body, context);
+    parts.push(part);
+    return entries;
+  });
   return parts;
 }

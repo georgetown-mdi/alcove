@@ -172,11 +172,11 @@ The bounds that hold over partner content across the whole list:
   A part of any of these lists but the payload is refused, before its body is read, past the bytes the entries it can still hold take at their longest, a bound LINKAGE_MESSAGES.md derives from the agreed terms, the record counts and the round's own sets ([The bytes a receiver admits](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
   The transport has read the part whole by then, so this bounds what is made from the part, not what the transport reads; a payload part has no such bound.
 - **A word-list body is checked against its own length first.**
-  Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so no array read from a part is longer than the part's own words ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
+  Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so the room made for a list follows the words its parts have held, at most twice as many, and never a count they state ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **A payload body is checked against its own length first.**
   Its row and column counts and every byte length are checked against the bytes the body holds, and every name and value checked as UTF-8, before any array or string is made from it; the values are then kept as one copy of their bytes ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **The receiver holds one unread part at a time.**
-  Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/psi/src/matchedListParts.ts`).
+  Each part's header is checked and its body read as the part arrives, before the next part is read (`readListParts`, `packages/psi/src/matchedListParts.ts`).
   The unread bytes a list holds at any moment are therefore at most one per-frame bound, whatever its part count, and a part refused on its header or its body ends the receive at that part.
 - **The read list is held to the declared entry count.**
   The first part's declared entry count is held to the bound LINKAGE_MESSAGES.md derives from the agreed terms and this party's own result, and the part count to at most that entry count (1 for an empty list).
