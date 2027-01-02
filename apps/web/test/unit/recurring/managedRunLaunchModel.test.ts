@@ -81,6 +81,7 @@ import {
 } from "@psi/transport/iceGathering";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
+import { dateTimeLabel } from "@psi/formatting";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
@@ -3810,15 +3811,25 @@ describe("failureBeforeAnswer: a failure shown while the two-outcome question ha
     const shown = failureBeforeAnswer(failure, stored);
     expect(shown).toEqual({ ...failure, ...expiredSecretNotice(stored, true) });
     expect(shown.title).toBe("The shared secret has expired");
-    expect(shown.message).toMatch(/^The shared secret expired [^.]+\.$/);
+    expect(shown.message).toMatch(/^It expired [^.]+\.$/);
   });
 
   test("the notice of an expired secret names a fresh invitation only once the question is answered", () => {
-    const waiting = expiredSecretNotice(stored, true);
-    expect(waiting.title).toBe("The shared secret has expired");
+    const when = dateTimeLabel(new Date(expires));
+    expect(expiredSecretNotice(stored, true)).toEqual({
+      title: "The shared secret has expired",
+      message: `It expired ${when}.`,
+    });
     expect(expiredSecretNotice(stored, false)).toEqual({
       title: "This exchange needs a fresh invitation",
-      message: waiting.message,
+      message: `The shared secret expired ${when}.`,
+    });
+  });
+
+  test("the notice of an expired secret with no date on file keeps its sentence", () => {
+    expect(expiredSecretNotice(record(), true)).toEqual({
+      title: "The shared secret has expired",
+      message: "The shared secret expired.",
     });
   });
 

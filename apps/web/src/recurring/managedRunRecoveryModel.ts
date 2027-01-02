@@ -211,6 +211,9 @@ export type ManagedRecoveryAction =
   | { type: "compromise-answered"; answer: "written" | "failed" }
   | { type: "standing-clear-started" }
   | { type: "standing-cleared"; since: string }
+  /** The store held another condition than the one shown, so nothing was
+   * cleared. */
+  | { type: "standing-clear-superseded" }
   | { type: "standing-clear-failed" }
   /** The partner's new invitation was taken on this page. */
   | { type: "invitation-taken" }
@@ -277,6 +280,11 @@ export function managedRecoveryReducer(
         compromiseAnswer: "none",
         compromiseRun: undefined,
         standing: { clearedSince: action.since, clear: { kind: "idle" } },
+      };
+    case "standing-clear-superseded":
+      return {
+        ...state,
+        standing: { ...state.standing, clear: { kind: "idle" } },
       };
     case "standing-clear-failed":
       return {

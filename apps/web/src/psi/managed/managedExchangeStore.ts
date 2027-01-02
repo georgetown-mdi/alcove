@@ -49,6 +49,7 @@ import {
 import {
   applyManagedExchangeLastRun,
   applyManagedExchangeStandingConditionCleared,
+  raisedStandingCondition,
 } from "./managedRecordLastRun";
 import {
   applyManagedExchangeLocalEdits,
@@ -2047,21 +2048,28 @@ export async function trustManagedExchangePartnerCertificate(
 }
 
 /**
- * Clear the stored record's standing condition -- the operator's explicit
- * clear-and-acknowledge -- advancing only that field inside one
- * strict-durability readwrite transaction, so the acknowledgement cannot carry a
- * stale secret or a stale document back over a concurrent rotation write.
+ * Clear the stored record's standing condition raised at `since`, the one the
+ * operator was shown -- their explicit clear-and-acknowledge -- advancing only
+ * that field inside one strict-durability readwrite transaction, so the
+ * acknowledgement cannot carry a stale secret or a stale document back over a
+ * concurrent rotation write. Where the stored record holds no condition, or one
+ * raised at another instant, nothing is written.
  *
  * This is the only clear that is not part of another write.
  *
+ * @returns the record as stored, holding a condition only where it is another
+ *   one.
  * @throws {Error} if no record with `id` exists.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
  */
 export async function clearManagedExchangeStandingCondition(
   id: string,
+  since: string,
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeStandingConditionCleared(existing),
+    raisedStandingCondition(existing)?.since === since
+      ? applyManagedExchangeStandingConditionCleared(existing)
+      : { unwritten: existing },
   );
 }
 

@@ -194,7 +194,8 @@ export interface ManagedRunSurfaceHost {
   stopRunAndReinvite: (source: "recovery" | "detail") => void;
   /** Route the reply to the live failure's confirmation gate. */
   resolveConfirmation: (outcome: ConfirmationReply) => void;
-  /** Clear the standing condition. */
+  /** Clear the standing condition the page shows. Where the store holds
+   * another one, nothing is written and the page adopts the stored record. */
   clearStanding: () => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
@@ -647,14 +648,19 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     const condition = raisedStandingCondition(record);
     if (condition === undefined) return;
     dispatchSurface({ type: "standing-clear-started" });
-    clearManagedExchangeStandingCondition(record.id)
-      .then((updated) =>
+    clearManagedExchangeStandingCondition(record.id, condition.since)
+      .then((updated) => {
+        if (raisedStandingCondition(updated) !== undefined) {
+          adoptRecord(updated);
+          dispatchSurface({ type: "standing-clear-superseded" });
+          return;
+        }
         dispatchSurface({
           type: "standing-cleared",
           since: condition.since,
           record: runnableManagedExchangeOrRefuse(updated),
-        }),
-      )
+        });
+      })
       .catch((error) => {
         whenDiagnostic(() => console.error(error));
         dispatchSurface({ type: "standing-clear-failed" });

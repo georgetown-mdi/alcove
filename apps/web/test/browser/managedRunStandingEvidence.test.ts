@@ -124,10 +124,13 @@ vi.mock("@psi/managed/managedExchangeStore", async () => {
   );
   return {
     ...actual,
-    clearManagedExchangeStandingCondition: async (id: string) => {
+    clearManagedExchangeStandingCondition: async (
+      id: string,
+      since: string,
+    ) => {
       if (clearWrite.held !== undefined) await clearWrite.held;
       if (clearWrite.fails) throw new Error("the write failed");
-      return await actual.clearManagedExchangeStandingCondition(id);
+      return await actual.clearManagedExchangeStandingCondition(id, since);
     },
     updateManagedExchangeLocalFields: async (
       id: string,
@@ -1100,6 +1103,52 @@ describe("a clear-and-acknowledge write that rejects", () => {
       (await getManagedExchange(created.id))?.standingCondition,
     ).not.toEqual(NO_STANDING_CONDITION);
     await expect.element(confirmed).toBeInTheDocument();
+  });
+});
+
+describe("a clear of a condition another run has since replaced", () => {
+  test("clears nothing and asks about the one on file", async () => {
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: await workingFolder() }),
+    );
+    const firstAt = Date.now() - 120_000;
+    await recordManagedExchangeLastRun(
+      created.id,
+      failedRun(firstAt, "failed", "partner-storage"),
+      firstAt,
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    const clear = page.getByRole("button", {
+      name: STANDING_CONDITION_CLEAR_LABEL,
+    });
+    await expect.element(clear).toBeEnabled();
+
+    // A failed handshake stored behind the page, which is not told of it.
+    const secondAt = Date.now() - 60_000;
+    const replaced = await recordManagedExchangeLastRun(
+      created.id,
+      failedRun(secondAt, "failed", "auth"),
+      secondAt,
+    );
+    await clear.click();
+
+    await expect
+      .element(page.getByRole("button", { name: "Yes, they confirmed it" }))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect
+      .element(
+        page.getByText("A run failed and has not been explained").first(),
+      )
+      .toBeInTheDocument();
+    expect(clear.query()).toBeNull();
+    expect(
+      page.getByRole("button", { name: "Create a fresh invitation" }).query(),
+    ).toBeNull();
+    expect(page.getByText("Could not clear this").query()).toBeNull();
+    expect((await getManagedExchange(created.id))?.standingCondition).toEqual(
+      replaced.standingCondition,
+    );
   });
 });
 

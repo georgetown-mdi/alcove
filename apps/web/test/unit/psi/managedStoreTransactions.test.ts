@@ -250,7 +250,21 @@ const RESULTS = MANAGED_EXCHANGE_RESULTS_STORE_NAME;
 interface FailingSite {
   name: string;
   refused: (target: FakeRequestTarget) => boolean;
+  /** What the record needs first, run before any request is refused. */
+  prepare?: (record: RunnableManagedExchangeRecord) => Promise<unknown>;
   act: (record: RunnableManagedExchangeRecord) => Promise<unknown>;
+}
+
+/** Record a run whose handshake failed at `AT`, which raises a standing
+ * condition with that `since`. */
+function raiseStandingCondition(
+  record: RunnableManagedExchangeRecord,
+): Promise<ManagedExchangeRecord> {
+  return recordManagedExchangeLastRun(
+    record.id,
+    { at: AT, outcome: "failed", failureKind: "auth" },
+    Date.parse(AT),
+  );
 }
 
 const FAILING_SITES: ReadonlyArray<FailingSite> = [
@@ -383,7 +397,8 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
   {
     name: "clearManagedExchangeStandingCondition",
     refused: on(RECORDS, "put"),
-    act: (record) => clearManagedExchangeStandingCondition(record.id),
+    prepare: raiseStandingCondition,
+    act: (record) => clearManagedExchangeStandingCondition(record.id, AT),
   },
   {
     name: "persistManagedExchangeScheduleAdvance",
@@ -538,13 +553,55 @@ describe("a failed request rejects with that request's error", () => {
     expect(fake.openConnections()).toBe(0);
   });
 
-  test.each(FAILING_SITES)("$name", async ({ refused, act }) => {
+  test.each(FAILING_SITES)("$name", async ({ refused, prepare, act }) => {
     const record = await createRunnable();
+    await prepare?.(record);
     const quota = new DOMException("the disk is full", "QuotaExceededError");
     fake.failRequests(refused, quota);
 
     await expect(act(record)).rejects.toBe(quota);
     expect(fake.openConnections()).toBe(0);
+  });
+});
+
+describe("clearing a standing condition clears only the one shown", () => {
+  const refusePuts = () =>
+    fake.failRequests(
+      on(RECORDS, "put"),
+      new DOMException("the disk is full", "QuotaExceededError"),
+    );
+
+  test("the condition raised at the instant shown is cleared", async () => {
+    const record = await createRunnable();
+    await raiseStandingCondition(record);
+
+    const written = await clearManagedExchangeStandingCondition(record.id, AT);
+
+    expect(written.standingCondition).toEqual({ kind: "none" });
+    expect(storedRecord(record.id)).toEqual(written);
+  });
+
+  test("a condition raised at another instant is returned and left as stored", async () => {
+    const record = await createRunnable();
+    const stored = await raiseStandingCondition(record);
+    refusePuts();
+
+    await expect(
+      clearManagedExchangeStandingCondition(
+        record.id,
+        "2026-03-06T14:00:00.000Z",
+      ),
+    ).resolves.toEqual(stored);
+    expect(storedRecord(record.id)).toEqual(stored);
+  });
+
+  test("a record holding no condition is returned with nothing written", async () => {
+    const record = await createRunnable();
+    refusePuts();
+
+    await expect(
+      clearManagedExchangeStandingCondition(record.id, AT),
+    ).resolves.toEqual(record);
   });
 });
 
@@ -578,7 +635,7 @@ describe("every transaction asks the durability its mode needs and closes", () =
       { at: AT, outcome: "succeeded" },
       Date.parse(AT),
     );
-    await clearManagedExchangeStandingCondition(record.id);
+    await clearManagedExchangeStandingCondition(record.id, AT);
     await persistManagedExchangeWorkingDirectory(record.id, null);
     await readRecordAndMarkBackedUp(record.id, AT, () => ({
       savedAs: { kind: "downloaded", fileName: "backup.alcove" },
@@ -729,7 +786,7 @@ describe("a throw inside a transaction aborts it", () => {
 
   test("a write to a missing record rejects naming it and aborts", async () => {
     await expect(
-      clearManagedExchangeStandingCondition("no-such-id"),
+      clearManagedExchangeStandingCondition("no-such-id", AT),
     ).rejects.toThrow("no managed exchange with id no-such-id");
     expect(fake.transactions.at(-1)?.outcome).toBe("abort");
     expect(storedRecord("no-such-id")).toBeUndefined();

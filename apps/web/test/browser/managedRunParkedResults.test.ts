@@ -450,7 +450,7 @@ describe("what needs action, at the top of the page", () => {
         await expect
           .element(page.getByLabelText(UNANSWERED_TITLE))
           .toMatchTextContent(
-            `The shared secret expired ${dateTimeLabel(new Date(expires ?? ""))}.`,
+            `It expired ${dateTimeLabel(new Date(expires ?? ""))}.`,
           );
       } else expect(text()).toContain(message);
 
@@ -482,7 +482,7 @@ describe("what needs action, at the top of the page", () => {
       await expect.element(reply).toBeInTheDocument();
       await expect
         .element(page.getByLabelText(UNANSWERED_TITLE))
-        .toMatchTextContent("The shared secret expired");
+        .toMatchTextContent("It expired ");
       expect(mint().elements()).toHaveLength(0);
       expect(steps.elements()).toHaveLength(0);
 

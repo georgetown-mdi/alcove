@@ -111,6 +111,7 @@ import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendez
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { blankColumnsStoppedOver } from "@psi/blankColumns";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { dateTimeLabel } from "@psi/formatting";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
@@ -1331,11 +1332,17 @@ export function expiredSecretNotice(
   gateUnanswered: boolean,
 ): Pick<ManagedRunFailure, "title" | "message"> {
   const text = expiredText(record.expires);
+  if (!gateUnanswered)
+    return {
+      title: failureState("expired", text).title,
+      message: text.cause,
+    };
   return {
-    title: gateUnanswered
-      ? "The shared secret has expired"
-      : failureState("expired", text).title,
-    message: text.cause,
+    title: "The shared secret has expired",
+    message:
+      record.expires === undefined
+        ? text.cause
+        : `It expired ${dateTimeLabel(new Date(record.expires))}.`,
   };
 }
 
