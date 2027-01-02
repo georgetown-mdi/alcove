@@ -215,6 +215,7 @@ describe("a saved shared-folder exchange", () => {
     for (const said of [
       "Linux/macOS, running Alcove from its Docker image. Replace /path/to/your/exchange-folder with the folder that holds those files, and /path/to/your/shared-directory with the shared folder.",
       "Windows (in PowerShell), running Alcove from its Docker image. Replace C:\\path\\to\\your\\exchange-folder with the folder that holds those files, and C:\\path\\to\\your\\shared-directory with the shared folder.",
+      "With Alcove installed, where that machine has the shared folder at /rendezvous, run from the folder that holds those files:",
     ])
       expect(pageText()).toContain(said);
     expect(pageText()).not.toContain("cannot open a folder");

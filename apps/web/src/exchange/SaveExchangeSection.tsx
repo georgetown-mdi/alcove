@@ -391,7 +391,10 @@ function SavedExchangeSteps({
         {installed !== undefined && (
           <>
             <p className={styles.small}>
-              With Alcove installed, run from the folder that holds those files:
+              With Alcove installed,{" "}
+              {dockerWindows !== undefined &&
+                `where that machine has the shared folder at ${fields.sharedDirectory.trim()}, `}
+              run from the folder that holds those files:
             </p>
             <CopyableCode
               code={installed}
