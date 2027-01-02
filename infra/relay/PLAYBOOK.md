@@ -25,6 +25,10 @@ Take the time to look before you act.
    ```
 
    If it says AWS did not accept a sign-in, run `aws sso login` and try again.
+   It prints only the `name=value` lines of a counts file, from its first 4096
+   bytes, and says `NOT READ` where the file holds anything else, or is a link
+   or not a regular file. Control characters in what the server sends, other
+   than tab and newline, are left out.
 3. **Read the COST lines.** "The last hour, if it went on" is the one to judge
    by. The newest five minutes jump around: one large exchange can make them
    look alarming. A quiet relay reads `under $0.01 a day`.

@@ -206,6 +206,21 @@ check_read() {
   esac
   echo alcove-diagnose-unread
 }
+# The name=value lines in the first 4096 bytes of a counters file; fails where
+# it holds anything else. The service's account can replace the file, so what
+# was opened is checked. O_NONBLOCK: opening a FIFO does not wait for a writer.
+counters() {
+  timeout 20 python3 -I - "$1" 2>/dev/null <<'PY'
+import os, re, stat, sys
+file = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+if not stat.S_ISREG(os.fstat(file).st_mode):
+    sys.exit(1)
+*lines, rest = os.read(file, 4096).split(b"\n")
+counts = [line for line in lines if re.fullmatch(rb"[a-z0-9_]+=.*", line)]
+sys.stdout.buffer.write(b"".join(line + b"\n" for line in counts))
+sys.exit(0 if counts and counts == lines and not rest else 1)
+PY
+}
 echo alcove-diagnose-begin
 
 section "Services"
@@ -280,7 +295,7 @@ for file in alcove-relay/registrar-counters alcove-relay-websocket/counters; do
     alcove-relay/*) echo "-- the registrar" ;;
     *) echo "-- the WebSocket relay" ;;
   esac
-  cat "$ROOT/var/lib/$file" 2>/dev/null
+  counters "$ROOT/var/lib/$file"
   check_read "$?" "/var/lib/$file"
 done
 
@@ -357,13 +372,16 @@ else
     WHY="it did not finish answering within $HOST_SECONDS seconds."
     end_session
   fi
-  tr -d '\r' < "$WORK/session" \
-    | sed -n '/^alcove-diagnose-begin$/,/^alcove-diagnose-end$/p' \
-    | grep -v '^alcove-diagnose-'
-  FAILED=$((FAILED + $(grep -c '^alcove-diagnose-unread' "$WORK/session")))
-  if ! grep -q '^alcove-diagnose-end' "$WORK/session"; then
+  # Every control byte but tab and newline goes, the 8-bit ones (200 to 237)
+  # too. LC_ALL=C: what is left need not be text in this machine's locale.
+  LC_ALL=C tr -d '\000-\010\013-\037\177-\237' < "$WORK/session" > "$WORK/answer"
+  LC_ALL=C sed -n '/^alcove-diagnose-begin$/,/^alcove-diagnose-end$/p' "$WORK/answer" \
+    | LC_ALL=C grep -v '^alcove-diagnose-'
+  FAILED=$((FAILED + $(LC_ALL=C grep -c '^alcove-diagnose-unread' "$WORK/answer")))
+  if ! LC_ALL=C grep -q '^alcove-diagnose-end' "$WORK/answer"; then
     section "The host"
-    [ -s "$WORK/error" ] || grep -v '^alcove-diagnose-' "$WORK/session" | tail -1 > "$WORK/error"
+    [ -s "$WORK/error" ] \
+      || LC_ALL=C grep -v '^alcove-diagnose-' "$WORK/answer" | tail -1 > "$WORK/error"
     failed "the host, or part of it: $WHY" \
       "Check that the Session Manager plugin is installed here, then run this again. If it still does not answer, restart or stop the instance from the EC2 console; infra/relay/PLAYBOOK.md says how."
   fi
