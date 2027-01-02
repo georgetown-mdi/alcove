@@ -9,11 +9,13 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/exchange/protocolSetup";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
-import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { messageFromReceivedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import { sanitizeSpansKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { RenderedSpans } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { buildErrorEvent } from "../../src/eventStream";
@@ -431,9 +433,19 @@ describe("the next step beneath a terms refusal", () => {
       expect(rendered.endsWith("  - c9\n  and 2 more")).toBe(true);
     });
 
-    test.each([{ alone: true }, { alone: false }])(
-      "names of 250 characters cut no instruction where the console relays and shows the step (it settles all: $alone)",
-      async ({ alone }) => {
+    test.each([
+      { alone: true, folder: "" },
+      { alone: false, folder: "" },
+      { alone: true, folder: "work\\today" },
+    ])(
+      "names of 250 characters cut no instruction where the console relays and shows the step (it settles all: $alone, folder: '$folder')",
+      async ({ alone, folder }) => {
+        const configPath = path.join(
+          path.dirname(config),
+          folder,
+          "alcove.yaml",
+        );
+        fs.mkdirSync(path.dirname(configPath), { recursive: true });
         const names = Array.from({ length: 10 }, (_, i) =>
           `${i}`.padEnd(250, "n"),
         );
@@ -443,7 +455,7 @@ describe("the next step beneath a terms refusal", () => {
           header: ["ssn"],
           hasMetadataBlock: false,
           standing: "first-run",
-          configPath: config,
+          configPath,
           ...(!alone && {
             partner: {
               legalAgreement: {
@@ -454,17 +466,23 @@ describe("the next step beneath a terms refusal", () => {
             },
           }),
         });
-        const { nextStep = "" } = buildErrorEvent(err, "run");
+        const { nextStep = "", nextStepSpans } = buildErrorEvent(err, "run");
+        expect(nextStep).toContain(configPath);
         const at = nextStep.indexOf("\nThe columns:\n");
         expect(at).toBeGreaterThan(-1);
         const instructions = nextStep.slice(0, at);
         expect(instructions).toContain("accept it.");
         expect(instructions.endsWith(`\n${CONFIGURED}`)).toBe(!alone);
         // The relay cuts the step so (apps/console/src/jobs/cliDriver.ts), and
-        // the page again (apps/web/src/exchange/runFailure.ts).
-        const cut = (step: string): string =>
-          sanitizeKeepingLineBreaks(step, WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
-        expect(cut(cut(nextStep))).toBe(nextStep);
+        // the page again (apps/web/src/exchange/runFailure.ts), each showing the
+        // parts marked as this party's own as typed.
+        const cut = (step: string, spans: unknown): RenderedSpans =>
+          sanitizeSpansKeepingLineBreaks(
+            messageFromReceivedSpans(step, spans) ?? step,
+            WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+          );
+        const relayed = cut(nextStep, nextStepSpans);
+        expect(cut(relayed.text, relayed.spans).text).toBe(nextStep);
       },
     );
 

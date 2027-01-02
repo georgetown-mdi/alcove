@@ -187,8 +187,10 @@ afterEach(() => {
 });
 
 /**
- * Run both parties; `settled` once both runs have. Party B waits in the folder
- * first, which makes A the one that sends its payload first.
+ * Run both parties; `settled` once both runs have and each one's signal
+ * handlers are gone: a stopped run's exit can come after the run has settled.
+ * Party B waits in the folder first, which makes A the one that sends its
+ * payload first.
  */
 async function runBoth(
   writeRecord = true,
@@ -235,7 +237,15 @@ async function runBoth(
       ),
     { timeout: BUDGET_MS },
   );
-  return { settled: Promise.allSettled([waiting, run("A")]).finally(close) };
+  const handlersGone = (): Promise<void> =>
+    vi.waitFor(() => expect(listeners()).toEqual(listenersBefore), {
+      timeout: BUDGET_MS,
+    });
+  return {
+    settled: Promise.allSettled([waiting, run("A")])
+      .finally(handlersGone)
+      .finally(close),
+  };
 }
 
 const exitCount = (count: number): Promise<void> =>
@@ -370,7 +380,7 @@ test(
 );
 
 test(
-  "a stop with a result file open removes its temp file, then replaces the process",
+  "a stop with a result file open removes its temp file, then replaces the process, or kills it on Windows",
   async () => {
     fs.mkdirSync(outA);
     const open = createOwnerOnlyWriteStream(path.join(outA, "rows.csv"));
@@ -395,7 +405,8 @@ test(
       await vi.waitFor(() => expect(ends.length).toBeGreaterThan(0), {
         timeout: BUDGET_MS,
       });
-      expect(ends[0]).toEqual({ by: "replaced", left: [] });
+      const by = process.platform === "win32" ? "killed" : "replaced";
+      expect(ends[0]).toEqual({ by, left: [] });
       release();
       await settled;
     } finally {
