@@ -1,17 +1,26 @@
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
 import { RETAIN_MODE_OPTIONS } from "@alcove/exchange-file/invitationFileHandling";
+import { bindPathHostSource } from "@alcove/printed-run-commands/handoffBindPaths";
+import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
+import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 
+import {
+  EXCHANGE_FOLDER_PLACEHOLDER,
+  runLines,
+} from "@psi/scheduledRunCommand";
 import {
   hostKeyFingerprintEntries,
   sftpPortError,
   sftpServerAddressError,
 } from "@psi/sftpServerFields";
+import { alcoveVersion } from "@utils/clientConfig";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 import {
   hostedSftpFingerprintError,
   hostedSftpFolderErrors,
 } from "./hostedSftpConnection";
+import { INVITATION_FILE_NAME } from "./invitationFile";
 
 import type {
   ExchangeFileConnection,
@@ -139,30 +148,24 @@ export function saveRetainsFiles(
   );
 }
 
-/** The lead paragraph naming the chosen transport; the terms are identical to a
- * browser exchange, only the transport differs. */
+/** The lead paragraph naming the chosen transport. */
 export function saveLeadCopy(transport: CliTransport): string {
-  const over = transport === "sftp" ? "over SFTP" : "over a shared folder";
+  if (transport === "filedrop")
+    return (
+      "You chose to run this exchange over a shared folder with the Alcove " +
+      "command-line tool."
+    );
   return (
-    `You chose to run this exchange ${over} with the Alcove command-line ` +
+    "You chose to run this exchange over SFTP with the Alcove command-line " +
     "tool. The linkage terms inside the exchange file are identical to a " +
     "browser exchange - only the transport differs."
   );
 }
 
-/** The info-alert copy about credentials: what the operator adds to an SFTP
- * file before running it, which is the key or password, and the username where
- * `fields` has none. The references are quoted, as YAML refuses a bare `@`. A
- * shared-directory exchange has no credentials at all. */
-export function credentialAlertCopy(
-  transport: CliTransport,
-  fields: SaveExchangeFields,
-): string {
-  if (transport === "filedrop")
-    return (
-      "A shared-folder exchange has no credentials at all. The file " +
-      "names only the folder both parties can reach."
-    );
+/** What the operator adds to an SFTP file before running it: the key or
+ * password, and the username where `fields` has none. The references are
+ * quoted, as YAML refuses a bare `@`. */
+export function credentialAlertCopy(fields: SaveExchangeFields): string {
   const credential =
     'add private_key: "@/path/to/key" or password: "@/path/to/password-file"';
   return fields.username.trim() !== ""
@@ -185,54 +188,46 @@ export function liveRunLedgerFooter(
     : PRE_RUN_TRUST_FOOTER;
 }
 
-/** The explicit channel-capability statement: the file runs in the
- * command-line tool. A hosted browser runs SFTP itself, so an SFTP file is the
- * operator's choice rather than the browser's limit. An SFTP file that keeps
- * every exchange file says so, since the SFTP step's control for it is not
- * shown here. */
-export function saveCapabilityCopy(
-  transport: CliTransport,
-  retainsFiles: boolean,
-): string {
-  if (transport === "sftp")
-    return (
-      "This file runs the SFTP exchange in the Alcove command-line tool, " +
-      "not in this browser." +
-      (retainsFiles
-        ? " It keeps every exchange file on the server, and so does your " +
-          "partner's side."
-        : "")
-    );
+/** What an SFTP file does: a hosted browser runs SFTP itself, so the file is the
+ * operator's choice rather than the browser's limit. One that keeps every
+ * exchange file says so, since the SFTP step's control for it is not shown
+ * here. */
+export function saveCapabilityCopy(retainsFiles: boolean): string {
   return (
-    "This browser does not run shared-folder exchanges; this file runs in " +
-    "the Alcove command-line tool."
+    "This file runs the SFTP exchange in the Alcove command-line tool, " +
+    "not in this browser." +
+    (retainsFiles
+      ? " It keeps every exchange file on the server, and so does your " +
+        "partner's side."
+      : "")
   );
 }
 
-/** The closing operator instructions per the mockup, naming the rendezvous the
- * tool exchanges protocol messages through. */
+/** Where to run the saved file and what the run writes, and for SFTP the
+ * folders the tool exchanges protocol messages through. */
 export function saveClosingCopy(
   fields: SaveExchangeFields,
   transport: CliTransport,
 ): string {
-  const where =
-    transport === "sftp"
-      ? "on the machine that reaches your SFTP server"
-      : "on a machine that reaches the shared folder";
+  if (transport === "filedrop")
+    return (
+      "Run it on a machine that reaches the shared folder. Your partner " +
+      "accepts with the same invitation and their own exchange file. The run " +
+      "writes the same three result files you would download here."
+    );
   const through =
-    transport === "filedrop"
-      ? fields.sharedDirectory
-      : fields.outboundDirectory === undefined
-        ? fields.remoteDirectory
-        : `${fields.remoteDirectory} and ${fields.outboundDirectory}`;
-  // The SFTP remote directory is optional; fall back to a generic phrase when
-  // it is blank so the sentence still reads (a filedrop directory is required).
+    fields.outboundDirectory === undefined
+      ? fields.remoteDirectory
+      : `${fields.remoteDirectory} and ${fields.outboundDirectory}`;
+  // The remote directory is optional; fall back to a generic phrase when it is
+  // blank so the sentence still reads.
   const throughClause = through.trim() === "" ? "the shared location" : through;
   return (
-    `Run it with the Alcove command-line tool ${where}. Your partner ` +
-    "accepts with the same invitation and their own exchange file; the " +
-    `tool exchanges protocol messages through ${throughClause} and writes ` +
-    "the same three result files you would download here."
+    "Run it with the Alcove command-line tool on the machine that reaches " +
+    "your SFTP server. Your partner accepts with the same invitation and " +
+    "their own exchange file; the tool exchanges protocol messages through " +
+    `${throughClause} and writes the same three result files you would ` +
+    "download here."
   );
 }
 
@@ -443,16 +438,83 @@ export function exchangeFileInputFor(
   };
 }
 
-/** The one copyable run command the surface offers, naming the JUST-minted
- * exchange file so the command runs as printed instead of falling back to the
- * CLI's default `./alcove.yaml`. Takes the filename rather than a `Date` so a
- * re-save's new date always flows through {@link exchangeFileName} once, at
- * the mint site, rather than being recomputed (and risking drift) here.
- * Saving the invitation to a file keeps it out of the shell history (the
- * `@file` reference reads it back). */
-export function runCommand(fileName: string): string {
-  return (
-    `alcove exchange your-data.csv --config-file ${fileName} ` +
-    '--invitation "@invitation.txt"'
+/** The `alcove` argv that runs the saved file `fileName` once, from the folder
+ * holding it, the input, and the invitation, and writes its results there.
+ * Reading the invitation from a file keeps it out of the shell history. */
+function savedRunArgv(fileName: string): Array<string> {
+  return [
+    "alcove",
+    "exchange",
+    "your-data.csv",
+    "./",
+    "--config-file",
+    fileName,
+    "--invitation",
+    `@${INVITATION_FILE_NAME}`,
+  ];
+}
+
+/** The command an installed `alcove` runs the saved file with. The `@` argument
+ * is quoted, since PowerShell reads a bare one as its own syntax. */
+export function installedRunCommand(fileName: string): string {
+  return shellJoinCommand(
+    savedRunArgv(fileName),
+    () => false,
+    (token) => token.startsWith("@"),
   );
+}
+
+/** Why a shared folder on Windows has no Docker command: the container reads
+ * the folder at the path the file names, which a Windows path cannot be. */
+export const WINDOWS_PATH_NOT_OPENED_BY_IMAGE =
+  "Alcove's Docker image cannot open a folder by its Windows path, so the " +
+  "command here is the one for an installed Alcove.";
+
+/** The commands that run a saved file, or why one is not shown. */
+export interface SavedRunCommands {
+  /** The image's command for Linux and macOS. */
+  docker?: {
+    command: string;
+    /** What to replace in the command. */
+    replace: string;
+  };
+  /** Why a command is not shown, and what to do. */
+  notice?: string;
+  installed?: string;
+}
+
+/**
+ * The commands that run the saved file `fileName`. The image's command mounts
+ * the shared folder at the path the file names. An SFTP file has the installed
+ * command alone, since where its key or password file is mounted is not known
+ * here.
+ */
+export function savedRunCommands(
+  transport: CliTransport,
+  fields: SaveExchangeFields,
+  fileName: string,
+  image: string = buildImageReference(alcoveVersion()),
+): SavedRunCommands {
+  const installed = installedRunCommand(fileName);
+  if (transport === "sftp") return { installed };
+  const folder = fields.sharedDirectory.trim();
+  if (!folder.startsWith("/"))
+    return { notice: WINDOWS_PATH_NOT_OPENED_BY_IMAGE, installed };
+  const bindPaths = [{ path: folder, readOnly: false }];
+  const lines = runLines({ argv: savedRunArgv(fileName), bindPaths, image });
+  if (lines.kind === "withheld") return { notice: lines.notice };
+  if (lines.dockerLinesNotice !== undefined)
+    return { notice: lines.dockerLinesNotice, installed };
+  const mountedFrom = bindPathHostSource(folder, bindPaths);
+  return {
+    docker: {
+      command: lines.runCommand,
+      replace:
+        `Replace ${EXCHANGE_FOLDER_PLACEHOLDER} with the folder that holds those files` +
+        (mountedFrom === folder
+          ? "."
+          : `, and ${mountedFrom} with the shared folder.`),
+    },
+    installed,
+  };
 }

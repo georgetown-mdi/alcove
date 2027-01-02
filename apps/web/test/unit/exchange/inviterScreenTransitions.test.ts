@@ -149,7 +149,11 @@ describe("the web app's screen after one action", () => {
   const FILE = new File(["client_id\n1\n"], "clients.csv");
   const NEXT_FILE = new File(["client_id\n1\n"], "clients-july.csv");
   const NEXT_CHOICE = { name: NEXT_FILE.name, chosenAt: 3400, dropped: true };
-  const SAVED = { invitation: HELD_INVITATION, fileName: "alcove.yaml" };
+  const SAVED = {
+    invitation: HELD_INVITATION,
+    fileName: "alcove.yaml",
+    fields: EMPTY_SAVE_FIELDS,
+  };
   const held: WebInviterScreenState = {
     ...WEB_INVITER_SCREEN_INITIAL,
     ...SHARED_HELD,

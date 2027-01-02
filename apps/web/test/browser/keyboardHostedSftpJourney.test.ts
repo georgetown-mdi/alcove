@@ -184,7 +184,7 @@ test("invite over SFTP: the Save your exchange file screen, from the keyboard", 
   try {
     await activate(control("button", "Save exchange file"));
     await expect
-      .element(page.getByText("Saved to your downloads"))
+      .element(page.getByText("Your browser is saving this file"))
       .toBeInTheDocument();
     await downloads.settled();
   } finally {

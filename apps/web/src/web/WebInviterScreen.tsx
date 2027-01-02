@@ -839,7 +839,7 @@ export function WebInviterScreen() {
       dispatch({
         type: "exchange-file-saved",
         terms: saveTerms,
-        saved: { invitation: minted, fileName },
+        saved: { invitation: minted, fileName, fields: saveFields },
       });
     } catch (error) {
       dispatch({ type: "save-failed", alert: mintFailureAlert(error, "save") });

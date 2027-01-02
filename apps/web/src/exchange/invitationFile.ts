@@ -36,6 +36,12 @@ export const INVITATION_FILE_SECRET_NOTE =
   "The file holds the invitation's one-time secret. Send it only to your " +
   "partner, and delete it once it is sent.";
 
+/** {@link INVITATION_FILE_SECRET_NOTE} where the command shown with the
+ * invitation reads it from the file. */
+export const INVITATION_FILE_READ_BY_RUN_NOTE =
+  "The file holds the invitation's one-time secret. Send it only to your " +
+  "partner. Delete it after your run.";
+
 /** The text of an invitation file holding `invitation`, a link or the bare
  * invitation: one line, as `alcove invite` prints it. */
 export function invitationFileContent(invitation: string): string {

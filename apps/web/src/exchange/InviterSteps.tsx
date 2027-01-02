@@ -346,14 +346,14 @@ export function InviterSteps({
 
   // The save surface's static timeline: Save file is current before the save
   // and done after it; the browser never observes the later steps, so Partner
-  // accepts, CLI runs, and Results stay pending throughout.
+  // accepts, You both run it, and Results stay pending throughout.
   const saveSteps: Array<RailStep> = [
     {
       label: "Save file",
       state: savedExchange === undefined ? "current" : "done",
     },
     { label: "Partner accepts", state: "pending" },
-    { label: "CLI runs", state: "pending" },
+    { label: "You both run it", state: "pending" },
     { label: "Results", state: "pending" },
   ];
 
