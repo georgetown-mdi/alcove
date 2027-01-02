@@ -23,6 +23,7 @@ import {
 } from "@exchange/RunSurface";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
+import { FINISHING_RECORD_TEXT } from "@exchange/exchangeRun";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 import { dateTimeLabel } from "@psi/formatting";
@@ -97,6 +98,9 @@ interface RecoveryStubOptions {
   trustAnswer?: PartnerCertificateTrustEnding;
   /** The status an apply of the partner's terms answers; absent, `applied`. */
   applyAnswer?: string;
+  /** The code every cancel of the job answers with; absent, the cancel ends
+   * the job and answers 200. */
+  cancelStatus?: number;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
   /** The `GET /api/jobs/config/values` body; absent leaves that route 404. */
@@ -239,6 +243,10 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
       if (url === `/api/jobs/${jobId}/cancel`) {
         // A graceful cancel drives the job to terminal, which the discard poll
         // then observes before deleting.
+        if (options.cancelStatus !== undefined)
+          return Promise.resolve(
+            new Response(null, { status: options.cancelStatus }),
+          );
         jobStatus = "cancelled";
         return Promise.resolve(new Response(null, { status: 200 }));
       }
@@ -1420,6 +1428,236 @@ describe("console strand recovery panel", () => {
       ).toBe(true),
     );
   });
+
+  test("a second press of Stop sends no second cancel", async () => {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
+    app.render(createElement(ConsoleInviterScreen));
+    const stop = page.getByRole("button", { name: /Stop this exchange/ });
+    await stop.click();
+    await expect.element(stop).toHaveAttribute("aria-disabled", "true");
+    (stop.element() as HTMLElement).click();
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      api.captured.filter((r) => r.url === "/api/jobs/job-live/cancel"),
+    ).toHaveLength(1);
+  });
+
+  test("a stop the console did not take can be asked for again", async () => {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      cancelStatus: 500,
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const stop = page.getByRole("button", { name: /Stop this exchange/ });
+    const cancels = () =>
+      api.captured.filter((r) => r.url === "/api/jobs/job-live/cancel").length;
+    await stop.click();
+    await vi.waitFor(() => expect(cancels()).toBe(1));
+    await expect.element(stop).not.toHaveAttribute("aria-disabled", "true");
+    await stop.click();
+    await vi.waitFor(() => expect(cancels()).toBe(2));
+  });
+
+  test("a stopped run that is saving its record says so, and can still be discarded", async () => {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
+    app.render(createElement(ConsoleInviterScreen));
+    const panel = page.getByRole("region", { name: "Recovered exchange" });
+    await expect
+      .element(panel.getByText(/Watch it finish, stop it/))
+      .toBeVisible();
+
+    api.emit({ v: 1, type: "stage", id: "stage 1 / 2" });
+    api.emit({ v: 1, type: "finishingRecord" });
+
+    // The heading's region speaks the heading and what is happening.
+    await expect
+      .element(
+        panel.getByRole("heading", {
+          name: `An exchange started from this console is stopping . ${FINISHING_RECORD_TEXT}`,
+        }),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        panel.getByText(
+          "This console is stopping an exchange you started here. Wait for it to stop, or discard it and its files.",
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(panel.getByText("Stopping", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(panel.getByText(FINISHING_RECORD_TEXT, { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(panel.getByRole("button", { name: /Stop this exchange/ }))
+      .toBeDisabled();
+    await expect
+      .element(panel.getByRole("button", { name: "Discard" }))
+      .toBeEnabled();
+
+    api.emit({ v: 1, type: "error", category: "exchange", message: "stopped" });
+    await expect
+      .element(
+        page.getByText("An exchange started from this console stopped", {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    expect(panel.getByText(FINISHING_RECORD_TEXT).query()).toBeNull();
+  });
+
+  test("the discard confirm of a run saving its record warns of losing it, and follows the run while open", async () => {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      record: {
+        createdAt: "2026-07-08T14:32:00.000Z",
+        outcome: "receipt-swap-terminated",
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText(DISCARD_CONFIRM_BODY)).toBeVisible();
+
+    api.emit({ v: 1, type: "stage", id: "stage 1 / 2" });
+    api.emit({ v: 1, type: "finishingRecord" });
+
+    await expect
+      .element(
+        page.getByRole("dialog", {
+          name: "Discard this exchange before its record is saved?",
+        }),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        dialog.getByText(
+          "This run is saving the exchange record of what it may have sent " +
+            "to your partner. Discarding now can end the run before the " +
+            "record is saved, and removes any part of it from this console. " +
+            "To keep the record, wait for the exchange to stop, then " +
+            "download it if it was saved. This cannot be undone.",
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(dialog.getByText(DISCARD_KEEPS_EXCHANGE_FILES))
+      .toBeVisible();
+    expect(dialog.getByText(DISCARD_CONFIRM_BODY).query()).toBeNull();
+    await expect
+      .element(dialog.getByRole("button", { name: "Discard" }))
+      .toBeEnabled();
+
+    api.emit({ v: 1, type: "error", category: "exchange", message: "stopped" });
+    await expect
+      .element(dialog.getByText(UNTAKEN_RECORD_CONFIRM_BODY))
+      .toBeVisible();
+    expect(dialog.getByText(DISCARD_CONFIRM_BODY).query()).toBeNull();
+    expect(
+      api.captured.some(
+        (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
+      ),
+    ).toBe(false);
+  });
+
+  const STOP_FAILED_TITLE = "The exchange was not stopped";
+
+  /** A running exchange on the panel whose first Stop the console answered
+   * with an error. */
+  async function stopThatFails() {
+    persistAttachment("job-live");
+    const options: RecoveryStubOptions = {
+      jobId: "job-live",
+      status: "running",
+      cancelStatus: 500,
+    };
+    const api = stubRecoveryApi(options);
+    app.render(createElement(ConsoleInviterScreen));
+    const panel = page.getByRole("region", { name: "Recovered exchange" });
+    const stop = panel.getByRole("button", { name: /Stop this exchange/ });
+    await stop.click();
+    await expect
+      .element(panel.getByText(STOP_FAILED_TITLE).first())
+      .toBeVisible();
+    const failureShown = () =>
+      panel.getByText(STOP_FAILED_TITLE).elements().length > 0;
+    return { api, options, panel, stop, failureShown };
+  }
+
+  test("a stop the console did not confirm is stated until Stop is chosen again", async () => {
+    const { api, options, panel, stop, failureShown } = await stopThatFails();
+    await expect
+      .element(
+        panel
+          .getByText(
+            "The console did not confirm the stop, so the exchange may still " +
+              "be running and may still send data to your partner. Choose " +
+              "Stop this exchange again.",
+          )
+          .first(),
+      )
+      .toBeVisible();
+
+    options.cancelStatus = undefined;
+    await stop.click();
+
+    await expect.poll(failureShown).toBe(false);
+    expect(
+      api.captured.filter((r) => r.url === "/api/jobs/job-live/cancel"),
+    ).toHaveLength(2);
+  });
+
+  test.each([
+    { state: "has ended", event: "error" },
+    { state: "is saving its record", event: "finishingRecord" },
+  ])(
+    "a stop that failed is not stated once the run $state",
+    async ({ event }) => {
+      const { api, failureShown } = await stopThatFails();
+
+      api.emit({
+        v: 1,
+        type: event,
+        category: "exchange",
+        message: "stopped",
+      });
+
+      await expect.poll(failureShown).toBe(false);
+    },
+  );
+
+  test("a stop that failed is not stated once the page loses the exchange", async () => {
+    expectConsole(
+      "error",
+      /JobApiRequestError: .*cancel failed with status 500/,
+      /^Error: the connection to the exchange event stream was lost/,
+    );
+    const { api, options, panel, failureShown } = await stopThatFails();
+
+    options.events = "lost";
+    api.close();
+
+    // The client reconnects for about eight seconds before it gives up.
+    await expect
+      .element(
+        panel
+          .getByText("This page lost its connection to this exchange")
+          .first(),
+        { timeout: 12_000 },
+      )
+      .toBeInTheDocument();
+    await expect.poll(failureShown).toBe(false);
+  }, 20_000);
 
   const graduationToggle = () =>
     page.getByRole("button", { name: /run this on a schedule/i });

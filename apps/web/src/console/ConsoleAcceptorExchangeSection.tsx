@@ -72,6 +72,7 @@ export function ConsoleAcceptorExchangeSection({
     reattaching,
     outputs,
     failure,
+    finishingRecord: run.finishingRecord,
   });
   return (
     <AcceptorExchangeSection
@@ -85,7 +86,7 @@ export function ConsoleAcceptorExchangeSection({
         jobId === undefined
           ? [CONSOLE_ACCEPT_CHECK_BODY]
           : [
-              <ServerJobKeepOpen />,
+              <ServerJobKeepOpen finishingRecord={run.finishingRecord} />,
               ...(awaitingPartner(run)
                 ? [
                     serverJobPeerWindowBody(

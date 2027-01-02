@@ -90,6 +90,17 @@ describe("an exchange child on Windows", () => {
     expect(record.terminal).toEqual(CANCELLED_BY_KILL);
   });
 
+  test("a cancelled run that is saving its record outlasts both time limits", async () => {
+    const { manager, record } = await runningJob({
+      STUB_FINISH_RECORD_MS: "1000",
+    });
+    const started = Date.now();
+    manager.cancelJob(record);
+    await waitFor(() => record.terminal !== null);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    expect(record.terminal).toEqual(INTERRUPTED);
+  });
+
   test("the server's shutdown interrupts it", async () => {
     const { manager, record } = await runningJob();
     await manager.shutdown();

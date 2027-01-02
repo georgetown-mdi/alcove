@@ -184,6 +184,33 @@ describe("discardServerJob", () => {
     expect(store.has(KEY)).toBe(false);
   });
 
+  test("a job still running after 5 s is cancelled once more, then DELETEd once it ends", async () => {
+    installStorage();
+    const { client, order } = scriptedDiscardClient([
+      ...Array.from({ length: 13 }, (): JobStatusProbe => ({
+        kind: "live",
+        status: "running",
+      })),
+      { kind: "live", status: "cancelled" },
+    ]);
+    const waits: Array<number> = [];
+
+    await discardServerJob(client, "job-5", (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    });
+
+    const second = order.lastIndexOf("cancel:job-5");
+    expect(order.filter((step) => step === "cancel:job-5")).toHaveLength(2);
+    // The first status is the one before the first cancel.
+    const polls = order.slice(2, second);
+    expect(polls.every((step) => step === "status:job-5")).toBe(true);
+    expect(
+      waits.slice(0, polls.length).reduce((total, ms) => total + ms, 0),
+    ).toBe(5_000);
+    expect(order.at(-1)).toBe("delete:job-5");
+  });
+
   test("a poll that finds the job gone stops waiting and DELETEs", async () => {
     installStorage();
     const { client, order } = scriptedDiscardClient([

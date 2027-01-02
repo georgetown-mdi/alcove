@@ -2700,6 +2700,51 @@ describe("console inviter run teardown and abandonment", () => {
     );
   });
 
+  test("a run saving its record says it is stopping, and offers the record here once stopped", async () => {
+    expectConsole("error", "RelayedTerminalError: stopped");
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      record: {
+        createdAt: "2026-07-08T14:32:00.000Z",
+        outcome: "receipt-swap-terminated",
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachRunningRun(api);
+
+    api.emitEvent({ v: 1, type: "finishingRecord" });
+
+    await expect
+      .element(
+        page.getByText(
+          "You can leave this page: the exchange is stopping. If it saves " +
+            "an exchange record, you can download it here or on the start " +
+            "page once it has stopped.",
+        ),
+      )
+      .toBeVisible();
+    expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+    await expect
+      .element(page.getByRole("link", { name: "start page", exact: true }))
+      .toHaveAttribute("href", "/");
+
+    api.setJobStatus("cancelled");
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "stopped",
+    });
+    api.closeEvents();
+    await expect
+      .element(
+        page.getByRole("link", {
+          name: "Download record: alcove-record-2026-07-08T14-32-00-000Z.json",
+        }),
+      )
+      .toBeVisible();
+  });
+
   test("a run whose events this page lost says it may still be going, and keeps its invitation on screen", async () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
@@ -3485,6 +3530,35 @@ describe("console inviter re-attaches on a busy create", () => {
       .click();
     return api;
   }
+
+  test("a re-attached run saving its record sends the operator to the start page for it", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 409",
+    );
+    const api = await reattach({ status: "running" });
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
+      .toBeVisible();
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+      ).toBe(true),
+    );
+
+    api.emitEvent({ v: 1, type: "finishingRecord" });
+
+    await expect
+      .element(
+        page.getByText(
+          "You can leave this page: the exchange is stopping. If it saves " +
+            "an exchange record, you can download it on the start page once " +
+            "it has stopped.",
+        ),
+      )
+      .toBeVisible();
+    expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+  });
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {
     await expectReattachedRunDiscardedForOwnExchange(

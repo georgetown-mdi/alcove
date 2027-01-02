@@ -255,6 +255,13 @@ describe("buildRunEvents", () => {
     expect(psiProgressLabel(state.run, new Date())).toBeUndefined();
   });
 
+  test("folds a stopped run that is saving its record onto the run model", () => {
+    const { state, events } = seat();
+
+    events.onFinishingRecord?.();
+    expect(state.run.finishingRecord).toBe(true);
+  });
+
   test("folds a wait on the partner, and its end, onto the run model", () => {
     const { state, events } = seat();
 

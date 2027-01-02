@@ -105,6 +105,11 @@ export interface ExchangeDriverEvents<
    * once the step ends. Reported by the console driver alone, from the CLI's
    * `ownProgress` event. Optional on both sides and never terminal. */
   onOwnProgress?: (shown: ShownStepProgress | undefined) => void;
+  /** The run was stopped after it began to send, and is closing its connection
+   * and writing its exchange record before it ends. Reported by the console
+   * driver alone, from the CLI's `finishingRecord` event. Optional on both
+   * sides and never terminal. */
+  onFinishingRecord?: () => void;
   /** Which `alcove.yaml` the run uses, as the console states it of the job
    * this run created, before any of that job's events.
    * Reported for a console run alone. Optional, and never terminal. */

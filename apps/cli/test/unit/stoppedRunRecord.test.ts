@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 
 import logLibrary from "loglevel";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -113,6 +114,11 @@ vi.mock("../../src/util/dataIo", async (importActual) => {
   return { ...actual, writeOutput };
 });
 
+import {
+  STOPPED_RUN_RECORD_LIMIT_MS,
+  STOP_ON_STDIN_END_VARIABLE,
+} from "@alcove/cli-contract";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
 import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -122,6 +128,7 @@ import { runProtocol } from "../../src/protocol";
 import type { RunProtocolOptions } from "../../src/protocol";
 import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
 import { configureLogging } from "../../src/util/logging";
+import { armStdinStopRequest } from "../../src/util/stdinStopRequest";
 import { captureFd3 } from "../eventStreamTestSupport";
 import { recordProcessExit } from "../exitCapture";
 
@@ -275,6 +282,107 @@ test.each([
 );
 
 test(
+  "a run stopped as it sends says that it finishes its record once, before it closes",
+  async () => {
+    const eventWrites = (): number =>
+      vi
+        .mocked(fs.writeSync)
+        .mock.calls.filter(([fd, bytes]) =>
+          fd === 3 ? bytes.toString().includes("finishingRecord") : false,
+        ).length;
+    // Whether the event was out as each connection began to close. Party B,
+    // which started first, is stopped and so closes first.
+    const outAtClose = new Map<unknown, boolean>();
+    const realClose = FileSyncConnection.prototype.close;
+    const close = vi
+      .spyOn(FileSyncConnection.prototype, "close")
+      .mockImplementation(function (this: FileSyncConnection) {
+        if (!outAtClose.has(this)) outAtClose.set(this, eventWrites() === 1);
+        return realClose.call(this);
+      });
+    seams.atSend = () => {
+      seams.atSend = undefined;
+      process.emit("SIGINT");
+    };
+    release();
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        fileSyncRuntime: { eventStream: true },
+      });
+      await settled;
+      await exitCount(2);
+    }).finally(() => close.mockRestore());
+    expect([...outAtClose.values()]).toEqual([false, true]);
+    expect(lines.filter(({ type }) => type === "finishingRecord")).toEqual([
+      { v: 1, type: "finishingRecord" },
+    ]);
+  },
+  TEST_MS,
+);
+
+test.each([
+  ["on", true, STOPPED_RUN_RECORD_LIMIT_MS],
+  ["off", false, 9_000],
+] as const)(
+  "with the event stream %s, a run stopped over standard input as it sends gets its second signal in time",
+  async (_state, eventStream, delayMs) => {
+    const stdin = new PassThrough();
+    armStdinStopRequest({ [STOP_ON_STDIN_END_VARIABLE]: "1" }, () => stdin);
+    const terminated = vi.fn();
+    // How many second signals were out 1 ms before the delay, and at it.
+    const sent: number[] = [];
+    seams.atSend = () => {
+      seams.atSend = undefined;
+      process.on("SIGTERM", terminated);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      stdin.emit("error", new Error("closed"));
+      vi.advanceTimersByTime(delayMs - 1);
+      sent.push(terminated.mock.calls.length);
+      vi.advanceTimersByTime(1);
+      sent.push(terminated.mock.calls.length);
+      vi.useRealTimers();
+      process.off("SIGTERM", terminated);
+    };
+    release();
+    await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        fileSyncRuntime: { eventStream },
+      });
+      await settled;
+      expect(sent).toEqual([0, 1]);
+      // Each party exits once for the second signal and once for the first.
+      await exitCount(4);
+    }).finally(() => vi.useRealTimers());
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test.each([
+  ["has not begun to send", "atStart", true],
+  ["writes no record", "atSend", false],
+] as const)(
+  "a stopped run that %s does not say that it finishes one",
+  async (_which, moment, writeRecord) => {
+    seams[moment] = () => {
+      seams[moment] = undefined;
+      process.emit("SIGINT");
+    };
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(writeRecord, {
+        fileSyncRuntime: { eventStream: true },
+      });
+      await exitCount(2);
+      release();
+      await settled;
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.map(({ type }) => type)).not.toContain("finishingRecord");
+  },
+  TEST_MS,
+);
+
+test(
   "a second signal ends the wait for the record at once, with that signal's code",
   async () => {
     seams.atSend = () => void process.emit("SIGINT");
@@ -317,20 +425,26 @@ test(
       recordsAtResult = recordsWritten();
       process.emit("SIGINT");
     };
-    const { settled } = await runBoth();
-    // Party B, which the signal stops too, exits before party A's limit.
-    await vi.waitFor(
-      () =>
-        expect(logged()).toContain(
-          "The exchange completed, but its result was not saved.",
-        ),
-      { timeout: BUDGET_MS },
-    );
-    expect(recordsAtResult).toBe(1);
-    expect(notices()).toBe(0);
-    expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
-    release();
-    await settled;
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        fileSyncRuntime: { eventStream: true },
+      });
+      // Party B, which the signal stops too, exits before party A's limit.
+      await vi.waitFor(
+        () =>
+          expect(logged()).toContain(
+            "The exchange completed, but its result was not saved.",
+          ),
+        { timeout: BUDGET_MS },
+      );
+      expect(recordsAtResult).toBe(1);
+      expect(notices()).toBe(0);
+      expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
+      release();
+      await settled;
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.map(({ type }) => type)).not.toContain("finishingRecord");
     expect(listeners()).toEqual(listenersBefore);
   },
   TEST_MS,

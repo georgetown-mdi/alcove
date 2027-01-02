@@ -38,7 +38,7 @@ Every line has a schema-version field so the version is observable from any sing
 | Field | Type | Value | Meaning |
 | ----- | ---- | ----- | ------- |
 | `v` | integer | `1` | Event-stream schema version. Starts at 1. Bumped on any breaking change to an event's field layout or to the classification rules below; an additive field need not bump it. |
-| `type` | string | one of `stages`, `stage`, `stageEnd`, `waitingForPartner`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, `metrics`, `result`, `error` | The event discriminant. This party owns every value; none is partner-derived, so a consumer can switch on it safely. |
+| `type` | string | one of `stages`, `stage`, `stageEnd`, `waitingForPartner`, `partnerReached`, `partnerProgress`, `ownProgress`, `finishingRecord`, `warning`, `metrics`, `result`, `error` | The event discriminant. This party owns every value; none is partner-derived, so a consumer can switch on it safely. |
 
 A field added to an existing event is additive and does not bump `v`. Every field a consumer already reads keeps its name, its type and its meaning, and a consumer written against the version before it ignores a key it does not know, as it ignores any other. `warning` `source` is the worked case: a supervisor written before that field existed goes on reading `message` exactly as it did. A bump is for what an older consumer would read WRONG -- a field removed or renamed, a type or unit changed, or a change to the rules deciding which value an existing field takes. A value added to the [warning source registry](#warning-sources) is additive on the same reading, so a consumer switching on `source` treats a value it does not recognize as a notice it does not know rather than as a malformed line. A new event `type` is additive too: a consumer skips a line whose `type` it does not recognize, so it reads every event it knows as before.
 
@@ -144,6 +144,18 @@ The words are `shownStepProgressText` over these fields (`packages/exchange/src/
 
 ```json
 {"v":1,"type":"ownProgress","step":"first","key":2,"keys":3,"minutesLeft":40}
+```
+
+### `finishingRecord`
+
+A signal stopped the run, which had begun to send, and the run goes on to close its connection and write its exchange record ([A run that is stopped](EXCHANGE_RECORD.md#a-run-that-is-stopped)).
+It is written on the first `SIGINT` or `SIGTERM`, without waiting for the connection to close, and at most once.
+A run that had not begun to send, one that writes no record (`--no-record`), and one whose record is already settled write none.
+It has no fields beyond `v` and `type`, and it does not promise a record: a second signal, or a record that cannot be built or written, still leaves none.
+The console gives a run that writes it longer before the second signal ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#cancellation-escalation)).
+
+```json
+{"v":1,"type":"finishingRecord"}
 ```
 
 ### `warning`
@@ -582,7 +594,7 @@ A condition that does not clear reports 69 on every attempt.
 
 ## Terminal-event guarantees
 
-Exactly one terminal event -- a `result` when the exchange and the local output stage completed, or one classified `error` on an organic failure -- is emitted per run. It is the last event on the stream. The `stages`, `stage`, `stageEnd`, `waitingForPartner`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, and `metrics` events that precede it are progress and summary, not outcome. The one `metrics` event is emitted immediately before the terminal event, so a supervisor reads the run's operational counters on the line just above the outcome.
+Exactly one terminal event -- a `result` when the exchange and the local output stage completed, or one classified `error` on an organic failure -- is emitted per run. It is the last event on the stream. The `stages`, `stage`, `stageEnd`, `waitingForPartner`, `partnerReached`, `partnerProgress`, `ownProgress`, `finishingRecord`, `warning`, and `metrics` events that precede it are progress and summary, not outcome. The one `metrics` event is emitted immediately before the terminal event, so a supervisor reads the run's operational counters on the line just above the outcome.
 
 The terminal event means the run's outcome is decided and nothing it owed to disk is outstanding: every local artifact is written before it. The run's own teardown, which closes the transport, is what follows it; a connection that has already failed, such as one the partner aborted, may have begun to close earlier. That close is bounded by the ceiling for its channel and can outlive a consumer that stopped reading, which is why the outcome goes out first, and why **no event is written after the terminal event on any path**: a write attempted after it -- by the close, or by anything raised beside the close -- is refused by the writer and noted on the operator log, and what the refused notice had to say reaches the operator through the log call at its own site. A supervisor that reads the terminal event and then kills the process group takes only that close with it, which the notice of an overrun already describes as abandoned. On `filedrop` and `sftp` in delete mode that close is also what removes this party's own protocol files from the exchange directory ([FILE_SYNC.md](FILE_SYNC.md), `responsibleFiles`), so a kill leaves them for `--sweep-exchange-files` on the next run to clear, as an overrun's own notice asks.
 
@@ -600,7 +612,7 @@ Every other failure emits it at the command's exit boundary, in the `prepare` ph
 
 A failure before the preflight passes emits no terminal event and exits with the code its own error maps to, never 130 or 143. Those failures are the argument parse -- a bad, unrecognized, or repeated flag or positional, and a `--log-file` that cannot be opened -- and the fd-3 preflight itself; on an `accept`, also every check that command makes up to its consent prompt, the prompt included, except the refusal of an input for memory (see [File descriptor](#file-descriptor)). A supervisor distinguishes that from an interrupt by the exit code.
 
-A run interrupted by `SIGINT` or `SIGTERM` exits through the signal handler's `process.exit` or a replaced process image (exit 130 for SIGINT, 143 for SIGTERM; on Windows 1 where a PSI worker is busy or the result file is still being written), which bypasses the emission site, so **a signal exit emits no terminal event of its own**. A supervisor reads the absence of a terminal event together with exit 130 or 143 as the interrupt signal. This applies to both interrupt sub-cases (a clean interrupt and an interrupt that coincides with an in-flight error), so the "no terminal event plus 130/143" reading is unambiguous rather than fired inconsistently. A run started with `ALCOVE_STOP_ON_STDIN_END=1`, which only the console sets and only on Windows, takes the end of its standard input as `SIGINT` ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#cancellation-escalation)). A broken pipe (the supervisor closed its read end) likewise leaves the stream without a terminal event; the exit code remains authoritative there too.
+A run interrupted by `SIGINT` or `SIGTERM` exits through the signal handler's `process.exit` or a replaced process image (exit 130 for SIGINT, 143 for SIGTERM; on Windows 1 where a PSI worker is busy or the result file is still being written), which bypasses the emission site, so **a signal exit emits no terminal event of its own**. A run that had begun to send writes [`finishingRecord`](#finishingrecord) first, which says that the run is ending and not how. A supervisor reads the absence of a terminal event together with exit 130 or 143 as the interrupt signal. This applies to both interrupt sub-cases (a clean interrupt and an interrupt that coincides with an in-flight error), so the "no terminal event plus 130/143" reading is unambiguous rather than fired inconsistently. A run started with `ALCOVE_STOP_ON_STDIN_END=1`, which only the console sets and only on Windows, takes the end of its standard input as `SIGINT` ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#cancellation-escalation)). A broken pipe (the supervisor closed its read end) likewise leaves the stream without a terminal event; the exit code remains authoritative there too.
 
 Three exits bypass every emission site and emit no terminal event: a command that ends before it finished, which exits 70 ([The internal-fault code](#the-internal-fault-code)), a crash outside the command handlers' promise chain (an uncaught exception or unhandled rejection, which Node ends on its own default), and the PSI heap-restart child dying under a signal or out of memory, which the parent ends by re-raising the same signal, so a shell reports 128 plus the signal number. A supervisor reads a non-zero exit with no terminal event as a crash or an interrupt, by the exit code, never as success.
 

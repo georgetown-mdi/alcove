@@ -5,6 +5,7 @@ import path from "node:path";
 
 import {
   INTERNAL_FAULT_EXIT_CODE,
+  STOPPED_RUN_RECORD_LIMIT_MS,
   isErrorEventPartnerCertificate,
 } from "@alcove/cli-contract";
 import { configSettings } from "@alcove/party-files/configSettings";
@@ -734,6 +735,9 @@ export interface JobRecord {
   listeners: Set<(entry: BufferedEvent) => void>;
   /** Whether {@link JobManager.cancelJob} signaled the running child. */
   cancelRequested: boolean;
+  /** Whether the child has been sent one signal, by {@link JobManager.cancelJob},
+   * and the next can still be put off. */
+  secondSignalCanWait: boolean;
   /** A cancellation escalation timer chain, cleared on exit. */
   cancelTimers: Array<NodeJS.Timeout>;
   /** The recurring-run hand-off (the portable, secret-free template plus its
@@ -888,6 +892,7 @@ interface JobManagerOptions {
   eventBufferCap?: number;
   cancelSigtermGraceMs?: number;
   cancelSigkillGraceMs?: number;
+  stoppedRunRecordLimitMs?: number;
   /**
    * The resolved work-input directory (from {@link useJobInputDir}), which falls back
    * to the data root when `JOB_INPUT_DIR` is unset. Absent only when neither resolves;
@@ -1034,6 +1039,7 @@ export class JobManager {
   private readonly eventBufferCap: number;
   private readonly cancelSigtermGraceMs: number;
   private readonly cancelSigkillGraceMs: number;
+  private readonly stoppedRunRecordLimitMs: number;
   private readonly childEnv: NodeJS.ProcessEnv | undefined;
   private readonly jobInputDir: string | undefined;
   private readonly jobRendezvousDir: string | undefined;
@@ -1098,6 +1104,8 @@ export class JobManager {
       options.cancelSigtermGraceMs ?? CANCEL_SIGTERM_GRACE_MS;
     this.cancelSigkillGraceMs =
       options.cancelSigkillGraceMs ?? CANCEL_SIGKILL_GRACE_MS;
+    this.stoppedRunRecordLimitMs =
+      options.stoppedRunRecordLimitMs ?? STOPPED_RUN_RECORD_LIMIT_MS;
     this.jobInputDir = options.jobInputDir;
     this.jobRendezvousDir = options.jobRendezvousDir;
     this.jobRendezvousOutboundDir = options.jobRendezvousOutboundDir;
@@ -2830,6 +2838,7 @@ export class JobManager {
       handle: null,
       listeners: new Set(),
       cancelRequested: false,
+      secondSignalCanWait: false,
       cancelTimers: [],
       handoff,
       openedConfiguration:
@@ -3753,6 +3762,7 @@ export class JobManager {
         record.runStampResolved = true;
       }
     }
+    if (event.type === "finishingRecord") this.putOffSecondSignal(record);
     if (event.type === "result" || event.type === "error")
       this.markTerminalEmitted(record, event.type);
   }
@@ -4121,23 +4131,45 @@ export class JobManager {
   /**
    * Cancel a running job: SIGINT first, escalate to SIGTERM after a grace, then
    * SIGKILL as a last resort. The escalation timers are cleared when the child
-   * exits, so a child that stops on SIGINT is never over-signaled. A job already
+   * exits, so a child that stops on SIGINT is never over-signaled. A child that
+   * says it goes on to write its record is given longer
+   * ({@link putOffSecondSignal}), unless it is cancelled again. A job already
    * terminal is a no-op.
    */
   cancelJob(record: JobRecord): void {
     this.refuseAfterShutdown();
     if (record.terminal !== null || record.handle === null) return;
     if (!record.handle.isRunning()) return;
+    record.secondSignalCanWait = !record.cancelRequested;
     record.cancelRequested = true;
     record.handle.signal("SIGINT");
+    this.escalateAfter(record, this.cancelSigtermGraceMs);
+  }
+
+  /**
+   * Put off the signals that follow a cancel's SIGINT, for a child that said on
+   * its event stream that it goes on to close its connection and write its
+   * exchange record. Once for each run, and not where a further signal was sent.
+   */
+  private putOffSecondSignal(record: JobRecord): void {
+    if (!record.secondSignalCanWait) return;
+    record.secondSignalCanWait = false;
+    this.clearCancelTimers(record);
+    this.escalateAfter(record, this.stoppedRunRecordLimitMs);
+  }
+
+  /** Send the child SIGTERM after `sigtermGraceMs`, then SIGKILL after the
+   * grace for that, while it is still running. */
+  private escalateAfter(record: JobRecord, sigtermGraceMs: number): void {
     const toSigterm = setTimeout(() => {
+      record.secondSignalCanWait = false;
       if (record.handle?.isRunning()) record.handle.signal("SIGTERM");
       const toSigkill = setTimeout(() => {
         if (record.handle?.isRunning()) record.handle.signal("SIGKILL");
       }, this.cancelSigkillGraceMs);
       record.cancelTimers.push(toSigkill);
       toSigkill.unref();
-    }, this.cancelSigtermGraceMs);
+    }, sigtermGraceMs);
     record.cancelTimers.push(toSigterm);
     toSigterm.unref();
   }
@@ -4259,6 +4291,7 @@ export class JobManager {
     });
     this.shutdownWaits.set(record, { exited, resolveExited });
     this.clearCancelTimers(record);
+    record.secondSignalCanWait = false;
     record.handle.signal("SIGTERM");
     const toSigkill = setTimeout(() => {
       if (record.handle?.isRunning()) record.handle.signal("SIGKILL");

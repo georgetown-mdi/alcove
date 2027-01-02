@@ -7,6 +7,7 @@ import {
 
 import {
   runWithCompletion,
+  runWithFinishingRecord,
   runWithMatching,
   runWithOwnProgress,
   runWithPartnerProgress,
@@ -141,6 +142,7 @@ export function runStateEvents(
       setRun((current) => runWithPsiProgress(current, progress, new Date())),
     onOwnProgress: (shown) =>
       setRun((current) => runWithOwnProgress(current, shown)),
+    onFinishingRecord: () => setRun(runWithFinishingRecord),
     onPartnerReached: () => setRun(runWithPartnerReached),
     onPartnerProgress: (percent) =>
       setRun((current) => runWithPartnerProgress(current, percent)),

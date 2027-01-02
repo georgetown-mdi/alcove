@@ -88,6 +88,7 @@ export function DirectRunSection({
     reattaching,
     outputs,
     failure,
+    finishingRecord: run.finishingRecord,
   });
   const { heldRun, recordConfirm, discardFolder } = parts;
   const awaiting = awaitingPartner(run);
@@ -199,7 +200,7 @@ export function DirectRunSection({
         reattached === undefined && (
           <div className={styles.callout}>
             <p className={styles.small}>
-              <ServerJobKeepOpen />
+              <ServerJobKeepOpen finishingRecord={run.finishingRecord} />
             </p>
             {awaiting && <p className={styles.small}>{peerWindowBody}</p>}
           </div>

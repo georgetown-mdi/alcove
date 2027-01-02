@@ -9,6 +9,7 @@ import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchang
 import {
   BEFORE_START_STAGE_ID,
   DONE_STAGE_ID,
+  FINISHING_RECORD_TEXT,
   SCHEDULE_STEP_LABEL,
   acceptorTimelineSteps,
   awaitingPartner,
@@ -20,6 +21,7 @@ import {
   psiProgressLabel,
   runWithCompletion,
   runWithFailure,
+  runWithFinishingRecord,
   runWithOwnProgress,
   runWithPartnerProgress,
   runWithPartnerWait,
@@ -792,6 +794,31 @@ describe("this party's own progress on a console run", () => {
     expect(partnerProgressLabel(runWithOwnProgress(both, undefined))).toBe(
       "Waiting for your partner: their current calculation is 40% done",
     );
+  });
+});
+
+describe("a stopped run that is saving its record", () => {
+  const at = new Date(2026, 6, 8, 14, 30, 0);
+  const staged = runWithStage(initialRun(), "stage 1 / 2", at);
+  const busy = runWithPartnerProgress(
+    runWithOwnProgress(staged, { step: "second", minutesLeft: 5 }),
+    40,
+  );
+  const finishing = runWithFinishingRecord(busy);
+
+  test("says so in place of its stage, its own step and its partner's", () => {
+    expect(currentStageLabel(finishing)).toBe("Stopping");
+    expect(partnerProgressLabel(finishing)).toBe(FINISHING_RECORD_TEXT);
+    expect(psiProgressLabel(finishing, at)).toBeUndefined();
+  });
+
+  test("stops saying so once the run ends, however it ends", () => {
+    const failed = runWithFailure(finishing);
+    expect(currentStageLabel(failed)).toBe(currentStageLabel(staged));
+    expect(partnerProgressLabel(failed)).toBeUndefined();
+    const done = runWithCompletion(finishing, at);
+    expect(currentStageLabel(done)).toBe("Done");
+    expect(partnerProgressLabel(done)).toBeUndefined();
   });
 });
 

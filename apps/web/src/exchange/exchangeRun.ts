@@ -61,6 +61,12 @@ const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
 const MATCHING_LABEL = "Matching records";
 const MATCHING_ROW_ID = "matching";
+const STOPPING_LABEL = "Stopping";
+
+/** What is happening while a stopped run saves its exchange record. */
+export const FINISHING_RECORD_TEXT =
+  "Closing the connection and saving the exchange record of what this run may " +
+  "have sent to your partner. This can take some minutes.";
 
 /** The label the run screen shows for a stage the library describes, so the
  * protocol names the library and the CLI event stream use stay out of the
@@ -177,6 +183,9 @@ export interface ExchangeRun {
   partnerPercent?: number;
   /** Set while this party waits on a partner that sends no progress. */
   waitingForPartner?: true;
+  /** Set while a stopped run closes its connection and writes its exchange
+   * record, and unset once it ends. */
+  finishingRecord?: true;
 }
 
 export function initialRun(seat: ExchangeSeat = "inviter"): ExchangeRun {
@@ -282,7 +291,7 @@ export function runWithStage(
  * recorded for the completion header. */
 export function runWithCompletion(run: ExchangeRun, at: Date): ExchangeRun {
   return {
-    ...withoutProgressLines(run),
+    ...withNothingUnderWay(run),
     stageId: DONE_STAGE_ID,
     visits: [
       ...closedVisits(run.visits, at),
@@ -379,11 +388,23 @@ function withoutPartnerWait(run: ExchangeRun): ExchangeRun {
   return rest;
 }
 
-/** The run with no line of its own or its partner's showing, as it ends. */
+/** The run with no line of its own or its partner's showing. */
 function withoutProgressLines(run: ExchangeRun): ExchangeRun {
   return withoutPartnerWait(
     withoutPartnerPercent(withoutOwnProgress(withoutPsiOperation(run))),
   );
+}
+
+/** Take that the stopped run is saving its exchange record, which ends every
+ * step it had under way. */
+export function runWithFinishingRecord(run: ExchangeRun): ExchangeRun {
+  return { ...withoutProgressLines(run), finishingRecord: true };
+}
+
+/** The run as it ends, with nothing of it under way. */
+function withNothingUnderWay(run: ExchangeRun): ExchangeRun {
+  const { finishingRecord: _ended, ...rest } = withoutProgressLines(run);
+  return rest;
 }
 
 /** Mark the run failed: the timeline and history freeze where they stand, the
@@ -392,7 +413,7 @@ function withoutProgressLines(run: ExchangeRun): ExchangeRun {
  * operation, or was cut short of the report settling it, has none running. */
 export function runWithFailure(run: ExchangeRun): ExchangeRun {
   return {
-    ...withoutProgressLines(run),
+    ...withNothingUnderWay(run),
     failed: true,
   };
 }
@@ -494,8 +515,9 @@ export function progressPercent(run: ExchangeRun): number {
 
 /** The status panel's current stage label: the open visit's, which tracked the
  * stage tree when the visit was recorded, or that the partner is online while
- * no connection to them has opened. */
+ * no connection to them has opened, or that a stopped run is ending. */
 export function currentStageLabel(run: ExchangeRun): string {
+  if (run.finishingRecord === true) return STOPPING_LABEL;
   if (run.partnerReached === true && awaitingPartner(run))
     return PARTNER_REACHED_TEXT;
   return run.visits[run.visits.length - 1].label;
@@ -529,11 +551,12 @@ export function psiProgressLabel(
     : shownStepProgressText(run.ownProgress);
 }
 
-/** The status panel's line while this party waits on its partner: the
- * partner's progress where it sends any, else only that this party is waiting.
- * Undefined while this party's own operation has the line, and when it is not
- * waiting. */
+/** The status panel's line while this party waits on its partner, the
+ * partner's progress where it sends any, else only that this party is waiting,
+ * or while a stopped run saves its record. Undefined while this party's own
+ * operation has the line, and when it is not waiting. */
 export function partnerProgressLabel(run: ExchangeRun): string | undefined {
+  if (run.finishingRecord === true) return FINISHING_RECORD_TEXT;
   if (run.psiOperation !== undefined || run.ownProgress !== undefined)
     return undefined;
   const percent = run.partnerPercent;

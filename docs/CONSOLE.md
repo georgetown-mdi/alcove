@@ -617,7 +617,7 @@ Each run gets a folder of its own in your working folder (`JOB_DATA_ROOT`), name
 
 No shared secret lands in a run's folder. Every exchange uses the `.alcove.key` in your working folder ([Creating an invitation](#creating-an-invitation)), or the `key_store` your `alcove.yaml` names, and discarding leaves either alone; a quick exchange has no shared secret.
 
-Discarding a run deletes its folder. When the console can read the folder, the confirm lists which of these files it holds, so you can copy out what you need. When that check gets no answer, check the folder yourself before discarding.
+Discarding a run deletes its folder. When the console can read the folder, the confirm lists which of these files it holds, so you can copy out what you need. When that check gets no answer, check the folder yourself before discarding. While a stopped run is saving its exchange record, the confirm says that discarding then can lose the record.
 
 ## Verifying an exchange record
 
@@ -649,7 +649,7 @@ Job state is memory-only, so restarting the server, or changing its folder on a 
 - A folder no browser offers stays until you remove it by hand.
 - After a change of folder, an exchange's folder stays in the working folder it ran in, and the console does not offer it again. Remove it by hand when you no longer need it.
 
-Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
+Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; **Stop this exchange** and **Discard** on the start page do.
 
 The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the recurring-run hand-off, the accept kit, the console's image report, and the signing key are in [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md); the SFTP connection, the coordination server, their checks, and the secrets mount are in [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
 

@@ -61,6 +61,7 @@ import type {
   ErrorEventTermsChange,
   ErrorPhase,
   ExchangeErrorCategory,
+  FinishingRecordEvent,
   MetricsEvent,
   OwnProgressEvent,
   PartnerProgressEvent,
@@ -182,6 +183,11 @@ export function buildWaitingForPartnerEvent(): WaitingForPartnerEvent {
 /** Build the event for a partner that is online with no connection open yet. */
 export function buildPartnerReachedEvent(): PartnerReachedEvent {
   return { v: EVENT_STREAM_VERSION, type: "partnerReached" };
+}
+
+/** Build the event for a stopped run that goes on to write its record. */
+export function buildFinishingRecordEvent(): FinishingRecordEvent {
+  return { v: EVENT_STREAM_VERSION, type: "finishingRecord" };
 }
 
 /**
@@ -673,6 +679,9 @@ export interface EventStreamEmitter {
   partnerProgress(percent: number | undefined): void;
   /** What is shown of this party's own step, or `undefined` to clear it. */
   ownProgress(shown: ShownStepProgress | undefined): void;
+  /** A signal stopped the run, which had begun to send and goes on to close
+   * its connection and write its record. */
+  finishingRecord(): void;
   warning(
     source: WarningSource,
     message: string | MessageWithOperatorText,
@@ -738,6 +747,7 @@ function createEventStreamEmitter(
     partnerProgress: (percent) =>
       writer.emit(buildPartnerProgressEvent(percent)),
     ownProgress: (shown) => writer.emit(buildOwnProgressEvent(shown)),
+    finishingRecord: () => writer.emit(buildFinishingRecordEvent()),
     warning: (source, message) =>
       writer.emit(buildWarningEvent(source, message)),
     payloadReceiveTaken: (message, shownColumns, columnCount) =>

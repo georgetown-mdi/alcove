@@ -46,6 +46,7 @@ import {
 import {
   assertEventStreamFdOpen,
   buildErrorEvent,
+  buildFinishingRecordEvent,
   buildMetricsEvent,
   buildResultEvent,
   buildOwnProgressEvent,
@@ -146,6 +147,7 @@ function validateEvent(event: unknown): event is StreamEvent {
       );
     case "waitingForPartner":
     case "partnerReached":
+    case "finishingRecord":
       return Object.keys(event).length === 2;
     case "partnerProgress":
       return (
@@ -521,13 +523,16 @@ test("a stageEnd event pairs an id with a whole-millisecond duration", () => {
   expect(event.durationMs).toBe(512);
 });
 
-test("a waitingForPartner and a partnerReached event have no field of their own", () => {
+test("a waitingForPartner, a partnerReached and a finishingRecord event have no field of their own", () => {
   const waiting = buildWaitingForPartnerEvent();
   expect(validateEvent(waiting)).toBe(true);
   expect(waiting).toStrictEqual({ v: 1, type: "waitingForPartner" });
   const reached = buildPartnerReachedEvent();
   expect(validateEvent(reached)).toBe(true);
   expect(reached).toStrictEqual({ v: 1, type: "partnerReached" });
+  const finishing = buildFinishingRecordEvent();
+  expect(validateEvent(finishing)).toBe(true);
+  expect(finishing).toStrictEqual({ v: 1, type: "finishingRecord" });
 });
 
 test("a partnerProgress event states the partner's figure, and none to clear it", () => {
