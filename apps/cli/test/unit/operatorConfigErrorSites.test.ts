@@ -404,11 +404,10 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "the words of the refusal of this party's own read, parse, edit or " +
       "atomic replace of the operator's own file: for a failed write the " +
       "fault, which names the path and the file a link names, both marked as " +
-      "the operator's; for a failed read the path and the errno code; " +
-      "otherwise the sensitive-parse chokepoint's account of the operator's " +
-      "own document, one of the fixed refusals the edit raises, or, after the " +
-      "path, the message of an error without a code from the YAML library or " +
-      "the writer. runProtocol " +
+      "the operator's, and the errno code or the writer's own words; for a " +
+      "failed read the path and the errno code; otherwise the " +
+      "sensitive-parse chokepoint's account of the operator's own document, " +
+      "or one of the fixed refusals the edit raises. runProtocol " +
       "passes the path an online setup's operator gave (--config-file, else " +
       "the default) and fixed prose. The partner's column names are written " +
       "into the document, never into the message.",
@@ -426,9 +425,8 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "is the failure of this party's own read or atomic replace, and " +
       "unrecordedAt states it with the path: for a failed write or read the " +
       "path, the file a link names, both marked as the operator's, and the " +
-      "errno code; otherwise the access-list refusal over that same local " +
-      "path, or, after the path, the message of an error without a code from " +
-      "the writer.",
+      "errno code; for a write that failed without a code the fault, which " +
+      "names that same local path and holds the writer's own words.",
   },
   {
     file: "apps/cli/src/termsChange.ts",

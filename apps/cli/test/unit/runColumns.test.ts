@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -10,6 +10,7 @@ import { getDefaultStandardization } from "@alcove/standardization/builtInStanda
 import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { prepareForExchange } from "@alcove/exchange/exchange";
+import * as fileUtils from "@alcove/party-files/fileUtils";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 
@@ -84,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -1098,6 +1100,38 @@ describe("a column found by its name, in the configuration a run leaves", () => 
         withProposalPasted(read(), fs.readFileSync(PROPOSED(), "utf8")),
       );
       expectSettled();
+    },
+  );
+
+  test.each([
+    {
+      settings: "a column it found by name",
+      source: PLAIN,
+      unsaved: "the column it found by its name, date of birth (dob),",
+      then: "\nIf what it would have saved is not there yet, add the lines in ",
+    },
+    {
+      settings: "every column",
+      source: TEMPLATE,
+      unsaved: "the columns and the cleaning it used",
+      then: "",
+    },
+  ])(
+    "states why a write without a system error code failed, for $settings",
+    ({ source, unsaved, then }) => {
+      fs.writeFileSync(configPath, source);
+      vi.spyOn(fileUtils, "writeFileInPlace").mockImplementationOnce(() => {
+        throw new Error("no user name");
+      });
+      const { warnings } = save().finish();
+      expect(warnings).toEqual([
+        expect.stringContaining(
+          `This exchange is complete, but ${unsaved} could not be saved, so ` +
+            "a later run may choose other columns: config file " +
+            `${configPath} could not be written: no user name${then}`,
+        ),
+      ]);
+      expect(read()).toBe(source);
     },
   );
 

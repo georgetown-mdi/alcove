@@ -416,7 +416,7 @@ function unsavedFoundText(
   const withReason =
     `${unsaved}, ${risk}: ` + sanitizeErrorForDisplay(withOwnPathMarked(err));
   if (err instanceof ConfigChangedError) return withReason;
-  const unwritable = err instanceof ConfigWriteError;
+  const unwritable = err instanceof ConfigWriteError && err.code !== undefined;
   const { edit, lines } = addLinesEdit(
     added,
     configPath,
@@ -443,7 +443,7 @@ function unsavedText(add: StatedColumnSettings, err: unknown): string {
       : add.metadata !== undefined
         ? ["the columns it used", "choose other columns"]
         : ["how it cleaned its columns", "clean them another way"];
-  if (!(err instanceof ConfigWriteError))
+  if (!(err instanceof ConfigWriteError) || err.code === undefined)
     return (
       `This exchange is complete, but ${what} could not be saved, so a later ` +
       `run may ${later}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`

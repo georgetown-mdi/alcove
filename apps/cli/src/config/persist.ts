@@ -42,7 +42,7 @@ import {
   type ConfigWrite,
 } from "@alcove/party-files/configInPlaceEdit";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
-import { errnoClause, namesOwnPath } from "@alcove/party-files/ownPathError";
+import { errnoClause } from "@alcove/party-files/ownPathError";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { isMap } from "yaml";
@@ -318,26 +318,28 @@ export function persistPartnerFingerprint(
 }
 
 /**
- * Where the fingerprint could not be recorded and why, naming the file once:
- * the file and the error code for a failed read or write, and otherwise the
- * error's own words, after the file where they do not name it.
+ * Where the fingerprint could not be recorded and why: the file and the error
+ * code for a failed read or a write the system refused, and otherwise the
+ * error's own words, which name the file.
  */
 function unrecordedAt(
   configPath: string,
   err: unknown,
 ): MessageWithOperatorText {
-  if (err instanceof ConfigWriteError)
+  if (err instanceof ConfigWriteError && err.code !== undefined)
     return messageWithOperatorText` in ${err.named}${errnoClause(err)}`;
   if (err instanceof ConfigReadError)
     return messageWithOperatorText` in ${operatorSuppliedText(configPath)}${errnoClause(err)}`;
-  const reason = reasonOf(err);
-  return namesOwnPath(reason, configPath)
-    ? messageWithOperatorText`: ${reason}`
-    : messageWithOperatorText` in ${operatorSuppliedText(configPath)} (${reason})`;
+  return messageWithOperatorText`: ${unrecordedReason(err)}`;
 }
 
-/** What `err` says, with the operator's text in it still marked. */
-function reasonOf(err: unknown): MessageWithOperatorText {
+/**
+ * Why an edit of the configuration file failed, in the error's own words, with
+ * the operator's text in them still marked. A failed write leaves out its
+ * remedy, which each caller states.
+ */
+function unrecordedReason(err: unknown): MessageWithOperatorText {
+  if (err instanceof ConfigWriteError) return err.fault;
   return err instanceof Error
     ? messageOfError(err)
     : messageWithOperatorText`${String(err)}`;
@@ -398,9 +400,9 @@ function recordPartnerFingerprint(
  * partner's declared send set, which the next run holds the partner to, through
  * {@link editConfigInPlace}, removing the note that stated the list unset.
  *
- * A document that already states the list, or holds no `linkage_terms`
- * mapping, is refused and left unchanged. Any failure stops the run before a
- * linkage key or payload row moves, as the catalog's
+ * A document that already states the list, or whose `linkage_terms` or its
+ * `payload` is not a mapping, is refused and left unchanged. Any failure stops
+ * the run before a linkage key or payload row moves, as the catalog's
  * `payload-columns-not-recorded` cause, over the file and the reason.
  *
  * @throws {OperatorConfigError} when the list cannot be written.
@@ -426,30 +428,24 @@ export function persistFilledPayloadReceive(
             "already states linkage_terms.payload.receive; it was left " +
               "unchanged.",
           );
-        doc.setIn(field, doc.createNode(columns.map((name) => ({ name }))));
+        const receive = doc.createNode(columns.map((name) => ({ name })));
+        try {
+          doc.setIn(field, receive);
+        } catch {
+          throw configFileRefusal(
+            configPath,
+            "was left unchanged: linkage_terms.payload is not a block of " +
+              "settings. Remove it, or write its settings on indented lines " +
+              "below it, then run again.",
+          );
+        }
         removeUnsetPayloadReceiveNote(doc);
       },
       { writes: [field] },
     );
   } catch (err) {
-    throw payloadColumnsNotRecorded(unrecordedReason(configPath, err));
+    throw payloadColumnsNotRecorded(unrecordedReason(err));
   }
-}
-
-/**
- * Why an edit of the configuration file at `configPath` failed, in the error's
- * own words, after the file where they do not name it. A failed write leaves
- * out its remedy, which the catalog's cause states.
- */
-function unrecordedReason(
-  configPath: string,
-  err: unknown,
-): MessageWithOperatorText {
-  if (err instanceof ConfigWriteError) return err.fault;
-  const reason = reasonOf(err);
-  return namesOwnPath(reason, configPath)
-    ? reason
-    : messageWithOperatorText`${operatorSuppliedText(configPath)} (${reason})`;
 }
 
 /**

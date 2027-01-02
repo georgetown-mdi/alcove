@@ -1613,7 +1613,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "payload columns not recorded: a payload that is no mapping",
-    says: "caused by: PATH (Expected YAML collection at payload. Remaining path: receive)",
+    says: "caused by: config file PATH was left unchanged: linkage_terms.payload is not a block of settings. Remove it, or write its settings on indented lines below it, then run again.",
     drive: (target) =>
       persistFilledPayloadReceive(
         configHolding(target, `${FILLABLE_CONFIG}  payload: yes\n`),
@@ -1622,7 +1622,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "payload columns not recorded: a write that failed without a code",
-    says: `caused by: PATH (${NO_CODE})`,
+    says: `caused by: config file PATH could not be written: ${NO_CODE}`,
     drive: (target) => {
       configHolding(target, FILLABLE_CONFIG);
       failWriteWithoutCode();
@@ -1631,7 +1631,7 @@ const PATH_ONCE: readonly PathOnceCase[] = [
   },
   {
     name: "partner fingerprint not recorded: a write that failed without a code",
-    says: `the fingerprint could not be recorded in PATH (${NO_CODE}), so the run stops here.`,
+    says: `the fingerprint could not be recorded: config file PATH could not be written: ${NO_CODE}, so the run stops here.`,
     drive: (target) => {
       configHolding(target, PINNABLE_CONFIG);
       failWriteWithoutCode();
@@ -1644,17 +1644,6 @@ const PATH_ONCE: readonly PathOnceCase[] = [
     drive: (target) => {
       configHolding(target, PINNABLE_CONFIG);
       failNext("openSync", "EROFS", "open");
-      persistPartnerFingerprint(target, PIN);
-    },
-  },
-  {
-    name: "partner fingerprint not recorded: an access list it could not clear",
-    says: "the fingerprint could not be recorded: Could not clear extended ACLs on PATH; inspect them, so the run stops here.",
-    drive: (target) => {
-      configHolding(target, PINNABLE_CONFIG);
-      vi.spyOn(fileUtils, "writeFileInPlace").mockImplementationOnce(() => {
-        throw accessListRefusal(target);
-      });
       persistPartnerFingerprint(target, PIN);
     },
   },
