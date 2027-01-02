@@ -42,7 +42,7 @@ import {
   type ConfigWrite,
 } from "@alcove/party-files/configInPlaceEdit";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
-import { errnoClause } from "@alcove/party-files/ownPathError";
+import { errnoClause, namesOwnPath } from "@alcove/party-files/ownPathError";
 import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { isMap } from "yaml";
@@ -320,7 +320,7 @@ export function persistPartnerFingerprint(
 /**
  * Where the fingerprint could not be recorded and why, naming the file once:
  * the file and the error code for a failed read or write, and otherwise the
- * refusal's own words, which name it.
+ * error's own words, after the file where they do not name it.
  */
 function unrecordedAt(
   configPath: string,
@@ -328,9 +328,19 @@ function unrecordedAt(
 ): MessageWithOperatorText {
   if (err instanceof ConfigWriteError)
     return messageWithOperatorText` in ${err.named}${errnoClause(err)}`;
-  if (err instanceof ConfigReadError || !(err instanceof Error))
+  if (err instanceof ConfigReadError)
     return messageWithOperatorText` in ${operatorSuppliedText(configPath)}${errnoClause(err)}`;
-  return messageWithOperatorText`: ${messageOfError(err)}`;
+  const reason = reasonOf(err);
+  return namesOwnPath(reason, configPath)
+    ? messageWithOperatorText`: ${reason}`
+    : messageWithOperatorText` in ${operatorSuppliedText(configPath)} (${reason})`;
+}
+
+/** What `err` says, with the operator's text in it still marked. */
+function reasonOf(err: unknown): MessageWithOperatorText {
+  return err instanceof Error
+    ? messageOfError(err)
+    : messageWithOperatorText`${String(err)}`;
 }
 
 /** What {@link persistPartnerFingerprint} states ahead of the path. */
@@ -422,20 +432,24 @@ export function persistFilledPayloadReceive(
       { writes: [field] },
     );
   } catch (err) {
-    throw payloadColumnsNotRecorded(unrecordedReason(err));
+    throw payloadColumnsNotRecorded(unrecordedReason(configPath, err));
   }
 }
 
 /**
- * Why an edit of the configuration file failed, in the words of its own
- * refusal, which names the file. A failed write leaves out its remedy, which
- * the catalog's cause states.
+ * Why an edit of the configuration file at `configPath` failed, in the error's
+ * own words, after the file where they do not name it. A failed write leaves
+ * out its remedy, which the catalog's cause states.
  */
-function unrecordedReason(err: unknown): MessageWithOperatorText {
+function unrecordedReason(
+  configPath: string,
+  err: unknown,
+): MessageWithOperatorText {
   if (err instanceof ConfigWriteError) return err.fault;
-  return err instanceof Error
-    ? messageOfError(err)
-    : messageWithOperatorText`${String(err)}`;
+  const reason = reasonOf(err);
+  return namesOwnPath(reason, configPath)
+    ? reason
+    : messageWithOperatorText`${operatorSuppliedText(configPath)} (${reason})`;
 }
 
 /**

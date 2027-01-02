@@ -2,12 +2,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   errnoClause,
   isFileSystemError,
+  namesOwnPath,
   withOwnPathMarked,
 } from "../src/ownPathError.ts";
 
@@ -88,6 +93,27 @@ describe("errnoClause", () => {
     ["null", null],
   ])("states nothing for %s", (_label, failure) => {
     expect(errnoClause(failure)).toBe("");
+  });
+});
+
+describe("namesOwnPath", () => {
+  test("is true where a marked part is the path", () => {
+    expect(
+      namesOwnPath(
+        messageWithOperatorText`file ${operatorSuppliedText("a\\b")} failed`,
+        "a\\b",
+      ),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["holds the path's letters unmarked", messageWithOperatorText`whoami`],
+    [
+      "marks a longer path",
+      messageWithOperatorText`file ${operatorSuppliedText("/d/a")} failed`,
+    ],
+  ])("is false of a message that %s", (_label, message) => {
+    expect(namesOwnPath(message, "a")).toBe(false);
   });
 });
 

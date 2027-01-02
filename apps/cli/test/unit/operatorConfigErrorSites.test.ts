@@ -406,7 +406,9 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "fault, which names the path and the file a link names, both marked as " +
       "the operator's; for a failed read the path and the errno code; " +
       "otherwise the sensitive-parse chokepoint's account of the operator's " +
-      "own document, or one of the fixed refusals the edit raises. runProtocol " +
+      "own document, one of the fixed refusals the edit raises, or, after the " +
+      "path, the message of an error without a code from the YAML library or " +
+      "the writer. runProtocol " +
       "passes the path an online setup's operator gave (--config-file, else " +
       "the default) and fixed prose. The partner's column names are written " +
       "into the document, never into the message.",
@@ -425,7 +427,8 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "unrecordedAt states it with the path: for a failed write or read the " +
       "path, the file a link names, both marked as the operator's, and the " +
       "errno code; otherwise the access-list refusal over that same local " +
-      "path.",
+      "path, or, after the path, the message of an error without a code from " +
+      "the writer.",
   },
   {
     file: "apps/cli/src/termsChange.ts",

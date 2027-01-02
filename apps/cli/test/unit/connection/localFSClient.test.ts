@@ -1380,9 +1380,9 @@ describe("connect retry and timeout", () => {
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir} (EPERM), from ` +
-          "connection.inbound_path. Give the account running Alcove read " +
-          "and write access to it, then run again.",
+        `Cannot read or write the folder ${dir}, from ` +
+          "connection.inbound_path (EPERM). Give the account running Alcove " +
+          "read and write access to it, then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
       expect(exitCodeForError(err)).toBe(69);
@@ -1407,9 +1407,9 @@ describe("connect retry and timeout", () => {
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir} (EROFS), from ` +
-          "connection.inbound_path. Mount the folder writable (in a container, drop :ro from its mount), " +
-          "then run again.",
+        `Cannot read or write the folder ${dir}, from ` +
+          "connection.inbound_path (EROFS). Mount the folder writable (in a " +
+          "container, drop :ro from its mount), then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
       expect(exitCodeForError(err)).toBe(69);
@@ -1453,8 +1453,8 @@ describe("connect retry and timeout", () => {
         "connection.path",
       ).catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        "Cannot read or write the folder //host/share/folder (UNKNOWN), " +
-          "from connection.path. The account " +
+        "Cannot read or write the folder //host/share/folder, from " +
+          "connection.path (UNKNOWN). The account " +
           "running Alcove may have no sign-in to the share. Windows gave an " +
           "error that Alcove has no name for, so the cause may be something " +
           "else. That account needs its own sign-in to the share, even if " +

@@ -175,8 +175,8 @@ export async function checkFiledropDirectory(
     throw markStatesItsOwnNextStep(
       new Error(
         `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)}` +
-          `${errnoClause(err)}` +
-          `${source === undefined ? "" : `, from ${source}`}. ${step}`,
+          `${source === undefined ? "" : `, from ${source}`}` +
+          `${errnoClause(err)}. ${step}`,
       ),
     );
   }

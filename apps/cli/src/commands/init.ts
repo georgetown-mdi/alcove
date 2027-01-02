@@ -23,6 +23,7 @@ import {
 import {
   errnoClause,
   isFileSystemError,
+  namesOwnPath,
 } from "@alcove/party-files/ownPathError";
 
 import {
@@ -266,7 +267,7 @@ function templateWriteFailure(configFile: string, err: unknown): UsageError {
     );
   const reason = messageOfError(err);
   return operatorUsageError(
-    reason.text.includes(configFile)
+    namesOwnPath(reason, configFile)
       ? reason
       : messageWithOperatorText`${unwritten}: ${reason}`,
   );

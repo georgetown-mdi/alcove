@@ -67,7 +67,10 @@ import {
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
-import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
+import {
+  isFileSystemError,
+  withOwnPathMarked,
+} from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { KeyStore } from "./keyStore";
@@ -959,7 +962,7 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
         keyStore,
         "unreadable-entry",
         detail,
-        isSystemError(failure) ? failure : undefined,
+        isFileSystemError(failure) ? failure : undefined,
       ),
       err,
     );
@@ -971,20 +974,6 @@ const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
   "ERR_STRING_TOO_LONG",
   "ERR_FS_FILE_TOO_LARGE",
 ]);
-
-/** A Node system error, as `fs` raises it: a numeric `errno` and a string
- * `syscall` beside the string `code`. */
-function isSystemError(err: unknown): err is NodeJS.ErrnoException & {
-  code: string;
-} {
-  if (typeof err !== "object" || err === null) return false;
-  const { errno, syscall, code } = err as NodeJS.ErrnoException;
-  return (
-    typeof errno === "number" &&
-    typeof syscall === "string" &&
-    typeof code === "string"
-  );
-}
 
 const PERMISSION_ERROR_CODES: ReadonlySet<string> = new Set([
   "EACCES",
@@ -1033,7 +1022,7 @@ function unreadableEntryDetail(
     OVERSIZED_READ_CODES.has(String((err as NodeJS.ErrnoException).code))
   )
     return { text: "It is too large to be a key file." };
-  if (!isSystemError(err)) return undefined;
+  if (!isFileSystemError(err)) return undefined;
   return PERMISSION_ERROR_CODES.has(err.code)
     ? {
         text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,

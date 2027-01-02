@@ -1519,6 +1519,16 @@ const FILLABLE_CONFIG = "linkage_terms:\n  identity: A\n";
 const PINNABLE_CONFIG = "signing:\n  mode: certificate\n";
 const PIN = "WiJHb37O9YMHrcF0R6g0UXgzAjW60jWYVSTgqA326yg";
 
+const NO_CODE = "whoami returned an empty string";
+
+/** Fail the next rewrite of a configuration with an error that has no code and
+ * names no file. */
+function failWriteWithoutCode(): void {
+  vi.spyOn(fileUtils, "writeFileInPlace").mockImplementationOnce(() => {
+    throw new Error(NO_CODE);
+  });
+}
+
 const PATH_ONCE: readonly PathOnceCase[] = [
   {
     name: "signing key file: a read",
@@ -1599,6 +1609,33 @@ const PATH_ONCE: readonly PathOnceCase[] = [
       configHolding(target, FILLABLE_CONFIG);
       failNext("openSync", "EROFS", "open");
       persistFilledPayloadReceive(target, ["program"]);
+    },
+  },
+  {
+    name: "payload columns not recorded: a payload that is no mapping",
+    says: "caused by: PATH (Expected YAML collection at payload. Remaining path: receive)",
+    drive: (target) =>
+      persistFilledPayloadReceive(
+        configHolding(target, `${FILLABLE_CONFIG}  payload: yes\n`),
+        ["program"],
+      ),
+  },
+  {
+    name: "payload columns not recorded: a write that failed without a code",
+    says: `caused by: PATH (${NO_CODE})`,
+    drive: (target) => {
+      configHolding(target, FILLABLE_CONFIG);
+      failWriteWithoutCode();
+      persistFilledPayloadReceive(target, ["program"]);
+    },
+  },
+  {
+    name: "partner fingerprint not recorded: a write that failed without a code",
+    says: `the fingerprint could not be recorded in PATH (${NO_CODE}), so the run stops here.`,
+    drive: (target) => {
+      configHolding(target, PINNABLE_CONFIG);
+      failWriteWithoutCode();
+      persistPartnerFingerprint(target, PIN);
     },
   },
   {
@@ -1705,6 +1742,7 @@ describe.each(TYPED_NAMES)("on a path with %s", (_label, name) => {
     "$name names the path once, as typed",
     async ({ says, drive }) => {
       const target = path.join(dir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
       const thrown = await raised(() => drive(target));
       vi.restoreAllMocks();
       expectNamedOnce(sanitizeErrorForDisplay(thrown), says, target);
@@ -1736,6 +1774,7 @@ describe.each(TYPED_NAMES)("on a path with %s", (_label, name) => {
     "init: a template stopped by $failure names the path once, as typed",
     async ({ says, raise }) => {
       const target = path.join(dir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
       vi.spyOn(fileUtils, "writeFileOwnerOnly").mockImplementationOnce(() => {
         throw raise(target);
       });
@@ -1745,6 +1784,16 @@ describe.each(TYPED_NAMES)("on a path with %s", (_label, name) => {
       expectNamedOnce(lines.join("\n"), says, target);
     },
   );
+});
+
+test("init: a one-letter path that occurs in an unrelated message is still named", async () => {
+  vi.spyOn(fileUtils, "writeFileOwnerOnly").mockImplementationOnce(() => {
+    throw new Error(NO_CODE);
+  });
+  const lines = await stderrLinesOf(() =>
+    initHandler(argvOf({ "config-file": "a" })),
+  );
+  expect(lines.join("\n")).toContain(`could not write a: ${NO_CODE}`);
 });
 
 test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(

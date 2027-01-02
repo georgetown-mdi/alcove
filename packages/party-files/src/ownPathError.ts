@@ -16,9 +16,24 @@ export function errnoClause(failure: unknown): string {
 }
 
 /**
- * Whether `err` is a file system call's own failure, whose message holds only
- * its code, that code in words, the call and the path. A child process that
- * did not start (`spawnSync whoami`) has a code of its own and is none.
+ * Whether `message` names `ownPath`: one of its parts is marked as the
+ * operator's and is that path exactly. A caller quoting a message that does
+ * not puts the path first.
+ */
+export function namesOwnPath(
+  message: MessageWithOperatorText,
+  ownPath: string,
+): boolean {
+  return message.spans.some(
+    (span) => span.operatorSupplied && span.text === ownPath,
+  );
+}
+
+/**
+ * Whether `err` is a failed system call other than one starting a program: an
+ * error with a string `code` and a string `syscall` that does not begin with
+ * `spawn`. The call is not checked to be one on a file, so a failed socket
+ * call is accepted too.
  */
 export function isFileSystemError(
   err: unknown,
