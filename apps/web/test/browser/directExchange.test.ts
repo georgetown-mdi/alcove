@@ -32,6 +32,7 @@ import {
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
 import { ConsoleLobby } from "@console/ConsoleLobby";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 
 import {
   DIRECT_DEDUPLICATE_SIDE_NOTICE,
@@ -47,6 +48,7 @@ import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@psi/sftpServerFields";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { UNDESCRIBABLE_RECORD_LEAD } from "@exchange/RecordDownload";
+import { quickExchangeStep } from "@alcove/failure-causes/termsDifference";
 import { useDirectExchange } from "@console/useDirectExchange";
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
@@ -990,11 +992,20 @@ describe("direct exchange confirm and start", () => {
       category: "exchange",
       exitCode: 76,
       message: "the CLI's report",
-      nextStep: "Pass the same --linkage-strategy.",
+      [ERROR_MESSAGE_CHAIN_FIELD]: ["the CLI's report"],
+      nextStep: quickExchangeStep({
+        strategy: true,
+        ownColumns: [{ label: "phone number", header: "phone" }],
+        partnerColumns: [],
+        other: false,
+      }),
       termsChange: {
         proposalWritten: false,
         firstRun: true,
-        otherTerms: ["mismatch in how keys are tried"],
+        otherTerms: [
+          "your run uses all keys at once (single-pass), and your partner's " +
+            "uses one key at a time (cascade)",
+        ],
       },
     });
     api.closeEvents();
@@ -1009,12 +1020,17 @@ describe("direct exchange confirm and start", () => {
     await expect
       .element(
         alert.getByText(
-          /both choose the same option under "How keys are tried"/,
+          /both choose it under "How keys are tried"\. Alcove found no phone number column in your partner's file\. Remove the column "phone" from your file\./,
         ),
       )
       .toBeInTheDocument();
     await expect
-      .element(alert.getByText("mismatch in how keys are tried"))
+      .element(
+        alert.getByText(
+          "Your run uses all keys at once (single-pass), and your partner's " +
+            "uses one key at a time (cascade).",
+        ),
+      )
       .toBeInTheDocument();
     await expect
       .element(alert.getByRole("button", { name: "Start over" }))
