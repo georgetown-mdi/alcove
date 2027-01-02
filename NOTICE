@@ -49,7 +49,7 @@ Source: https://github.com/OpenMined/PSI
 Fork: https://github.com/georgetown-mdi/OpenMinedPSI
 
 The OpenMined PSI module is vendored in this repository at
-lib/openmined-psi.js-2.0.6-alcove.8.tgz, built from engine/ by this
+lib/openmined-psi.js-2.0.6-alcove.9.tgz, built from engine/ by this
 repository's engine release workflow. It is a private set intersection engine
 for JavaScript, shipping a WebAssembly build alongside native N-API prebuilds.
 
@@ -79,7 +79,7 @@ Source: https://boringssl.googlesource.com/boringssl/
 BoringSSL is Google's fork of OpenSSL, compiled into both the OpenMined PSI
 WebAssembly module and its native prebuilds. The version is pinned in
 engine/CMakeLists.txt, and the patches applied to it are in engine/patches/. The
-openmined-psi.js-2.0.6-alcove.8.tgz package ships no NOTICE file of its own.
+openmined-psi.js-2.0.6-alcove.9.tgz package ships no NOTICE file of its own.
 
 ---
 
