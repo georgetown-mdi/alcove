@@ -28,7 +28,7 @@ import {
   acceptorTransportNote,
   invitingPartyName,
 } from "@exchange/acceptorModel";
-
+import { PARTNER_INVITATION_EXPIRES_INFO } from "@exchange/ledgerHeadingInfo";
 import { isolatedColumnName } from "@components/ColumnName";
 import { transportLedgerLabel } from "@psi/transportChooser";
 
@@ -240,6 +240,36 @@ describe("acceptor ledger rows", () => {
         "Matched on",
       ),
     ).toEqual(expected);
+  });
+
+  test("the matched-on rows say how many keys there are", () => {
+    const token = makeToken();
+    const [only] = token.linkageTerms.linkageKeys;
+    const counts = (terms: typeof token) =>
+      [
+        acceptorLedgerRows(terms, HOW_IT_RUNS),
+        acceptorDoneLedgerRows(
+          terms,
+          { kind: "matched", matchedRecordCount: 3 },
+          DISCLOSING_METADATA,
+          HOW_IT_RUNS,
+        ),
+      ].map((rows) => rows.find((row) => row.label === "Matched on")?.count);
+    expect(counts(token)).toEqual(["2 matching keys", "2 matching keys"]);
+    expect(
+      counts({
+        ...token,
+        linkageTerms: { ...token.linkageTerms, linkageKeys: [only] },
+      }),
+    ).toEqual(["1 matching key", "1 matching key"]);
+  });
+
+  test("the expiry row says a waiting command can end the invitation sooner", () => {
+    expect(
+      acceptorLedgerRows(makeToken(), HOW_IT_RUNS).find(
+        (row) => row.label === "Expires",
+      )?.info,
+    ).toBe(PARTNER_INVITATION_EXPIRES_INFO);
   });
 
   test("every built-in key is listed by its name alone, beside a partner's own", () => {
@@ -783,6 +813,18 @@ describe("acceptor completion ledger", () => {
     );
     // No received columns, so no suffix -- just the count.
     expect(rowValue(rows, "You received")).toBe("0 matched rows");
+    // Nor where the invitation sends some: none came without a matched row.
+    expect(
+      rowValue(
+        acceptorDoneLedgerRows(
+          makeToken(),
+          { kind: "matched", matchedRecordCount: 0 },
+          DISCLOSING_METADATA,
+          HOW_IT_RUNS,
+        ),
+        "You received",
+      ),
+    ).toBe("0 matched rows");
   });
 
   test("a matched result with no count says so rather than displaying as zero", () => {
@@ -1234,19 +1276,17 @@ describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
 
 describe("acceptorHowItRunsLabel", () => {
   test("a console single-directory filedrop accept runs against the shared directory", () => {
-    expect(acceptorHowItRunsLabel(SINGLE_DIR_FILEDROP, true)).toContain(
+    expect(acceptorHowItRunsLabel(SINGLE_DIR_FILEDROP, true)).toBe(
       "Shared folder",
     );
   });
 
-  test("a console SFTP accept runs over SFTP on the command-line tool", () => {
-    expect(acceptorHowItRunsLabel(SINGLE_DIR_SFTP, true)).toContain("SFTP");
+  test("a console SFTP accept runs over SFTP", () => {
+    expect(acceptorHowItRunsLabel(SINGLE_DIR_SFTP, true)).toBe("SFTP");
   });
 
-  test("a console WebRTC accept runs over WebRTC on the command-line tool", () => {
-    expect(acceptorHowItRunsLabel(WEBRTC_ENDPOINT, true)).toBe(
-      "WebRTC (command-line tool)",
-    );
+  test("a console WebRTC accept runs over WebRTC", () => {
+    expect(acceptorHowItRunsLabel(WEBRTC_ENDPOINT, true)).toBe("WebRTC");
   });
 
   test("any hosted accept runs in the browser", () => {

@@ -33,8 +33,7 @@ import type { ReactNode } from "react";
 const CONSOLE_RELAY_POINTER =
   "If using peer-to-peer, some workplace networks may block the connection. " +
   "Your IT team can give you a relay server address. To use it, create an " +
-  "invitation, choose Over WebRTC, run here on its review step, and choose " +
-  "Set a relay.";
+  "invitation, choose Over WebRTC on its review step, and choose Set a relay.";
 
 /**
  * The console's start page ({@link Lobby}), at `/` and `/quick`: the shared page

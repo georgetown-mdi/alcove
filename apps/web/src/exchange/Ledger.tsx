@@ -19,6 +19,7 @@ import {
 import { useNarrowViewport } from "./narrowViewport";
 
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { LedgerRow } from "@psi/ledger";
 import type { RailFact } from "@psi/rail";
 
 /** The sample-data notice: its label, its Clear action, and a line shown
@@ -40,25 +41,6 @@ function shareBarRows(
 ): ReadonlyArray<LedgerRow> {
   const headline = rows.filter((row) => row.shareBar === true);
   return headline.length > 0 ? headline : rows.slice(0, 3);
-}
-
-/**
- * One row of the disclosure ledger: an uppercase label, the value in the
- * console's monospace data voice, a list one entry to a line, and an optional
- * reference to the spine step that owns the value ("Step 2"). `muted` is the
- * named empty state ("None", "Nothing - matching only"), rendered in the
- * placeholder voice; with neither the row shows the not-set mark. `shareBar`
- * holds the producer's marker for the narrow condensed bar (see
- * {@link shareBarRows}). `info` replaces the heading's shared explanation
- * where the row needs its own.
- */
-interface LedgerRow {
-  label: string;
-  value?: string | ReadonlyArray<string>;
-  muted?: string;
-  reference?: string;
-  shareBar?: boolean;
-  info?: string;
 }
 
 /** The explanation for a ledger heading, or undefined when it has none. */
@@ -246,6 +228,22 @@ function LedgerValue({ value }: { value: string | ReadonlyArray<string> }) {
   );
 }
 
+/** A list value under the line saying how many entries it has, which opens it. */
+function CountedLedgerValue({
+  count,
+  value,
+}: {
+  count: string;
+  value: string | ReadonlyArray<string>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <DisclosureSection label={count} open={open} onToggle={setOpen}>
+      <LedgerValue value={value} />
+    </DisclosureSection>
+  );
+}
+
 /** The ledger's fact rows as a definition list. */
 function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
   return (
@@ -270,7 +268,11 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
             </dt>
             <dd>
               {row.value !== undefined ? (
-                <LedgerValue value={row.value} />
+                row.count !== undefined ? (
+                  <CountedLedgerValue count={row.count} value={row.value} />
+                ) : (
+                  <LedgerValue value={row.value} />
+                )
               ) : (
                 <span className={styles.dash}>
                   {row.muted ?? <NotSetMark />}

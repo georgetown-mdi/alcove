@@ -114,7 +114,8 @@ function withFile(
   name = "Dana Okafor",
   ...actions: Array<WebInviterScreenAction>
 ): WebInviterScreenState {
-  const start = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
+  const named = { ...WEB_INVITER_SCREEN_INITIAL, name };
+  const start = webInviterScreenReducer(named, {
     type: "file-acquired",
     acquired: csv,
     file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
@@ -179,6 +180,116 @@ describe("the step the work column shows", () => {
     );
     expect(state.section).toBe("cleaning");
     expect(state.lastSpineStep).toBe("columns");
+  });
+
+  test("a Customize tab restored from history brings the step it was opened from", () => {
+    const state = withFile(
+      "Dana Okafor",
+      { type: "section-shown", section: "review" },
+      { type: "section-shown", section: "keys", openedFrom: "file" },
+    );
+    expect(state.section).toBe("keys");
+    expect(state.lastSpineStep).toBe("file");
+  });
+});
+
+describe("the name the sample puts in the field", () => {
+  const SAMPLE_NAME = "Sample County Health Dept";
+  const SAMPLE_READ: WebInviterScreenAction = {
+    type: "read-started",
+    seedName: SAMPLE_NAME,
+  };
+  const OWN_FILE_READ: WebInviterScreenAction = {
+    type: "read-started",
+    fileChoice: { name: "clients.csv", chosenAt: 1200, dropped: false },
+  };
+  const ACQUIRED: WebInviterScreenAction = {
+    type: "file-acquired",
+    acquired: csv,
+    file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
+    editor: editorFromCsv("as the read began", csv),
+    sanitizedPositions: [],
+  };
+  const after = (...actions: Array<WebInviterScreenAction>) =>
+    actions.reduce(webInviterScreenReducer, WEB_INVITER_SCREEN_INITIAL);
+  const typed = (name: string): WebInviterScreenAction => ({
+    type: "name-changed",
+    name,
+  });
+
+  test.each<[string, Array<WebInviterScreenAction>, string]>([
+    ["fills an empty field", [SAMPLE_READ], SAMPLE_NAME],
+    ["fills a field of spaces", [typed("  "), SAMPLE_READ], SAMPLE_NAME],
+    [
+      "leaves a name already typed",
+      [typed("Dana Okafor"), SAMPLE_READ],
+      "Dana Okafor",
+    ],
+    [
+      "goes when the sample is cleared",
+      [SAMPLE_READ, { type: "sample-cleared" }],
+      "",
+    ],
+    ["goes when a real file is chosen", [SAMPLE_READ, OWN_FILE_READ], ""],
+    [
+      "stays while the sample is read again by another separator",
+      [SAMPLE_READ, { type: "read-started" }],
+      SAMPLE_NAME,
+    ],
+    [
+      "goes with a real file chosen after such a read",
+      [SAMPLE_READ, { type: "read-started" }, OWN_FILE_READ],
+      "",
+    ],
+    [
+      "stays once edited, when the sample is cleared",
+      [SAMPLE_READ, typed("Dana Okafor"), { type: "sample-cleared" }],
+      "Dana Okafor",
+    ],
+    [
+      "stays once edited, when a real file is chosen",
+      [SAMPLE_READ, typed(SAMPLE_NAME), OWN_FILE_READ],
+      SAMPLE_NAME,
+    ],
+    [
+      "leaves a typed name when the sample is cleared",
+      [typed("Dana Okafor"), SAMPLE_READ, { type: "sample-cleared" }],
+      "Dana Okafor",
+    ],
+    [
+      "leaves a typed name when a real file is chosen",
+      [typed("Dana Okafor"), SAMPLE_READ, OWN_FILE_READ],
+      "Dana Okafor",
+    ],
+    [
+      "leaves the name of a signing identity chosen after it",
+      [
+        SAMPLE_READ,
+        {
+          type: "browser-signing-chosen",
+          choice: {
+            kind: "on",
+            identity: {
+              fingerprint: "f".repeat(43),
+              name: "Certificate Agency",
+              handle: {} as SigningKeyHandle,
+            },
+          },
+        },
+        OWN_FILE_READ,
+      ],
+      "Certificate Agency",
+    ],
+  ])("%s", (_name, actions, expected) => {
+    const state = after(...actions, ACQUIRED);
+    expect(state.name).toBe(expected);
+    // The terms name the same party as the field.
+    expect(state.editor?.draft.identity).toBe(expected);
+  });
+
+  test("a name typed while a file is read is the one its terms declare", () => {
+    const state = after(OWN_FILE_READ, typed("Dana Okafor"), ACQUIRED);
+    expect(state.editor?.draft.identity).toBe("Dana Okafor");
   });
 });
 
@@ -380,7 +491,6 @@ describe("whether the mint may proceed", () => {
       invitation: mintedFrom(minted),
     });
     const state = webInviterScreenReducer(shared, { type: "sample-cleared" });
-    expect(state.name).toBe("");
     expect(state.acquired).toBeUndefined();
     expect(state.editor).toBeUndefined();
     expect(state.invitation).toBeUndefined();

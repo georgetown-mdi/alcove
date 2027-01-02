@@ -129,7 +129,7 @@ export function AcceptorConsentStep({
   }, [parseAlert]);
   return (
     <>
-      <p className={styles.eyebrow}>Step 2 of 3</p>
+      <p className={`${styles.eyebrow} ${styles.stepEyebrow}`}>Step 2 of 3</p>
       <h1 tabIndex={-1}>Consent &amp; your file</h1>
       <p className={`${styles.small} ${styles.sub}`}>
         This invitation should have reached you over a trusted channel.

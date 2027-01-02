@@ -14,8 +14,9 @@ import {
   NOTHING_SENT_BUT_MATCHING,
   ONLY_PARTNER_RECEIVES_COUNT,
   ONLY_PARTNER_RECEIVES_RESULTS,
+  finishedLedgerRows,
+  matchedOnRow,
   matchedSendValue,
-  settledReceiveValue,
 } from "@psi/ledger";
 import { dateTimeLabel } from "@psi/formatting";
 import { matchedOnKeyText } from "@psi/keyFieldsLine";
@@ -29,11 +30,15 @@ import { acceptedSignalingServer } from "@console/signalingServerModel";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
-import { PARTNER_NAMED_KEYS_INFO } from "./ledgerHeadingInfo";
+import {
+  PARTNER_INVITATION_EXPIRES_INFO,
+  PARTNER_NAMED_KEYS_INFO,
+} from "./ledgerHeadingInfo";
 import { partnerResultOf } from "./trustFooter";
 
+import type { LedgerOutcome, LedgerRow } from "@psi/ledger";
+
 import type { InvitationSummary } from "@alcove/consent/invitationSummary";
-import type { LedgerOutcome } from "@psi/ledger";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerResult } from "./trustFooter";
 
@@ -164,21 +169,6 @@ function acceptorResultsGoTo(summary: InvitationSummary): string {
   return "Neither party";
 }
 
-/** One row of the acceptor's disclosure ledger: the value renders in the data
- * voice, `muted` in the empty-state voice, `value` may be a multi-line list (the
- * per-key matched-on rows). `shareBar` marks the row as one of the headline
- * disclosure facts the narrow viewport's condensed "What you will share" bar
- * keeps -- declared here by the producer, so a relabel can never silently drop
- * a row from that trust surface. `info` is the row's own heading explanation,
- * where the shared one does not fit. */
-interface AcceptorLedgerRow {
-  label: string;
-  value?: string | ReadonlyArray<string>;
-  muted?: string;
-  shareBar?: boolean;
-  info?: string;
-}
-
 /** The forward-reference wording the pre-file send rows hold, before any file is
  * chosen and so before any metadata exists: the exact send set is not yet known,
  * so the row points ahead to the confirm-columns step rather than overclaiming a
@@ -196,7 +186,7 @@ function inviterReceivesMatchedResults(summary: InvitationSummary): boolean {
   return summary.inviterReceivesOutput && summary.algorithm !== "psi-c";
 }
 
-/** The acceptor's outbound send row, keyed to the ledger's tense. `disclosure` is
+/** The value of the acceptor's outbound send row. `disclosure` is
  * the acceptor's OWN live disclosed column names ({@link disclosedColumnNames}
  * over its metadata) once a file exists -- the exact set the library transmits
  * -- each isolated rather than escaped by {@link isolatedColumnName}: this row
@@ -207,25 +197,22 @@ function inviterReceivesMatchedResults(summary: InvitationSummary): boolean {
  * make. An invitation declaring an empty `payload.receive` needs no file to
  * state its send: the library refuses any column the acceptor states against
  * it. */
-function acceptorSendRow(
-  label: string,
+function acceptorSendValue(
   summary: InvitationSummary,
   disclosure: ReadonlyArray<string> | undefined,
-): AcceptorLedgerRow {
-  // Whatever its tense, the outbound row is the share bar's headline fact --
-  // what leaves (or left) this machine.
+): Pick<LedgerRow, "value" | "muted"> {
   if (!inviterReceivesMatchedResults(summary))
-    return { label, muted: NOTHING_SENT_BUT_MATCHING, shareBar: true };
+    return { muted: NOTHING_SENT_BUT_MATCHING };
   const payload = summary.payload;
   if (
     disclosure === undefined &&
     payload?.receiveDeclared === true &&
     payload.receive.length === 0
   )
-    return { label, value: matchedSendValue([]), shareBar: true };
+    return { value: matchedSendValue([]) };
   if (disclosure === undefined)
-    return { label, muted: ACCEPTOR_SEND_FORWARD_REFERENCE, shareBar: true };
-  return { label, value: matchedSendValue(disclosure), shareBar: true };
+    return { muted: ACCEPTOR_SEND_FORWARD_REFERENCE };
+  return { value: matchedSendValue(disclosure) };
 }
 
 /** The step-3 ledger footer, swapped in on the columns step: local-only column
@@ -245,7 +232,7 @@ export function acceptorLedgerTag(invitingParty: string): string {
 function acceptorReceiveRow(
   summary: InvitationSummary,
   received: ReadonlyArray<string>,
-): AcceptorLedgerRow {
+): LedgerRow {
   const label = "You will receive";
   const countOnly = summary.algorithm === "psi-c";
   if (!summary.inviterSharesResult) {
@@ -289,7 +276,7 @@ export function acceptorLedgerRows(
   terms: AcceptedInvitationTerms,
   howItRuns: string,
   metadata?: Metadata,
-): Array<AcceptorLedgerRow> {
+): Array<LedgerRow> {
   const summary = summarizeInvitation(terms);
   // What the acceptor receives for matched records is the inviter's send set
   // (summary.payload.send), read from the terms' payload.send.
@@ -297,7 +284,11 @@ export function acceptorLedgerRows(
   const disclosure =
     metadata === undefined ? undefined : disclosedColumnNames(metadata);
   return [
-    acceptorSendRow("You will send", summary, disclosure),
+    {
+      label: "You will send",
+      ...acceptorSendValue(summary, disclosure),
+      shareBar: true,
+    },
     acceptorReceiveRow(summary, received),
     acceptorMatchedOnRow(summary),
     {
@@ -307,12 +298,15 @@ export function acceptorLedgerRows(
           ? dateTimeLabel(new Date(summary.expires))
           : "No expiry",
       shareBar: true,
+      info: PARTNER_INVITATION_EXPIRES_INFO,
     },
     {
       label: "Results go to",
       value: acceptorResultsGoTo(summary),
     },
-    ...acceptorAgreementRows(summary),
+    ...(summary.legalAgreement !== undefined
+      ? [{ label: "Agreement", value: summary.legalAgreement.reference }]
+      : []),
     { label: "How it runs", value: howItRuns },
   ];
 }
@@ -323,27 +317,13 @@ export function acceptorLedgerRows(
 const LEDGER_KEY_NAME_MAX_LENGTH = 64;
 
 /** The per-key "Matched on" row. The number before each key is this page's. */
-function acceptorMatchedOnRow(summary: InvitationSummary): AcceptorLedgerRow {
-  return summary.linkageKeys.length > 0
-    ? {
-        label: "Matched on",
-        value: summary.linkageKeys.map(
-          (key, index) =>
-            `${index + 1}. ${matchedOnKeyText(key, LEDGER_KEY_NAME_MAX_LENGTH)}`,
-        ),
-        shareBar: true,
-        info: PARTNER_NAMED_KEYS_INFO,
-      }
-    : { label: "Matched on", muted: "No keys", shareBar: true };
-}
-
-/** The Agreement row, present only when the invitation names an agreement. */
-function acceptorAgreementRows(
-  summary: InvitationSummary,
-): Array<AcceptorLedgerRow> {
-  return summary.legalAgreement !== undefined
-    ? [{ label: "Agreement", value: summary.legalAgreement.reference }]
-    : [];
+function acceptorMatchedOnRow(summary: InvitationSummary): LedgerRow {
+  return matchedOnRow(
+    summary.linkageKeys.map((key) =>
+      matchedOnKeyText(key, LEDGER_KEY_NAME_MAX_LENGTH),
+    ),
+    PARTNER_NAMED_KEYS_INFO,
+  );
 }
 
 /** What the invitation's terms give the inviter, the acceptor's partner, for
@@ -372,12 +352,9 @@ export function acceptorDoneLedgerTag(invitingParty: string): string {
 }
 
 /**
- * The acceptor's disclosure ledger after the exchange settles: the forward-looking
- * rows are relabelled past tense ("You sent", "You received", "Results went to"),
- * the expiry row drops (the invitation is consumed), and the receive row reports
- * what actually arrived -- the matched-row count, the size of the overlap a
- * count-only run reported, or that the terms withheld the result table. Every
- * partner string is sanitized by {@link summarizeInvitation}.
+ * The acceptor's disclosure ledger after the exchange settles
+ * ({@link finishedLedgerRows}). Every partner string is sanitized by
+ * {@link summarizeInvitation}.
  *
  * `metadata` is the LAUNCHED metadata -- the frozen pair that actually ran -- so the
  * "You sent" row names the exact disclosed set ({@link disclosedColumnNames})
@@ -389,24 +366,18 @@ export function acceptorDoneLedgerRows(
   outcome: LedgerOutcome,
   metadata: Metadata,
   howItRuns: string,
-): Array<AcceptorLedgerRow> {
+): Array<LedgerRow> {
   const summary = summarizeInvitation(terms);
   const received = summary.payload?.send ?? [];
-  const receivedSuffix = received.length > 0 ? ` + ${received.join(", ")}` : "";
-  const receivedValue = settledReceiveValue(outcome, receivedSuffix);
-  return [
-    acceptorSendRow("You sent", summary, disclosedColumnNames(metadata)),
-    // The expiry row is gone (the invitation is consumed), so the settled
-    // condensed subset is what left, what arrived, and what matched.
-    { label: "You received", value: receivedValue, shareBar: true },
-    acceptorMatchedOnRow(summary),
-    {
-      label: "Results went to",
-      value: acceptorResultsGoTo(summary),
-    },
-    ...acceptorAgreementRows(summary),
-    { label: "How it runs", value: howItRuns },
-  ];
+  return finishedLedgerRows({
+    sent: acceptorSendValue(summary, disclosedColumnNames(metadata)),
+    outcome,
+    matchedRowsSuffix: received.length > 0 ? ` + ${received.join(", ")}` : "",
+    matchedOn: acceptorMatchedOnRow(summary),
+    resultsWentTo: acceptorResultsGoTo(summary),
+    agreement: summary.legalAgreement?.reference,
+    howItRuns,
+  });
 }
 
 /**

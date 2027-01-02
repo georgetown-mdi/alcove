@@ -126,6 +126,7 @@ export function buildRunOutputs(
                   }),
                 ),
                 matchedRecordCount: table.rowCount,
+                partnerSentColumns: result.partnerPayload.columns.length > 0,
                 // How the closure grouped those pairs, carried through from
                 // the run rather than recomputed from the table: the library
                 // hands one to a party that ran the closure over a many-to-many

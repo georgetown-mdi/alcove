@@ -10,10 +10,9 @@ import type { RailStep } from "@psi/rail";
 
 /**
  * The Stepper's active index for {@link RailStep} steps that hold no
- * `current` entry -- the Customize tabs, where the step the operator came
- * from stays visually done rather than jumping back to current. Mirrors the
- * done-count rule except when every step is done, where the whole spine
- * should render completed rather than parking on the last step.
+ * `current` entry, as a run that finished or stopped does: the count of done
+ * steps, so a rail with every step done renders completed rather than parking
+ * on the last step.
  */
 function activeIndex(steps: ReadonlyArray<RailStep>): number {
   const current = steps.findIndex((step) => step.state === "current");
@@ -84,22 +83,16 @@ function StepRail({ steps }: { steps: ReadonlyArray<RailStep> }) {
  * naming the current position ("Step 2 of 3 - Matching & sharing"), the USWDS
  * step-indicator small variant. The strip is plain text -- no step is a link
  * here -- so it never precedes the collapsible share bar as an interactive
- * element. The "N/M" badge is a decorative echo, hidden from assistive tech
- * since the sentence already states the position.
+ * element. The step's own small heading is hidden at this width
+ * (`.stepEyebrow` in app.module.css), so the position is stated once.
  */
 function StepStrip({ steps }: { steps: ReadonlyArray<RailStep> }) {
   // activeIndex returns steps.length when every step is done, so clamp to the
   // last real step before naming it.
   const position = Math.min(activeIndex(steps), steps.length - 1);
-  const humanPosition = position + 1;
   return (
     <p className={styles.stepStrip}>
-      <span>
-        Step {humanPosition} of {steps.length} - {steps[position].label}
-      </span>
-      <span className={styles.mono} aria-hidden="true">
-        {humanPosition}/{steps.length}
-      </span>
+      Step {position + 1} of {steps.length} - {steps[position].label}
     </p>
   );
 }

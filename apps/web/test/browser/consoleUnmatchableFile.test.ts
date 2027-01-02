@@ -49,7 +49,7 @@ const TWO_FILES = {
   files: [CLIENTS_FILE, { ...CLIENTS_FILE, name: "roster.csv" }],
 };
 
-const button = (name: string) => page.getByRole("button", { name });
+const button = (name: string | RegExp) => page.getByRole("button", { name });
 const next = () => button("Continue to matching & sharing");
 
 /** A profile of `name` with `columns`, each holding one value a row. */
@@ -130,7 +130,9 @@ describe("a file the console's file step cannot match", () => {
     await expectOneRefusal(app.container, "Matching needs columns like name");
     await button(OPEN_CONFIGURATION_LABEL).click();
     await expect.element(next()).toBeEnabled();
-    await button("Matching keys").first().click();
+    await button(/^Matching keys/)
+      .first()
+      .click();
     await page.getByRole("switch", { name: "Expert authoring" }).click();
     const removes = page.getByRole("button", { name: /^Remove key / });
     await expect.element(removes.first()).toBeVisible();
@@ -182,7 +184,9 @@ describe("selecting another file", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Cleaning");
     expect(shown()).toContain("Date of birth");
-    await button("Matching keys").first().click();
+    await button(/^Matching keys/)
+      .first()
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Matching keys");
@@ -209,14 +213,17 @@ describe("selecting another file", () => {
       .toMatchTextContent("Cleaning");
     expect(shown()).toContain("Social Security number");
     expect(shown()).not.toContain("Date of birth");
-    await button("Matching keys").first().click();
+    await button(/^Matching keys/)
+      .first()
+      .click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Matching keys");
     expect(shown()).toContain("Key 1 - SSN + FN + LN");
     expect(shown()).not.toContain("+ DOB");
 
-    await button("Review & create").first().click();
+    await button("Back to Matching & sharing").click();
+    await button("Continue to review & create").click();
     await button("Create invitation").click();
     const posted = () =>
       api.captured.find(
@@ -275,7 +282,9 @@ describe("a read that fails keeps the terms", () => {
   const firstKey = () => page.getByRole("checkbox", { name: /^Key 1 - / });
 
   async function showKeys(): Promise<void> {
-    await button("Matching keys").first().click();
+    await button(/^Matching keys/)
+      .first()
+      .click();
     await expect.element(firstKey()).toBeVisible();
   }
 

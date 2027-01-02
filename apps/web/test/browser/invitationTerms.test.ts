@@ -638,8 +638,8 @@ describe("InvitationTerms: a key on a name and a date of birth alone is marked l
   }
 
   test.each(remedyCases)(
-    "on the %s screen the mark is in the key's description, and a button named for the key states why and the remedy",
-    async (perspective, lessCertainRemedy, remedy) => {
+    "on the %s screen the mark is in the key's description, and the key has no button of its own",
+    async (perspective, lessCertainRemedy) => {
       await renderTerms(lessCertainTerms, {
         perspective,
         ...(lessCertainRemedy !== undefined ? { lessCertainRemedy } : {}),
@@ -658,20 +658,12 @@ describe("InvitationTerms: a key on a name and a date of birth alone is marked l
           "Matches on SSN - last name - date of birth",
         );
 
-      const name = lessCertainInfoLabel("people");
-      expect(name).toBe("Why people is less certain");
       expect(
-        page.getByRole("button", { name, exact: true }).elements(),
-      ).toHaveLength(1);
-      const explained = `${LESS_CERTAIN_KEY_COPY.explanation} ${remedy}`;
-      const { info, panel, explanation } = infoPanel(name, explained);
-      await expect.element(info).toHaveAttribute("aria-expanded", "false");
-      await expect.poll(() => panel.textContent).toBe(explained);
-      await expect.element(explanation).not.toBeVisible();
-
-      await activate(namedControl("button", name));
-      await expect.element(info).toHaveAttribute("aria-expanded", "true");
-      await expect.element(explanation).toBeVisible();
+        page
+          .getByRole("button", { name: /less certain$/ })
+          .elements()
+          .map((button) => button.getAttribute("aria-label")),
+      ).toEqual([lessCertainInfoLabel()]);
     },
   );
 

@@ -149,13 +149,14 @@ describe.each([
     const steps = page.getByRole("navigation", { name: "Exchange setup" });
     await expect.element(steps).toBeVisible();
     const box = steps.element().querySelector("p")!;
-    const label = box.querySelector("span")!;
-    expect(lineCount(label)).toBe(2);
+    expect(lineCount(box)).toBe(2);
+    const text = document.createRange();
+    text.selectNodeContents(box);
     const bar = steps.element().parentElement!.getBoundingClientRect();
     const { top, bottom } = box.getBoundingClientRect();
     expect(top).toBeGreaterThan(bar.top);
     expect(bottom).toBeLessThan(bar.bottom - 1);
-    expect(label.getBoundingClientRect().bottom).toBeLessThan(bottom);
+    expect(text.getBoundingClientRect().bottom).toBeLessThan(bottom);
     expect(lostContent(app.container)).toEqual([]);
   });
 });

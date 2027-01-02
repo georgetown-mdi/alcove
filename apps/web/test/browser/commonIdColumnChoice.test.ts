@@ -71,6 +71,7 @@ function Session({ onEditor }: { onEditor: (editor: InviterEditor) => void }) {
     onFieldRemoved: () => undefined,
     onResetCleaning: () => undefined,
     cleaningError: undefined,
+    backLabel: "Review & create",
     onBack: () => undefined,
   });
 }

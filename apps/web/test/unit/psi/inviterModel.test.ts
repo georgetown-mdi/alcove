@@ -128,6 +128,7 @@ import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { HeldReason } from "@psi/heldReason";
 import type { InviterCreateGates } from "@psi/inviterModel";
+import type { LedgerOutcome } from "@psi/ledger";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // A right-to-left override, written as an escape so the source holds no raw
@@ -269,6 +270,9 @@ describe("spine derivation from the read file", () => {
     const matchedOn = ledgerValue(editor, "Matched on");
     expect(Array.isArray(matchedOn.value)).toBe(true);
     expect((matchedOn.value as ReadonlyArray<string>)[0]).toMatch(/^1\. /);
+    expect(matchedOn.count).toBe(
+      `${enabledKeys(editor.draft).length} matching keys`,
+    );
 
     expect(ledgerValue(editor, "Expires").value).toBe("1 hour after you share");
     expect(ledgerValue(editor, "Results go to").value).toBe(
@@ -381,7 +385,8 @@ describe("spine derivation from the read file", () => {
         inviterLedgerRows(editorFromCsv("Dana", csv), "browser", "browser"),
       ),
     ).toEqual(subset);
-    // Settled (outcome present): the labels hold, so the subset does too.
+    // Settled (outcome present): the invitation is used, so what arrived takes
+    // the expiry's place.
     expect(
       marked(
         inviterLedgerRows(
@@ -392,7 +397,27 @@ describe("spine derivation from the read file", () => {
           { kind: "matched", matchedRecordCount: 3 },
         ),
       ),
-    ).toEqual(subset);
+    ).toEqual(["You sent", "You received", "Matched on"]);
+  });
+
+  test("the rows name the step that sets them until the terms are final", () => {
+    const references = (editor: InviterEditor | undefined) =>
+      inviterLedgerRows(editor, "browser", "browser").map(
+        (row) => row.reference,
+      );
+    const editor = editorFromCsv("Dana", csv);
+    const steps = [
+      "Step 2",
+      "Step 2",
+      "Step 2",
+      "Step 3",
+      "Step 2",
+      undefined,
+      "Step 3",
+    ];
+    expect(references(undefined)).toEqual(steps);
+    expect(references(editor)).toEqual(steps);
+    expect(references(sealEditor(editor))).toEqual(steps.map(() => undefined));
   });
 
   test("rail facts count the derived cleaning and keys", () => {
@@ -1549,7 +1574,7 @@ describe("transport choice", () => {
     {
       transport: "sftp",
       runMode: "server-job",
-      ledger: "SFTP (command-line tool)",
+      ledger: "SFTP",
       cli: true,
     },
     {
@@ -1561,8 +1586,14 @@ describe("transport choice", () => {
     {
       transport: "webrtc",
       runMode: "server-job",
-      ledger: "WebRTC (command-line tool)",
+      ledger: "WebRTC",
       cli: false,
+    },
+    {
+      transport: "filedrop",
+      runMode: "server-job",
+      ledger: "Shared folder",
+      cli: true,
     },
   ] satisfies Array<{
     transport: Transport;
@@ -1902,7 +1933,7 @@ describe("transport chooser copy by deployment", () => {
 
   test("a console build with a rendezvous mount runs the shared-directory exchange here", () => {
     const copy = transportChooserCopy(true, false, true);
-    expect(copy.filedropLabel).toBe("Over a shared folder, run here");
+    expect(copy.filedropLabel).toBe("Over a shared folder");
     expect(copy.filedropDescription).toContain("Runs the exchange here");
     // The Browser option states the console runs no exchange in the browser.
     expect(copy.browserDescription).toContain("rather than in this browser");
@@ -1916,7 +1947,7 @@ describe("transport chooser copy by deployment", () => {
 
   test("a console build offers WebRTC through a coordination server and a relay", () => {
     const copy = transportChooserCopy(true, false, true);
-    expect(copy.webrtcLabel).toBe("Over WebRTC, run here");
+    expect(copy.webrtcLabel).toBe("Over WebRTC");
     expect(copy.webrtcDescription).toContain("coordination server");
     expect(copy.webrtcDescription).toContain("Alcove web app");
     expect(copy.webrtcDescription).toContain("through the relay you set there");
@@ -1992,7 +2023,7 @@ describe("transport chooser copy by deployment", () => {
     });
     // The card still runs here; what changes is what it SAYS, since a split pair
     // meets the partner in two folders and cannot run without retain mode.
-    expect(copy.filedropLabel).toBe("Over a shared folder, run here");
+    expect(copy.filedropLabel).toBe("Over a shared folder");
     expect(copy.filedropDescription).toContain("two shared folders");
     expect(copy.filedropDescription).toContain("Keep every exchange file");
     // The single-folder sentence would tell an operator with two mounts to meet
@@ -2072,14 +2103,14 @@ describe("transport chooser copy by deployment", () => {
 
   test("an unconfigured console SFTP invites authoring, run here", () => {
     const copy = transportChooserCopy(true, false, false);
-    expect(copy.sftpLabel).toBe("Over SFTP, run here");
+    expect(copy.sftpLabel).toBe("Over SFTP");
     expect(copy.sftpDescription).toContain("set up below");
     expect(copy.sftpDescription).toContain("read on this console");
   });
 
   test("a save-a-file choice leaves the console's SFTP card run here", () => {
     const copy = transportChooserCopy(true, false, false, true);
-    expect(copy.sftpLabel).toBe("Over SFTP, run here");
+    expect(copy.sftpLabel).toBe("Over SFTP");
     expect(copy.sftpDescription).not.toContain("Saves an exchange file");
     expect(copy.capabilityNote).not.toContain("command-line tool");
   });
@@ -2094,7 +2125,7 @@ describe("transport chooser copy by deployment", () => {
 
   test("a console build with a configured connection runs SFTP here", () => {
     const copy = transportChooserCopy(true, true, true);
-    expect(copy.sftpLabel).toBe("Over SFTP, run here");
+    expect(copy.sftpLabel).toBe("Over SFTP");
     expect(copy.sftpDescription).toContain(
       "SFTP connection set up on this machine",
     );
@@ -2107,31 +2138,133 @@ describe("transport chooser copy by deployment", () => {
 });
 
 describe("after the exchange completes", () => {
-  function outcomeRow(
-    outcome: Parameters<typeof inviterLedgerRows>[4],
-    label: string,
-  ) {
-    const rows = inviterLedgerRows(
-      editorFromCsv("Dana", csv),
+  function finishedRows(outcome: LedgerOutcome, editor?: InviterEditor) {
+    return inviterLedgerRows(
+      sealEditor(editor ?? editorFromCsv("Dana", csv)),
       "browser",
       "browser",
       "2026-07-08T19:32:00.000Z",
       outcome,
     );
-    return rows.find((row) => row.label === label);
   }
 
-  test("the ledger reports the invitation used and the matched count", () => {
+  function outcomeRow(outcome: LedgerOutcome, label: string) {
+    return finishedRows(outcome).find((row) => row.label === label);
+  }
+
+  const MATCHED_NO_COLUMNS: LedgerOutcome = {
+    kind: "matched",
+    matchedRecordCount: 1847,
+    partnerSentColumns: false,
+  };
+
+  test("the ledger says what happened, in the accepting party's rows", () => {
+    const sent = seededSending("Dana", csv, "program_code");
+    const rows = finishedRows(MATCHED_NO_COLUMNS, sent);
+    expect(rows.map((row) => [row.label, row.value ?? row.muted])).toEqual([
+      [
+        "You sent",
+        `Matched row numbers + ${isolatedColumnName("program_code")}`,
+      ],
+      ["You received", "1,847 matched rows"],
+      [
+        "Matched on",
+        enabledKeys(sent.draft).map(
+          (key, index) => `${index + 1}. ${key.name}`,
+        ),
+      ],
+      ["Results went to", "You and your partner"],
+      ["How it runs", "Browser"],
+    ]);
+    expect(rows.some((row) => row.reference !== undefined)).toBe(false);
     expect(
-      outcomeRow({ kind: "matched", matchedRecordCount: 1847 }, "Expires")
-        ?.value,
-    ).toBe("Invitation used");
-    expect(
+      finishedRows(
+        MATCHED_NO_COLUMNS,
+        editorWithLegalAgreement(sent, {
+          reference: "MOU-1",
+          purpose: "",
+          expirationDate: "",
+          expirationDateIncomplete: false,
+        }),
+      ).find((row) => row.label === "Agreement")?.value,
+    ).toBe("MOU-1");
+  });
+
+  test("the receive row names shared columns only where the partner sent some", () => {
+    const received = (
+      matchedRecordCount: number,
+      partnerSentColumns: boolean,
+    ) =>
       outcomeRow(
-        { kind: "matched", matchedRecordCount: 1847 },
-        "You will receive",
-      )?.value,
-    ).toBe("1,847 matched rows + shared columns");
+        { kind: "matched", matchedRecordCount, partnerSentColumns },
+        "You received",
+      )?.value;
+    expect(received(1847, true)).toBe("1,847 matched rows + shared columns");
+    expect(received(1, true)).toBe("1 matched row + shared columns");
+    expect(received(1847, false)).toBe("1,847 matched rows");
+    expect(received(0, true)).toBe("0 matched rows");
+    expect(received(0, false)).toBe("0 matched rows");
+  });
+
+  test("a run that did not say whether the partner sent columns claims neither", () => {
+    expect(
+      outcomeRow({ kind: "matched", matchedRecordCount: 12 }, "You received")
+        ?.value,
+    ).toBe("12 matched rows + any columns your partner sent");
+  });
+
+  test("the outcome fold keeps whether the partner sent columns", () => {
+    for (const partnerSentColumns of [true, false])
+      expect(
+        ledgerOutcomeOf({
+          kind: "matched",
+          resultsUrl: "blob:results",
+          matchedRecordCount: 3,
+          partnerSentColumns,
+        }),
+      ).toEqual({ kind: "matched", matchedRecordCount: 3, partnerSentColumns });
+  });
+
+  test("a run that gave the results to one party says which", () => {
+    const only = (direction: "inviter" | "partner", outcome: LedgerOutcome) => {
+      const rows = finishedRows(
+        outcome,
+        editorWithOutputDirection(editorFromCsv("Dana", csv), direction),
+      );
+      return ["You sent", "You received", "Results went to"].map((label) => {
+        const row = rows.find((entry) => entry.label === label);
+        return row?.value ?? row?.muted;
+      });
+    };
+    expect(only("inviter", MATCHED_NO_COLUMNS)).toEqual([
+      NOTHING_SENT_BUT_MATCHING,
+      "1,847 matched rows",
+      "Only you",
+    ]);
+    expect(only("partner", { kind: "withheld" })).toEqual([
+      "Matched row numbers only",
+      "No result table - withheld by the agreed terms",
+      "Only your partner",
+    ]);
+  });
+
+  test("a run that failed keeps the rows of its terms, with no step named", () => {
+    const rows = inviterLedgerRows(
+      sealEditor(editorFromCsv("Dana", csv)),
+      "browser",
+      "browser",
+      "2026-07-08T19:32:00.000Z",
+    );
+    expect(rows.map((row) => row.label)).toEqual([
+      "You will send",
+      "You will receive",
+      "Matched on",
+      "Expires",
+      "Results go to",
+      "Agreement",
+      "How it runs",
+    ]);
+    expect(rows.some((row) => row.reference !== undefined)).toBe(false);
   });
 
   test("a matched result with no count says so rather than displaying as zero", () => {
@@ -2139,16 +2272,16 @@ describe("after the exchange completes", () => {
     // is why the completion headline names no figure there. The row states the
     // count is missing and where to get it; a zero would report an empty match
     // the run never reported.
-    const value = outcomeRow({ kind: "matched" }, "You will receive")?.value;
+    const value = outcomeRow({ kind: "matched" }, "You received")?.value;
     expect(value).toBe(
-      "Matched rows + shared columns - row count not available; " +
+      "Matched rows + any columns your partner sent - row count not available; " +
         "download the result to count them",
     );
     expect(value).not.toContain("0 matched rows");
   });
 
   test("a withheld result states the caveat rather than a count", () => {
-    expect(outcomeRow({ kind: "withheld" }, "You will receive")?.value).toBe(
+    expect(outcomeRow({ kind: "withheld" }, "You received")?.value).toBe(
       "No result table - withheld by the agreed terms",
     );
   });
@@ -2163,7 +2296,7 @@ describe("after the exchange completes", () => {
         intersectionCount: 1847,
         countReportedByPartner: false,
       },
-      "You will receive",
+      "You received",
     )?.value;
     expect(value).toBe(
       "1,847 records in common - the size of the overlap only, no matched " +
@@ -2190,7 +2323,7 @@ describe("after the exchange completes", () => {
           intersectionCount: 1847,
           countReportedByPartner: true,
         },
-        "You will receive",
+        "You received",
       )?.value,
     ).toBe(
       "1,847 records in common - the size of the overlap only, no matched " +
@@ -2226,7 +2359,7 @@ describe("after the exchange completes", () => {
           intersectionCount: 0,
           countReportedByPartner: false,
         },
-        "You will receive",
+        "You received",
       )?.value,
     ).toBe(
       "0 records in common - the size of the overlap only, no matched rows " +

@@ -3824,6 +3824,14 @@ describe("WebAcceptorScreen: the matched-on list shows the inviter's key names a
     ).find((candidate) =>
       candidate.querySelector("dt")?.textContent.startsWith("Matched on"),
     );
+    // The list opens from the panel on the first step, ahead of consent.
+    const count = page.getByRole("button", {
+      name: `${acceptorTerms.linkageKeys.length} matching keys`,
+      exact: true,
+    });
+    await expect.element(count).toHaveAttribute("aria-expanded", "false");
+    await count.click();
+    await expect.element(page.getByText('2. "last" (last name)')).toBeVisible();
     const entries = Array.from(row?.querySelectorAll("dd li") ?? []).map(
       (entry) => entry.textContent,
     );

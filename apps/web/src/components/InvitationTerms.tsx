@@ -349,17 +349,10 @@ function MissingFieldConditionBlock({
  * assistive tech and the tab order while closed. The toggle's accessible name is
  * the key name alone; the field one-liner is its description (aria-describedby)
  * rather than folded into the name, so the less certain mark on it is announced
- * with the key, and the button explaining the mark follows the line. The
+ * with the key; the line over the list has the button explaining the mark. The
  * one-field warning, when shown, is part of the description too.
  */
-function MatchKeyDisclosure({
-  summary,
-  lessCertainRemedy,
-}: {
-  summary: InvitationKeySummary;
-  /** What the reader does to leave out a key marked less certain. */
-  lessCertainRemedy: string;
-}) {
+function MatchKeyDisclosure({ summary }: { summary: InvitationKeySummary }) {
   const [open, setOpen] = useState(false);
   // One component instance per key, so useId is called once per widget (never
   // inside a map).
@@ -404,13 +397,7 @@ function MatchKeyDisclosure({
           </Text>
         </Group>
       </UnstyledButton>
-      {summary.lessCertain ? (
-        <LessCertainInfo keyName={summary.name} remedy={lessCertainRemedy}>
-          {subline}
-        </LessCertainInfo>
-      ) : (
-        subline
-      )}
+      {subline}
       {summary.oneField !== undefined && (
         <Text id={oneFieldId} size="xs" c="dimmed">
           {ONE_FIELD_KEY_MARK[summary.oneField]}
@@ -1264,8 +1251,8 @@ export function InvitationTerms({
           {/* Outside the collapse too, so a reader who never opens the list
               still learns the terms include a key marked less certain. */}
           {summary.linkageKeys.some((key) => key.lessCertain) && (
-            <LessCertainInfo remedy={lessCertainRemedy}>
-              <Text size="sm">
+            <LessCertainInfo remedy={lessCertainRemedy} mt={4}>
+              <Text size="sm" className={styles.infoLine}>
                 {LESS_CERTAIN_TERMS_LINE}
                 {!matchingOpen && ` ${LESS_CERTAIN_OPEN_LINE}`}
               </Text>
@@ -1301,11 +1288,7 @@ export function InvitationTerms({
             <Collapse expanded={matchingOpen}>
               <Stack gap="xs" role="list" aria-labelledby={matchedOnLabelId}>
                 {summary.linkageKeys.map((key) => (
-                  <MatchKeyDisclosure
-                    key={key.id}
-                    summary={key}
-                    lessCertainRemedy={lessCertainRemedy}
-                  />
+                  <MatchKeyDisclosure key={key.id} summary={key} />
                 ))}
               </Stack>
             </Collapse>

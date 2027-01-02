@@ -47,7 +47,8 @@
 
 /* A heading or line an InfoButton follows: the button sits at the top of the
    row, so the line's top margin moves onto the InfoButton (its mt). */
-.page .infoLine {
+.page .infoLine,
+.page .termsReview .infoLine {
   margin-top: 0;
 }
 
@@ -1818,11 +1819,14 @@
     overflow-x: visible;
   }
 
+  /* The strip above already names the step. */
+  .stepEyebrow {
+    display: none;
+  }
+
   .stepStrip {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
     margin: 0;
     background: var(--app-column);
     border: 1px solid var(--app-rule);

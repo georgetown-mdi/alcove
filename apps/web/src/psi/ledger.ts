@@ -25,18 +25,24 @@ import type { RunOutputs } from "./runOutputs";
 
 import type { Transport, TransportRunMode } from "./transportChooser";
 
-/** One disclosure-ledger row: `value` renders in the data voice, `muted`
- * renders in the empty-state voice ("None", "Nothing"), neither renders the
- * em-dash placeholder. `shareBar` marks the row as one of the headline
- * disclosure facts the narrow viewport's condensed "What you will share" bar
- * keeps -- declared here by the producer, so a relabel can never silently
- * drop a row from that trust surface. */
-interface InviterLedgerRow {
+/** One disclosure-ledger row, for either party: `value` renders in the data
+ * voice, a list one entry to a line, `muted` in the empty-state voice ("None",
+ * "Nothing"), and neither renders the not-set mark. */
+export interface LedgerRow {
   label: string;
-  reference?: string;
   value?: string | ReadonlyArray<string>;
+  /** How many entries a list `value` has, in words. The list then opens from
+   * this line, closed at first. */
+  count?: string;
   muted?: string;
+  /** The setup step that sets the value ("Step 2"). */
+  reference?: string;
+  /** Marks a headline disclosure fact the narrow viewport's condensed "What
+   * you will share" bar keeps -- declared by the producer, so a relabel can
+   * never silently drop a row from that trust surface. */
   shareBar?: boolean;
+  /** The row's own heading explanation, where the shared one does not fit. */
+  info?: string;
 }
 
 /** What a completed exchange settled, folded into the ledger: the invitation
@@ -47,7 +53,13 @@ interface InviterLedgerRow {
  * ({@link RunOutputs}), so the three outcomes cannot be read as one another and a
  * ledger that stops handling one is a compile error. */
 export type LedgerOutcome =
-  | { kind: "matched"; matchedRecordCount?: number }
+  | {
+      kind: "matched";
+      matchedRecordCount?: number;
+      /** Whether the partner sent any column; absent where the run did not
+       * say. */
+      partnerSentColumns?: boolean;
+    }
   | { kind: "withheld" }
   | {
       kind: "counted";
@@ -67,6 +79,7 @@ export function ledgerOutcomeOf(outputs: RunOutputs): LedgerOutcome {
       return {
         kind: "matched",
         matchedRecordCount: outputs.matchedRecordCount,
+        partnerSentColumns: outputs.partnerSentColumns,
       };
     case "withheld":
       return { kind: "withheld" };
@@ -156,9 +169,10 @@ function uncountedMatchedValue(matchedRowsSuffix: string): string {
  * The settled receive row's value for whichever outcome the run produced, shared by
  * both seats so the three readings stay one set of words. `matchedRowsSuffix` is the
  * only seat-specific part -- what rode along with the matched rows, which the inviter
- * states generically and the acceptor names from the invitation.
+ * states generically and the acceptor names from the invitation. A run that matched
+ * nothing brought no partner values, so its row leaves the suffix out.
  */
-export function settledReceiveValue(
+function settledReceiveValue(
   outcome: LedgerOutcome,
   matchedRowsSuffix: string,
 ): string {
@@ -174,8 +188,75 @@ export function settledReceiveValue(
       return outcome.matchedRecordCount === undefined
         ? uncountedMatchedValue(matchedRowsSuffix)
         : `${formatCount(outcome.matchedRecordCount)} matched ` +
-            `${outcome.matchedRecordCount === 1 ? "row" : "rows"}${matchedRowsSuffix}`;
+            `${outcome.matchedRecordCount === 1 ? "row" : "rows"}` +
+            (outcome.matchedRecordCount === 0 ? "" : matchedRowsSuffix);
   }
+}
+
+/** What the inviter's receive row says came with the matched rows. A run that
+ * did not say whether the partner sent columns claims neither. */
+function inviterReceivedSuffix(outcome: LedgerOutcome): string {
+  if (outcome.kind !== "matched") return "";
+  switch (outcome.partnerSentColumns) {
+    case true:
+      return " + shared columns";
+    case false:
+      return "";
+    case undefined:
+      return " + any columns your partner sent";
+  }
+}
+
+/** The "Matched on" row, shared by both seats: how many keys there are, over
+ * the numbered list of `names`. */
+export function matchedOnRow(
+  names: ReadonlyArray<string>,
+  info?: string,
+): LedgerRow {
+  const label = "Matched on";
+  if (names.length === 0) return { label, muted: "No keys", shareBar: true };
+  return {
+    label,
+    count: `${formatCount(names.length)} matching ${names.length === 1 ? "key" : "keys"}`,
+    value: names.map((name, index) => `${index + 1}. ${name}`),
+    shareBar: true,
+    ...(info !== undefined ? { info } : {}),
+  };
+}
+
+/** A row less its label, which {@link finishedLedgerRows} gives it. */
+type LedgerValue = Pick<LedgerRow, "value" | "muted">;
+
+/**
+ * The disclosure ledger of a run that finished, for either seat: what left this
+ * machine, what arrived, the keys used, who got the results, and how the run
+ * went. The invitation is used, so no expiry shows, and `agreement` is absent
+ * where the terms name none.
+ */
+export function finishedLedgerRows(facts: {
+  sent: LedgerValue;
+  outcome: LedgerOutcome;
+  /** What came with the matched rows, as {@link settledReceiveValue} takes it. */
+  matchedRowsSuffix: string;
+  matchedOn: LedgerRow;
+  resultsWentTo: string;
+  agreement: string | undefined;
+  howItRuns: string;
+}): Array<LedgerRow> {
+  return [
+    { label: "You sent", ...facts.sent, shareBar: true },
+    {
+      label: "You received",
+      value: settledReceiveValue(facts.outcome, facts.matchedRowsSuffix),
+      shareBar: true,
+    },
+    facts.matchedOn,
+    { label: "Results went to", value: facts.resultsWentTo },
+    ...(facts.agreement !== undefined
+      ? [{ label: "Agreement", value: facts.agreement }]
+      : []),
+    { label: "How it runs", value: facts.howItRuns },
+  ];
 }
 
 /** The terms the inviter's ledger states, whichever source they come from. */
@@ -214,7 +295,8 @@ function ledgerTermsOfStatedTerms(terms: LinkageTerms): InviterLedgerTerms {
  * live from the draft, or from `statedTerms` where given: the terms an
  * invitation minted over a kept `alcove.yaml` states, or those of an opened
  * one the steps left unchanged. Once minted, `expires` replaces the relative
- * lifetime phrase; once complete, `outcome` replaces the forward-looking rows.
+ * lifetime phrase, and the rows name no step, since no step sets them any
+ * more; once complete, `outcome` gives the {@link finishedLedgerRows}.
  * `transport` is the one the chooser shows as selected, the build's default
  * until the operator picks a card, and `runMode` how this build runs it, so
  * the How it runs row matches it. `sendsInvitation` is false for a run of an
@@ -233,7 +315,7 @@ export function inviterLedgerRows(
   outcome?: LedgerOutcome,
   statedTerms?: LinkageTerms,
   sendsInvitation = true,
-): Array<InviterLedgerRow> {
+): Array<LedgerRow> {
   if (editor === undefined) {
     return [
       { label: "You will send", reference: "Step 2", shareBar: true },
@@ -252,7 +334,27 @@ export function inviterLedgerRows(
       ? ledgerTermsOfDraft(editor)
       : ledgerTermsOfStatedTerms(statedTerms);
   const { sent, keyNames: keys, countOnly, outputDirection } = terms;
-  const forwardReceive: Pick<InviterLedgerRow, "value" | "muted"> =
+  const agreement =
+    terms.agreementReference === "" ? undefined : terms.agreementReference;
+  const sends: LedgerValue =
+    outputDirection !== "inviter" && !countOnly
+      ? { value: matchedSendValue(sent) }
+      : { muted: NOTHING_SENT_BUT_MATCHING };
+  const resultsDirection = RESULTS_DIRECTION_LABELS[outputDirection];
+  const howItRuns = transportLedgerLabel(transport, runMode);
+  if (outcome !== undefined)
+    return finishedLedgerRows({
+      sent: sends,
+      outcome,
+      matchedRowsSuffix: inviterReceivedSuffix(outcome),
+      matchedOn: matchedOnRow(keys),
+      resultsWentTo: resultsDirection,
+      agreement,
+      howItRuns,
+    });
+  const setBy = (step: string): Pick<LedgerRow, "reference"> =>
+    editor.sealed ? {} : { reference: step };
+  const forwardReceive: LedgerValue =
     outputDirection === "partner"
       ? {
           muted: countOnly
@@ -264,69 +366,27 @@ export function inviterLedgerRows(
             ? COUNT_ONLY_RECEIVE_ROW_VALUE
             : "Matched rows + any columns your partner sends",
         };
-  const partnerReceivesMatchedResults =
-    outputDirection !== "inviter" && !countOnly;
   return [
-    partnerReceivesMatchedResults
-      ? {
-          label: "You will send",
-          reference: "Step 2",
-          value: matchedSendValue(sent),
-          shareBar: true,
-        }
-      : {
-          label: "You will send",
-          reference: "Step 2",
-          muted: NOTHING_SENT_BUT_MATCHING,
-          shareBar: true,
-        },
-    {
-      label: "You will receive",
-      reference: "Step 2",
-      ...(outcome === undefined
-        ? forwardReceive
-        : { value: settledReceiveValue(outcome, " + shared columns") }),
-    },
-    keys.length > 0
-      ? {
-          label: "Matched on",
-          reference: "Step 2",
-          value: keys.map((name, index) => `${index + 1}. ${name}`),
-          shareBar: true,
-        }
-      : {
-          label: "Matched on",
-          reference: "Step 2",
-          muted: "No keys",
-          shareBar: true,
-        },
+    { label: "You will send", ...setBy("Step 2"), ...sends, shareBar: true },
+    { label: "You will receive", ...setBy("Step 2"), ...forwardReceive },
+    { ...matchedOnRow(keys), ...setBy("Step 2") },
     ...(sendsInvitation
       ? [
           {
             label: "Expires",
-            reference: "Step 3",
+            ...setBy("Step 3"),
             value:
-              outcome !== undefined
-                ? "Invitation used"
-                : expiresIso !== undefined
-                  ? dateTimeLabel(new Date(expiresIso))
-                  : lifetimeLabel(editor.draft.lifetimeSeconds),
+              expiresIso !== undefined
+                ? dateTimeLabel(new Date(expiresIso))
+                : lifetimeLabel(editor.draft.lifetimeSeconds),
             shareBar: true,
           },
         ]
       : []),
-    {
-      label: "Results go to",
-      reference: "Step 2",
-      value: RESULTS_DIRECTION_LABELS[outputDirection],
-    },
-    terms.agreementReference !== undefined && terms.agreementReference !== ""
-      ? { label: "Agreement", value: terms.agreementReference }
+    { label: "Results go to", ...setBy("Step 2"), value: resultsDirection },
+    agreement !== undefined
+      ? { label: "Agreement", value: agreement }
       : { label: "Agreement", muted: "None" },
-    {
-      label: "How it runs",
-      reference: "Step 3",
-      value: transportLedgerLabel(transport, runMode),
-    },
+    { label: "How it runs", ...setBy("Step 3"), value: howItRuns },
   ];
 }

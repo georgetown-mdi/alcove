@@ -152,9 +152,7 @@ describe("the share step over a kept alcove.yaml", () => {
 
   test("the transport is the token's channel", () => {
     expect(statements.transport).toBe("sftp");
-    expect(rowValue(ledgerFor(editor, statements), "How it runs")).toBe(
-      "SFTP (command-line tool)",
-    );
+    expect(rowValue(ledgerFor(editor, statements), "How it runs")).toBe("SFTP");
   });
 
   test("the footer's partner result is the token's", () => {

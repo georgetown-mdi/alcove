@@ -171,6 +171,7 @@ describe("the web app's screen after one action", () => {
     inviterAllowedRelays: "relay.example.org",
     allowedRelaysEdited: true,
     demoActive: true,
+    nameFromSample: true,
     manageOffer: { status: "deposited", turnToken: "stored" },
   };
   const IDLE = { manageOffer: { status: "idle" } } as const;
@@ -199,6 +200,8 @@ describe("the web app's screen after one action", () => {
       { type: "read-started", fileChoice: NEXT_CHOICE },
       {
         fileChoice: NEXT_CHOICE,
+        name: "",
+        nameFromSample: false,
         demoActive: false,
         unread: undefined,
         editorAnnouncement: "",
@@ -248,6 +251,7 @@ describe("the web app's screen after one action", () => {
         ...IDLE,
         ...DROPPED,
         name: "",
+        nameFromSample: false,
         acquired: undefined,
         editor: undefined,
         sourceFile: undefined,

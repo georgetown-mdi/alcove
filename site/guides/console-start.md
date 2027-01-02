@@ -144,7 +144,7 @@ The invite screen also offers **Add sample files to my folder**, which writes th
 Then follow [Invite from the console](./console-invite.md) or [Accept in the console](./console-accept.md) with these files.
 Over SFTP, even this small practice can take 20 minutes or more: [How long a run takes](./cli-install.md#how-long-a-run-takes).
 
-**To practice alone,** be both parties. Invite from the console with `alcove-sample-inviter.csv`, and choose **Over WebRTC, run here** as the channel. Then open the web app, `https://psi.alcoveproject.org`, in another browser window, [accept the invitation](./web-accept.md) there with `alcove-sample-partner.csv`, and start both sides.
+**To practice alone,** be both parties. Invite from the console with `alcove-sample-inviter.csv`, and choose **Over WebRTC** as the channel. Then open the web app, `https://psi.alcoveproject.org`, in another browser window, [accept the invitation](./web-accept.md) there with `alcove-sample-partner.csv`, and start both sides.
 
 You should see: **Exchange complete - 41 matched records**, on both sides.
 
