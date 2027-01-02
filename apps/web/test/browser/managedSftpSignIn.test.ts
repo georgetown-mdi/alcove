@@ -87,6 +87,7 @@ import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { generateInvitation } from "@psi/invitation";
+import { questionOverPages } from "@utils/questionOverPages";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
@@ -186,6 +187,12 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await flushPendingUpdates();
+  // A test that failed with a question open would leave it over the page of
+  // every test after it.
+  if (questionOverPages() !== undefined) {
+    await untilAnswerable();
+    questionOverPages()?.answer(false);
+  }
   app.unmount();
   waits.peerTimeoutMs = undefined;
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
