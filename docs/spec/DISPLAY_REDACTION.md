@@ -4,7 +4,7 @@ title: "Key Redaction and Message Budgets on Operator Displays"
 
 # Key redaction and message budgets on operator displays
 
-This document specifies what is removed from text shown to an operator and how much of it is shown, with its constant values and enforcement points: the private-key redaction with its sinks and the limits of its reach, the per-link and per-value message budgets with their partition by chooser and the cause-depth bound, and the display types of the invitation consent summary.
+This document specifies what is removed from text shown to an operator and how much of it is shown, with its constant values and enforcement points: the private-key redaction with its sinks and the limits of its reach, the refused arguments and settings that are not shown, the per-link and per-value message budgets with their partition by chooser and the cause-depth bound, and the display types of the invitation consent summary.
 It is the implementation-level complement to the **Console and log hygiene** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#console-and-log-hygiene), which covers the threat and the display boundary's rules.
 It does not cover the display sanitization escape format or the compatibility diagnostic value delimiting (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md)).
 Intended readers are security auditors, implementors, and anyone writing an error, a log line or a prompt.
@@ -114,6 +114,18 @@ The unit is one labelled block -- meaning and action are wrapped separately -- a
 What the wrap holds is the operator's own `SMB_SERVER`, `SMB_SHARE`, and `SMB_PATH`, the `SMB_MARKER` filename `MARKER_PATTERN` already confines to a space-free charset, and smbclient's own NT_STATUS token, whose `NT_STATUS_[A-Z_]+` shape admits no space either; the server-controlled `detail` is redacted whole before the split and its lines are never wrapped.
 The replacement is prose to the wrap like any other phrase and can itself be broken across two rendered lines, a legibility cost of the ordering rather than a disclosure one.
 The property is pinned at the rendered boundary by a marker planted so the wrap splits it, alongside a marker-shaped control string rendered at the same offset, which is what establishes that the wrap falls inside such a run rather than leaving it whole.
+
+## Arguments and settings that can hold a password
+
+The private-key strip finds key material by its armor, and a password has none.
+So where the command line refuses a value that can hold one, the refusal leaves the value out instead:
+
+- An address Alcove cannot read, given to a quick exchange, `invite`, `accept`, `init` or `doctor host-key`: the refusal shows no part of the address.
+- An address that reads and is refused, for having no host, a port of 0, a query or a fragment, an encoded slash, or malformed percent-encoding: the refusal shows no part of it, since a `#` or `?` in a password moves the rest of it out of the user's part.
+- An `@` reference with nothing at its path: a command that reads it names the setting or argument and not the path, since a password can start with `@`. An invitation argument that ends in a file extension and holds no `#` and no scheme is named.
+- Text given to `alcove config set` for a setting that takes only a number, or only true or false: the refusal names the setting and not the text.
+
+`alcove check` is outside this rule: it shows the path of a reference with nothing at it.
 
 ## Message display budgets
 
