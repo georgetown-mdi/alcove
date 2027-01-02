@@ -361,7 +361,7 @@ function sweepFolder(
         if (!isKeptCredentialEntry(entryPath, dataRoot, held))
           fs.rmSync(entryPath, { force: true });
       } else if (isInterruptedWriteFolder(entry.name)) {
-        removeOwnerOnlyTemp(entryPath);
+        removeInterruptedWriteFolder(entryPath);
       } else if (ownsDirectories) {
         const owner = consoleDirOwner(entry.name);
         if (owner === "running") recordRunningConsoleDir(entryPath, dataRoot);
@@ -372,6 +372,20 @@ function sweepFolder(
     } catch (error) {
       unhandled(entry.name, error);
     }
+  }
+}
+
+/** Remove the folder an interrupted write left at `folder`. One that holds
+ * another file too stays with that file, logged as an entry left: it refuses
+ * no start, unlike a file that cannot be deleted. */
+function removeInterruptedWriteFolder(folder: string): void {
+  try {
+    removeOwnerOnlyTemp(folder);
+  } catch (error) {
+    // POSIX allows either code for a folder that is not empty.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+    warnCredentialEntryLeft(path.basename(folder), error);
   }
 }
 
