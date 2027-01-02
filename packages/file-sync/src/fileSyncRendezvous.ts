@@ -2801,12 +2801,6 @@ export class FileSyncRendezvous {
     // Tiebreak on hello filename order alone, never modifyTime, which sync
     // tools stamp with the transfer time (docs/spec/FILE_SYNC.md, Invariants, I7).
     const arrivedFirst = thisFile.name < otherFile.name;
-    deps.setHandshakeRole(arrivedFirst ? "responder" : "initiator");
-    deps.setRole(arrivedFirst ? "starter" : "joiner");
-    deps.setPeerId(
-      controlWriterId(otherFile.name),
-      this.agreedHelloNames(otherFile.name),
-    );
 
     // Read before racing a lock: a lockless peer's hello can coexist with our
     // lock hello here, so this mismatch is reachable, and checking first means
@@ -2818,6 +2812,13 @@ export class FileSyncRendezvous {
       peerHelloProvenance(otherFile.name, state.entryPeerHello),
     );
     if (refusal) throw refusal;
+
+    deps.setHandshakeRole(arrivedFirst ? "responder" : "initiator");
+    deps.setRole(arrivedFirst ? "starter" : "joiner");
+    deps.setPeerId(
+      controlWriterId(otherFile.name),
+      this.agreedHelloNames(otherFile.name),
+    );
 
     const lockName =
       `${arrivedFirst ? deps.id() : deps.peerId()}-` +

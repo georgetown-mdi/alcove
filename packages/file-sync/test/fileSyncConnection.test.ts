@@ -3712,6 +3712,37 @@ test("(b) lockless/lockless pairing succeeds and advertises both flags", async (
   }
 });
 
+test.each([
+  [
+    "the modes differ",
+    ID_HIGH,
+    { locklessRendezvous: true },
+    BilateralModeMismatchError,
+  ],
+  ["the ids are too alike", `${ID_LOW}-2`, {}, UsageError],
+])(
+  "a partner whose hello is refused as both arrive at once is not recorded as met: %s",
+  async (_, partnerId, partnerOptions, refusal) => {
+    const met: string[] = [];
+    const onPartnerMet = (id: string) => met.push(id);
+    const { connA, connB } = makeRendezvousPair(
+      ID_LOW,
+      { onPartnerMet },
+      partnerId,
+      { ...partnerOptions, onPartnerMet },
+    );
+
+    const results = await Promise.allSettled([
+      connA.synchronize(),
+      connB.synchronize(),
+    ]);
+
+    for (const result of results)
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(refusal);
+    expect(met).toEqual([]);
+  },
+);
+
 test("(b) delete/delete (lock) pairing succeeds", async () => {
   const { connA, connB } = makeRendezvousPair(ID_LOW, {}, ID_HIGH, {});
 
