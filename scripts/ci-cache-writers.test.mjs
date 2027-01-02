@@ -35,19 +35,13 @@ describe("the engine workflow", () => {
 });
 
 describe("the engine build that ships", () => {
-  const steps = stepsOf("psi_engine_build.yaml");
-
   it("restores no cache", () => {
-    const setups = using(steps, "bazel-contrib/setup-bazel@");
-    expect(setups.length).toBeGreaterThan(0);
-    for (const setup of setups) {
-      expect(setup.with).toMatchObject({
-        "bazelisk-cache": false,
-        "repository-cache": false,
-        "disk-cache": false,
-      });
-    }
+    const steps = stepsOf("psi_engine_build.yaml");
+    expect(steps.length).toBeGreaterThan(0);
     expect(using(steps, "actions/cache")).toEqual([]);
+    for (const setup of using(steps, "actions/setup-node@")) {
+      expect(setup.with.cache).toBeUndefined();
+    }
   });
 });
 
