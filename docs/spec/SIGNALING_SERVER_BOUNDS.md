@@ -208,7 +208,8 @@ The single instance builder every entry point goes through (`CreateInstanceWSOnl
 Where the lines go is the embedding's -- the runner writes them to stderr -- but whether they are written is not: the sink is a required argument of that builder rather than an option, so an embedding that names none does not typecheck, and the shipped wiring passes one with no flag in front of it.
 Attaching a listener is critical before the sink is, an `error` emitted with no listener at all being thrown rather than dropped -- which would end the process over the very peer hang-up the watch exists to survive.
 So the listener absorbs the event, and a sink that throws is caught there rather than allowed back out through `emit`.
-It does not catch a failure of the log stream itself: if the runner's stderr has closed, the next diagnostic ends the process, and the service manager starts it again with a new stream.
+It does not catch a failure of the log stream itself: if the runner's stderr has closed, the next diagnostic ends the process.
+On the project's host, the service manager starts it again with a new stream (`Restart=always` in `infra/broker/alcove-broker.service`).
 The attribution is what makes the line readable rather than merely present: an unanswered upgrade, an error the release window caught, an error on a socket this server serves, a frame that did not parse, a fault raised dispatching one that did, and a fault the `ws` server itself raised all reach the sink as the same `Error` otherwise.
 A raise naming none of the six is written under an unattributed arm rather than dropped -- `emit` is untyped, so what arrives as the source is whatever the raise passed, and a source of another type, or a string naming none of the six, is a diagnostic to read rather than a reason to lose one.
 The source is resolved to one of this module's own tags before it is written, so no byte a raise chose reaches the line at all.

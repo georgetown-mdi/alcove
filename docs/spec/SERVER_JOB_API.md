@@ -230,7 +230,7 @@ Served when the job exists, its intent asked for a diagnostic run, and the log f
 
 The body is `run.log` inside the job's own workdir. The path is composed from the workdir and that fixed name and then confirmed to resolve strictly under the workdir (`resolveWorkdirFile`), so no operator-typed or intent-supplied value reaches it -- the intent's control is a bare boolean, and the client never names a file.
 
-Headers: `Content-Type: text/plain; charset=utf-8`, `Content-Disposition: attachment; filename="alcove-run-<id>.log"`, and `X-Content-Type-Options: nosniff`, plus the `no-store` discipline. It is served as an attachment rather than inline for two reasons: a log is private material at any level -- it can name the partner, the linkage keys, and the columns of the exchange, which is why the CLI creates the file owner-only -- and it holds text the partner and the transport chose, which an attachment keeps off the console's own page.
+Headers: `Content-Type: text/plain; charset=utf-8`, `Content-Disposition: attachment; filename="alcove-run-<id>.log"`, and `X-Content-Type-Options: nosniff`, plus the `no-store` discipline. It is served as an attachment rather than inline for two reasons: a log is private material -- it can name the partner, the linkage keys, and the columns of the exchange, which is why the CLI creates the file owner-only -- and it holds text the partner and the transport chose, which an attachment keeps off the console's own page.
 
 ## The job configuration
 
