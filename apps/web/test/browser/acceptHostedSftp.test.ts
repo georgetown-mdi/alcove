@@ -913,6 +913,29 @@ describe("a hosted SFTP accept run in this tab", () => {
       }
     });
 
+  test("shows the accepted form of a relay typed with a capital letter and :443, and refuses one with a user name", async () => {
+    await reachColumns();
+    await page.getByRole("button", { name: "Use my own SFTP relay" }).click();
+    const typed = OWN_RELAY.replace(
+      /^wss:\/\/([^/]*)/,
+      (_, host: string) => `wss://${host.toUpperCase()}:443`,
+    );
+    await userEvent.fill(relayField(), typed.replace("wss://", "wss://ana@"));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toMatchTextContent("cannot have a user name");
+    await userEvent.fill(relayField(), typed);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .element(
+        page.getByText(
+          `SFTP relay: ${OWN_RELAY}, yours instead of the invitation's.`,
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
   test("names no relay above the open field where the invitation names none", async () => {
     const { relayUrl: _, ...withoutRelay } = ENDPOINT;
     await reachColumns(withoutRelay);

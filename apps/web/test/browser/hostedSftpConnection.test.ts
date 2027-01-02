@@ -270,6 +270,27 @@ describe("this browser's own SFTP relay", () => {
     expect(changes.map((change) => change.kind)).toEqual(["set", "none"]);
   });
 
+  test("shows and stores the accepted form of a url typed with a capital letter and :443", async () => {
+    renderSetting();
+    await page.getByRole("button", { name: "Set SFTP relay" }).click();
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "SFTP relay url" }),
+      "wss://Relay.Example.org:443/sftp",
+    );
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect
+      .element(
+        page.getByText("SFTP relay: wss://relay.example.org/sftp", {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    expect(readSftpRelaySetting()).toEqual({
+      kind: "set",
+      url: "wss://relay.example.org/sftp",
+    });
+  });
+
   test("refuses a url the library refuses, with the library's reason, and stores nothing", async () => {
     renderSetting();
     await page.getByRole("button", { name: "Set SFTP relay" }).click();

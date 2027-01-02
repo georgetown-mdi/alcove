@@ -30,6 +30,14 @@ describe("parseSftpRelayUrl", () => {
     expect(parseSftpRelayUrl(`  ${OWN}\n`)).toEqual({ ok: true, url: OWN });
   });
 
+  test.each([
+    "wss://Relay.Agency.example/sftp",
+    "wss://relay.agency.example:443/sftp",
+    " WSS://RELAY.agency.example:443/sftp ",
+  ])("gives the form stored and dialed: %s", (text) => {
+    expect(parseSftpRelayUrl(text)).toEqual({ ok: true, url: OWN });
+  });
+
   test("blank text names none", () => {
     expect(parseSftpRelayUrl("   ")).toEqual({ ok: true });
   });
@@ -44,17 +52,20 @@ describe("parseSftpRelayUrl", () => {
   });
 
   test.each([
-    "wss://relay.agency.example@evil.example/sftp",
-    "wss://relay.agency.example\\evil.example/sftp",
-    "wss://relay.agency.example/sftp?x",
-    "wss://relay.agency.example/sftp#x",
-    "wss://relay.agency.example/s%66tp",
-    "wss://relay.agency.example/s ftp",
-  ])("refuses a delimiter: %s", (text) => {
+    [
+      "wss://Relay.agency.example@evil.example/sftp",
+      "a user name, a password, or @",
+    ],
+    ["wss://relay.agency.example\\evil.example/sftp", "\\"],
+    ["wss://relay.agency.example:443/sftp?x", "?"],
+    ["wss://relay.agency.example/sftp#x", "#"],
+    ["wss://relay.agency.example/s%66tp", "%"],
+    ["wss://relay.agency.example/s ftp", "a space or a control character"],
+  ])("refuses a delimiter: %s", (text, named) => {
     expect(parseSftpRelayUrl(text)).toEqual({
       ok: false,
       message:
-        "The SFTP relay url is not a valid url; write it like " +
+        `The SFTP relay url cannot have ${named} in it; write it like ` +
         "wss://relay.example.org/sftp",
     });
   });
@@ -95,11 +106,14 @@ describe("the stored SFTP relay", () => {
     expect(values.has(STORAGE_KEY)).toBe(false);
   });
 
-  test("a padded url placed in storage is unreadable", () => {
-    const values = stubStorage();
-    values.set(STORAGE_KEY, JSON.stringify({ version: 1, url: ` ${OWN} ` }));
-    expect(readSftpRelaySetting()).toEqual({ kind: "unreadable" });
-  });
+  test.each([` ${OWN} `, "wss://Relay.agency.example/sftp"])(
+    "a url placed in storage in another form is unreadable: %s",
+    (url) => {
+      const values = stubStorage();
+      values.set(STORAGE_KEY, JSON.stringify({ version: 1, url }));
+      expect(readSftpRelaySetting()).toEqual({ kind: "unreadable" });
+    },
+  );
 
   test("a stored value with another member or version is unreadable", () => {
     const values = stubStorage();

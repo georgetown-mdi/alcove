@@ -5,7 +5,10 @@ import { safeParseConnectionConfig } from "@alcove/connection-settings/connectio
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import { endpointFromConnection } from "../src/endpointProducer.ts";
 import { serializeExchangeDocument } from "../src/exchangeDocument.ts";
-import { safeParseExchangeSpec } from "../src/exchangeSpec.ts";
+import {
+  parseStoredExchangeSpec,
+  safeParseExchangeSpec,
+} from "../src/exchangeSpec.ts";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   sftpRelayUrlRefusal,
@@ -52,7 +55,7 @@ describe("connection.sftp_relay", () => {
     ["notUrl", "sftp-relay.example.org/sftp"],
     ["notWss", "ws://sftp-relay.example.org/sftp"],
     ["portZero", "wss://sftp-relay.example.org:0/sftp"],
-    ["notCanonical", "wss://Sftp-Relay.example.org/sftp"],
+    ["notCanonical", "wss://Sftp-Relay.example.org/a/../sftp"],
   ])("refuses a url the rule refuses as %s, in its words", (problem, url) => {
     const refusal = sftpRelayUrlRefusal(url, "sftp_relay");
     expect(refusal?.problem).toBe(problem);
@@ -65,6 +68,36 @@ describe("connection.sftp_relay", () => {
         message: refusal?.message,
       }),
     ]);
+  });
+
+  test.each([
+    ["a capital letter", "wss://Sftp-Relay.example.org/sftp"],
+    [":443", "wss://sftp-relay.example.org:443/sftp"],
+  ])(
+    "reads a url with %s as the accepted form, which an endpoint then names",
+    (_shape, url) => {
+      const parsed = safeParseExchangeSpec({
+        connection: sftpConnection(url),
+        linkage_terms: linkageTerms,
+      });
+      if (!parsed.success) throw parsed.error;
+      expect(parsed.data.connection).toMatchObject({ sftpRelay: RELAY });
+      expect(endpointFromConnection(parsed.data.connection)).toMatchObject({
+        relayUrl: RELAY,
+      });
+    },
+  );
+
+  test("a document a web record stored is held to the accepted form", () => {
+    const stored = (url: string) => () =>
+      parseStoredExchangeSpec({
+        connection: sftpConnection(url),
+        linkage_terms: linkageTerms,
+      });
+    expect(stored(RELAY)).not.toThrow();
+    expect(stored("wss://Sftp-Relay.example.org/sftp")).toThrow(
+      "sftp_relay must have its host in lowercase, and no :443",
+    );
   });
 
   test("is no key of a webrtc connection", () => {

@@ -183,7 +183,7 @@ An `sftp` endpoint's `relayUrl` names that relay, beside the server's `host`, `p
 A browser party dials the relay the invitation names, and the relay connects only to the target fixed at its own start: the invitation chooses which relay the browser dials, and the relay's operator, not the url, chooses where that relay connects.
 
 **The rule.**
-One function judges the url in the token, the CLI configuration's `connection.sftp_relay`, `--sftp-relay`, and a url the browser party enters alike: `sftpRelayUrlRefusal` (`packages/connection-settings/src/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
+One function judges every relay url, the one in the token as it is and one a person enters as [below](#a-relay-url-a-person-enters): `sftpRelayUrlRefusal` (`packages/connection-settings/src/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
 
 | `problem` | Refused |
 | --- | --- |
@@ -196,7 +196,9 @@ One function judges the url in the token, the CLI configuration's `connection.sf
 
 In the token the refusal is a `ZodError` issue at `connectionEndpoint.relayUrl`, with the error's message and `params.sftpRelayUrlProblem`.
 The message starts with the field's name and never repeats the url, so it holds no user name or password.
-A url that does not begin with `wss://` is told to start with it, and any other refused url is called not valid, whatever its `problem`; both give `SFTP_RELAY_URL_EXAMPLE`.
+A url that does not begin with `wss://`, in capital letters or not, is told to start with it.
+Any other refused url is told what is wrong with it, such as `cannot have ? in it`, and only one the parser does not parse is called not valid.
+Every message gives `SFTP_RELAY_URL_EXAMPLE`.
 
 **Why those characters.**
 The token's encoding is base64url over JSON, so it carries every character of the url unchanged and makes none of them dangerous on its own.
@@ -209,6 +211,27 @@ The danger is in how a url is read and dialed, the same as for the coordination 
 - Whitespace and control characters are deleted or rewritten by the parser, so the url shown and the url dialed differ.
 
 The canonical-form rule catches every other rewrite the parser makes, such as an upper-case host, a default port, a dot segment or a mapped label separator.
+
+#### A relay url a person enters
+
+`readEnteredSftpRelayUrl` (the same file) reads an address a person enters: `--sftp-relay`, the configuration's `connection.sftp_relay`, and the SFTP relay fields of the web app.
+It applies the rule to the text as entered, in the order above, before it changes anything.
+Where the only fault is `notCanonical`, it makes the ASCII capital letters of the scheme and host lowercase, leaves out `:443`, and takes the result if the rule accepts it.
+So `wss://Relay.Example.org:443/sftp` is read as `wss://relay.example.org/sftp`, which is what is stored, shown, dialed, and put in an invitation.
+
+Every other rewrite the parser makes stays refused, because the address as entered and the one dialed could be read as different servers or paths:
+
+| Rewrite | Example |
+| --- | --- |
+| a host name's other letters to ASCII or to its `xn--` form | a full-width or accented letter, a soft hyphen |
+| an IP address to its usual short form | `0xC0.0.2.1`, `192.0.513`, `[2001:db8:0:0:0:0:0:1]` |
+| an empty port, or zeros before one | `:`, `:0443` |
+| one slash, three, or none after the scheme | `wss:/relay.example.org` |
+| a `.` or `..` part, or a character the path escapes | `/a/../sftp` |
+
+A partner's url never goes through this function: the token's `relayUrl` is held to the accepted form at decode and at mint.
+Reading a configuration does not rewrite the file, and `alcove config set` writes the accepted form.
+A configuration a saved web exchange has stored, or its backup holds, is held to the accepted form too.
 
 **Who sets it, and what it can do.**
 
@@ -239,7 +262,7 @@ A browser party without one types the server's fingerprint, or is shown the key 
 - A browser party that trusts a key it did not check against one it obtained by another route signs in to whatever server the partner's relay reaches.
 - The rule is a denylist of characters plus the canonical form, not an allowlist of host spellings.
 
-**Held by**: `packages/connection-settings/test/sftpRelayUrl.test.ts`; `packages/exchange-file/test/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/web/test/browser/exchange.test.ts` ("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation"); `apps/web/test/browser/browserSftpExchange.test.ts` ("the browser invites by password, naming its relay, and the CLI accepts"); `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline seeds a connection that names the relay as sftp_relay", "handler: the configuration an acceptance writes names the relay as sftp_relay, and loads"); `apps/cli/test/unit/commands/inviteSftpRelay.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("refuses an invitation naming a malformed SFTP relay url before any connection, as unreadable"); `apps/web/test/browser/acceptHostedSftp.test.ts` ("checks the key through the invitation's relay, keeps it on yes, and a retry on the loaded page uses it", "a relay entered here is dialed, a retry keeps it, and it is neither stored nor used for the next invitation", "$kept this browser keeps for its own invitations changes nothing here"); `apps/web/test/browser/oneOffSftpSignIn.test.ts` ("an accepted exchange is saved with the relay its run dialed, $named"); `apps/web/test/browser/hostedSftpScreenExchange.test.ts`.
+**Held by**: `packages/connection-settings/test/sftpRelayUrl.test.ts`; `packages/exchange-file/test/sftpRelayConnection.test.ts`; `apps/cli/test/unit/commands/sftpRelayForms.test.ts`; `packages/exchange-file/test/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "encodeInvitation refuses a relay url not in the accepted form", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/web/test/browser/exchange.test.ts` ("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation"); `apps/web/test/browser/browserSftpExchange.test.ts` ("the browser invites by password, naming its relay, and the CLI accepts"); `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline seeds a connection that names the relay as sftp_relay", "handler: the configuration an acceptance writes names the relay as sftp_relay, and loads"); `apps/cli/test/unit/commands/inviteSftpRelay.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("refuses an invitation naming an SFTP relay url outside the accepted form before any connection, as unreadable: %s"); `apps/web/test/browser/acceptHostedSftp.test.ts` ("checks the key through the invitation's relay, keeps it on yes, and a retry on the loaded page uses it", "a relay entered here is dialed, a retry keeps it, and it is neither stored nor used for the next invitation", "$kept this browser keeps for its own invitations changes nothing here"); `apps/web/test/browser/oneOffSftpSignIn.test.ts` ("an accepted exchange is saved with the relay its run dialed, $named"); `apps/web/test/browser/hostedSftpScreenExchange.test.ts`.
 
 ### The inviter's signing fingerprint
 

@@ -1894,6 +1894,23 @@ describe("a saved SFTP exchange's Connection settings", () => {
     });
   });
 
+  test("saves a relay typed with a capital letter and :443 in the accepted form, and shows it", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await openPage(record.id);
+    const field = page.getByLabelText("SFTP relay url");
+    await userEvent.fill(field, "wss://New-Relay.example.org:443/sftp");
+    await page
+      .getByRole("button", { name: "Save connection settings" })
+      .click();
+    await expect
+      .element(page.getByText("Connection settings saved."))
+      .toBeInTheDocument();
+    await expect.element(field).toHaveValue("wss://new-relay.example.org/sftp");
+    expect((await stored(record.id)).sftpRelayUrl).toBe(
+      "wss://new-relay.example.org/sftp",
+    );
+  });
+
   test("moves to the first field that cannot be saved, and saves nothing", async () => {
     const record = await createManagedExchange(offlineExchange());
     await openPage(record.id);

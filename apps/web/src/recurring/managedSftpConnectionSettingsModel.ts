@@ -180,9 +180,16 @@ export function sftpSettingsEdits(
         })
       : withoutUndefinedValues<ManagedSftpSettings>({ path: orDrop(path) });
   };
+  const relayUrl = (): string | undefined => {
+    const value = typed("relayUrl");
+    if (value === undefined) return undefined;
+    const entry = parseSftpRelayUrl(value);
+    const url = entry.ok ? entry.url : value;
+    return url === seed.relayUrl ? undefined : url;
+  };
   const port = orDrop(typed("port"));
   return withoutUndefinedValues<ManagedSftpSettings>({
-    relayUrl: typed("relayUrl"),
+    relayUrl: relayUrl(),
     host: typed("host"),
     port: typeof port === "string" ? Number(port) : port,
     ...folders(),
