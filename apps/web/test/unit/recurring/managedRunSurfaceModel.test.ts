@@ -465,10 +465,6 @@ const ROUTING: {
     action: { type: "standing-cleared", since: RAISED_AT, record: ROTATED },
     owns: ["load", "recovery"],
   },
-  "standing-clear-superseded": {
-    action: { type: "standing-clear-superseded" },
-    owns: ["recovery"],
-  },
   "standing-clear-failed": {
     action: { type: "standing-clear-failed" },
     owns: ["recovery"],

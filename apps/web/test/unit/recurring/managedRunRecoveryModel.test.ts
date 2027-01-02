@@ -757,6 +757,24 @@ describe("the two-outcome question", () => {
     ).toBe(false);
   });
 
+  test("is asked of a later condition also after a suspected compromise was answered", () => {
+    const cleared = fold([
+      { type: "compromise-answered", answer: "writing", run: undefined },
+      { type: "compromise-answered", answer: "written" },
+      { type: "standing-clear-started" },
+      { type: "standing-cleared", since: RAISED_AT },
+    ]);
+    expect(cleared.compromiseAnswer).toBe("none");
+    expect(
+      managedGateUnanswered(
+        cleared,
+        { ...UNEXPLAINED_VIEW, since: LATER_AT },
+        undefined,
+        false,
+      ),
+    ).toBe(true);
+  });
+
   test("is not asked where nothing is unexplained", () => {
     for (const view of [undefined, STORAGE_VIEW])
       for (const failure of [undefined, REINVITE_FAILURE, RETRY_FAILURE])

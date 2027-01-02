@@ -1233,7 +1233,7 @@ describe("a secret that expired with the page open, beside an unexplained failur
         .element(
           page
             .getByLabelText("The shared secret has expired")
-            .getByText("The shared secret expired"),
+            .getByText("Its expiry date is not on file."),
         )
         .toBeInTheDocument();
       await flushPendingUpdates();
@@ -1251,7 +1251,7 @@ describe("a secret that expired with the page open, beside an unexplained failur
       await expect
         .element(spoken, { timeout: AFTER_OTHER_LINES_MS + 2_000 })
         .toMatchTextContent(
-          /^The shared secret has expired\. The shared secret expired[^.]*\.$/,
+          "The shared secret has expired. Its expiry date is not on file.",
         );
 
       await page.getByRole("button", { name: answer }).click();

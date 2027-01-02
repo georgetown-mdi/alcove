@@ -1341,7 +1341,7 @@ export function expiredSecretNotice(
     title: "The shared secret has expired",
     message:
       record.expires === undefined
-        ? text.cause
+        ? "Its expiry date is not on file."
         : `It expired ${dateTimeLabel(new Date(record.expires))}.`,
   };
 }

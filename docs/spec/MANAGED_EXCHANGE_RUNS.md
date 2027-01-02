@@ -584,7 +584,9 @@ nothing else, but for the one exception below:
 
 - the operator's explicit clear-and-acknowledge on the exchange's page, which for
   an unexplained handshake failure is the two-outcome gate (see
-  [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#a-standing-condition-outlives-the-run-that-raised-it));
+  [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#a-standing-condition-outlives-the-run-that-raised-it)).
+  It clears only the condition whose `since` the page showed; where the stored
+  record holds another one, nothing is written and the page shows that one;
 - a **re-invite**, in the same rotation transaction that drops `lastRun` -- the
   fresh secret is what the condition's recovery asked for;
 - **deleting** the record, which takes it along with everything else.

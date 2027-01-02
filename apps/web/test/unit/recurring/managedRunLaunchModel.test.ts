@@ -3826,10 +3826,10 @@ describe("failureBeforeAnswer: a failure shown while the two-outcome question ha
     });
   });
 
-  test("the notice of an expired secret with no date on file keeps its sentence", () => {
+  test("the notice of an expired secret with no date on file says so", () => {
     expect(expiredSecretNotice(record(), true)).toEqual({
       title: "The shared secret has expired",
-      message: "The shared secret expired.",
+      message: "Its expiry date is not on file.",
     });
   });
 

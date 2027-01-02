@@ -649,18 +649,15 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     if (condition === undefined) return;
     dispatchSurface({ type: "standing-clear-started" });
     clearManagedExchangeStandingCondition(record.id, condition.since)
-      .then((updated) => {
-        if (raisedStandingCondition(updated) !== undefined) {
-          adoptRecord(updated);
-          dispatchSurface({ type: "standing-clear-superseded" });
-          return;
-        }
+      .then((updated) =>
+        // The record can hold another condition: the page adopts it and asks
+        // about that one.
         dispatchSurface({
           type: "standing-cleared",
           since: condition.since,
           record: runnableManagedExchangeOrRefuse(updated),
-        });
-      })
+        }),
+      )
       .catch((error) => {
         whenDiagnostic(() => console.error(error));
         dispatchSurface({ type: "standing-clear-failed" });
