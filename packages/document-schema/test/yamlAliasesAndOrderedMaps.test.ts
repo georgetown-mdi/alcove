@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import YAML, { Alias, type Document, YAMLParseError } from "yaml";
+import YAML, { Alias, type Document, YAMLParseError, YAMLSeq } from "yaml";
 
 import {
   editSensitiveYamlDocument,
@@ -17,6 +17,11 @@ afterEach(() => {
 
 const references = (count: number): string =>
   `a: &x 1\nb: [${Array.from({ length: count }, () => "*x").join(", ")}]\n`;
+
+// The list holds two of the references, then a scalar by an alias, which makes
+// every later reference count twice.
+const cyclicReferences = (count: number): string =>
+  `[&b 1, &a [*a, *a, *b], ${"*a, ".repeat(count - 2)}]\n`;
 
 /** Documents both readers accept, with the value each gives. */
 const accepted: Array<[name: string, source: string, value: unknown]> = [
@@ -93,10 +98,11 @@ const accepted: Array<[name: string, source: string, value: unknown]> = [
       ["b", 2],
     ]),
   ],
+  ["an empty value with the tag", "a: !!omap\n", { a: "" }],
   [
-    "the tag on an empty value inside a key",
-    "? [!!omap ]\n: 1\n",
-    { '[ !!omap "" ]': 1 },
+    "150 references to an empty list",
+    `a: &x []\nb: [${"*x, ".repeat(150)}]\n`,
+    { a: [], b: Array.from({ length: 150 }, () => []) },
   ],
   ["the tag on a map", "!!omap {a: 1}\n", { a: 1 }],
 ];
@@ -115,6 +121,7 @@ const refused: Array<
       "c: &z [*y, *y, *y, *y, *y]\nd: [*z, *z, *z, *z, *z]\n",
     undefined,
   ],
+  ["50 references to a list inside itself", cyclicReferences(50), undefined],
   ["an ordered map of a repeated key", "!!omap [a: 1, b: 2, a: 3]\n", [1, 1]],
   [
     "an ordered map of a repeated key in an ordered map",
@@ -168,6 +175,12 @@ describe("aliases and ordered maps read as the library reads them", () => {
     const [anchor, first, second] = parsed as Array<unknown>;
     expect(first).toBe(anchor);
     expect(second).toBe(anchor);
+  });
+
+  test("49 references to a list inside itself", () => {
+    const source = cyclicReferences(49);
+    expect(YAML.parse(source, LIBRARY_OPTIONS)).toHaveLength(49);
+    expect(parseSensitiveYaml(source, LABEL)).toHaveLength(49);
   });
 
   test.each(refused)("refused: %s", (_name, source, at) => {
@@ -228,6 +241,15 @@ describe("the cost of an alias and of an ordered map's key", () => {
     expect(resolve).toHaveBeenCalledTimes(1_000);
     for (const [, context] of resolve.mock.calls)
       expect(context?.aliasResolveCache).toHaveLength(1);
+  });
+
+  test("the contents of an empty list are read once for all its aliases", () => {
+    const toJS = vi.spyOn(YAMLSeq.prototype, "toJSON");
+    const resolve = vi.spyOn(Alias.prototype, "resolve");
+    const source = `[&b 1, &x [[], [*x]], ${"*x, ".repeat(1_000)}]`;
+    expect(parseSensitiveYaml(source, LABEL)).toHaveLength(1_002);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(toJS).toHaveBeenCalledTimes(4);
   });
 
   test("an ordered map of 120,000 keys parses", () => {

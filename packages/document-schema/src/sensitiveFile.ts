@@ -13,7 +13,10 @@ import {
 import { mergeUntouchedLines } from "./internal/mergeUntouchedLines.ts";
 import { orderedMapTag } from "./internal/yamlOrderedMapTag.ts";
 import { repeatedKeyCheck } from "./internal/repeatedYamlKeys.ts";
-import { resolveAliasesInOneWalk } from "./internal/yamlAliasTargets.ts";
+import {
+  walkYamlDocument,
+  type YamlDocumentWalk,
+} from "./internal/yamlDocumentWalk.ts";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -92,6 +95,7 @@ const YAML_SYNTAX_ERROR_KINDS: ReadonlyMap<ErrorCode, string> = new Map([
   ["BLOCK_IN_FLOW", "a malformed list or map inside brackets or braces"],
   ["BAD_DQ_ESCAPE", "a bad escape sequence in a double-quoted value"],
   ["KEY_OVER_1024_CHARS", "a key longer than 1024 characters"],
+  ["NON_STRING_KEY", "a key that is a list or map instead of plain text"],
 ]);
 
 const GENERIC_YAML_SYNTAX_ERROR_KIND = "a YAML syntax error";
@@ -173,11 +177,15 @@ function yamlParseFailure(
 
 /**
  * `YAML.parseDocument` under {@link SAFE_YAML_OPTIONS}, refusing a repeated key
- * as the library does ({@link repeatedKeyCheck}, {@link orderedMapTag}). Only the first error gets its
- * `linePos`, the one a failure names: `prettyErrors` would also quote the
- * source line in every error.
+ * as the library does ({@link repeatedKeyCheck}, {@link orderedMapTag}), and a
+ * list or map as a key, which the library would read as its own text. Only the
+ * first error gets its `linePos`, the one a failure names: `prettyErrors` would
+ * also quote the source line in every error.
  */
-function parseYamlDocument(source: string): Document.Parsed {
+function parseYamlDocument(source: string): {
+  doc: Document.Parsed;
+  bindAliases: YamlDocumentWalk["bindAliases"];
+} {
   const lineCounter = new LineCounter();
   const { uniqueKeys, realErrors } = repeatedKeyCheck();
   const { customTags, dropUnused } = orderedMapTag();
@@ -190,9 +198,18 @@ function parseYamlDocument(source: string): Document.Parsed {
   });
   dropUnused(doc);
   doc.errors = realErrors(doc.errors);
+  const { collectionKeyStart, bindAliases } = walkYamlDocument(doc);
+  if (collectionKeyStart !== undefined)
+    doc.errors.push(
+      new YAMLParseError(
+        [collectionKeyStart, collectionKeyStart + 1],
+        "NON_STRING_KEY",
+        "A list or map as a key",
+      ),
+    );
   const first = doc.errors.at(0);
   if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
-  return doc;
+  return { doc, bindAliases };
 }
 
 /**
@@ -205,9 +222,9 @@ export function parseSensitiveYaml(
   fileLabel: SensitiveFileLabel,
 ): unknown {
   try {
-    const doc = parseYamlDocument(source);
+    const { doc, bindAliases } = parseYamlDocument(source);
     if (doc.errors.length > 0) throw doc.errors[0];
-    resolveAliasesInOneWalk(doc);
+    bindAliases();
     return doc.toJS({ maxAliasCount: SAFE_YAML_OPTIONS.maxAliasCount });
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
@@ -229,7 +246,7 @@ export function editSensitiveYamlDocument(
 ): string {
   let doc: Document;
   try {
-    doc = parseYamlDocument(source);
+    doc = parseYamlDocument(source).doc;
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
   }
@@ -252,10 +269,10 @@ export function editSensitiveYamlDocument(
  */
 function keepUntouchedSourceLines(source: string, edited: string): string {
   try {
-    const roundTrip = parseYamlDocument(source).toString();
+    const roundTrip = parseYamlDocument(source).doc.toString();
     const merged = mergeUntouchedLines(source, roundTrip, edited);
     if (merged === undefined) return edited;
-    const check = parseYamlDocument(merged);
+    const check = parseYamlDocument(merged).doc;
     return check.errors.length === 0 && check.toString() === edited
       ? merged
       : edited;

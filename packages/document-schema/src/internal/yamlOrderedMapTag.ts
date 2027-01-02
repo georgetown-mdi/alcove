@@ -20,8 +20,8 @@ const pairs = libraryTag("tag:yaml.org,2002:pairs");
  * refuses a repeated key by a set of the keys rather than a search of a list.
  *
  * Parse with `customTags`, then call `dropUnused`: the library's YAML 1.2
- * schema has the tag only once a document uses it, and both a written document
- * and a collection read as a key's text depend on the schema's tags.
+ * schema has the tag only once a document uses it, and a written document
+ * depends on the schema's tags.
  */
 export function orderedMapTag() {
   let inUse = false;
