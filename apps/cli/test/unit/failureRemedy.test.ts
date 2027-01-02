@@ -357,6 +357,7 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "partner-connection-closed": [{ kind: "partner-connection-closed" }],
   "no-direct-connection": [
     { kind: "no-direct-connection", relay: "none" },
     { kind: "no-direct-connection", relay: "turn" },
@@ -1557,6 +1558,13 @@ test("a partner who left before the start asks both parties to agree on a time",
       "them opened.\n" +
       "Agree on a time with your partner, then both of you run the exchange " +
       "again.",
+  );
+});
+
+test("a connection that closed mid-run asks both parties to run again", () => {
+  expect(rendered(SAMPLES["partner-connection-closed"][0])).toBe(
+    "The connection to your partner closed before the exchange finished.\n" +
+      "Ask your partner to run the exchange again, then run it again yourself.",
   );
 });
 

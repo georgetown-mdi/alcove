@@ -21,6 +21,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
@@ -42,6 +43,7 @@ import {
   runExchangeLifecycle,
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
+  PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   partnerCertificateFirstContactRunNotice,
 } from "../../../src/psi/runWarnings.js";
@@ -186,6 +188,12 @@ const STUB_PREPARED = {
   rawRows: [],
   rowCount: 0,
 } satisfies PreparedExchange;
+
+/** What the library raises where the two parties' terms state different dates
+ * (`validateCompatibility`). */
+const DATE_MISMATCH =
+  "The dates of the two parties' linkage terms differ: yours is 2027-01-02, " +
+  "your partner's is 2026-12-01. One of you may have an older copy of the terms.";
 
 /** What a mocked runExchange resolves with. The withheld-table shape (no
  * association table, no count) is the inert one: the lifecycle hands the result
@@ -681,6 +689,29 @@ describe("runExchangeLifecycle", () => {
 
     expect(onNotice.mock.calls).toEqual(offersNotice ? [["the path"]] : []);
     expect(s.onWarning.mock.calls).toEqual(offersNotice ? [] : [["the path"]]);
+  });
+
+  test("terms with different dates are told once, as information", async () => {
+    mockedRunExchange.mockImplementation((_mc, _role, _p, options) => {
+      options.onWarning?.(DATE_MISMATCH);
+      return Promise.resolve(STUB_EXCHANGE_RESULT);
+    });
+    const { mc } = makeFakeMc();
+    mockedOpen.mockResolvedValue(mc);
+    const s = seams();
+    const onNotice = vi.fn();
+
+    await runExchangeLifecycle({
+      acquire: makeResources().acquire,
+      exchangeRole: "initiator",
+      signal: new AbortController().signal,
+      ...s,
+      onNotice,
+    });
+
+    expect(s.onResult).toHaveBeenCalledTimes(1);
+    expect(onNotice.mock.calls).toEqual([[DATE_MISMATCH]]);
+    expect(s.onWarning).not.toHaveBeenCalled();
   });
 
   test("a notice acquire raises after the run is cancelled is dropped", async () => {
@@ -1198,9 +1229,7 @@ describe("runExchangeLifecycle", () => {
     // A transport-kind failure (peer unreachable / timeout) is passed through by
     // authenticateExchange unchanged, so it is the generic retryable category, not
     // the non-retryable security one.
-    mockedAuthenticate.mockRejectedValue(
-      new ConnectionError("peer connection closed", "transport"),
-    );
+    mockedAuthenticate.mockRejectedValue(partnerConnectionClosedError());
     const { acquire } = makeResources();
     const s = seams();
 
@@ -1892,8 +1921,11 @@ describe("a run with a signing identity", () => {
   });
 
   test.each([
-    ["is told, with the not-checked qualifier", "ml-dsa-87-not-checked"],
-    ["is told", "verified"],
+    [
+      "is told as information, with a warning for the unchecked signature",
+      "ml-dsa-87-not-checked",
+    ],
+    ["is told as information, with no warning", "verified"],
     ["is not told where the library reports none", undefined],
   ] as const)("a first contact %s", async (_case, selfSignature) => {
     const presented = "f".repeat(43);
@@ -1904,6 +1936,7 @@ describe("a run with a signing identity", () => {
     });
     const ours = await generateSigningIdentity("Stand-in Party");
     const s = seams();
+    const onNotice = vi.fn();
 
     await runExchangeLifecycle({
       acquire: acquireStub(),
@@ -1911,16 +1944,18 @@ describe("a run with a signing identity", () => {
       signer: await signingKeyHandleFromIdentity(ours),
       signal: new AbortController().signal,
       ...s,
+      onNotice,
     });
 
-    expect(
-      s.onWarning.mock.calls.filter(([message]) =>
-        String(message).includes(presented),
-      ),
-    ).toEqual(
+    expect(onNotice.mock.calls).toEqual(
       selfSignature === undefined
         ? []
-        : [[partnerCertificateFirstContactRunNotice(presented, selfSignature)]],
+        : [[partnerCertificateFirstContactRunNotice(presented)]],
+    );
+    expect(s.onWarning.mock.calls).toEqual(
+      selfSignature === "ml-dsa-87-not-checked"
+        ? [[PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE]]
+        : [],
     );
   });
 

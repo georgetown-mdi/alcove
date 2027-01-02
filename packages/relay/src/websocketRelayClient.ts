@@ -8,6 +8,7 @@ import {
 import {
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 import { toStreamCount } from "@alcove/failure-causes/streamCount";
 import {
@@ -975,10 +976,7 @@ function forwardingConnection(
         // A close ahead of this side's sentinel cannot be the partner's answer
         // to it.
         settleClose?.(normal && sentinelSent ? "peer-closed" : "peer-gone");
-        if (normal)
-          controls.finish(
-            new ConnectionError("peer connection closed", "transport"),
-          );
+        if (normal) controls.finish(partnerConnectionClosedError());
         else
           controls.fail(
             relayFailure(

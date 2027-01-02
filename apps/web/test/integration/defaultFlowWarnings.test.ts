@@ -5,7 +5,7 @@ import {
   mkdtempSync,
   rmSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -24,6 +24,7 @@ import {
   hasHostedBuild,
   spawnConsoleServer,
   waitForRoot,
+  webRoot,
 } from "./prodServer.ts";
 import { WarningRecorder } from "./warningDetector.ts";
 import { startHostedSite } from "./deployments.ts";
@@ -39,7 +40,9 @@ import type { StaticHost } from "../staticHost/server.ts";
 // (docs/STATUS_COLOURS.md) at any screen state it passes through. The hosted
 // parties are two tabs of one browser, as the lobby's sample link directs; the
 // console parties are two built console servers, each running the built CLI as
-// its child, laid out as the first `docker run` line of docs/CONSOLE.md.
+// its child, laid out as the first `docker run` line of docs/CONSOLE.md. The
+// hosted build's first signed run and a saved exchange's first run show none
+// either, and state what each took from the partner as information.
 
 const SETUP_TIMEOUT_MS = 60_000;
 // The bundle fetch, a CSV parse, the invitation mint, and a console's file
@@ -62,6 +65,17 @@ const PUBLIC_ORIGIN = "http://alcove-flows.example.org";
 
 const INVITER = "inviter";
 const ACCEPTOR = "acceptor";
+
+/** What a hosted party's flow departs from the defaults in. */
+interface HostedFlowOptions {
+  /** Its own file in place of the sample one, whose run can be saved. */
+  ownFile?: boolean;
+  /** Turn on signed receipts. */
+  sign?: boolean;
+}
+
+const INVITER_FILE = resolve(webRoot, "../../test_data/fake_data_1.csv");
+const ACCEPTOR_FILE = resolve(webRoot, "../../test_data/fake_data_2.csv");
 
 /** One build's flows, driven once and read by both of its cases. */
 interface DrivenFlows {
@@ -219,17 +233,25 @@ async function inviteOnHosted(
   recorder: WarningRecorder,
   inviter: Page,
   origin: string,
+  { ownFile = false, sign = false }: HostedFlowOptions = {},
 ): Promise<string> {
   await enter(recorder, INVITER, inviter, "start page", async () => {
-    await inviter.goto(`${origin}/`);
+    await inviter.goto(ownFile ? `${origin}/exchange` : `${origin}/`);
     await inviter
       .getByRole("heading", { level: 1 })
       .waitFor({ timeout: LOAD_TIMEOUT_MS });
   });
   await enter(recorder, INVITER, inviter, "your file", async () => {
-    await inviter
-      .getByRole("button", { name: "See how it works with example data" })
-      .click();
+    if (ownFile) {
+      await inviter
+        .locator("input[type=file]")
+        .first()
+        .setInputFiles(INVITER_FILE);
+      await inviter.getByLabel("Your name").fill("Dana Okafor");
+    } else
+      await inviter
+        .getByRole("button", { name: "See how it works with example data" })
+        .click();
     await inviter
       .locator('button:has-text("Continue to matching & sharing"):enabled')
       .waitFor({ timeout: LOAD_TIMEOUT_MS });
@@ -248,6 +270,14 @@ async function inviteOnHosted(
       .click();
     await inviter.getByRole("button", { name: "Create invitation" }).waitFor();
   });
+  if (sign)
+    await enter(recorder, INVITER, inviter, "signed receipt on", async () => {
+      await inviter.getByRole("button", { name: /^Signed receipt/ }).click();
+      await inviter.getByRole("checkbox", { name: "Sign a receipt" }).check();
+      await inviter
+        .getByLabel("Your fingerprint", { exact: true })
+        .waitFor({ timeout: LOAD_TIMEOUT_MS });
+    });
   let link = "";
   await enter(recorder, INVITER, inviter, "invitation ready", async () => {
     await inviter.getByRole("button", { name: "Create invitation" }).click();
@@ -258,6 +288,76 @@ async function inviteOnHosted(
     link = await inviter.evaluate(() => navigator.clipboard.readText());
   });
   return link;
+}
+
+/** The hosted acceptor, from the invitation's link to the last step before the
+ * run. */
+async function acceptOnHosted(
+  recorder: WarningRecorder,
+  acceptor: Page,
+  link: string,
+  { ownFile = false, sign = false }: HostedFlowOptions = {},
+): Promise<void> {
+  await enter(recorder, ACCEPTOR, acceptor, "invitation opened", async () => {
+    await acceptor.goto(link);
+    await acceptor
+      .getByRole("button", { name: "Continue: consent & your file" })
+      .waitFor({ timeout: LOAD_TIMEOUT_MS });
+    if (sign)
+      await acceptor
+        .getByRole("checkbox", { name: "Turn on signed receipts" })
+        .check();
+  });
+  await enter(recorder, ACCEPTOR, acceptor, "consent & your file", async () => {
+    await acceptor
+      .getByRole("button", { name: "Continue: consent & your file" })
+      .click();
+    if (ownFile)
+      await acceptor
+        .locator("input[type=file]")
+        .first()
+        .setInputFiles(ACCEPTOR_FILE);
+    else
+      await acceptor
+        .getByRole("button", { name: "Use the sample partner file" })
+        .click({ timeout: LOAD_TIMEOUT_MS });
+    await acceptor.getByRole("checkbox").first().check();
+    await acceptor.getByLabel("Your name").fill("Sam Alvarez");
+  });
+  await enter(
+    recorder,
+    ACCEPTOR,
+    acceptor,
+    "confirm your columns",
+    async () => {
+      await acceptor
+        .getByRole("button", { name: "Accept and continue" })
+        .click();
+      await acceptor
+        .getByRole("button", { name: "Start exchange" })
+        .waitFor({ timeout: LOAD_TIMEOUT_MS });
+      if (sign)
+        await acceptor
+          .getByLabel("Your fingerprint", { exact: true })
+          .waitFor({ state: "attached", timeout: LOAD_TIMEOUT_MS });
+    },
+  );
+}
+
+/** Save the one-off exchange `page` shows complete, and open its own page. */
+async function openSavedExchange(page: Page, label: string): Promise<void> {
+  await page.getByLabel("Label").fill(label);
+  await page
+    .getByRole("button", { name: "Save as a recurring exchange" })
+    .click();
+  await page
+    .getByText("Saved as a recurring exchange.")
+    .waitFor({ timeout: LOAD_TIMEOUT_MS });
+  await page.getByRole("link", { name: "recurring exchanges" }).click();
+  await page.getByText("Open exchange").first().click();
+  await page
+    .getByRole("button", { name: "Choose file" })
+    .waitFor({ timeout: LOAD_TIMEOUT_MS });
 }
 
 describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
@@ -307,42 +407,7 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
     const link = await inviteOnHosted(recorder, inviter, PUBLIC_ORIGIN);
 
     const acceptor = await recorder.watch(context, ACCEPTOR);
-    await enter(recorder, ACCEPTOR, acceptor, "invitation opened", async () => {
-      await acceptor.goto(link);
-      await acceptor
-        .getByRole("button", { name: "Continue: consent & your file" })
-        .waitFor({ timeout: LOAD_TIMEOUT_MS });
-    });
-    await enter(
-      recorder,
-      ACCEPTOR,
-      acceptor,
-      "consent & your file",
-      async () => {
-        await acceptor
-          .getByRole("button", { name: "Continue: consent & your file" })
-          .click();
-        await acceptor
-          .getByRole("button", { name: "Use the sample partner file" })
-          .click({ timeout: LOAD_TIMEOUT_MS });
-        await acceptor.getByRole("checkbox").first().check();
-        await acceptor.getByLabel("Your name").fill("Sam Alvarez");
-      },
-    );
-    await enter(
-      recorder,
-      ACCEPTOR,
-      acceptor,
-      "confirm your columns",
-      async () => {
-        await acceptor
-          .getByRole("button", { name: "Accept and continue" })
-          .click();
-        await acceptor
-          .getByRole("button", { name: "Start exchange" })
-          .waitFor({ timeout: LOAD_TIMEOUT_MS });
-      },
-    );
+    await acceptOnHosted(recorder, acceptor, link);
     return completeRun(recorder, inviter, acceptor);
   });
 
@@ -392,6 +457,98 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
     "accept: the sample partner file and default settings show no warning",
     () => expectNoWarningShown(flows, ACCEPTOR),
     FLOW_TIMEOUT_MS,
+  );
+
+  test(
+    "a first signed run shows no warning, and states the certificate it took",
+    async () => {
+      const recorder = new WarningRecorder();
+      const inviter = await recorder.watch(
+        await newContext(PUBLIC_ORIGIN),
+        INVITER,
+      );
+      const options = { ownFile: true, sign: true };
+      const link = await inviteOnHosted(
+        recorder,
+        inviter,
+        PUBLIC_ORIGIN,
+        options,
+      );
+      // A browser of its own, with no signing key yet.
+      const acceptor = await recorder.watch(
+        await newContext(PUBLIC_ORIGIN),
+        ACCEPTOR,
+      );
+      await acceptOnHosted(recorder, acceptor, link, options);
+
+      const driven = await completeRun(recorder, inviter, acceptor);
+
+      const ran = () => Promise.resolve(driven);
+      await expectNoWarningShown(ran, INVITER);
+      await expectNoWarningShown(ran, ACCEPTOR);
+      // The acceptor's run holds the fingerprint its invitation stated.
+      expect(await inviter.getByTestId("run-notices").innerText()).toMatch(
+        /it took the signing certificate your partner presented: fingerprint/,
+      );
+    },
+    FLOW_TIMEOUT_MS,
+  );
+
+  test(
+    "a saved exchange's first run shows no warning, and states the columns it took",
+    async () => {
+      const recorder = new WarningRecorder();
+      const watch = async (party: string): Promise<Page> => {
+        const context = await newContext(PUBLIC_ORIGIN);
+        // Without the folder picker the page offers a file for the run.
+        await context.addInitScript(() => {
+          Reflect.deleteProperty(window, "showDirectoryPicker");
+        });
+        return recorder.watch(context, party);
+      };
+      const inviter = await watch(INVITER);
+      const link = await inviteOnHosted(recorder, inviter, PUBLIC_ORIGIN, {
+        ownFile: true,
+      });
+      const acceptor = await watch(ACCEPTOR);
+      await acceptOnHosted(recorder, acceptor, link, { ownFile: true });
+      await completeRun(recorder, inviter, acceptor);
+
+      const parties = [
+        [INVITER, inviter, INVITER_FILE],
+        [ACCEPTOR, acceptor, ACCEPTOR_FILE],
+      ] as const;
+      for (const [party, page] of parties)
+        await enter(recorder, party, page, "saved exchange's page", () =>
+          openSavedExchange(page, `The ${party}'s exchange`),
+        );
+      for (const [party, page, file] of parties)
+        await enter(recorder, party, page, "saved exchange's run", async () => {
+          await page.locator("input[type=file]").first().setInputFiles(file);
+          await page
+            .locator('button:has-text("Run exchange"):enabled')
+            .click({ timeout: LOAD_TIMEOUT_MS });
+        });
+      for (const [party, page] of parties) {
+        await page
+          .getByRole("heading", { name: /complete/i })
+          .first()
+          .waitFor({ timeout: EXCHANGE_TIMEOUT_MS });
+        expect(
+          await recorder.detectorReports(party, page),
+          `the detector was live in the ${party}'s page`,
+        ).toBe(true);
+        expect(
+          recorder.shownTo(party),
+          `warning elements shown to the ${party}`,
+        ).toEqual([]);
+      }
+      // The acceptor's exchange has its list from the invitation.
+      expect(await inviter.getByTestId("run-notices").innerText()).toContain(
+        "Your partner sent no columns.",
+      );
+    },
+    2 * FLOW_TIMEOUT_MS,
   );
 });
 

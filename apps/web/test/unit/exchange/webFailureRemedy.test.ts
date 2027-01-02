@@ -11,6 +11,7 @@ import {
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
   setOverLimitError,
   turnCredentialNotMintedRemedy,
 } from "@alcove/failure-causes/failureCause";
@@ -402,6 +403,42 @@ test("a connection to the coordination server that failed in this browser states
   });
   expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
 });
+
+test.each([
+  [
+    "inviter",
+    "The connection to your partner closed before the exchange finished. " +
+      "Ask them to choose Try again on their page, or to open your " +
+      "invitation again, then choose Try again here.",
+  ],
+  [
+    "acceptor",
+    "The connection to your partner closed before the exchange finished. " +
+      "Ask them to choose Try again on their page or to send you a new " +
+      "invitation, then choose Try again here.",
+  ],
+] as const)(
+  "a connection that closed mid-run tells the %s how both sides connect again, with no report",
+  (seat, message) => {
+    const closed = partnerConnectionClosedError();
+    for (const error of [
+      closed,
+      new ConnectionError("receive failed", "transport", { cause: closed }),
+    ]) {
+      const failure = failureFor("exchange", error, {
+        seat,
+        channel: "webrtc",
+      });
+      expect(failure).toMatchObject({
+        category: "exchange",
+        title: "The connection to your partner closed",
+        message,
+        retry: "offered",
+      });
+      expect(failure.reportedCause).toBeUndefined();
+    }
+  },
+);
 
 test.each<[FailureCause, string, string]>([
   [

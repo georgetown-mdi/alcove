@@ -43,7 +43,7 @@ Only the fields marked "`@`-file recommended" in their descriptions, together wi
 
 ## Linkage terms
 
-Linkage terms are verified by both parties at the start of every exchange. After authentication, both parties swap their terms; if any fields are inconsistent, the exchange is cancelled. Fields marked as "soft" (only `date`) produce a warning rather than an error, and the exchange continues: neither party's `date` is rewritten and no updated terms are written. Each exchange record holds both parties' terms as each sent them, so it records both dates.
+Linkage terms are verified by both parties at the start of every exchange. After authentication, both parties swap their terms; if any fields are inconsistent, the exchange is cancelled. A difference in a field marked as "soft" (only `date`) is stated as information rather than refused, and the exchange continues: neither party's `date` is rewritten and no updated terms are written. Each exchange record holds both parties' terms as each sent them, so it records both dates.
 
 The document's four free-text fields - [`identity`](#linkage_termsidentity), the legal agreement's [`purpose`](#linkage_termslegal_agreement), a payload column's [`description`](#linkage_termspayload), and each [constraint `exclude`](#constraints) value - are single-line values capped at 1024 characters, and none may contain a control character: a NUL, an ESC, a tab, or a line break is refused when the terms are read, whichever side authored them. Letters outside ASCII are untouched.
 
@@ -148,7 +148,7 @@ linkage_terms:
 *Required:* yes  
 *Consistency:* soft
 
-Date these linkage terms were last modified. A mismatch produces a warning indicating that one party may have a stale copy.
+Date these linkage terms were last modified. A mismatch does not stop a run. Every run until the dates agree says that one party may have an older copy: the command line in its log, the web app and the console as information on the run's page, and a scheduled web run in the diagnostic log.
 
 ### `linkage_terms.algorithm`
 
@@ -535,7 +535,7 @@ Leave `payload.receive` out, and the first run of a recurring exchange fills it 
 
 - Once the terms exchange has passed its checks, before any key or payload moves, the run records the columns your partner's terms declare it sends as your `payload.receive`. `alcove exchange`, the online `alcove invite` and `alcove accept`, and a quick exchange run with `--save` write them into the `alcove.yaml` they run from; the web app writes them into the saved recurring exchange on its first run from Recurring exchanges. On the [console](CONSOLE.md), an exchange records them in your working folder's `alcove.yaml`. A console quick exchange records them nowhere.
 - A command-line run at a terminal first shows the columns your partner declares and asks whether to take them. Yes records them and the run continues; no ends the run (exit 64) before any of your linkage keys or payload are sent. A partner declaring no column is not asked about. See [CLI.md](CLI.md#your-partners-first-payload-columns).
-- A run with no terminal on stdin, an `INPUT_FILE` of `-`, a quick exchange given `--consent-to-terms`, an `alcove accept --consent-to-terms`, or a run the console drives takes the columns without asking. A command-line run writes one line naming the columns and the configuration it wrote them to, at every log level, and on its event stream; the web app and the console's run view show them.
+- A run with no terminal on stdin, an `INPUT_FILE` of `-`, a quick exchange given `--consent-to-terms`, an `alcove accept --consent-to-terms`, or a run the console drives takes the columns without asking. A command-line run writes one line naming the columns and the configuration it wrote them to, at every log level, and on its event stream; the web app and the console's run view show them, as information, when the run ends, and a scheduled web run puts them in the diagnostic log.
 - Every later run holds your partner to that list.
 - If the list cannot be written, for example because the file is read-only, the run stops before any linkage key or payload moves, naming the file.
 
@@ -2565,7 +2565,7 @@ Each field of the example, and where its reference entry is:
 | `connection.role` | `inviter`: this party's side, written by the export. The partner's configuration has `acceptor`. | [`connection.role`](#connectionrole) |
 | `connection.options` (commented out) | The two timeouts at their WebRTC defaults, for you to uncomment and change. | [`connection.options`](#connectionoptions) |
 | `linkage_terms.identity` | This party's self-asserted name, shown to the partner and written into both exchange records. | [`linkage_terms.identity`](#linkage_termsidentity) |
-| `linkage_terms.date` | The day the terms were made. A different date on the partner's side only warns. | [`linkage_terms.date`](#linkage_termsdate) |
+| `linkage_terms.date` | The day the terms were made. A different date on the partner's side does not stop a run; the run states both. | [`linkage_terms.date`](#linkage_termsdate) |
 | `linkage_terms.algorithm` | `psi`: the matched records are revealed, not only how many there are. | [`linkage_terms.algorithm`](#linkage_termsalgorithm) |
 | `linkage_terms.linkage_strategy` | `cascade`: the keys run one at a time, in the order listed. | [`linkage_terms.linkage_strategy`](#linkage_termslinkage_strategy) |
 | `linkage_terms.output` | Both parties receive the result. | [`linkage_terms.output`](#linkage_termsoutput) |

@@ -612,7 +612,8 @@ test(
 
     const closed = {
       name: "ConnectionError",
-      message: "peer connection closed",
+      message:
+        "The connection to your partner closed before the exchange finished.",
     };
     const [inviterRun, acceptorRun] = await Promise.allSettled([
       runManagedParty("inviter", secret),

@@ -384,6 +384,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     kind: "partner-left-before-start",
     at,
   }),
+  "partner-connection-closed": () => ({ kind: "partner-connection-closed" }),
   "no-direct-connection": ({ relay }) => ({
     kind: "no-direct-connection",
     relay,

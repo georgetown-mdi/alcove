@@ -785,6 +785,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "sftp-sign-in-missing": "withheld",
   "sftp-server-key-changed": "withheld",
   "role-taken": "withheld",
+  "partner-connection-closed": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
   "partner-set-too-large": "withheld",
@@ -1186,7 +1187,11 @@ function classifyLaunchState(
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       ...signInFailedText(error),
     });
-  if (liveTransport && cause?.kind === "role-taken")
+  if (
+    liveTransport &&
+    (cause?.kind === "role-taken" ||
+      cause?.kind === "partner-connection-closed")
+  )
     return failureState(cause.kind, {
       cause: failureCauseSentence(cause),
       step: webRemedyForCause(cause) ?? "",

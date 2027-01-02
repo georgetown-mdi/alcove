@@ -76,8 +76,11 @@ test("date mismatch produces a warning, not an error", () => {
     date: "2025-06-01",
   });
   expect(errors).toHaveLength(0);
-  expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toMatch(/date mismatch/);
+  expect(warnings).toEqual([
+    "The dates of the two parties' linkage terms differ: yours is " +
+      `${termsA.date}, your partner's is 2025-06-01. One of you may have an ` +
+      "older copy of the terms.",
+  ]);
 });
 
 test("terms that differ only in the retired version agree", () => {

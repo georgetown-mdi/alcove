@@ -13,7 +13,10 @@ import {
 } from "@alcove/webrtc/webrtcInboundBounds";
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
@@ -28,6 +31,10 @@ import { renderFailureForOperator } from "../../../src/util/exit";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { WebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
 import type { RTCDataChannel } from "werift";
+
+const PARTNER_CLOSED_MESSAGE = failureCauseSentence({
+  kind: "partner-connection-closed",
+});
 
 /**
  * A data channel stand-in with the surface the binding uses. The real channel is
@@ -188,7 +195,7 @@ test("a send on a channel that left open without an event hands nothing over", a
   const connection = webRtcMessageConnection(session);
   channel.readyState = "closing";
   await expect(connection.send({ step: 1 })).rejects.toThrow(
-    "closed before a message could be sent",
+    PARTNER_CLOSED_MESSAGE,
   );
   expect(channel.sent).toHaveLength(0);
 });
@@ -199,7 +206,7 @@ test("a send after the partner has gone hands nothing over", async () => {
   await connection.send({ step: 1 });
   setConnected(false);
   await expect(connection.send({ step: 2 })).rejects.toThrow(
-    "closed before a message could be sent",
+    PARTNER_CLOSED_MESSAGE,
   );
   expect(decodeSent(channel)).toEqual([{ step: 1 }]);
 });
@@ -330,7 +337,7 @@ test("a send held by a full window fails when the channel closes without an even
     (err: unknown) => err as ConnectionError,
   );
   expect(failed?.kind).toBe("transport");
-  expect(failed?.message).toContain("closed before a message could be sent");
+  expect(failed?.message).toBe(PARTNER_CLOSED_MESSAGE);
   expect(channel.sent).toHaveLength(3);
 });
 
@@ -480,7 +487,9 @@ test("the close sentinel half-closes: a queued frame is drained before it", asyn
     (err: unknown) => err as ConnectionError,
   );
   expect(after?.kind).toBe("transport");
-  expect(after?.message).toContain("peer connection closed");
+  expect(after?.message).toContain(
+    "The connection to your partner closed before the exchange finished.",
+  );
 });
 
 test("a partial frame followed by the close sentinel is discarded and the close is clean", async () => {
@@ -499,7 +508,10 @@ test("a partial frame followed by the close sentinel is discarded and the close 
     (err: unknown) => err as ConnectionError,
   );
   expect(after?.kind).toBe("transport");
-  expect(after?.message).toBe("peer connection closed");
+  expect(after?.message).toBe(
+    "The connection to your partner closed before the exchange finished.",
+  );
+  expect(failureCauseOf(after)).toEqual({ kind: "partner-connection-closed" });
   await settleTeardown();
   expect(channel.teardown).toEqual(["channel", "session"]);
   expect(closed()).toBe(1);
@@ -593,7 +605,10 @@ test("a partner that vanishes fails the connection rather than stranding it", as
     (err: unknown) => err as ConnectionError,
   );
   expect(lost?.kind).toBe("transport");
-  expect(lost?.message).toContain("lost");
+  expect(lost?.message).toBe(
+    "The connection to your partner closed before the exchange finished.",
+  );
+  expect(failureCauseOf(lost)).toEqual({ kind: "partner-connection-closed" });
 });
 
 test("a present partner going silent fails at inactivity_timeout_ms while the arrival wait is long", async () => {

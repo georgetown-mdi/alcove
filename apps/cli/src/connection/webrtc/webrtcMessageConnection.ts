@@ -8,13 +8,13 @@ import {
 } from "@alcove/webrtc/framedTransport";
 import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
 import {
-  ConnectionError,
   DeliveryUnconfirmedError,
   asConnectionError,
 } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 
 import { openWebRtcPeerSession } from "./weriftPeer";
@@ -306,10 +306,7 @@ export function webRtcMessageConnection(
       });
 
       channel.onmessage = ({ data }) => framed.accept(data);
-      channel.onclose = () =>
-        controls.finish(
-          new ConnectionError("peer connection closed", "transport"),
-        );
+      channel.onclose = () => controls.finish(partnerConnectionClosedError());
       channel.onerror = ({ error }) =>
         controls.fail(asConnectionError(error, "transport"));
       // A partner that vanishes -- crashed, or cut off -- closes neither the
@@ -319,12 +316,7 @@ export function webRtcMessageConnection(
       // against this side's own teardown, which reaches a terminal state before
       // it closes the peer connection.
       session.onDisconnected(() =>
-        controls.fail(
-          new ConnectionError(
-            "the connection to the exchange partner was lost",
-            "transport",
-          ),
-        ),
+        controls.fail(partnerConnectionClosedError()),
       );
 
       // The report of a close that found the connection ended.

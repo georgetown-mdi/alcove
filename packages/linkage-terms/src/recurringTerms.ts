@@ -74,8 +74,8 @@ export function termsResolvingChangedPayloadReceive(
 }
 
 /**
- * The one line a front end shows or logs when a run fills `payload.receive`
- * from the partner's declared send set. Composed raw: the names are the
+ * The command line's one line for a run that fills `payload.receive` from the
+ * partner's declared send set. Composed raw: the names are the
  * partner's, so the sink that shows or logs the line escapes it once.
  */
 export function payloadReceiveFilledNotice(columns: readonly string[]): string {

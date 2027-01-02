@@ -498,7 +498,7 @@ export const LINKAGE_TERM_CONSENT_CLASSIFICATION: Record<
     classification: "excluded",
     reason:
       "A last-modified stamp on the terms. Consistency is soft (a mismatch warns " +
-      "that one party may hold a stale copy) and it selects nothing matched or " +
+      "that one party may hold an older copy) and it selects nothing matched or " +
       "disclosed.",
   },
   algorithm: {

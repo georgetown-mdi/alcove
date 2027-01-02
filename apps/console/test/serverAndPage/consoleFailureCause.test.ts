@@ -350,6 +350,7 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "partner-connection-closed": [{ kind: "partner-connection-closed" }],
   "no-direct-connection": [
     { kind: "no-direct-connection", relay: "none" },
     { kind: "no-direct-connection", relay: "turn" },
@@ -2566,6 +2567,7 @@ describe("a console run that failed on a catalog cause", () => {
       "role-taken",
       "coordination-key-refused",
       "partner-left-before-start",
+      "partner-connection-closed",
       "relay-key-refused",
       "relay-proof-expired",
       "relay-connection-failed",

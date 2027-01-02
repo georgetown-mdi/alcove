@@ -51,17 +51,19 @@ import { columnValues } from "@alcove/standardization/date";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
-import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   HELD_ID_RUN_NOTICE,
+  PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   partnerCertificatePinnedRunNotice,
+  payloadReceiveTakenRunNotice,
   runMayHaveSentNotice,
+  termsDifferenceSlot,
   undeclaredColumnsRunNotice,
 } from "../runWarnings";
 import { buildRunOutputs } from "../runOutputs";
@@ -139,6 +141,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { PartnerColumnsOutcome } from "@alcove/linkage-terms/partnerColumnsNotice";
 import type Peer from "peerjs";
 import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
@@ -260,16 +263,18 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from ten sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, among them:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
-   * resolved to ({@link describeResolvedRunShape}); the receive list the run
-   * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
+   * resolved to ({@link describeResolvedRunShape}); a file
    * of the partner's an SFTP run ignored for its age
    * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a changed host key an SFTP run
    * met as it closed ({@link raiseHostKeyRefusedAtClose}); the clean
    * close ending on an exit with no delivery signal ({@link CLOSE_OUTCOME_WARNINGS});
+   * a partner certificate a first signed run pinned whose ML-DSA-87 signature
+   * this browser could not check
+   * ({@link PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
    * ({@link STOPPED_DISCLOSURE_NOT_FILED_WARNING}); and a disclosure whose record
@@ -284,7 +289,11 @@ export interface ManagedRunDriverConfig {
    * caller with no notice surface omits it. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange, or that the run is connecting again to an SFTP server.
+   * the exchange, that the run is connecting again to an SFTP server, the
+   * receive list the run filled from the partner's declared columns
+   * ({@link payloadReceiveTakenRunNotice}), the partner's certificate a first
+   * signed run pinned ({@link partnerCertificatePinnedRunNotice}), or that the
+   * two parties' terms have different dates.
    * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
   /** The partner is online over WebRTC and no connection to it has opened
@@ -424,7 +433,8 @@ export function runManagedExchangeInBrowser(
   const withdrawRunNotice = (message: string) => {
     if (!signal.aborted) onWarningWithdrawn?.(message);
   };
-  const emitExchangePath = (message: string) => {
+  // What the run states that asks nothing of the operator.
+  const emitRunInformation = (message: string) => {
     if (signal.aborted) return;
     (onNotice ?? onWarning)?.(message);
   };
@@ -523,7 +533,7 @@ export function runManagedExchangeInBrowser(
           ? await openManagedSftpRunConnection(current, {
               signal,
               onRunNotice: emitRunNotice,
-              onRunInformation: emitExchangePath,
+              onRunInformation: emitRunInformation,
               onRunNoticeWithdrawn: withdrawRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
               ...(sftpSignIn !== undefined && { given: sftpSignIn }),
@@ -682,6 +692,16 @@ export function runManagedExchangeInBrowser(
         // The instant of the entry this run leaves before it sends, until the
         // run's own record or outcome settles it.
         let mayHaveSentAt: string | undefined;
+        // The columns this run took from the partner, told once the run has
+        // ended and it is known whether they came. Told past the run's cancel
+        // too, since the stored list stands.
+        let takenColumns: ReadonlyArray<string> | undefined;
+        const tellTakenColumns = (outcome: PartnerColumnsOutcome): void => {
+          if (takenColumns === undefined) return;
+          const notice = payloadReceiveTakenRunNotice(takenColumns, outcome);
+          takenColumns = undefined;
+          (onNotice ?? onWarning)?.(notice);
+        };
         const takeMayHaveSentAt = (): string | undefined => {
           const at = mayHaveSentAt;
           mayHaveSentAt = undefined;
@@ -725,16 +745,18 @@ export function runManagedExchangeInBrowser(
                     record.id,
                     fingerprint,
                   );
-                  onWarning?.(
-                    partnerCertificatePinnedRunNotice(
-                      fingerprint,
-                      selfSignature,
-                    ),
+                  (onNotice ?? onWarning)?.(
+                    partnerCertificatePinnedRunNotice(fingerprint),
                   );
+                  if (selfSignature === "ml-dsa-87-not-checked")
+                    onWarning?.(
+                      PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+                    );
                 },
                 onPartnerMlDsa87NotChecked: () =>
                   emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),
               }),
+              ...termsDifferenceSlot(emitRunInformation),
               // What the agreed terms resolved to, reported here as for every
               // other seat: a re-run is where an unnoticed widening of the match
               // matters most, since the terms are a standing record. The
@@ -766,8 +788,8 @@ export function runManagedExchangeInBrowser(
               },
               // Record the receive list this run fills from the partner's
               // declared send set into the stored terms before any key or
-              // payload moves, and say which columns were taken; a failed
-              // write stops the run.
+              // payload moves, and keep which columns were taken for the
+              // notice at the run's end; a failed write stops the run.
               // Terms the operator wrote during the run are kept, and the run
               // goes on without the notice.
               onPayloadReceiveFilled: async (columns) => {
@@ -777,7 +799,7 @@ export function runManagedExchangeInBrowser(
                 );
                 if (written === undefined) return;
                 expected.linkageTerms = written.exchangeFile.linkageTerms;
-                emitRunNotice(payloadReceiveFilledNotice(columns));
+                takenColumns = columns;
               },
               // The partner's changed terms, met before any key or payload
               // moves: taken on or refused here, never left to the generic
@@ -801,6 +823,7 @@ export function runManagedExchangeInBrowser(
           exchangeCompleted = true;
           liveAbortMarker = undefined;
           onExchangeEnded?.();
+          tellTakenColumns("finished");
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
@@ -842,6 +865,7 @@ export function runManagedExchangeInBrowser(
         } catch (error) {
           runFailure = error;
           if (!exchangeCompleted) onExchangeEnded?.();
+          tellTakenColumns("declared");
           // A cancel told the partner in cutRunOnCancel, and the partner's own
           // abort is not echoed.
           if (
@@ -972,7 +996,7 @@ export function runManagedExchangeInBrowser(
         pairingTimeoutMs: peerWaitTimeoutMs,
       }),
       onCloseOutcome: emitCloseWarning,
-      onExchangePath: emitExchangePath,
+      onExchangePath: emitRunInformation,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
         let heldSince: number | undefined;
         const acquisition = await beginManagedRendezvous(current, {

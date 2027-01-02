@@ -7,6 +7,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
+import { partnerColumnsNotice } from "@alcove/linkage-terms/partnerColumnsNotice";
 import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
@@ -15,7 +16,7 @@ import { dateTimeLabel } from "./formatting";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
+import type { PartnerColumnsOutcome } from "@alcove/linkage-terms/partnerColumnsNotice";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
@@ -53,6 +54,21 @@ export function withdrawRunWarning<TWarning extends string>(
 ): Array<TWarning> {
   const [shown] = appendSanitizedRunWarning<string>([], message);
   return current.filter((warning) => warning !== shown);
+}
+
+/**
+ * The `runExchange` slot for what the two parties' terms differ in without
+ * stopping the run, their dates, forwarded to `onWarning`, the sink a driver's
+ * run states information through. It stands where the seat warning-sink lint
+ * rule (`apps/web/eslint.config.js`) would ask a driver for
+ * {@link appendSanitizedRunWarning}, and the raw forward is safe there because
+ * the seat behind the sink folds the line through that function, so an escape
+ * in the driver would be a second one.
+ */
+export function termsDifferenceSlot(onWarning: (message: string) => void): {
+  onWarning: (message: string) => void;
+} {
+  return { onWarning };
 }
 
 /** The notice a browser SFTP run raises as it starts to wait, where it ignored
@@ -134,6 +150,38 @@ export function undeclaredColumnsRunNotice(
 }
 
 /**
+ * The notice of a saved exchange's run that filled its unset receive list with
+ * `columns`, the ones the partner declares it sends, as the run stands at
+ * `outcome`. Composed raw, since the seat's `onNotice` sink escapes it
+ * ({@link appendSanitizedRunWarning}).
+ */
+export function payloadReceiveTakenRunNotice(
+  columns: ReadonlyArray<string>,
+  outcome: PartnerColumnsOutcome,
+): string {
+  const unsaid = "This exchange did not say which columns to receive, so ";
+  if (columns.length === 0)
+    return (
+      (outcome === "finished"
+        ? "Your partner sent no columns. "
+        : "Your partner declares no columns for you to receive. ") +
+      unsaid +
+      "this run saved that there are none. Later runs refuse a partner that " +
+      "sends any unless you accept the change."
+    );
+  const saved =
+    outcome === "finished"
+      ? "the run took what your partner sends and saved the names"
+      : "this run saved these names";
+  return partnerColumnsNotice(
+    columns,
+    outcome,
+    `${unsaid}${saved}. Later runs refuse a partner that sends a different ` +
+      "list unless you accept the change.",
+  );
+}
+
+/**
  * This app's remedy for a last message the partner did not confirm, raised
  * only after a run that reported its result, so only the partner's copy is
  * in doubt.
@@ -155,24 +203,17 @@ export function finalMessageUnconfirmedRunNotice(
 }
 
 /**
- * The sentences a pin notice appends where `certificate` had only its
- * ECDSA self-signature checked, and nothing otherwise
- * (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ * The warning beside a first contact's notice where only the ECDSA
+ * self-signature of the certificate it took was checked
+ * (docs/spec/SIGNED_RECEIPT.md, "Limits"). Fixed text.
  */
-function mlDsa87NotCheckedQualifier(
-  certificate: string,
-  selfSignature: PinnedCertificateSelfSignature,
-): string {
-  return selfSignature === "ml-dsa-87-not-checked"
-    ? ` This run checked ${certificate}'s ECDSA signature only, since ` +
-        "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
-        "signature, open this run's receipt on the " +
-        "Verify an exchange record page in Chromium, or run alcove record " +
-        "verify on it from the standard Alcove image, not the -fips " +
-        "one. If this run writes no receipt, check the first receipt from " +
-        "this partner that way before you rely on them."
-    : "";
-}
+export const PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
+  "This run checked only the ECDSA signature of your partner's signing " +
+  "certificate, since this browser cannot verify ML-DSA-87. To check its " +
+  "ML-DSA-87 signature, open this run's receipt on the Verify an exchange " +
+  "record page in Chromium, or run alcove record verify on it from the " +
+  "standard Alcove image, not the -fips one. If this run writes no receipt, " +
+  "check the first receipt from this partner that way before you rely on them.";
 
 /**
  * The run notice for a first contact in a one-off run of this app, which
@@ -182,14 +223,12 @@ function mlDsa87NotCheckedQualifier(
  */
 export function partnerCertificateFirstContactRunNotice(
   fingerprint: string,
-  selfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
   return (
     "This run had no fingerprint for your partner, so it took the signing " +
     `certificate your partner presented: fingerprint ${fingerprint}. If you ` +
     "save this exchange to run again, it pins that fingerprint, and every " +
-    "later run refuses a certificate that does not match it." +
-    mlDsa87NotCheckedQualifier("that certificate", selfSignature)
+    "later run refuses a certificate that does not match it."
   );
 }
 
@@ -198,16 +237,12 @@ export function partnerCertificateFirstContactRunNotice(
  * the fingerprint it pinned. Composed as
  * {@link partnerCertificateFirstContactRunNotice} is.
  */
-export function partnerCertificatePinnedRunNotice(
-  fingerprint: string,
-  selfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
+export function partnerCertificatePinnedRunNotice(fingerprint: string): string {
   return (
     "This exchange had no fingerprint on file for your partner, so it " +
     "pinned the signing certificate your partner presented: fingerprint " +
     `${fingerprint}. Every later run of this exchange refuses a certificate ` +
-    "that does not match it." +
-    mlDsa87NotCheckedQualifier("the pinned certificate", selfSignature)
+    "that does not match it."
   );
 }
 

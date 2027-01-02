@@ -617,7 +617,7 @@ test("a clean close one partner answers on reading the sentinel confirms both si
   const closing = closer.connection.close();
   expect(await answerer.connection.receive()).toBe("final");
   await expect(answerer.connection.receive()).rejects.toThrow(
-    "peer connection closed",
+    "The connection to your partner closed before the exchange finished.",
   );
   await closing;
   expect(closer.socket.closeCalls).toEqual([]);

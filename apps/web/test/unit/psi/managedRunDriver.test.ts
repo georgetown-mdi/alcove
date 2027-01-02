@@ -19,6 +19,10 @@ import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/exchange/failureRecords";
+import {
+  markFailureCause,
+  partnerConnectionClosedError,
+} from "@alcove/failure-causes/failureCause";
 import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
@@ -29,8 +33,6 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
-import { markFailureCause } from "@alcove/failure-causes/failureCause";
-import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 
 import {
   AEAD_ENVELOPE_VERSION,
@@ -57,10 +59,12 @@ import {
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
   HELD_ID_RUN_NOTICE,
+  PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
   partnerCertificatePinnedRunNotice,
+  payloadReceiveTakenRunNotice,
   runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
 } from "../../../src/psi/runWarnings.js";
@@ -519,6 +523,12 @@ const runExchangeWithFailedRemoval =
     return outcome();
   };
 
+/** What the library raises where the two parties' terms state different dates
+ * (`validateCompatibility`). */
+const DATE_MISMATCH =
+  "The dates of the two parties' linkage terms differ: yours is 2027-01-02, " +
+  "your partner's is 2026-12-01. One of you may have an older copy of the terms.";
+
 /** The per-run input source; its contents never reach anything unmocked. */
 const SOURCE = {} as unknown as ManagedInputSource;
 
@@ -616,6 +626,7 @@ function runDriver(
   onWarning?: (message: string) => void,
   record: RunnableManagedExchangeRecord = RECORD,
   peerWaitTimeoutMs?: number,
+  onNotice?: (message: string) => void,
 ) {
   return runManagedExchangeInBrowser({
     record,
@@ -624,6 +635,7 @@ function runDriver(
     urls: URLS,
     ...(onWarning !== undefined ? { onWarning } : {}),
     ...(peerWaitTimeoutMs !== undefined ? { peerWaitTimeoutMs } : {}),
+    ...(onNotice !== undefined ? { onNotice } : {}),
   });
 }
 
@@ -1431,12 +1443,19 @@ describe("runManagedExchangeInBrowser", () => {
         partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
       });
     });
-    const warnings: Array<string> = [];
+    const notices: Array<string> = [];
+    const onWarning = vi.fn();
 
-    await runDriver(new AbortController().signal, (message) => {
-      order.push("noticed");
-      warnings.push(message);
-    });
+    await runDriver(
+      new AbortController().signal,
+      onWarning,
+      undefined,
+      undefined,
+      (message) => {
+        order.push("noticed");
+        notices.push(message);
+      },
+    );
 
     expect(vi.mocked(persistManagedRunPayloadReceiveFill)).toHaveBeenCalledWith(
       { id: RECORD.id, linkageTerms: RECORD.exchangeFile.linkageTerms },
@@ -1444,10 +1463,68 @@ describe("runManagedExchangeInBrowser", () => {
     );
     expect(order).toEqual(["recorded", "noticed"]);
     // Raw: the seat's sink escapes the line once.
-    expect(warnings).toEqual([
-      payloadReceiveFilledNotice(["program", "back\\slash"]),
+    expect(notices).toEqual([
+      payloadReceiveTakenRunNotice(["program", "back\\slash"], "finished"),
     ]);
-    expect(warnings[0]).toContain('"back\\slash"');
+    expect(notices[0]).toContain('"back\\slash"');
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  test("terms with different dates are told once, as information", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedRunExchange.mockImplementationOnce((...args) => {
+      args[3].onWarning?.(DATE_MISMATCH);
+      return Promise.resolve(
+        minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+        }),
+      );
+    });
+    const onWarning = vi.fn();
+    const onNotice = vi.fn();
+
+    await runDriver(
+      new AbortController().signal,
+      onWarning,
+      undefined,
+      undefined,
+      onNotice,
+    );
+
+    expect(onNotice.mock.calls).toEqual([[DATE_MISMATCH]]);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  test("a run that stops after filling its receive list says what the partner declares, never that it was sent", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    vi.mocked(persistManagedRunPayloadReceiveFill).mockResolvedValueOnce(
+      RECORD,
+    );
+    mockedRunExchange.mockImplementationOnce(async (...args) => {
+      await args[3].onPayloadReceiveFilled?.(["program"]);
+      throw partnerConnectionClosedError();
+    });
+    const onWarning = vi.fn();
+    const onNotice = vi.fn();
+
+    await expect(
+      runDriver(
+        new AbortController().signal,
+        onWarning,
+        undefined,
+        undefined,
+        onNotice,
+      ),
+    ).rejects.toThrow("The connection to your partner closed");
+
+    expect(onNotice.mock.calls).toEqual([
+      [payloadReceiveTakenRunNotice(["program"], "declared")],
+    ]);
+    expect(onWarning).not.toHaveBeenCalled();
   });
 
   test("a receive list the store keeps the operator's terms over is not noticed, and the run completes", async () => {
@@ -1463,14 +1540,20 @@ describe("runManagedExchangeInBrowser", () => {
         partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
       });
     });
-    const warnings: Array<string> = [];
+    const onWarning = vi.fn();
+    const onNotice = vi.fn();
 
-    const result = await runDriver(new AbortController().signal, (message) =>
-      warnings.push(message),
+    const result = await runDriver(
+      new AbortController().signal,
+      onWarning,
+      undefined,
+      undefined,
+      onNotice,
     );
 
     expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
-    expect(warnings).toEqual([]);
+    expect(onWarning).not.toHaveBeenCalled();
+    expect(onNotice).not.toHaveBeenCalled();
   });
 
   test("the outputs name the key-exchange suite the handshake completed on", async () => {
@@ -4154,9 +4237,16 @@ describe("a run of an exchange that signs its receipts", () => {
   });
 
   test.each([
-    ["a first contact is told once its pin is stored", true],
-    ["a run with a pin on file tells no first contact", false],
-  ])("%s", async (_case, firstContact) => {
+    [
+      "a first contact is told as information once its pin is stored",
+      "verified",
+    ],
+    [
+      "a first contact with an unchecked ML-DSA-87 signature also warns of it",
+      "ml-dsa-87-not-checked",
+    ],
+    ["a run with a pin on file tells no first contact", undefined],
+  ] as const)("%s", async (_case, selfSignature) => {
     mockedGetSigningIdentity.mockResolvedValueOnce({
       fingerprint: OWN,
       name: "County",
@@ -4170,16 +4260,14 @@ describe("a run of an exchange that signs its receipts", () => {
       stored.push(fingerprint);
       return Promise.resolve(signingRecord(fingerprint));
     });
-    const onWarning = vi.fn((message: string) => {
-      if (message.includes(PARTNER)) expect(stored).toEqual([PARTNER]);
+    const onWarning = vi.fn();
+    const onNotice = vi.fn(() => {
+      expect(stored).toEqual([PARTNER]);
     });
     mockedRunExchange.mockImplementationOnce(
       async (_mc, _role, _p, options) => {
-        if (firstContact)
-          await options.onPartnerCertificatePinned?.(
-            PARTNER,
-            "ml-dsa-87-not-checked",
-          );
+        if (selfSignature !== undefined)
+          await options.onPartnerCertificatePinned?.(PARTNER, selfSignature);
         return minimalExchangeResult({
           partnerTerms: getDefaultLinkageTerms(
             "Managed re-run partner fixture",
@@ -4191,15 +4279,19 @@ describe("a run of an exchange that signs its receipts", () => {
     await runDriver(
       new AbortController().signal,
       onWarning,
-      signingRecord(firstContact ? undefined : PARTNER),
+      signingRecord(selfSignature === undefined ? PARTNER : undefined),
+      undefined,
+      onNotice,
     );
 
-    const told = onWarning.mock.calls
-      .map(([message]) => message)
-      .filter((message) => message.includes(PARTNER));
-    expect(told).toEqual(
-      firstContact
-        ? [partnerCertificatePinnedRunNotice(PARTNER, "ml-dsa-87-not-checked")]
+    expect(onNotice.mock.calls).toEqual(
+      selfSignature === undefined
+        ? []
+        : [[partnerCertificatePinnedRunNotice(PARTNER)]],
+    );
+    expect(onWarning.mock.calls).toEqual(
+      selfSignature === "ml-dsa-87-not-checked"
+        ? [[PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE]]
         : [],
     );
   });

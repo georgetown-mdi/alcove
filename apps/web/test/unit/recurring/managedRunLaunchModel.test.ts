@@ -10,6 +10,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
+  partnerConnectionClosedError,
 } from "@alcove/failure-causes/failureCause";
 import {
   SPREADSHEET_OR_ZIP_FILE_STEP,
@@ -1457,6 +1458,46 @@ describe("classifyManagedRunFailure: a coordination server still holding this si
       });
       expect(failure.message).not.toMatch(/re-invite|new invitation/i);
       expect(managedRunReinvites(failure)).toBe(false);
+    },
+  );
+});
+
+describe("classifyManagedRunFailure: a connection that closed mid-run", () => {
+  test.each([
+    ["inviter", true],
+    ["inviter", false],
+    ["acceptor", true],
+    ["acceptor", false],
+  ] as const)(
+    "tells the %s that it closed and that both run again (data exchange started: %s)",
+    (side, dataExchangeStarted) => {
+      const closed = new ConnectionError("receive failed", "transport", {
+        cause: partnerConnectionClosedError(),
+      });
+      const lastRun = rerunFailureLastRun(
+        closed,
+        NOW,
+        false,
+        dataExchangeStarted,
+      );
+      expect(lastRun).toMatchObject({ failureKind: "transport" });
+      expect(
+        classifyAgainstOneRecord(
+          closed,
+          record({ side, lastRun }),
+          undefined,
+          NOW,
+          dataExchangeStarted,
+        ),
+      ).toEqual({
+        kind: "partner-connection-closed",
+        title: "The run could not be completed",
+        message:
+          "The connection to your partner closed before the exchange " +
+          "finished. Ask your partner to run the exchange again, then run it " +
+          "again yourself.",
+        recovery: "retry",
+      });
     },
   );
 });
@@ -3523,6 +3564,7 @@ describe("the launch error a classified state shows", () => {
     "sftp-server-sent-too-much": "withheld",
     "sftp-server-key-changed": "withheld",
     "role-taken": "withheld",
+    "partner-connection-closed": "withheld",
     "sftp-sign-in": "withheld",
     "sftp-sign-in-key-unusable": "withheld",
     "sftp-sign-in-missing": "withheld",

@@ -2,10 +2,13 @@ import {
   BROWSER_QUEUE_BYTE_CAPACITY,
   QueuedMessageConnection,
 } from "@alcove/connection/messageConnection";
-import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
+import {
+  failureCauseOf,
+  partnerConnectionClosedError,
+} from "@alcove/failure-causes/failureCause";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { asConnectionError } from "@alcove/errors/errors";
 
 import {
   assertChunkReassemblySupported,
@@ -16,6 +19,7 @@ import {
   assertIterativePackingSupported,
   packOutboundFramesIteratively,
 } from "./iterativePacking";
+import { isNegotiationFailure } from "./iceGathering";
 import { partnerChannelRefusal } from "./partnerChannel";
 import { redactErrorIds } from "./peerLogging";
 import { waitForConnectionOpen } from "./waitForOpen";
@@ -42,7 +46,7 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  * The `data` listener attaches before the open handshake is awaited, since
  * PeerJS does not replay events to a listener attached later and the
  * initiator can send its first frame unprompted. A remote `error` or `close`
- * both expose a `transport` {@link ConnectionError}, draining any
+ * both expose a `transport` `ConnectionError`, draining any
  * already-buffered frame via `receive` first. `close` waits on
  * {@link waitForPeerClose} for the peer to take the final frame before
  * resolving, except on that wait's ceiling, dead-peer, already-not-open, and
@@ -158,9 +162,13 @@ export async function openPeerMessageConnection(
       // into the errors it emits on a mid-exchange failure; redact it before
       // `asConnectionError` wraps, so neither the wrapped message nor the
       // attached `.cause` passes the id to the lifecycle's console/alert sinks.
+      // ICE failing on an open connection is the partner lost, which has the
+      // cause of a closed one; before the open it is a connection never made.
       const onError = (err: unknown) =>
         controls.fail(
-          asConnectionError(redactErrorIds(err, [conn.peer]), "transport"),
+          conn.open && isNegotiationFailure(err)
+            ? partnerConnectionClosedError()
+            : asConnectionError(redactErrorIds(err, [conn.peer]), "transport"),
         );
       // A clean remote close can hold the peer's final frame still queued, so
       // it uses finish(): receive() drains that frame before the close error
@@ -169,10 +177,7 @@ export async function openPeerMessageConnection(
       // the error, but fail() holds no clean-close semantics. The kind stays
       // `transport` (not a dedicated peer-closed kind) by decision; see
       // docs/notes/connection-error-kind-taxonomy.md.
-      const onClose = () =>
-        controls.finish(
-          new ConnectionError("peer connection closed", "transport"),
-        );
+      const onClose = () => controls.finish(partnerConnectionClosedError());
       conn.on("data", onData);
       conn.on("error", onError);
       conn.on("close", onClose);
