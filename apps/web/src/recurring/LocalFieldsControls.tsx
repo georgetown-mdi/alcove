@@ -3,7 +3,6 @@ import { Checkbox, TextInput } from "@mantine/core";
 import { BusyButton } from "@components/BusyButton";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import { SpokenAlert } from "@components/SpokenAlert";
-import { StatusRegion } from "@components/StatusRegion";
 import { useHashTarget } from "@components/useHashTarget";
 
 import {
@@ -18,6 +17,7 @@ import {
 } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
 
+import { OpensSection, SectionStatus } from "./SettingsSection";
 import { MANAGED_LABEL_FIELD_ID } from "./managedSectionIds";
 
 import type { LocalFieldsDraft } from "./useLocalFieldsDraft";
@@ -80,18 +80,22 @@ export function MaxAgeFields({ draft }: { draft: LocalFieldsDraft }) {
 }
 
 /** The end of a local-settings form: a failed save's alert, the line a save
- * that took shows, and the Save button. */
+ * that took shows, and the Save button. In a {@link SettingsSection}, each
+ * opens it. */
 export function LocalFieldsSaveFoot({
   draft,
   canSave,
   savedText,
+  saveLabel = "Save settings",
   onSave,
 }: {
-  draft: LocalFieldsDraft;
+  draft: Pick<LocalFieldsDraft, "saving" | "saved" | "failed">;
   /** Whether the form as entered can be saved. */
   canSave: boolean;
   /** What the form says once a save took. */
   savedText: string;
+  /** What the Save button says. */
+  saveLabel?: string;
   onSave: () => void;
 }) {
   return (
@@ -104,22 +108,23 @@ export function LocalFieldsSaveFoot({
           mb="sm"
         >
           These settings were not saved. Nothing changed; try again.
+          <OpensSection />
         </SpokenAlert>
       )}
-      <StatusRegion>
+      <SectionStatus>
         {draft.saved && !draft.failed && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>
             {savedText}
           </p>
         )}
-      </StatusRegion>
+      </SectionStatus>
       <BusyButton
         mt="sm"
         onClick={onSave}
         busy={draft.saving}
         disabled={!canSave}
       >
-        Save settings
+        {saveLabel}
       </BusyButton>
     </>
   );

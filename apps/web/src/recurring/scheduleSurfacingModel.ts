@@ -77,6 +77,8 @@ export type ScheduleDueness =
       state: "upcoming";
       /** The instant the next window opens. */
       opensAt: string;
+      /** {@link opensAt} in epoch milliseconds, to compare with. */
+      opensAtMs: number;
     };
 
 /**
@@ -139,6 +141,7 @@ export function scheduleDueness(
     : {
         state: "upcoming",
         opensAt: dateTimeLabel(new Date(upcoming.opensAtMs)),
+        opensAtMs: upcoming.opensAtMs,
       };
 }
 

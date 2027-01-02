@@ -198,7 +198,7 @@ export const COMPROMISE_RUN_GOES_ON_NOTE =
  * stands. */
 export const SCHEDULE_OFF_NOTE =
   "This exchange's schedule is off. Scheduled runs start only if you turn it " +
-  "on under Local settings.";
+  "on under Run schedule.";
 
 /** The heading over an answer whose schedule change this device could not save. */
 export const SCHEDULE_STILL_ON_TITLE = "The schedule is still on";
@@ -206,5 +206,5 @@ export const SCHEDULE_STILL_ON_TITLE = "The schedule is still on";
 /** What to do where the answer could not turn the schedule off. */
 export const SCHEDULE_STILL_ON_REASON =
   "This device could not save the change, so scheduled runs still start. Turn " +
-  "the schedule off under Local settings. If that does not save either, remove " +
+  "the schedule off under Run schedule. If that does not save either, remove " +
   "the exchange.";

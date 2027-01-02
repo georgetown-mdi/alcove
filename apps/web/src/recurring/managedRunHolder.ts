@@ -70,8 +70,8 @@ export function runNotStartedHereText(
         "A scheduled run of this exchange is waiting for your partner in " +
         "this window. " +
         (scheduleOn
-          ? "You can stop it here: turn off the schedule under Local " +
-            "settings and save. It then ends within about 10 minutes."
+          ? "You can stop it here: turn off the schedule under Run " +
+            "schedule and save. It then ends within about 10 minutes."
           : "Its schedule is off, so it ends within about 10 minutes.")
       );
     case "here-exchanging":
@@ -100,7 +100,7 @@ export function managedRunHolderCanBeStopped(
  * a schedule turned off ends its window at the attempt after it. */
 const ELSEWHERE_ENDS_SOONER =
   "To end it sooner, close that window or tab. For a scheduled run, turn " +
-  "off the schedule under Local settings and save; it ends within about 10 " +
+  "off the schedule under Run schedule and save; it ends within about 10 " +
   "minutes.";
 
 /** What the re-invite controls say while a run holds the exchange. */

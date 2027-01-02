@@ -40,6 +40,7 @@ import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 import { storedSignIn } from "../utils/sftpSignInFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { openSections } from "./savedExchangeSections";
 
 import type { ManagedExchangeRunResult } from "@psi/managed/managedExchangeRun";
 import type { ManagedRunDriverConfig } from "@psi/managed/managedRunDriver";
@@ -416,6 +417,7 @@ describe("the sign-in of a run whose page was left", () => {
     await expect
       .element(page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }))
       .toHaveAttribute("readonly");
+    await openSections("Local settings");
     const label = page.getByRole("textbox", { name: "Label" });
     await userEvent.fill(label, "Riverbend annual");
 

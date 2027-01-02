@@ -27,6 +27,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { managedAllowedRelays } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount } from "./renderApp";
+import { openSections } from "./savedExchangeSections";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type {
@@ -103,7 +104,11 @@ async function openPage(edits: ManagedExchangeLocalEdits = {}) {
   });
   await updateManagedExchangeLocalFields(id, edits);
   app.render(createElement(ManagedRunSurface, { id }));
-  await expect.element(textbox("Label")).toBeInTheDocument();
+  await openSections(
+    edits.schedule === undefined ? "Set up a schedule" : "Change the schedule",
+    "Connection settings",
+    "Local settings",
+  );
   return id;
 }
 
@@ -132,6 +137,11 @@ async function returnHere(id: string): Promise<void> {
 async function saveSettings(): Promise<void> {
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect.element(page.getByText("Settings saved.")).toBeInTheDocument();
+}
+
+async function saveSchedule(): Promise<void> {
+  await page.getByRole("button", { name: "Save schedule" }).click();
+  await expect.element(page.getByText("Schedule saved.")).toBeInTheDocument();
 }
 
 async function saveConnection(): Promise<void> {
@@ -208,6 +218,10 @@ const CASES: Record<string, OtherWindowCase> = {
       await typeLabel.type();
       await every().fill("14");
     },
+    save: async () => {
+      await saveSchedule();
+      await saveSettings();
+    },
     kept: (record) => record.schedule,
     value: undefined,
   },
@@ -222,7 +236,7 @@ const CASES: Record<string, OtherWindowCase> = {
     before: { schedule: daily },
     elsewhere: { schedule: { ...daily, intervalDays: 7 } },
     type: () => wide().fill("5"),
-    save: saveSettings,
+    save: saveSchedule,
     kept: (record) => record.schedule?.intervalDays,
     value: 7,
     written: (record) => record.schedule?.windowSeconds,
@@ -361,6 +375,7 @@ describe("a field both windows changed", () => {
     });
     await returnHere(id);
     await saveSettings();
+    await saveSchedule();
     await saveConnection();
 
     expect(await getManagedExchange(id)).toMatchObject({
@@ -376,7 +391,7 @@ describe("a field both windows changed", () => {
     await every().fill("14");
     await updateManagedExchangeLocalFields(id, { schedule: daily });
     await returnHere(id);
-    await saveSettings();
+    await saveSchedule();
 
     expect((await getManagedExchange(id))?.schedule?.intervalDays).toBe(14);
   });
@@ -413,10 +428,10 @@ describe("typing while a save runs", () => {
     const id = await openPage({ schedule: daily });
     await textbox("Label").fill("Riverbend monthly");
     await every().fill("14");
-    await typeDuring(saveSettings, async () => {
-      await textbox("Retention note").fill("Ours");
-      await wide().fill("5");
-    });
+    await typeDuring(saveSettings, () =>
+      textbox("Retention note").fill("Ours"),
+    );
+    await typeDuring(saveSchedule, () => wide().fill("5"));
     await expect.element(textbox("Retention note")).toHaveValue("Ours");
     await expect.element(wide()).toHaveValue("5");
 
@@ -425,6 +440,7 @@ describe("typing while a save runs", () => {
       schedule: { ...daily, intervalDays: 7 },
     });
     await saveSettings();
+    await saveSchedule();
     await vi.waitFor(async () =>
       expect(await getManagedExchange(id)).toMatchObject({
         label: "Lakeside",

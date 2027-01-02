@@ -32,6 +32,7 @@ import {
   managedRunHold,
   managedScheduledRunHold,
 } from "@psi/managed/managedRunHold";
+import { SCHEDULE_STILL_ON_REASON } from "@psi/managed/managedFailureConfirmation";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
@@ -396,6 +397,25 @@ export function ManagedRunSurface({ id }: { id: string }) {
     reinvite === undefined && !stoppedByAnswer ? failure : undefined;
   const stopShown =
     failureShown?.message === stopped?.message ? failureShown : undefined;
+  const otherRunText =
+    otherRun !== undefined && record !== undefined
+      ? runNotStartedHereText(otherRun, record.schedule !== undefined)
+      : undefined;
+  // Every failure above the sections of the page, whose text can name one.
+  const shownFailures = [
+    failureShown?.message,
+    recordedFailure?.message,
+    partnerDataWarning?.message,
+    showStanding ? standingView?.message : undefined,
+    runHold !== undefined && record !== undefined
+      ? runHoldMessage(runHold, record)
+      : undefined,
+    otherRunText,
+    managedReinviteFailureAt(recovery, "recovery")?.message,
+    refusedBackup,
+    termsProposal.kind === "failed" ? termsProposal.failure : undefined,
+    compromiseAnswer === "failed" ? SCHEDULE_STILL_ON_REASON : undefined,
+  ].filter((text) => text !== undefined);
   // The focus does not go to a stop here, so this region speaks it, after the
   // lines that change with it.
   const stopSpoken = useSpokenAfterOthers(
@@ -545,14 +565,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               invitation. Your partner must run their side at the same time.
             </p>
             <StatusRegion>
-              {otherRun !== undefined && (
-                <p>
-                  {runNotStartedHereText(
-                    otherRun,
-                    load.record.schedule !== undefined,
-                  )}
-                </p>
-              )}
+              {otherRunText !== undefined && <p>{otherRunText}</p>}
             </StatusRegion>
             {reinvite !== undefined ? (
               // A re-invite has superseded the failure: the record is rotated to the
@@ -831,6 +844,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               // The failed alert renders here only when the detail section triggered
               // the mint, so it and the failure-path recovery do not both show it.
               reinviteFailure={managedReinviteFailureAt(recovery, "detail")}
+              shownFailures={shownFailures}
             />
             <div className={styles.workFoot}>
               <DeleteExchangeButton

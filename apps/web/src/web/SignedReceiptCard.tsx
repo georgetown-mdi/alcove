@@ -90,6 +90,7 @@ export function SignedReceiptCard({
   keysNamedOnReview = false,
   startsOpen = false,
   onMakingKey,
+  onOpenChange,
   onChoice,
 }: {
   choice: BrowserSigningChoice;
@@ -110,6 +111,8 @@ export function SignedReceiptCard({
   startsOpen?: boolean;
   /** Told whether an identity is being made. */
   onMakingKey?: (making: boolean) => void;
+  /** Told when the person opens or closes the card. */
+  onOpenChange?: (open: boolean) => void;
   onChoice: (choice: BrowserSigningChoice) => void;
 }) {
   const keyOwedToReview =
@@ -302,7 +305,10 @@ export function SignedReceiptCard({
       label="Signed receipt"
       summary={summaryOf(choice)}
       open={open}
-      onToggle={setOpen}
+      onToggle={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
       headingOrder={2}
     >
       <VisuallyHidden role="status">{spokenOffer}</VisuallyHidden>

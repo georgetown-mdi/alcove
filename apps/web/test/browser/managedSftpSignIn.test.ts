@@ -100,6 +100,7 @@ import {
 import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { inOpenSection, openSections } from "./savedExchangeSections";
 import { captureDownloads } from "./captureDownloads";
 import { keptInBrowser } from "./keptInBrowser";
 import { signInWithKeyFile } from "./signInWithKeyFile";
@@ -335,7 +336,7 @@ async function replaceFromImport(
 }
 
 /** Open the exchange's page anew, as a reload does: all it had in memory is
- * gone. */
+ * gone. Its connection settings are opened. */
 async function openPage(id: string): Promise<void> {
   await flushPendingUpdates();
   app.unmount();
@@ -346,6 +347,7 @@ async function openPage(id: string): Promise<void> {
   await expect
     .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
     .toBeInTheDocument();
+  await openSections("Connection settings");
 }
 
 /** What is said before a key made in this browser is removed. */
@@ -1677,16 +1679,19 @@ describe("a saved SFTP exchange's Connection settings", () => {
   /** The section over a moved exchange whose new server's key is not trusted,
    * and what a test changes of it. */
   function settingsSection(overrides: Partial<SettingsProps> = {}) {
-    return createElement(ManagedSftpConnectionSettings, {
-      record: buildManagedExchangeRecord(offlineExchange()),
-      signInSaved: false,
-      browserKeySaved: false,
-      checkingKey: false,
-      runUnderWay: false,
-      onSave: () => Promise.reject(new Error("no save is expected")),
-      onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
-      ...overrides,
-    });
+    return inOpenSection(
+      "Connection settings",
+      createElement(ManagedSftpConnectionSettings, {
+        record: buildManagedExchangeRecord(offlineExchange()),
+        signInSaved: false,
+        browserKeySaved: false,
+        checkingKey: false,
+        runUnderWay: false,
+        onSave: () => Promise.reject(new Error("no save is expected")),
+        onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
+        ...overrides,
+      }),
+    );
   }
 
   test("asks nothing of a server saved as a run starts, until the run has ended", async () => {
@@ -2384,15 +2389,19 @@ describe("a saved SFTP exchange's folders", () => {
   /** The section over `record` alone, shown again as another tab changes it. */
   function showSettings(record: ManagedExchangeRecord): void {
     app.render(
-      createElement(ManagedSftpConnectionSettings, {
-        record,
-        signInSaved: false,
-        browserKeySaved: false,
-        checkingKey: false,
-        runUnderWay: false,
-        onSave: () => Promise.reject(new Error("no save is expected")),
-        onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
-      }),
+      inOpenSection(
+        "Connection settings",
+        createElement(ManagedSftpConnectionSettings, {
+          record,
+          signInSaved: false,
+          browserKeySaved: false,
+          checkingKey: false,
+          runUnderWay: false,
+          onSave: () => Promise.reject(new Error("no save is expected")),
+          onCheckServerKey: () =>
+            Promise.resolve({ kind: "declined" as const }),
+        }),
+      ),
     );
   }
 
@@ -2441,17 +2450,22 @@ describe("a saved SFTP exchange's folders", () => {
     let settle: (saved: ManagedExchangeRecord) => void = () => {};
     const show = (shown: ManagedExchangeRecord) =>
       app.render(
-        createElement(ManagedSftpConnectionSettings, {
-          record: shown,
-          signInSaved: false,
-          browserKeySaved: false,
-          checkingKey: false,
-          runUnderWay: false,
-          onSave: () =>
-            new Promise<ManagedExchangeRecord>((resolve) => (settle = resolve)),
-          onCheckServerKey: () =>
-            Promise.resolve({ kind: "declined" as const }),
-        }),
+        inOpenSection(
+          "Connection settings",
+          createElement(ManagedSftpConnectionSettings, {
+            record: shown,
+            signInSaved: false,
+            browserKeySaved: false,
+            checkingKey: false,
+            runUnderWay: false,
+            onSave: () =>
+              new Promise<ManagedExchangeRecord>(
+                (resolve) => (settle = resolve),
+              ),
+            onCheckServerKey: () =>
+              Promise.resolve({ kind: "declined" as const }),
+          }),
+        ),
       );
     show(record);
     await userEvent.fill(page.getByLabelText("Username"), "lakeside");

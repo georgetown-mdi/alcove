@@ -31,6 +31,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { openSections } from "./savedExchangeSections";
 
 import type * as DisclosureAccountingStore from "@psi/disclosureAccountingStore";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
@@ -268,6 +269,7 @@ describe("a stopped run's entry through the real store", () => {
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
+    await openSections("Accounting of disclosures");
     await expect
       .element(page.getByText("1 of them stopped before the run finished"))
       .toBeInTheDocument();

@@ -32,6 +32,11 @@ import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 import styles from "@styles/app.module.css";
 
 import {
+  OpensSection,
+  SectionStatus,
+  SettingsSection,
+} from "./SettingsSection";
+import {
   SFTP_SETTINGS_FIELDS,
   isFolderOfPair,
   serverKeyUnreadReason,
@@ -325,166 +330,179 @@ export function ManagedSftpConnectionSettings({
 
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Connection settings</h2>
-      <p className={styles.small}>
-        If the SFTP server or its relay moves, change it here, and tell your
-        partner to change their copy. The relay leads to one server: ask whoever
-        runs it whether its url changes too.
-      </p>
-      <Stack gap="sm" mt="sm">
-        <TextInput
-          label="SFTP relay url"
-          autoComplete="off"
-          {...field("relayUrl")}
-          onChange={(event) => edit({ relayUrl: event.currentTarget.value })}
-        />
-        <SftpServerAddressField
-          {...field("host")}
-          onPastedAddress={(pasted) => edit(hostedSftpPasted(pasted))}
-        />
-        <SftpPortField {...field("port")} />
-        <SftpFolderField
-          separate={values.outboundPath !== undefined}
-          {...field("path")}
-        />
-        <SplitDirectoryField
-          {...field("outboundPath")}
-          value={values.outboundPath}
-          onChange={editOwnFolder}
-        />
-        <VisuallyHidden role="status">{spokenFoldersChange}</VisuallyHidden>
-        {foldersChange !== undefined && (
-          <FoldersChangeNotice
-            to={foldersChange}
-            text={values}
-            stored={storedText}
-            record={record}
-          />
-        )}
-        <SftpUsernameField {...field("username")} />
-      </Stack>
-      {removesSignIn && (
+      <SettingsSection
+        title="Connection settings"
+        summary={
+          <span className={styles.wrapLongText}>
+            {sanitizeForDisplay(storedText.host)}
+          </span>
+        }
+        opens={SFTP_SETTINGS_FIELDS.some((name) => errors[name] !== undefined)}
+      >
         <p className={styles.small}>
-          Saving another username removes the sign-in saved for the old one.
-          {browserKeySaved &&
-            " Alcove made that key, and it cannot be recovered."}{" "}
-          Give the new one under SFTP sign-in.
+          If the SFTP server or its relay moves, change it here, and tell your
+          partner to change their copy. The relay leads to one server: ask
+          whoever runs it whether its url changes too.
         </p>
-      )}
-      {failed && (
-        <SpokenAlert
-          color="error"
-          title="That could not be saved"
-          mt="sm"
-          mb="sm"
-        >
-          These settings were not saved. Nothing changed; try again.
-        </SpokenAlert>
-      )}
-      <StatusRegion>
-        {saved !== undefined && (
-          <p className={`${styles.small} ${styles.statusLineOk}`}>{saved}</p>
-        )}
-        {check?.kind === "confirmed" && (
-          <p className={`${styles.small} ${styles.statusLineOk}`}>
-            The server&apos;s fingerprint is saved.
-          </p>
-        )}
-        {check?.kind === "same" && (
-          <p
-            className={`${styles.small} ${styles.statusLineOk} ${styles.wrapLongText}`}
-          >
-            The fingerprint of {sanitizeForDisplay(check.host)} is the same as{" "}
-            {check.saved > 1 ? "one of the saved ones" : "the saved one"}, so
-            runs accept it.
-          </p>
-        )}
-        {check?.kind === "declined" && savedCount > 0 && (
-          <p className={styles.small}>
-            {savedCount > 1
-              ? "The saved fingerprints were kept."
-              : "The saved fingerprint was kept."}
-          </p>
-        )}
-      </StatusRegion>
-      {partnerSteps !== undefined && (
-        <>
-          <ForwardableMessage
-            label="Steps for your partner"
-            value={partnerSteps}
+        <Stack gap="sm" mt="sm">
+          <TextInput
+            label="SFTP relay url"
+            autoComplete="off"
+            {...field("relayUrl")}
+            onChange={(event) => edit({ relayUrl: event.currentTarget.value })}
           />
+          <SftpServerAddressField
+            {...field("host")}
+            onPastedAddress={(pasted) => edit(hostedSftpPasted(pasted))}
+          />
+          <SftpPortField {...field("port")} />
+          <SftpFolderField
+            separate={values.outboundPath !== undefined}
+            {...field("path")}
+          />
+          <SplitDirectoryField
+            {...field("outboundPath")}
+            value={values.outboundPath}
+            onChange={editOwnFolder}
+          />
+          <VisuallyHidden role="status">{spokenFoldersChange}</VisuallyHidden>
+          {foldersChange !== undefined && (
+            <FoldersChangeNotice
+              to={foldersChange}
+              text={values}
+              stored={storedText}
+              record={record}
+            />
+          )}
+          <SftpUsernameField {...field("username")} />
+        </Stack>
+        {removesSignIn && (
           <p className={styles.small}>
-            <NewTabLink href={CHANGE_SFTP_SERVER_GUIDE_URL} inherit>
-              How each of you changes the folders
-            </NewTabLink>
+            Saving another username removes the sign-in saved for the old one.
+            {browserKeySaved &&
+              " Alcove made that key, and it cannot be recovered."}{" "}
+            Give the new one under SFTP sign-in.
           </p>
-        </>
-      )}
-      <BusyButton
-        mt="sm"
-        onClick={() => void save()}
-        busy={saving}
-        disabled={checkingKey}
-      >
-        Save connection settings
-      </BusyButton>
-      {unread !== undefined && (
-        <SpokenAlert
-          color="error"
-          title="The server's fingerprint could not be read"
+        )}
+        {failed && (
+          <SpokenAlert
+            color="error"
+            title="That could not be saved"
+            mt="sm"
+            mb="sm"
+          >
+            These settings were not saved. Nothing changed; try again.
+            <OpensSection />
+          </SpokenAlert>
+        )}
+        <SectionStatus>
+          {saved !== undefined && (
+            <p className={`${styles.small} ${styles.statusLineOk}`}>{saved}</p>
+          )}
+          {check?.kind === "confirmed" && (
+            <p className={`${styles.small} ${styles.statusLineOk}`}>
+              The server&apos;s fingerprint is saved.
+            </p>
+          )}
+          {check?.kind === "same" && (
+            <p
+              className={`${styles.small} ${styles.statusLineOk} ${styles.wrapLongText}`}
+            >
+              The fingerprint of {sanitizeForDisplay(check.host)} is the same as{" "}
+              {check.saved > 1 ? "one of the saved ones" : "the saved one"}, so
+              runs accept it.
+            </p>
+          )}
+          {check?.kind === "declined" && savedCount > 0 && (
+            <p className={styles.small}>
+              {savedCount > 1
+                ? "The saved fingerprints were kept."
+                : "The saved fingerprint was kept."}
+            </p>
+          )}
+        </SectionStatus>
+        {partnerSteps !== undefined && (
+          <>
+            <ForwardableMessage
+              label="Steps for your partner"
+              value={partnerSteps}
+            />
+            <p className={styles.small}>
+              <NewTabLink href={CHANGE_SFTP_SERVER_GUIDE_URL} inherit>
+                How each of you changes the folders
+              </NewTabLink>
+            </p>
+          </>
+        )}
+        <BusyButton
           mt="sm"
+          onClick={() => void save()}
+          busy={saving}
+          disabled={checkingKey}
         >
-          {unread.reason} Nothing was changed. If the SFTP relay url or the
-          server above is wrong, correct it and save. Then choose{" "}
-          {CHECK_SERVER_KEY_LABEL}.
-        </SpokenAlert>
-      )}
-      {settingsChanged && (
-        <SpokenAlert
-          color="warn"
-          title="The connection settings changed during the check"
+          Save connection settings
+        </BusyButton>
+        {unread !== undefined && (
+          <SpokenAlert
+            color="error"
+            title="The server's fingerprint could not be read"
+            mt="sm"
+          >
+            {unread.reason} Nothing was changed. If the SFTP relay url or the
+            server above is wrong, correct it and save. Then choose{" "}
+            {CHECK_SERVER_KEY_LABEL}.
+            <OpensSection />
+          </SpokenAlert>
+        )}
+        {settingsChanged && (
+          <SpokenAlert
+            color="warn"
+            title="The connection settings changed during the check"
+            mt="sm"
+          >
+            This exchange&apos;s server, SFTP relay or saved fingerprint was
+            changed in another tab during the check. Look at the settings shown
+            here, then check again.
+            <OpensSection />
+          </SpokenAlert>
+        )}
+        {notSaved && (
+          <SpokenAlert
+            color="error"
+            title="The server's fingerprint was not saved"
+            mt="sm"
+          >
+            Nothing was changed. Try again.
+            <OpensSection />
+          </SpokenAlert>
+        )}
+        {unread === undefined && !settingsChanged && !notSaved && (
+          <Text mt="md" className={styles.small}>
+            {awaitsKey
+              ? "You have not trusted this server's fingerprint yet, so no run " +
+                "signs in to it. "
+              : "Each run checks the server against its saved " +
+                `fingerprint${savedCount > 1 ? "s" : ""}. `}
+            {runUnderWay
+              ? "You can check it here once the run on this page has ended."
+              : awaitsKey &&
+                "Ask its administrator for the fingerprint, then choose " +
+                  `${CHECK_SERVER_KEY_LABEL}.`}
+          </Text>
+        )}
+        <BusyButton
+          variant="default"
           mt="sm"
+          busy={checkingKey}
+          disabled={runUnderWay}
+          onClick={() => {
+            setSaved(undefined);
+            void checkKey();
+          }}
         >
-          This exchange&apos;s server, SFTP relay or saved fingerprint was
-          changed in another tab during the check. Look at the settings shown
-          here, then check again.
-        </SpokenAlert>
-      )}
-      {notSaved && (
-        <SpokenAlert
-          color="error"
-          title="The server's fingerprint was not saved"
-          mt="sm"
-        >
-          Nothing was changed. Try again.
-        </SpokenAlert>
-      )}
-      {unread === undefined && !settingsChanged && !notSaved && (
-        <Text mt="md" className={styles.small}>
-          {awaitsKey
-            ? "You have not trusted this server's fingerprint yet, so no run " +
-              "signs in to it. "
-            : "Each run checks the server against its saved " +
-              `fingerprint${savedCount > 1 ? "s" : ""}. `}
-          {runUnderWay
-            ? "You can check it here once the run on this page has ended."
-            : awaitsKey &&
-              "Ask its administrator for the fingerprint, then choose " +
-                `${CHECK_SERVER_KEY_LABEL}.`}
-        </Text>
-      )}
-      <BusyButton
-        variant="default"
-        mt="sm"
-        busy={checkingKey}
-        disabled={runUnderWay}
-        onClick={() => {
-          setSaved(undefined);
-          void checkKey();
-        }}
-      >
-        {CHECK_SERVER_KEY_LABEL}
-      </BusyButton>
+          {CHECK_SERVER_KEY_LABEL}
+        </BusyButton>
+      </SettingsSection>
     </div>
   );
 }

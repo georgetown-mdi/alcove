@@ -8,11 +8,15 @@ import {
 } from "@alcove/failure-causes/partnerCommands";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import {
+  managedMetadataForSending,
+  managedNewFileColumns,
+} from "@psi/managed/managedRecordTerms";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpdate";
-import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
@@ -50,6 +54,16 @@ export const MATCHING_COLUMN_NOTE =
 export const IDENTIFIER_COLUMN_NOTE =
   "Your record identifier. This box sets only whether it is sent; it stays " +
   "your record identifier either way.";
+
+/** How many columns the exchange sends the partner, beside the closed section's
+ * title. */
+export function sentColumnsSummary(exchangeFile: ExchangeSpec): string {
+  const sent = disclosedColumnNames(
+    managedMetadataForSending(exchangeFile),
+  ).length;
+  if (sent === 0) return "You send no columns";
+  return sent === 1 ? "You send 1 column" : `You send ${sent} columns`;
+}
 
 /** The note beside a declared column's send choice, where it has one: what the
  * box controls, for a column that has another use too. */

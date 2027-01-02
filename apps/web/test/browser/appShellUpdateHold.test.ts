@@ -31,6 +31,7 @@ import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
 import { activate, control } from "./keyboardOnly";
 import { createAppMount } from "./renderApp";
+import { openSections } from "./savedExchangeSections";
 import { pageWithUpdateWaiting } from "./waitingAppUpdate";
 
 // What holds back the scheduled runner's apply of a waiting app update, in
@@ -152,6 +153,7 @@ describe("a saved exchange's connection settings", () => {
         build: () => ({ kind: "none" as const }),
       }),
     );
+    await openSections("Connection settings");
     const server = page.getByRole("textbox", { name: "Coordination server" });
     await expect.element(server).toBeInTheDocument();
     expect(appShellUpdateHeldHere()).toBe(false);

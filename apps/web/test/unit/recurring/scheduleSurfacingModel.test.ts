@@ -255,7 +255,7 @@ describe("repeated-miss coordination", () => {
         "schedule stands. Ask your partner for " +
         "their copy of the schedule and compare its next window in UTC, " +
         "repeat, and window length with yours below, paste theirs under " +
-        "Local settings if it is the one you agreed on, and check this device's " +
+        "Change the schedule if it is the one you agreed on, and check this device's " +
         "clock. If you ran this exchange elsewhere, import it again here to " +
         "make it runnable.",
     );

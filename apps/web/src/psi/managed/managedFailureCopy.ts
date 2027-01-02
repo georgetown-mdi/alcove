@@ -176,7 +176,7 @@ export function repeatedMissCoordination(
         `${happened} ${notPaused} ` +
         `Ask your partner for their copy of the schedule and compare its ` +
         `next window in UTC, repeat, and window length with yours below, ` +
-        `paste theirs under Local settings if it is the one you agreed on, and ` +
+        `paste theirs under Change the schedule if it is the one you agreed on, and ` +
         `check this device's clock.${importStep}`,
     };
   }

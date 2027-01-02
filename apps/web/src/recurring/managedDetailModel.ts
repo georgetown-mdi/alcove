@@ -73,6 +73,10 @@ import type {
   ManagedExchangeRecord,
   ManagedExchangeSide,
 } from "@psi/managed/managedExchangeRecord";
+import type {
+  RepeatedMissCoordination,
+  ScheduleDueness,
+} from "./scheduleSurfacingModel";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { ConfigRow } from "@components/ConfigRowList";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
@@ -81,7 +85,6 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
-import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -363,6 +366,11 @@ function keptFilesRows(options: FileSyncOptions | undefined): Array<ConfigRow> {
     : [];
 }
 
+/** The channel, as the closed configuration shows it beside its title. */
+export function configurationSummary(exchangeFile: ExchangeSpec): string {
+  return CHANNEL_ROW_VALUES[exchangeFile.connection.channel];
+}
+
 /**
  * The read-only connection rows for the configuration view: the channel and
  * where the exchange meets the partner, and whether it keeps the exchange
@@ -473,6 +481,10 @@ export function partnerFingerprintRows(
       ];
 }
 
+/** What the run schedule section says of an exchange with no schedule. */
+export const NO_SCHEDULE_LINE =
+  "This exchange has no schedule. It runs when you choose Run exchange.";
+
 /**
  * The read-only run-schedule section: the agreed cadence, where the recurrence
  * stands right now, and the states this browser must represent accurately.
@@ -480,8 +492,8 @@ export function partnerFingerprintRows(
  * {@link ./scheduleSurfacingModel.ts}); nothing is persisted, advanced, or
  * promised.
  *
- * The section READS the schedule; the operator sets and clears it in the
- * local-fields editor beside it (see {@link ./ManagedExchangeDetail.tsx}).
+ * This READS the schedule; the operator sets and clears it in the section's own
+ * form (see {@link ./ManagedExchangeDetail.tsx}).
  */
 interface ScheduleView {
   /** The agreed cadence in words. */
@@ -489,6 +501,8 @@ interface ScheduleView {
   /** Where the recurrence stands at the instant read: a window open now, or the
    * next one. */
   dueLine: string;
+  /** The next window {@link dueLine} names; absent while one is open. */
+  upcoming?: Extract<ScheduleDueness, { state: "upcoming" }>;
   /** What THIS runtime does with a schedule, and what the operator does about it:
    * an installed app meets the windows itself, an ordinary tab never does.
    * Standing copy: it holds whether or not a window is open. */
@@ -510,8 +524,8 @@ interface ScheduleView {
 
 /**
  * The run-schedule section for a record, or `undefined` for one with no agreed
- * schedule (an attended-only exchange), so the section renders nothing rather
- * than an empty state.
+ * schedule (an attended-only exchange), whose section says
+ * {@link NO_SCHEDULE_LINE} instead.
  *
  * Every platform reading is the caller's, kept out of this model so the
  * derivation stays pure: `hasWorkingFolder` is a stored folder AND the File
@@ -534,9 +548,11 @@ export function scheduleView(
   if (schedule === undefined) return undefined;
   const coordination = repeatedMissCoordination(schedule, record);
   const unchangedInput = unchangedInputNote(record.lastRun, inputModifiedAtMs);
+  const dueness = scheduleDueness(schedule, now, record.lastRun);
   return {
     cadence: scheduleCadenceLine(schedule),
-    dueLine: scheduleDueLine(scheduleDueness(schedule, now, record.lastRun)),
+    dueLine: scheduleDueLine(dueness),
+    ...(dueness.state === "upcoming" ? { upcoming: dueness } : {}),
     attendanceNote: scheduleAttendanceNote(installedRuntime),
     partnerText: partnerScheduleText(schedule, now),
     ...(coordination !== undefined ? { coordination } : {}),

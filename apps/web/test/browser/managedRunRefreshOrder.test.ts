@@ -22,6 +22,7 @@ import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { openSections } from "./savedExchangeSections";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 
@@ -114,6 +115,7 @@ describe("overlapping reads of the store on an open page", () => {
 
   test("do not undo an edit saved between a read's start and its landing", async () => {
     const id = await openPage();
+    await openSections("Local settings");
     const landRead = await startRead();
     await page.getByRole("textbox", { name: "Label" }).fill("Saved here");
     await page.getByRole("button", { name: "Save settings" }).click();

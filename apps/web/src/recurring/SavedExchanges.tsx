@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -732,7 +733,9 @@ function RunUnderWayNote({
 }) {
   const { inFlight, holder } = useManagedRunInFlight(id, false);
   const stops = holder === "here-waiting";
-  useEffect(() => {
+  // A layout effect, so a press that follows the sentence on screen finds it
+  // noted.
+  useLayoutEffect(() => {
     saidItStops.current = stops;
   }, [saidItStops, stops]);
   return (

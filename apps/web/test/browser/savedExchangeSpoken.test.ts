@@ -24,6 +24,7 @@ import { failedRun } from "@psi/managed/managedRunRotate";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { listenForStatus } from "./spokenStatus";
+import { openSections } from "./savedExchangeSections";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -207,6 +208,7 @@ describe("the actions of a saved exchange's page", () => {
 
   test("saving the settings is announced each time, and its button keeps the focus", async () => {
     await openSaved();
+    await openSections("Local settings");
     const label = page.getByRole("textbox", { name: "Label" });
     const save = page.getByRole("button", { name: "Save settings" });
     for (const name of ["Riverbend monthly", "Riverbend weekly"]) {
@@ -222,6 +224,7 @@ describe("the actions of a saved exchange's page", () => {
 
   test("saving the connection settings is announced each time, and its button keeps the focus", async () => {
     await openSaved();
+    await openSections("Connection settings");
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
     const server = page.getByRole("textbox", { name: "Coordination server" });
     const save = page.getByRole("button", { name: "Save connection settings" });
@@ -251,6 +254,7 @@ describe("the actions of a saved exchange's page", () => {
 
   test("a fresh invitation takes the focus from the button that made it", async () => {
     await openSaved();
+    await openSections("Configuration");
     await userEvent.click(
       page.getByRole("button", { name: "Re-invite with the same terms" }),
     );
@@ -263,6 +267,7 @@ describe("the actions of a saved exchange's page", () => {
 describe("the parts a saved exchange's page is read in", () => {
   test("the configuration is a list of names and values", async () => {
     await openSaved();
+    await openSections("Configuration");
     const configuration = page
       .getByRole("term")
       .filter({ hasText: "Your side" });

@@ -135,7 +135,7 @@ describe("a saved exchange that completed with unusable partner data", () => {
       stored: on,
       next: `The next scheduled run, on ${label(WEEKLY.nextWindow)}, sends your records again.`,
       onPage:
-        " The schedule stays on unless you turn it off under Local settings.",
+        " The schedule stays on unless you turn it off under Run schedule.",
       row: "the next scheduled run",
     },
     {

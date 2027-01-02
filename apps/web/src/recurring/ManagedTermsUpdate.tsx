@@ -34,7 +34,6 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
-import { StatusRegion } from "@components/StatusRegion";
 import { triggerBlobDownload } from "@components/blobDownload";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -81,11 +80,13 @@ import {
   newColumnNameOverlong,
   readTermsUpdateFile,
   sentColumnNote,
+  sentColumnsSummary,
   termsUpdateAppliedText,
   termsUpdateFileContent,
   termsUpdateFileName,
   termsUpdateNotAppliedText,
 } from "./managedTermsUpdateModel";
+import { SectionStatus, SettingsSection } from "./SettingsSection";
 import { ManagedMatchingChange } from "./ManagedMatchingChange";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
 import { managedTermsChangeSummary } from "./managedTermsSummaryRows";
@@ -121,42 +122,59 @@ export function ManagedTermsUpdate({
   const [save, setSave] = useState<SentColumnsSave>();
   const columnsShown = managedSentColumnsEditable(record.exchangeFile);
   const inputFile = useInputFileColumns(record, columnsShown);
+  const withheld = refusal !== null && (
+    <p className={styles.small}>{TERMS_UPDATE_WITHHELD_TEXT[refusal]}</p>
+  );
+  // With no column to choose and no update to make or apply, only a refused
+  // save leaves a line to open to.
+  if (refusal !== null && !columnsShown && save !== "refused")
+    return (
+      <div className={styles.callout}>
+        <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
+        {withheld}
+      </div>
+    );
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
-      <StatusRegion>
-        {save === "refused" && (
-          <p className={styles.small}>
-            {columnsShown
-              ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
-              : SENT_COLUMNS_REFUSED_TEXT}
-          </p>
-        )}
-      </StatusRegion>
-      {columnsShown && (
-        <SentColumnsEditor
-          record={record}
-          inputFile={inputFile}
-          lastSave={save}
-          onSave={setSave}
-          onChanged={onChanged}
-        />
-      )}
-      {refusal !== null ? (
-        <p className={styles.small}>{TERMS_UPDATE_WITHHELD_TEXT[refusal]}</p>
-      ) : (
-        <>
-          <ManagedMatchingChange record={record} onChanged={onChanged} />
-          <SendTermsUpdate record={record} />
-          <ApplyTermsUpdate
+      <SettingsSection
+        title={CHANGE_TERMS_TITLE}
+        summary={
+          columnsShown ? sentColumnsSummary(record.exchangeFile) : undefined
+        }
+        notices={withheld}
+      >
+        <SectionStatus>
+          {save === "refused" && (
+            <p className={styles.small}>
+              {columnsShown
+                ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
+                : SENT_COLUMNS_REFUSED_TEXT}
+            </p>
+          )}
+        </SectionStatus>
+        {columnsShown && (
+          <SentColumnsEditor
             record={record}
-            onApplied={() => {
-              setSave(undefined);
-              onChanged();
-            }}
+            inputFile={inputFile}
+            lastSave={save}
+            onSave={setSave}
+            onChanged={onChanged}
           />
-        </>
-      )}
+        )}
+        {refusal === null && (
+          <>
+            <ManagedMatchingChange record={record} onChanged={onChanged} />
+            <SendTermsUpdate record={record} />
+            <ApplyTermsUpdate
+              record={record}
+              onApplied={() => {
+                setSave(undefined);
+                onChanged();
+              }}
+            />
+          </>
+        )}
+      </SettingsSection>
     </div>
   );
 }
@@ -292,11 +310,11 @@ function SentColumnsEditor({
           }
         />
       ) : (
-        <StatusRegion>
+        <SectionStatus>
           {noneDeclared && (
             <p className={styles.small}>{NO_DECLARED_COLUMNS_IN_FOLDER_TEXT}</p>
           )}
-        </StatusRegion>
+        </SectionStatus>
       )}
       <BusyButton
         mt="sm"
@@ -307,7 +325,7 @@ function SentColumnsEditor({
       >
         {SAVE_SENT_COLUMNS_LABEL}
       </BusyButton>
-      <StatusRegion>
+      <SectionStatus>
         {(lastSave === "saved" || lastSave === "failed") && (
           <p className={styles.small}>
             {lastSave === "saved"
@@ -315,7 +333,7 @@ function SentColumnsEditor({
               : SENT_COLUMNS_FAILURE_TEXT}
           </p>
         )}
-      </StatusRegion>
+      </SectionStatus>
     </fieldset>
   );
 }
@@ -350,11 +368,11 @@ function NewColumnsFile({
           </BusyButton>
         )}
       </FileButton>
-      <StatusRegion>
+      <SectionStatus>
         {!reading && status !== undefined && (
           <p className={styles.small}>{status}</p>
         )}
-      </StatusRegion>
+      </SectionStatus>
     </div>
   );
 }
@@ -402,14 +420,14 @@ function SendTermsUpdate({
       <Button variant="default" onClick={() => void make()}>
         {MAKE_TERMS_UPDATE_LABEL}
       </Button>
-      <StatusRegion>
+      <SectionStatus>
         {failed?.record === record && (
           <p className={styles.small}>{failed.message}</p>
         )}
         {made?.record === record && (
           <p className={styles.small}>{TERMS_UPDATE_MADE_TEXT}</p>
         )}
-      </StatusRegion>
+      </SectionStatus>
       {made?.record === record && (
         <>
           <CopyRow
@@ -617,9 +635,9 @@ function ApplyTermsUpdate({
           onDecline={decline}
         />
       )}
-      <StatusRegion>
+      <SectionStatus>
         {status !== undefined && <p className={styles.small}>{status}</p>}
-      </StatusRegion>
+      </SectionStatus>
     </div>
   );
 }

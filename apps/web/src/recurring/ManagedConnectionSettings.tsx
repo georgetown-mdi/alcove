@@ -26,14 +26,19 @@ import { BusyButton } from "@components/BusyButton";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ExchangeRelayCheck } from "@web/ExchangeRelayCheck";
 import { SpokenAlert } from "@components/SpokenAlert";
-import { StatusRegion } from "@components/StatusRegion";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
 import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";
 import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 import { runsRegisterAtOwnRelay } from "@psi/managed/managedRelayRegistration";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import styles from "@styles/app.module.css";
 
+import {
+  OpensSection,
+  SectionStatus,
+  SettingsSection,
+} from "./SettingsSection";
 import {
   connectionSettingsEdits,
   connectionSettingsEditsOver,
@@ -109,13 +114,14 @@ export function ManagedConnectionSettings({
     };
   }, [record]);
   const allowedRelays = managedAllowedRelays(record.exchangeFile);
+  const tokenNeeded = runNeedsTurnToken({
+    ownRelay: record.ownRelay,
+    allowedRelays,
+  });
   const tokenStatus = turnProviderTokenStatus(
     savedProvider?.keyId,
     tokenSaved,
-    runNeedsTurnToken({
-      ownRelay: record.ownRelay,
-      allowedRelays,
-    }),
+    tokenNeeded,
   );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -175,80 +181,95 @@ export function ManagedConnectionSettings({
 
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Connection settings</h2>
-      <Stack gap="sm" mt="sm">
-        <TextInput
-          label="Coordination server"
-          description={SERVER_FIELD_DESCRIPTION}
-          value={values.server}
-          error={errors.server}
-          errorProps={{ role: "alert" }}
-          onChange={(event) => edit({ server: event.currentTarget.value })}
-        />
-        {!offersSwitch && <p className={styles.small}>{RELAY_INTRO}</p>}
-        {offersSwitch && (
-          <Switch
-            label={DEFAULT_RELAY_SWITCH_LABEL}
-            description={DEFAULT_RELAY_SWITCH_HELP}
-            checked={values.defaultRelayOn}
-            onChange={(event) =>
-              edit({ defaultRelayOn: event.currentTarget.checked })
-            }
+      <SettingsSection
+        title="Connection settings"
+        summary={
+          connection.channel === "webrtc" && (
+            <span className={styles.wrapLongText}>
+              {sanitizeForDisplay(connection.server.host)}
+            </span>
+          )
+        }
+        opens={
+          Object.values(errors).some((error) => error !== undefined) ||
+          (tokenNeeded && tokenSaved === false)
+        }
+      >
+        <Stack gap="sm" mt="sm">
+          <TextInput
+            label="Coordination server"
+            description={SERVER_FIELD_DESCRIPTION}
+            value={values.server}
+            error={errors.server}
+            errorProps={{ role: "alert" }}
+            onChange={(event) => edit({ server: event.currentTarget.value })}
           />
-        )}
-        <RelayFields
-          text={values}
-          errors={errors}
-          onChange={edit}
-          turnKeySet={values.keyId.trim() !== ""}
-          errorsAnnounced
-        />
-        <TurnProviderFields
-          text={values}
-          errors={providerErrors}
-          tokenDescription={
-            tokenStatus === undefined
-              ? TURN_PROVIDER_TOKEN_AT_REST
-              : `${tokenStatus} ${TURN_PROVIDER_TOKEN_AT_REST}`
-          }
-          onChange={edit}
-          errorsAnnounced
-        />
-      </Stack>
-      {failed && (
-        <SpokenAlert
-          color="error"
-          title="That could not be saved"
-          mt="sm"
-          mb="sm"
-        >
-          These settings were not saved. Nothing changed; try again.
-        </SpokenAlert>
-      )}
-      <StatusRegion>
-        {saved && !failed && (
-          <p className={`${styles.small} ${styles.statusLineOk}`}>
-            Connection settings saved.
-          </p>
-        )}
-      </StatusRegion>
-      <BusyButton mt="sm" onClick={save} busy={saving}>
-        Save connection settings
-      </BusyButton>
-      {runnableManagedExchange(record) &&
-        managedRelayUrlHold(record) === undefined && (
-          <ExchangeRelayCheck
-            subject={managedRelayCheckSubject(record)}
-            {...(invitationRelay !== undefined && { invitationRelay })}
-            relayRegistrationOffered={relayRegistrationOffered(record)}
-            relayRegistrationRenewedByRuns={runsRegisterAtOwnRelay(record)}
-            scope={
-              savedProvider === undefined
-                ? SAVED_EXCHANGE_RELAY_CHECK_SCOPE
-                : `${SAVED_EXCHANGE_RELAY_CHECK_SCOPE} ${CLOUDFLARE_RELAY_NOT_CHECKED}`
-            }
+          {!offersSwitch && <p className={styles.small}>{RELAY_INTRO}</p>}
+          {offersSwitch && (
+            <Switch
+              label={DEFAULT_RELAY_SWITCH_LABEL}
+              description={DEFAULT_RELAY_SWITCH_HELP}
+              checked={values.defaultRelayOn}
+              onChange={(event) =>
+                edit({ defaultRelayOn: event.currentTarget.checked })
+              }
+            />
+          )}
+          <RelayFields
+            text={values}
+            errors={errors}
+            onChange={edit}
+            turnKeySet={values.keyId.trim() !== ""}
+            errorsAnnounced
           />
+          <TurnProviderFields
+            text={values}
+            errors={providerErrors}
+            tokenDescription={
+              tokenStatus === undefined
+                ? TURN_PROVIDER_TOKEN_AT_REST
+                : `${tokenStatus} ${TURN_PROVIDER_TOKEN_AT_REST}`
+            }
+            onChange={edit}
+            errorsAnnounced
+          />
+        </Stack>
+        {failed && (
+          <SpokenAlert
+            color="error"
+            title="That could not be saved"
+            mt="sm"
+            mb="sm"
+          >
+            These settings were not saved. Nothing changed; try again.
+            <OpensSection />
+          </SpokenAlert>
         )}
+        <SectionStatus>
+          {saved && !failed && (
+            <p className={`${styles.small} ${styles.statusLineOk}`}>
+              Connection settings saved.
+            </p>
+          )}
+        </SectionStatus>
+        <BusyButton mt="sm" onClick={save} busy={saving}>
+          Save connection settings
+        </BusyButton>
+        {runnableManagedExchange(record) &&
+          managedRelayUrlHold(record) === undefined && (
+            <ExchangeRelayCheck
+              subject={managedRelayCheckSubject(record)}
+              {...(invitationRelay !== undefined && { invitationRelay })}
+              relayRegistrationOffered={relayRegistrationOffered(record)}
+              relayRegistrationRenewedByRuns={runsRegisterAtOwnRelay(record)}
+              scope={
+                savedProvider === undefined
+                  ? SAVED_EXCHANGE_RELAY_CHECK_SCOPE
+                  : `${SAVED_EXCHANGE_RELAY_CHECK_SCOPE} ${CLOUDFLARE_RELAY_NOT_CHECKED}`
+              }
+            />
+          )}
+      </SettingsSection>
     </div>
   );
 }
