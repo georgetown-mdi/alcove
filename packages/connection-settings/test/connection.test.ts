@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { MAX_TIMER_MS } from "../src/promise.ts";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
+import { messageWithoutValue } from "@alcove/document-schema/quotedValue";
 
 import {
   MAX_PEER_ID_BYTES,
@@ -783,6 +784,9 @@ test("a provision block's unknown mode is refused naming the value", () => {
   expect(result.error.issues[0].path).toEqual(["server", "provision", "mode"]);
   expect(result.error.issues[0].message).toBe(
     'unknown mode "allocate"; use start, which wakes a server at a fixed address',
+  );
+  expect(messageWithoutValue(result.error.issues[0])).toBe(
+    "unknown mode; use start, which wakes a server at a fixed address",
   );
 });
 

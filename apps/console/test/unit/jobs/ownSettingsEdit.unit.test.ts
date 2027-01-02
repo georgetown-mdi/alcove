@@ -239,7 +239,9 @@ test("a file that does not load asks to try again, the step every caller offers"
     await editOwnSettings(configPath, { settings: { csvDelimiter: ";" } }),
   ).toEqual({
     kind: "refused",
-    reason: expect.stringMatching(/Fix it in the file, then try again\.$/),
+    reason: expect.stringMatching(
+      /still would not load .* in the file, then try again\.$/,
+    ),
   });
 });
 

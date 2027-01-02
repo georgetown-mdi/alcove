@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import { messageWithoutValue } from "@alcove/document-schema/quotedValue";
+
 import {
   MAX_WEBSOCKET_RELAY_URL_LENGTH,
   safeParseConnectionConfig,
@@ -90,6 +92,14 @@ test.each([
   expect(messages(webrtc(url))).toContain(
     `websocket_relay is not in canonical form; write it as ${canonical}`,
   );
+});
+
+test("a relay url not in canonical form can be refused without repeating it", () => {
+  const { error } = webrtc("wss://Relay.Example.org/relay");
+  expect(error?.issues.map(messageWithoutValue)).toEqual([
+    `websocket_relay is not in canonical form; write it as ${FORM}, with the ` +
+      "host in lowercase and no port 443",
+  ]);
 });
 
 test("a relay url holding a user is refused without repeating it", () => {

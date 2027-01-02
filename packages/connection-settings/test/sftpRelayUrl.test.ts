@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 
+import { messageWithoutValue } from "@alcove/document-schema/quotedValue";
 import { UsageError } from "@alcove/errors/errors";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   SftpRelayUrlError,
   sftpRelayUrlRefusal,
+  sftpRelayUrlSchema,
 } from "../src/sftpRelayUrl.ts";
 
 const NAME = "the SFTP relay url";
@@ -110,6 +112,18 @@ describe("sftpRelayUrlRefusal", () => {
       problem: "notCanonical",
       message: NOT_VALID,
     });
+  });
+
+  test("the schema's refusal of a form not canonical can leave the url out", () => {
+    const { error } = sftpRelayUrlSchema(NAME).safeParse(
+      "wss://Sftp.Example.org/drop",
+    );
+    const [issue] = error?.issues ?? [];
+    expect(issue.message).toContain("sftp.example.org/drop");
+    expect(messageWithoutValue(issue)).toMatch(
+      /^the SFTP relay url is not in canonical form; write it as /,
+    );
+    expect(messageWithoutValue(issue)).not.toContain("drop");
   });
 
   test("refuses a url longer than the bound, and admits one at it", () => {

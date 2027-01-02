@@ -628,9 +628,14 @@ anything, except a `key_store` it reads first where a bullet below says so.
   `standardization` step or output, an entry of `connection.turn`, and a
   provider option, which `alcove config set` cannot change, are only ever warned
   of, also where a console save itself writes the step.
-- **What an edit cannot correct.** A file the schema refuses, such as one with an
-  unknown key or a value of the wrong type, is refused by every edit, the one
-  that would correct it included. Correct it in the file.
+- **A file the schema refuses.** An edit of settings is written where the edited
+  file loads, so it can correct such a file: a missing folder path, or a value of
+  the wrong type. Of the settings no run can use, it is then refused only for one
+  it gives, and the others are warned of. Where the edited file would not load,
+  nothing is written, and the refusal tells a problem at a setting the edit gives
+  or removes from any other. An unknown key, which no edit can name, is corrected
+  in the file. An edit of the terms, or of the `connection.turn` list, needs a
+  file that loads.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** A refusal under this rule never holds a host, a
@@ -739,7 +744,16 @@ parsed name back to snake_case would name a line the file does not hold. When
 the reason itself opens with the key, the refusal names the block path and
 leaves the key to the reason (`connection: path must be an absolute path`), so a
 key is named once. A name is all that is named -- a setting's VALUE can be a
-credential and stays out of both.
+credential and stays out of both, with the exceptions below.
+
+- **A shared folder that is not a full path.** The refusal names the setting, the
+  folder name the file holds there, escaped and cut, and the `alcove config set`
+  command that sets it. A partner's invitation can have given that name, so the
+  command never holds it: it shows `PATH` in its place.
+- **A `provision.mode` or relay url the schema's own message repeats.** The
+  refusal of a file as it stands repeats it. The refusal of an edit gives the
+  same reason without the value the edit gave, which may be a secret pasted by
+  mistake.
 
 ## Payload-disclosure consent
 

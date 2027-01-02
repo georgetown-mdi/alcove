@@ -380,6 +380,19 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "a stricter schema reads the file than wrote it.",
   },
   {
+    file: "packages/party-files/src/sharedFolderSettings.ts",
+    anchor: "foldersNotSetRefusal",
+    raises: "OperatorConfigError",
+    interpolates: ["configFile", "fault", "other"],
+    provenance:
+      "`configFile` is the operator's own path, as above. `fault` names " +
+      "settings by fixed names and quotes what the operator's file holds " +
+      "there, which can be the folder name `alcove accept` copied from the " +
+      "partner's invitation: it is the file's text when this runs, it is cut, " +
+      "and it is left unmarked so the display escapes it. `other` is " +
+      "describeConfigSchemaError over the same file, as above.",
+  },
+  {
     file: "apps/cli/src/config/persist.ts",
     anchor: "assertPartnerFingerprintRecordable",
     raises: "OperatorConfigError",

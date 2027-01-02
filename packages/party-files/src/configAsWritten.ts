@@ -18,6 +18,7 @@ import {
 } from "./configDocument.ts";
 import { errnoClause, withOwnPathMarked } from "./ownPathError.ts";
 import { pathForSystem } from "./realPath.ts";
+import { foldersNotSetRefusal } from "./sharedFolderSettings.ts";
 
 /** What {@link readConfigAsWritten} returns. */
 export interface ConfigAsWritten {
@@ -191,7 +192,10 @@ export function readConfigAsWritten(
     } catch (err) {
       // Well-formed YAML that fails schema validation is still invalid caller
       // configuration (exit 64), not a transport failure.
-      throw invalidExchangeSpecError(configFile, err);
+      throw (
+        foldersNotSetRefusal(configFile, document, err) ??
+        invalidExchangeSpecError(configFile, err)
+      );
     }
     return { document, spec, injectedAuth };
   } catch (err) {

@@ -10,6 +10,7 @@ import {
   generateSigningIdentity,
   serializeSigningIdentity,
 } from "@alcove/signing/signingIdentity";
+import { changeableSettings } from "@alcove/party-files/changeableSettings";
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { SigningIdentity } from "@alcove/signing/signingIdentity";
@@ -740,17 +741,187 @@ describe("the write", () => {
     expect(stderr).toContain("retain_files requires lockless_rendezvous");
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
+});
 
-  test("refuses a file that does not load before any edit", async () => {
-    const broken = `${FILEDROP}unknown_setting: 1\n`;
-    seed(broken);
-    const { exit, stderr } = await runSet([
-      "connection.options.peer_timeout_ms=300000",
-    ]);
-    expect(exit).toBe("exit:64");
-    expect(stderr).toContain("does not load");
-    expect(fs.readFileSync(configFile, "utf8")).toBe(broken);
+/** Run a change that is refused, checking that it left the file untouched. */
+async function runRefused(
+  text: string,
+  args: readonly string[],
+): Promise<string> {
+  seed(text);
+  const written = new Date("2026-03-04T05:06:07Z");
+  fs.utimesSync(configFile, written, written);
+  const { exit, stderr } = await runSet(args);
+  expect(exit, stderr).toBe("exit:64");
+  expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+  expect(fs.statSync(configFile).mtimeMs).toBe(written.getTime());
+  return stderr;
+}
+
+describe("a file that does not load", () => {
+  const NO_PATH = FILEDROP.replace("path: /mnt/share/drop", "path: drop");
+  const UNKNOWN = "unknown_setting: 1\n";
+
+  test("is corrected by the change that makes it load", async () => {
+    seed(NO_PATH);
+    const { exit, stderr } = await runSet(["connection.path=/mnt/share/drop"]);
+    expect(exit, stderr).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
   });
+
+  test("names the problem left, not blaming the change for it", async () => {
+    const stderr = await runRefused(`${NO_PATH}${UNKNOWN}`, [
+      "connection.path=/mnt/share/drop",
+    ]);
+    expect(stderr).toContain(
+      "was left unchanged: with these settings it still would not load " +
+        '(Unrecognized key: "unknown_setting".',
+    );
+    expect(stderr).toContain(
+      "). Correct that in the same change or in the file, then run the " +
+        "command again.",
+    );
+  });
+
+  test("names a second folder that is not set", async () => {
+    const split = FILEDROP.replace(
+      "path: /mnt/share/drop",
+      "inbound_path: in\n  outbound_path: out\n  options:\n" +
+        "    retain_files: true\n    timestamp_in_filename: true\n" +
+        "    lockless_rendezvous: true",
+    );
+    const stderr = await runRefused(split, ["connection.inbound_path=/mnt/in"]);
+    expect(stderr).toContain("still would not load (connection.outbound_path:");
+    seed(split);
+    const { exit } = await runSet([
+      "connection.inbound_path=/mnt/in",
+      "connection.outbound_path=/mnt/out",
+    ]);
+    expect(exit).toBe("");
+  });
+
+  test("refuses a given value that is wrong as the change's own problem", async () => {
+    const stderr = await runRefused(NO_PATH, ["connection.path=elsewhere"]);
+    expect(stderr).toContain(
+      "was left unchanged: with these settings it would not load " +
+        "(connection: path must be an absolute path).",
+    );
+    expect(stderr).not.toContain("still");
+    expect(stderr).not.toContain("elsewhere");
+  });
+
+  test("tells a wrong value given from a problem the file had", async () => {
+    const stderr = await runRefused(`${NO_PATH}${UNKNOWN}`, [
+      "connection.path=elsewhere",
+    ]);
+    expect(stderr).toContain(
+      "with these settings it would not load (connection: path must be an " +
+        "absolute path). The file has another problem (Unrecognized key: " +
+        '"unknown_setting".',
+    );
+    expect(stderr).toContain("). Correct both, then run the command again.");
+  });
+
+  test("is refused where it holds no settings", async () => {
+    const stderr = await runRefused("- one\n- two\n", [
+      "connection.path=/mnt/share/drop",
+    ]);
+    expect(stderr).toContain("does not load");
+  });
+
+  test("warns of a setting no run can use that the change did not give", async () => {
+    seed(
+      sftpConfig()
+        .replace("host: sftp.example.org", "host: sftp.example.org:22")
+        .replace("connection:\n", "csv_delimiter: 5\nconnection:\n"),
+    );
+    const { exit, stderr } = await runSet(["csv_delimiter=;"]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain("no run can use the configuration until");
+    expect(stderr).toContain("connection.server.host");
+  });
+
+  test("keeps the signing key it names", async () => {
+    const key = path.join(dir, "signing.json");
+    await saveSigningIdentity(key, await generateSigningIdentity("Test Party"));
+    const stderr = await runRefused(
+      `${NO_PATH}signing:\n  mode: certificate\n  identity_file: '${key}'\n`,
+      [
+        "connection.path=/mnt/share/drop",
+        `signing.identity_file=${path.join(dir, "absent.json")}`,
+      ],
+    );
+    expect(stderr).toContain("absent.json");
+  });
+
+  test("says where the shared secret still is once its key store is removed", async () => {
+    seed(
+      `${NO_PATH}key_store:\n  backend: vault\n` +
+        "  address: https://vault.example.org:8200\n  path: alcove/agency-a\n" +
+        "  auth:\n    method: kubernetes\n    role: alcove-agency-a\n" +
+        '    service_account_token: "@sa-token"\n',
+    );
+    const { exit, stderr } = await runSet([
+      "connection.path=/mnt/share/drop",
+      "--unset",
+      "key_store",
+    ]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain("vault.example.org");
+  });
+});
+
+describe("a refused value", () => {
+  const MARKER = "mk7pasted";
+  // The schema's own message for a relay url in this form repeats it.
+  const QUOTED_SHAPE = `wss://${MARKER}.EXAMPLE.org`;
+  const SHAPES = [
+    QUOTED_SHAPE,
+    MARKER,
+    `@${MARKER}`,
+    `wss://relay.example.org:443/${MARKER}`,
+    `${MARKER}:${MARKER}@relay.example.org`,
+    `[${MARKER}]`,
+    `[{${MARKER}: 1}]`,
+    `[{${MARKER}_a: 1, ${MARKER}A: 2}]`,
+  ];
+
+  // The one refusal that names a value: it says which file holds no key.
+  const namesOn = (channel: string) =>
+    changeableSettings()
+      .filter(({ channels }) => channels.some((each) => each === channel))
+      .map(({ name }) => name)
+      .filter((name) => name !== "signing.identity_file");
+
+  test.each([
+    ["filedrop", () => FILEDROP],
+    ["sftp", sftpConfig],
+    ["webrtc", () => WEBRTC],
+  ])(
+    "is not repeated, for any setting of a %s file",
+    async (channel, text) => {
+      const names = namesOn(channel);
+      const source = text();
+      // Every change of this one is refused.
+      const broken = `${source}unknown_setting: 1\n`;
+      for (const name of names)
+        for (const shape of SHAPES) {
+          seed(broken);
+          const { exit, stderr } = await runSet([`${name}=${shape}`]);
+          expect(exit).toBe("exit:64");
+          expect(stderr.toLowerCase(), `${name}=${shape}`).not.toContain(
+            MARKER,
+          );
+        }
+      for (const name of names) {
+        seed(source);
+        const { exit, stderr } = await runSet([`${name}=${QUOTED_SHAPE}`]);
+        if (exit !== "")
+          expect(stderr.toLowerCase(), name).not.toContain(MARKER);
+      }
+    },
+    120_000,
+  );
 });
 
 describe("signing.mode=certificate", () => {
