@@ -305,13 +305,11 @@ test(
 );
 
 test.each([
-  ["has not begun to send", "atStart", true, 2],
-  ["writes no record", "atSend", false, 2],
-  // Party B's run has finished by then.
-  ["has written its record", "atResult", true, 1],
+  ["has not begun to send", "atStart", true],
+  ["writes no record", "atSend", false],
 ] as const)(
   "a stopped run that %s does not say that it finishes one",
-  async (_which, moment, writeRecord, stoppedParties) => {
+  async (_which, moment, writeRecord) => {
     seams[moment] = () => {
       seams[moment] = undefined;
       process.emit("SIGINT");
@@ -320,7 +318,7 @@ test.each([
       const { settled } = await runBoth(writeRecord, {
         fileSyncRuntime: { eventStream: true },
       });
-      await exitCount(stoppedParties);
+      await exitCount(2);
       release();
       await settled;
     });
@@ -373,20 +371,26 @@ test(
       recordsAtResult = recordsWritten();
       process.emit("SIGINT");
     };
-    const { settled } = await runBoth();
-    // Party B, which the signal stops too, exits before party A's limit.
-    await vi.waitFor(
-      () =>
-        expect(logged()).toContain(
-          "The exchange completed, but its result was not saved.",
-        ),
-      { timeout: BUDGET_MS },
-    );
-    expect(recordsAtResult).toBe(1);
-    expect(notices()).toBe(0);
-    expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
-    release();
-    await settled;
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        fileSyncRuntime: { eventStream: true },
+      });
+      // Party B, which the signal stops too, exits before party A's limit.
+      await vi.waitFor(
+        () =>
+          expect(logged()).toContain(
+            "The exchange completed, but its result was not saved.",
+          ),
+        { timeout: BUDGET_MS },
+      );
+      expect(recordsAtResult).toBe(1);
+      expect(notices()).toBe(0);
+      expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
+      release();
+      await settled;
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.map(({ type }) => type)).not.toContain("finishingRecord");
     expect(listeners()).toEqual(listenersBefore);
   },
   TEST_MS,

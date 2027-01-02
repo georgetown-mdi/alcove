@@ -79,7 +79,7 @@ async function runningJob(
   const send = handle.signal.bind(handle);
   vi.spyOn(handle, "signal").mockImplementation((signal) => {
     signals.push(signal);
-    send(signal);
+    return send(signal);
   });
   return { manager, id, record, signals };
 }
