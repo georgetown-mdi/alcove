@@ -117,7 +117,9 @@ import {
   fieldsOutsideComposableDocument,
   literalCredentialFields,
   ownRelayRefusal,
+  providerOptionsNotPlain,
   storedCredentialRefusal,
+  storedOptionsNotPlainRefusal,
 } from "./managedCommandLineDocument";
 
 import {
@@ -252,10 +254,10 @@ const IMPORT_AGAIN_THEN_EXPORT =
 /**
  * Narrow a record's stored connection to what a configuration on its channel
  * holds, refusing any field outside it -- the exchange-file schema alone
- * admits the credential-bearing fields -- and any credential stated as a
- * literal value rather than an `@path`. A hard refusal, not a warning: this is
- * content the import would have refused, reachable only through a hand-crafted
- * artifact.
+ * admits the credential-bearing fields -- any credential stated as a literal
+ * value rather than an `@path`, and any provider option the import refuses as
+ * an ordered map or a set. A hard refusal, not a warning: this is content the
+ * import refuses, which a record stored by an earlier build can hold.
  */
 function heldConnectionOrRefuse({
   exchangeFile,
@@ -277,6 +279,15 @@ function heldConnectionOrRefuse({
     throw new Error(
       storedCredentialRefusal(
         literal,
+        "exported for the command line",
+        sharedSecret !== undefined,
+      ),
+    );
+  const notPlain = providerOptionsNotPlain(connection);
+  if (notPlain.length > 0)
+    throw new Error(
+      storedOptionsNotPlainRefusal(
+        notPlain,
         "exported for the command line",
         sharedSecret !== undefined,
       ),

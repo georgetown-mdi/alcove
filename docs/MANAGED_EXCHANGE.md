@@ -1389,7 +1389,8 @@ backup that holds such a setting is held the same way. A cleaning step in the
 agreed terms does not hold the runs.
 
 No backup is made of an exchange whose settings hold a credential written as a
-value, or a relay url that may hold one, since this app would refuse to restore
+value, a relay url that may hold one, or an ordered map or a set (`!!omap` or
+`!!set`) in `provider_options`, since this app would refuse to restore
 it. Its page names the setting and the step: correct your own relay url under
 **Connection settings**, ask your partner for a new invitation where theirs set
 the url, and otherwise set the exchange up again with your partner, leaving that
@@ -1468,7 +1469,10 @@ Where your organization can run installed software, the exchange's page has a
 collapsed **Run this from the command line** panel beside the backup panel. It
 downloads two files for `alcove exchange` to run under the host's own scheduler:
 
-- `alcove.yaml`: the agreed terms and the connection settings, with no secret.
+- `alcove.yaml`: the agreed terms and the connection settings. It does not hold
+  the exchange's shared secret. If the configuration you imported has a key
+  written in the address of its wake call (`connection.server.provision`), the
+  key stays in this file.
 - `alcove.key`: the exchange's shared secret, in plain text, under the key
   file's custody rules ([Key file
   security](SECURITY_DESIGN.md#key-file-security)).
@@ -1769,7 +1773,9 @@ What the import accepts:
   key in `provider_options`, in any letter case and at any depth, are held when
   written as `@` and a path, and refused by field name when written as any other
   value ([File references](EXCHANGE_REFERENCE.md#file-references)). Any other
-  `provider_options` setting, such as a cipher list, is held as written.
+  `provider_options` setting, such as a cipher list, is held as written, but an
+  ordered map or a set (`!!omap` or `!!set`) there is refused: write it as a
+  plain map or list.
 - **No shared secret** in the `authentication` block: the secret comes in only
   from the `.alcove.key` chosen beside it.
 - **A `role` on a webrtc connection**, as the command line requires.
