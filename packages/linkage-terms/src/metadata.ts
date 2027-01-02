@@ -939,6 +939,50 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "ex",
   ],
   lineage: ["maternal", "paternal"],
+  nth: ["1st", "2nd", "first", "second"],
+  plural: ["s"],
+  // Not `birth`, `former` or `previous`, which after a name make it a former one.
+  which: [
+    "primary",
+    "secondary",
+    "first",
+    "second",
+    "other",
+    "alternate",
+    "alt",
+    "main",
+    "best",
+    "preferred",
+    "current",
+    "permanent",
+    "legal",
+    "custodial",
+    "non_custodial",
+    "foster",
+    "step",
+    "biological",
+    "adoptive",
+    "maternal",
+    "paternal",
+    "home",
+    "street",
+    "mailing",
+    "mail",
+    "postal",
+    "residential",
+    "residence",
+    "physical",
+    "work",
+    "business",
+    "office",
+    "personal",
+    "cell",
+    "mobile",
+    "day",
+    "daytime",
+    "evening",
+    "night",
+  ],
   contact: ["contact"],
   guarantor: ["guarantor", "caregiver"],
   of: ["of"],
@@ -1463,8 +1507,8 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
     orders: [
       "person? kind? kind? relative ordinal? relative_held ordinal?",
       "relative_held ordinal? of? kind? kind? relative ordinal?",
-      "person? lineage family_name ordinal?",
-      "family_name lineage",
+      "person? nth? kind? kind? lineage nth? ordinal? name? family_name nth? number_ending? ordinal?",
+      "person? nth? kind? family_name ordinal? nth? kind? lineage ordinal?",
       "person? emergency ordinal? person_phone_or_email ordinal?",
       "person? mmn",
     ],
@@ -1496,6 +1540,19 @@ export const RELATIVE_SENT_ORDERS: ReadonlyArray<string> = [
   "relative_sent number_ending? ordinal? of? kind? kind? relative ordinal?",
   "person? emergency ordinal? phone_or_email number_ending? ordinal?",
   "person? emergency ordinal? name",
+];
+
+/**
+ * The forms of a part in brackets at the end of a relative's sent name that
+ * leave it sent (`Mother Phone (Day)`), beside {@link RELATIVE_SENT_ORDERS}.
+ *
+ * @internal
+ */
+export const RELATIVE_BRACKET_ORDERS: ReadonlyArray<string> = [
+  "which which? contact?",
+  "contact? ordinal",
+  "plural",
+  "relative_sent number_ending? ordinal?",
 ];
 
 /** The form of a guarantor's or caregiver's phone, sent though its name ends as
@@ -1631,6 +1688,10 @@ function anyOf(words: ReadonlyArray<string>): string {
 /** A one- or two-digit number, with or without the word `number` before it. */
 const ORDINAL_PATTERN = "(?:(?:number_?)?[0-9]{1,2})";
 
+const STATE_OR_COUNTY_NAMES = matchedNames(
+  (type) => type === "state" || type === "county",
+);
+
 /** The pattern of each part a form names, but the {@link COMPOSED_PARTS}. */
 const PART_PATTERNS: Record<string, string> = {
   ...Object.fromEntries(
@@ -1640,8 +1701,9 @@ const PART_PATTERNS: Record<string, string> = {
     ]),
   ),
   ordinal: ORDINAL_PATTERN,
-  state_or_county: anyOf(
-    matchedNames((type) => type === "state" || type === "county"),
+  state_or_county: anyOf(STATE_OR_COUNTY_NAMES),
+  relative_state_or_county: anyOf(
+    STATE_OR_COUNTY_NAMES.filter((name) => !hasPersonWord(name)),
   ),
   named_id: anyOf(
     [...NAMED_IDENTIFIER_LOOKUP_KEYS].map((key) => key.replace(/id$/, "_id")),
@@ -1718,11 +1780,31 @@ function isStateOrCounty(words: string): boolean {
   return isOfOrder(words, "person? state_or_county");
 }
 
+const FULL_NAME_ORDERS = HELD_BACK_NAME_ROWS.filter(
+  ({ type }) => type === "full_name",
+)
+  .flatMap(({ orders }) => orders)
+  .map((order) => order.replace("person ", "person? "));
+
+const FORMER_ENDING_PATTERN = new RegExp(
+  `(?:${["former", "at_birth", "before_marriage"].map((part) => PART_PATTERNS[part]).join("|")})_?$`,
+);
+
+/** Whether `words` are a whole name with a word after it that makes it a former
+ * one (`Full Name at Birth`). */
+function isFormerFullName(words: string): boolean {
+  const name = words.replace(FORMER_ENDING_PATTERN, "");
+  return (
+    name !== words && FULL_NAME_ORDERS.some((order) => isOfOrder(name, order))
+  );
+}
+
 /** Whether `words` are the `held` part. */
 function isHeldPart(words: string): boolean {
   return (
     !isStateOrCounty(words) &&
-    HELD_ORDERS.some((order) => isOfOrder(words, order))
+    (HELD_ORDERS.some((order) => isOfOrder(words, order)) ||
+      isFormerFullName(words))
   );
 }
 
@@ -1831,22 +1913,45 @@ const RELATIVE_FIRST_PATTERN = new RegExp(
 /** The forms of a relative's state or county, or its number, which is sent. */
 const RELATIVE_AREA_ORDERS: ReadonlyArray<string> = [
   "person? kind? kind? relative ordinal? person? state_or_county number_ending?",
-  "state_or_county kind? kind? relative ordinal?",
+  "relative_state_or_county kind? kind? relative ordinal?",
 ];
 
 function isRelativeArea(words: string): boolean {
   return RELATIVE_AREA_ORDERS.some((order) => isOfOrder(words, order));
 }
 
-/** A word for the person and one for someone else with a `/`, `&` or `,` between
- * them (`Patient/Guardian`). */
+/** A word for the person and one for someone else with one of `/ & , | ; + \`
+ * between them (`Patient/Guardian`). */
 const PERSON_OR_RELATIVE_PATTERN = new RegExp(
   `(?<![\\p{L}\\p{N}])${PART_PATTERNS.person}(?:[^\\p{L}\\p{N}]?s)?` +
-    `[^\\p{L}\\p{N}]*[/&,][^\\p{L}\\p{N}]*(?:${PART_PATTERNS.kind}_?){0,2}` +
+    `[^\\p{L}\\p{N}]*[/&,|;+\\\\][^\\p{L}\\p{N}]*(?:${PART_PATTERNS.kind}_?){0,2}` +
     `(?:${PART_PATTERNS.relative}|${PART_PATTERNS.emergency}|${PART_PATTERNS.guarantor})` +
     `(?:[^\\p{L}\\p{N}]?s)?(?![\\p{L}\\p{N}])`,
   "u",
 );
+
+const RELATIVE_WORD_PATTERN = new RegExp(
+  `(?<!\\p{L})${orderPatterns("person? kind? kind? relative").join("")}`,
+  "u",
+);
+
+const MAIDEN_NAME_PATTERN = /maiden|(?<![^_])mmn(?![^_])/;
+
+/** The last four digits of an SSN at the end of a name, or before a word for a
+ * relative there. */
+const LAST_4_PATTERN = new RegExp(
+  "last_?(?:number_?)?(?:4|four)(?:_?digits)?_?" +
+    `(?:(?:of_?)?${orderPatterns("kind? kind? relative ordinal?").join("")})?$`,
+);
+
+/** Whether `words` have a word for a relative and are a maiden name or the last
+ * four digits of an SSN, whatever else is in them. */
+function isRelativeMaidenNameOrLast4(words: string): boolean {
+  return (
+    (MAIDEN_NAME_PATTERN.test(words) || LAST_4_PATTERN.test(words)) &&
+    RELATIVE_WORD_PATTERN.test(words)
+  );
+}
 
 /** Whether the whole of `words` is a name of {@link RELATIVE_SENT_ORDERS}. */
 function isRelativeSentName(words: string): boolean {
@@ -1886,38 +1991,70 @@ function heldBackTypeOfNumbered(words: string): HeldBackType | undefined {
     : undefined;
 }
 
+/** Whether `words`, a part in brackets at the end of a relative's sent name,
+ * leave that name sent. */
+function isRelativeSentBracket(words: string): boolean {
+  return (
+    [...RELATIVE_BRACKET_ORDERS, ...RELATIVE_SENT_ORDERS].some((order) =>
+      isOfOrder(words, order),
+    ) &&
+    !LAST_4_PATTERN.test(words) &&
+    !isRelativeHeldPart(words) &&
+    heldBackTypeOfWords(words) !== "relative_detail"
+  );
+}
+
 /**
  * The held back type a lookup key is a name of, or `undefined`. Punctuation
  * inside the name parts its words as a space does (`Name (Last, First)`), a
  * part in brackets is also read as standing first (`Phone (Mother) Home`), and
  * one at the end as left out (`DOB (mm/dd/yyyy)`), unless the name is a
- * relative's with it (`Phone (Mother)`). One that can be the person's or a
- * relative's ({@link PERSON_OR_RELATIVE_PATTERN}) is held back. The lookup key
- * has no closing bracket at its end.
+ * relative's with it (`Phone (Mother)`). A relative's name is held back where
+ * the part left out is not {@link isRelativeSentBracket} (`Mother Name (SSID)`),
+ * and where it can be the person's ({@link PERSON_OR_RELATIVE_PATTERN}). The
+ * lookup key has no closing bracket at its end.
  *
  * @internal
  */
 export function heldBackType(lookupName: string): HeldBackType | undefined {
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
   const withBracket = bracketReadings(lookupName);
-  const isRelativeSent = withBracket.some(isRelativeSentName);
-  if (isRelativeSent && PERSON_OR_RELATIVE_PATTERN.test(lookupName))
+  const [withoutBracket, bracket] = lastBracketParted(lookupName);
+  if ([...withBracket, withoutBracket].some(isRelativeMaidenNameOrLast4))
     return "relative_detail";
+  const isSentWithBracket = withBracket.some(isRelativeSentName);
+  if (isSentWithBracket || isRelativeSentName(withoutBracket)) {
+    if (
+      PERSON_OR_RELATIVE_PATTERN.test(lookupName) ||
+      heldBackTypeOfWords(withoutBracket) === "relative_detail" ||
+      !(isSentWithBracket || isRelativeSentBracket(bracket))
+    )
+      return "relative_detail";
+  }
   const readings =
-    isRelativeSent || withBracket.some(isRelativeArea)
+    isSentWithBracket || withBracket.some(isRelativeArea)
       ? withBracket
-      : [
-          ...withBracket,
-          punctuationAsUnderscore(
-            lookupName.replace(/[^\p{L}\p{N}]*[([{][^()[\]{}]*$/u, ""),
-          ),
-        ];
+      : [...withBracket, withoutBracket];
   for (const typeOf of [heldBackTypeOfWords, heldBackTypeOfNumbered])
     for (const words of new Set(readings)) {
       const type = typeOf(words);
       if (type !== undefined) return type;
     }
   return undefined;
+}
+
+/** `lookupName` without a part in brackets at its end, and that part, each in
+ * the form {@link heldBackType} compares names in. */
+function lastBracketParted(lookupName: string): [string, string] {
+  const [end, bracket] = /[^\p{L}\p{N}]*[([{]([^()[\]{}]*)$/u.exec(
+    lookupName,
+  ) ?? ["", ""];
+  return [
+    punctuationAsUnderscore(
+      lookupName.slice(0, lookupName.length - end.length),
+    ),
+    punctuationAsUnderscore(bracket).replace(/^_/, ""),
+  ];
 }
 
 /** `lookupName` as it is and with a part in brackets first, each in the form
@@ -1943,11 +2080,11 @@ function isRelativeColumnSent(name: string): boolean | undefined {
   const lookupName = columnNameLookupKey(name);
   const type = heldBackType(lookupName);
   if (type === "relative_detail") return false;
-  if (
-    type === undefined &&
-    bracketReadings(lookupName).some(isRelativeSentName)
-  )
-    return true;
+  const readings = [
+    ...bracketReadings(lookupName),
+    lastBracketParted(lookupName)[0],
+  ];
+  if (type === undefined && readings.some(isRelativeSentName)) return true;
   const words = camelCaseReadings(name);
   if (
     isUnlistedIdentifierColumn(name, lookupName) &&

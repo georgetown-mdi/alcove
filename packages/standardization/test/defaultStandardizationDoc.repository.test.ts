@@ -11,6 +11,7 @@ import {
   HELD_BACK_NAME_ROWS,
   heldBackType,
   NAMED_IDENTIFIER_LOOKUP_KEYS,
+  RELATIVE_BRACKET_ORDERS,
   RELATIVE_SENT_ORDERS,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   SHORT_ALIAS_LOOKUP_KEYS,
@@ -514,9 +515,14 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
       "relative_sent",
       "relative_held",
     ]);
-    expect(described.slice(0, 2).map(([, words]) => words)).toEqual([
+    expect(described.slice(0, 7).map(([, words]) => words)).toEqual([
       "each name the tables above list for a matched type",
       "each name the tables above list for a matched type but `state` and `county`",
+      "each `identifying` name but those of type `ssn`, `ssn4`, `date_of_birth`, or `common_id` and those [after a word for the person](#names-after-a-word-for-the-person)",
+      "each `last` word, and each `relative_matched` name of type `last_name`",
+      "each `relative_matched` name of type `phone_number`",
+      "each `relative_matched` name of type `phone_number` or `email_address`",
+      "each name of type `phone_number` or `email_address` after a word for the person",
     ]);
     expect(
       Object.fromEntries(
@@ -539,6 +545,7 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
     ).toEqual([
       ["relative", RELATIVE_SENT_ORDERS],
       ["guarantor", [GUARANTOR_PHONE_ORDER]],
+      ["bracket", RELATIVE_BRACKET_ORDERS],
     ]);
   });
 

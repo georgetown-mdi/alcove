@@ -475,6 +475,8 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "visits #ssn",
     "DOB (mm/dd/yyyy)",
     "Phone (Mother/Father)",
+    "Patient State (Mother)",
+    "Client County (Mother)",
   ],
   relative_detail: [
     "Mother's Maiden Name",
@@ -529,6 +531,59 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Last Name (Maternal)",
     "Name Former Spouse",
     "Last Name Birth Mother",
+    "Full Name Former Spouse",
+    "Mother's Full Name at Birth",
+    "Mother's Full Maiden Name",
+    "Mother Legal Maiden Name",
+    "MotherLegalMaidenName",
+    "Mother MMN",
+    "Mother's Name (Maiden Name)",
+    "Mother Last Name (Birth Name)",
+    "Mother's Name (MMN)",
+    "Spouse Name (Maiden Name)",
+    "Mother Full Name (Former)",
+    "Mother's Name (n\u00e9e)",
+    "Mother Name (SSID)",
+    "Mother Name (MRN)",
+    "Mother Name (ID)",
+    "Guardian Name (ID)",
+    "Mother Name (Passport)",
+    "Mother Name (SSN)",
+    "Mother Name (DOB)",
+    "Mother Name (Last 4)",
+    "Guardian Name (Patient Name)",
+    "Guardian Phone (Patient Phone)",
+    "Guardian Phone (Patient)",
+    "Guardian Phone (if known)",
+    "Last Name 1 (Paternal)",
+    "Last Name 2 (Maternal)",
+    "Surname 2 (Maternal)",
+    "Lastname_Maternal_1",
+    "First Surname (Paternal)",
+    "1st Last Name (Paternal)",
+    "Last Name (Primary, Maternal)",
+    "Maternal Name (Last Name)",
+    "Legal Maternal Last Name",
+    "Maternal/Paternal Last Name",
+    "Patient|Guardian Name",
+    "Patient;Guardian Name",
+    "Student + Parent Phone",
+    "Patient\\Guardian Name",
+    "Patient/Guardian Name (Primary)",
+    "Mother Last 4",
+    "Mother Last4",
+    "Guardian Last 4",
+    "Spouse Last4",
+    "Dependent Last 4",
+    "Last 4 (Spouse)",
+    "Guardian Name Last 4",
+    "Mother Legal First Name (Last 4)",
+    "Mother Last Four",
+    "Mother Last 4 (Home)",
+    "Emergency Phone (Last 4)",
+    "Maternal Last Name (Home)",
+    "Last 4 Digits of Mother",
+    "Maternal Last Name (1st)",
   ],
   id_number: [
     "Clients Unique Identifier",
@@ -819,6 +874,11 @@ const SENT_HEADERS: Record<string, string[]> = {
     "emergency_contact_name",
     "Emergency Contact (Name)",
     "Student Mother Name",
+    "Patient: Guardian Name",
+    "Guardian Name (Primary)",
+    "Mother Name (Last Name)",
+    "Parent(s) Name",
+    "Mother Last Name 4",
   ],
   phone: [
     "guardian_phone",
@@ -837,6 +897,16 @@ const SENT_HEADERS: Record<string, string[]> = {
     "Emerg_Phone_1",
     "Emergency Phone Number",
     "Emergency Contact 2 Cell",
+    "Patient - Guardian Phone",
+    "Patient Guardian Phone",
+    "Patient_Guardian_Phone",
+    "Mother Phone (Home)",
+    "Mother Phone (Work)",
+    "Mother Phone (Primary)",
+    "Mother Phone (Day)",
+    "Guardian Phone (2)",
+    "Guardian Phone (Patient's Mother)",
+    "Emergency Phone (Home Phone Number)",
   ],
   address: [
     "Guardian Address",
@@ -885,7 +955,7 @@ describe.each(Object.keys(SENT_HEADERS))("%s, of a relative", (family) => {
   ];
   // A maternal or paternal last name can be the person's own.
   const isEitherOnes = (name: string) =>
-    /[mp]aternal/.test(name) && /lname|surname/.test(name);
+    /[mp]aternal/.test(name) && /lname|surname|srnm|lst|last/.test(name);
 
   test("is sent", () => {
     for (const name of SENT_HEADERS[family])
@@ -989,6 +1059,49 @@ describe("a column about a relative", () => {
       ]),
     );
     expect(names.filter(isSent)).toEqual([]);
+  });
+
+  test("is held back or sent by what a part in brackets at the end says", () => {
+    const details = ["name", "full name", "phone", "address", "email"];
+    const inBrackets = (words: ReadonlyArray<string>) =>
+      details.flatMap((detail) => [
+        ...words.map((word) => `guardian ${detail} (${word})`),
+        ...words.map((word) => `${detail} (guardian) (${word})`),
+      ]);
+    const people = HELD_BACK_NAME_PARTS.person.filter(
+      (word) => word !== "contact",
+    );
+    const held = [
+      ...[...RELATIVE_HELD, "maiden", "mmn", "case_id", "mrn", "visit_number"],
+      ...people.flatMap((person) => [person, `${person} name`]),
+    ];
+    expect(
+      inBrackets(held).filter((name) => directEntry(name).role !== "ignored"),
+    ).toEqual([]);
+    const sent = [
+      ...HELD_BACK_NAME_PARTS.which,
+      ...["home/cell", "primary contact", "2", "#2", "s", "mother", "phone no"],
+    ];
+    expect(inBrackets(sent).filter((name) => !isSent(name))).toEqual([]);
+  });
+
+  test("is held back where a mark that joins two people is before it, and sent after any other", () => {
+    const namesJoinedBy = (mark: string) =>
+      ["patient", "student's", "child 1"].flatMap((person) =>
+        ["guardian name", "legal guardian phone", "emergency phone"].flatMap(
+          (detail) => [
+            `${person}${mark}${detail}`,
+            `${person} ${mark} ${detail} (home)`,
+          ],
+        ),
+      );
+    for (const mark of ["/", "&", ",", "|", ";", "+", "\\"])
+      expect(namesJoinedBy(mark).filter(isSent), mark).toEqual([]);
+    for (const mark of [":", " - ", " ", "_"])
+      expect(
+        namesJoinedBy(mark).filter((name) => !isSent(name)),
+        mark,
+      ).toEqual([]);
   });
 
   test("is held back or sent alike after any two words for the kind of relative", () => {
