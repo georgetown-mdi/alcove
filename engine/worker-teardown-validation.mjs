@@ -329,7 +329,7 @@ if (!isMainThread && workerData.mode === "error") {
   const opsOnly = process.argv[3] === "ops";
   if (opsOnly) {
     const maps = readFileSync("/proc/self/maps", "utf8");
-    const unloaded = !maps.includes(dirname(loader));
+    const unloaded = !maps.includes(basename(dirname(loader)));
     allPass &&= unloaded;
     console.log(`${unloaded ? "PASS" : "FAIL"}  the addon was unloaded`);
   }
