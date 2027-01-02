@@ -53,7 +53,7 @@ The integration suites serve the build through `test/staticHost/`, which emulate
 - adds the `_headers` rules matching the request path to every response, over Pages' default revalidating `Cache-Control` but not over a 404's `no-store`;
 - sends an `ETag` with every file but a document, and answers 304 to a request naming the current one, as the deployed edge does;
 - refuses to start on an output holding `_redirects` or `404.html` at its root, which change that fallback on Pages, and on `_headers` syntax outside the subset it reads;
-- when a suite asks it to, refuses a request whose headers pass 128 KiB, the limit Cloudflare documents, by closing the connection with no answer, as the staging site did on 2027-01-01, or with status 431;
+- when a suite asks it to, refuses a request whose headers are too large, by closing the connection with no answer or with status 431;
 - when a suite asks it to collect policy violation reports, which Pages does not do, adds a `report-uri` naming its own report endpoint to each `Content-Security-Policy` it sends and keeps what the browser posts there.
 
 Measured on the Pages emulator (wrangler 4.147.0):

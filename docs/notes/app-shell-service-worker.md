@@ -155,7 +155,7 @@ Measured on 2027-01-01 in the headless shell of Playwright's Chromium build 1260
 
 | The script | What happened |
 | ---------- | ------------- |
-| Runs in a tab that is then reloaded, in the four cases about cookies | Did not run again; storage empty; saved exchanges kept, also after the return (tested) |
+| Runs in a tab that is then reloaded, in the four cases about cookies | Did not run again, also after the return; storage empty under the emergency build, and no harmful copy in it after the return; saved exchanges kept throughout (tested) |
 | Runs in a tab left open, with a second one opened beside it | Did not run in the second. Once the first was closed, the next load cleared the browser (tested) |
 | Runs in a tab left open, and stores itself under the new file names | Ran in tabs opened later, also after every tab was closed. A further deploy under another id, with every tab closed, cleared the browser (run once) |
 | Is in a browser that gets no answer from the site | Not reached, for as long as its requests fail: the application opens from its stored files. Where the script had left the browser that way, closing every tab and then clearing the browser's data for the site and its domain ended it, and deleted the saved exchanges. With a tab left open, clearing did not always end it (run outside the suite) |
