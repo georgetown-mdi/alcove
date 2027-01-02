@@ -718,7 +718,7 @@ describe("a registrar that does not answer", () => {
     expect(logged).toBe(
       "the exchange's shared secret rotated, and the relay registrar at " +
         `https://127.0.0.1:${closedPort} (exchange exchange-1) did not ` +
-        "register the relay key derived from the new secret. The relay " +
+        "confirm the relay key derived from the new secret. The relay " +
         `registrar at 127.0.0.1 port ${closedPort} could not be reached ` +
         "(ECONNREFUSED). The rotated shared secret is kept. The next run " +
         "retries the registration before it dials; if the registrar then " +
@@ -730,7 +730,7 @@ describe("a registrar that does not answer", () => {
 
   const rotationFailed = (port: number): string =>
     "the exchange's shared secret rotated, and the relay registrar at " +
-    `https://127.0.0.1:${port} (exchange exchange-1) did not register the ` +
+    `https://127.0.0.1:${port} (exchange exchange-1) did not confirm the ` +
     "relay key derived from the new secret.";
 
   const nextRun =

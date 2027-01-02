@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { expandHomePrefix } from "@alcove/cli-contract/config-paths";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -854,8 +855,8 @@ function linkIntoPlace(tmp: string, destPath: string): void {
       throw new FileExistsError(destPath);
     throw e;
   }
-  // destPath is the authoritative copy: an orphaned temp name is harmless and
-  // the next run's stale-temp removal clears it.
+  // destPath is the authoritative copy. A temp name this cannot remove is a
+  // second name for it, which only a later run with the same process id clears.
   removeBestEffort(tmp);
   // A create-if-absent write either creates the file or fails, so a failed
   // directory flush removes the entry just linked before it propagates.
@@ -865,6 +866,74 @@ function linkIntoPlace(tmp: string, destPath: string): void {
     removeBestEffort(destPath);
     throw flushErr;
   }
+}
+
+// The temp files a streamed write has open. The writers above need no entry:
+// each creates its temp file and places or removes it in one synchronous call,
+// which no signal handler can run inside.
+const openTempPaths = new Set<string>();
+
+/** How long {@link removeOpenTempFiles} waits: an arbitrary working value. */
+const OPEN_TEMP_REMOVAL_LIMIT_MS = 1_000;
+
+const REMOVE_AND_NOTIFY = `
+const { paths, state } = require("node:worker_threads").workerData;
+paths.forEach((path, index) => {
+  let outcome = 1;
+  try {
+    require("node:fs").unlinkSync(path);
+  } catch (error) {
+    if (error.code !== "ENOENT") outcome = 2;
+  }
+  Atomics.store(state, index + 1, outcome);
+});
+Atomics.store(state, 0, 1);
+Atomics.notify(state, 0);
+`;
+
+// What REMOVE_AND_NOTIFY stores for each file, by value; 0 until it does.
+const REMOVAL_OUTCOMES = ["unconfirmed", "removed", "failed"] as const;
+
+/** What became of one temp file {@link removeOpenTempFiles} was to remove. */
+export interface OpenTempRemoval {
+  path: string;
+  /** `unconfirmed`: not known within the limit, so the file may be there. */
+  outcome: (typeof REMOVAL_OUTCOMES)[number];
+}
+
+/**
+ * Remove every temp file a streamed write of this process has open, for a
+ * process about to end: {@link createOwnerOnlyWriteStream} removes its own only
+ * once its stream closes. Returns each such file with its outcome; where there
+ * is one, its write may be inside a system call that `process.exit` would wait
+ * for.
+ *
+ * Best-effort, for at most {@link OPEN_TEMP_REMOVAL_LIMIT_MS}: the removal has
+ * a thread of its own, since in a folder that does not respond it may never
+ * return. This thread blocks for it, so that no write that finishes meanwhile
+ * can place its file; the caller must end the process without yielding.
+ */
+export function removeOpenTempFiles(): OpenTempRemoval[] {
+  if (openTempPaths.size === 0) return [];
+  const paths = [...openTempPaths];
+  const state = new Int32Array(new SharedArrayBuffer(4 * (paths.length + 1)));
+  try {
+    new Worker(REMOVE_AND_NOTIFY, {
+      eval: true,
+      workerData: { paths, state },
+      // Without this process's preloads, which could hold the thread up.
+      env: {},
+      execArgv: [],
+    }).on("error", () => {});
+    Atomics.wait(state, 0, 0, OPEN_TEMP_REMOVAL_LIMIT_MS);
+  } catch {
+    /* best-effort: where no thread can start, the files stay */
+  }
+  openTempPaths.clear();
+  return paths.map((path, index) => ({
+    path,
+    outcome: REMOVAL_OUTCOMES[Atomics.load(state, index + 1)]!,
+  }));
 }
 
 // Remove a stale temp file a crashed run left, so the exclusive create makes
@@ -1011,13 +1080,15 @@ function closeBestEffort(fd: number): void {
  * was at `destPath` -- a file or a link -- is replaced, never written
  * through. The stream's `'close'` follows that rename, and a failure of any
  * step is its `'error'`. A stream destroyed before it finished removes the
- * temp file and leaves `destPath` as it was. Construction:
+ * temp file and leaves `destPath` as it was. A process ending on a signal calls
+ * {@link removeOpenTempFiles}. Construction:
  * docs/spec/CREDENTIAL_STORAGE.md#result-csv-output.
  */
 export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
   const tmp = ownerOnlyTempPath(destPath);
   removeStaleTemp(tmp);
   const fd = createTempFile(tmp, destPath, "owner-only");
+  openTempPaths.add(tmp);
   // The stream's own close step is where the temp file is placed: `flush`
   // fsyncs the descriptor before it runs, so the data is durable before the
   // rename, as in writeFileOwnerOnly. Node requires `fsync` here under
@@ -1050,6 +1121,8 @@ export function createOwnerOnlyWriteStream(destPath: string): fs.WriteStream {
         } catch (err) {
           removeBestEffort(tmp);
           callback(err as NodeJS.ErrnoException);
+        } finally {
+          openTempPaths.delete(tmp);
         }
       });
     },

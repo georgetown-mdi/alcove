@@ -10,6 +10,7 @@ import {
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   createOwnerOnlyWriteStream,
+  removeOpenTempFiles,
   detectFileConflicts,
   expandTilde,
   FileExistsError,
@@ -896,6 +897,58 @@ describe("createOwnerOnlyWriteStream", () => {
     expect(fs.readFileSync(p, "utf8")).toBe("previous,result\n");
     expect(fs.readdirSync(dir)).toEqual(["result.csv"]);
   });
+
+  test("removeOpenTempFiles removes an open stream's temp file and nothing else, and names it as removed", async () => {
+    const finished = path.join(dir, "finished.csv");
+    const open = path.join(dir, "open.csv");
+    fs.writeFileSync(open, "previous,result\n");
+    await writeAndClose(createOwnerOnlyWriteStream(finished), "a,b\n");
+    const bystander = `${finished}.tmp.${process.pid}`;
+    fs.writeFileSync(bystander, "not this stream's\n");
+    const stream = createOwnerOnlyWriteStream(open);
+    stream.on("error", () => {});
+    await new Promise<void>((resolve, reject) => {
+      stream.write("fresh,data\n", (err) => (err ? reject(err) : resolve()));
+    });
+    expect(fs.existsSync(`${open}.tmp.${process.pid}`)).toBe(true);
+
+    expect(removeOpenTempFiles()).toEqual([
+      { path: `${open}.tmp.${process.pid}`, outcome: "removed" },
+    ]);
+    expect(removeOpenTempFiles()).toEqual([]);
+
+    expect(fs.readdirSync(dir).sort()).toEqual(
+      ["finished.csv", path.basename(bystander), "open.csv"].sort(),
+    );
+    expect(fs.readFileSync(open, "utf8")).toBe("previous,result\n");
+    stream.destroy();
+  });
+
+  // Windows keeps the name of an open file until it closes, so nothing else
+  // can take it there.
+  test.skipIf(process.platform === "win32")(
+    "removeOpenTempFiles tells a file it could not remove from one already gone",
+    async () => {
+      const names = ["gone.csv", "kept.csv"];
+      const streams = names.map((name) => {
+        const stream = createOwnerOnlyWriteStream(path.join(dir, name));
+        stream.on("error", () => {});
+        return stream;
+      });
+      const [gone, kept] = names.map((name) =>
+        path.join(dir, `${name}.tmp.${process.pid}`),
+      );
+      fs.unlinkSync(gone);
+      fs.unlinkSync(kept);
+      fs.mkdirSync(kept);
+
+      expect(removeOpenTempFiles()).toEqual([
+        { path: gone, outcome: "removed" },
+        { path: kept, outcome: "failed" },
+      ]);
+      for (const stream of streams) stream.destroy();
+    },
+  );
 
   test("a failed rename is the stream's error and leaves no temp file", async () => {
     const p = path.join(dir, "result.csv");

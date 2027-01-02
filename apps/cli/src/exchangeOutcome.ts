@@ -2,7 +2,7 @@ import logLibrary from "loglevel";
 
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 
 /** Where this party's result went, as the output stage left it. */
 export type ResultDelivery =
@@ -84,6 +84,50 @@ export function describeExchangeOutcome(facts: ExchangeOutcomeFacts): string {
   return (
     `exchange complete: ${resultClause(facts.result)}; ` +
     `${recordClause(facts.record)}; ${key}`
+  );
+}
+
+/** A completed exchange's result that did not get where it goes. */
+export interface UndeliveredResult {
+  destination: "folder" | "stdout";
+  /**
+   * What `--save` would have written after the result; the key file only where
+   * the partner saves too. `undefined` for a run without `--save`.
+   */
+  unsavedSetup: "configuration" | "configuration-and-key" | undefined;
+}
+
+/** What a run a signal stopped says of a result it did not deliver. */
+export function undeliveredResultNotice(
+  undelivered: UndeliveredResult,
+): string {
+  const { destination, unsavedSetup } = undelivered;
+  const happened =
+    destination === "folder"
+      ? "The exchange completed, but its result was not saved."
+      : "The exchange completed, but not all of its result was written to " +
+        "standard output.";
+  const setup =
+    unsavedSetup === undefined
+      ? ""
+      : unsavedSetup === "configuration"
+        ? " The configuration --save asks for was not saved either."
+        : " The configuration and key file --save asks for were not saved " +
+          "either, and your partner may have saved theirs. Before you set up " +
+          "a recurring exchange, confirm with your partner what each side " +
+          "saved.";
+  return (
+    `${happened}${setup} Do not run it again before you agree that with your ` +
+    "partner: a new run sends your data again."
+  );
+}
+
+/** What a stopped run says of a temp file of its result that it could not
+ * confirm removed. `path` is absolute. */
+export function leftoverTempFileNotice(path: string): string {
+  return (
+    "A temporary file may still be in the output folder and can hold " +
+    `matched rows: ${shownWholePath(path)}. Delete it.`
   );
 }
 

@@ -26,7 +26,7 @@ const seams = vi.hoisted(() => ({
   atSend: undefined as (() => void) | undefined,
   /** Called as party A writes its result. */
   atResult: undefined as (() => void) | undefined,
-  /** What the record, or the result ahead of it, waits for. */
+  /** What the record of a failed run, or the result, waits for. */
   hold: undefined as Promise<void> | undefined,
   recordWriteFails: false,
   recordUnbuilt: false,
@@ -114,12 +114,15 @@ vi.mock("../../src/util/dataIo", async (importActual) => {
 });
 
 import { prepareForExchange } from "@alcove/exchange/exchange";
+import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
 import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { runProtocol } from "../../src/protocol";
+import type { RunProtocolOptions } from "../../src/protocol";
 import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
 import { configureLogging } from "../../src/util/logging";
+import { captureFd3 } from "../eventStreamTestSupport";
 import { recordProcessExit } from "../exitCapture";
 
 const BUDGET_MS = 15_000;
@@ -189,6 +192,7 @@ afterEach(() => {
  */
 async function runBoth(
   writeRecord = true,
+  optionsOfA: Partial<RunProtocolOptions> = {},
 ): Promise<{ settled: Promise<unknown> }> {
   const { close } = configureLogging({
     logLevel: logLibrary.levels.INFO,
@@ -221,6 +225,7 @@ async function runBoth(
       writeRecord: identity === "A" && writeRecord,
       verbosity: -1,
       loggerName: `test-${identity.toLowerCase()}`,
+      ...(identity === "A" && optionsOfA),
     });
   const waiting = run("B");
   await vi.waitFor(
@@ -295,18 +300,109 @@ test.each(["recordWriteFails", "recordUnbuilt"] as const)(
 );
 
 test(
-  "a run stopped as it writes its result exits once its record is written",
+  "a run stopped as it writes its result has its record, and ends at the limit without the result",
   async () => {
-    // The partner has ended by then, or the signal ends it with no wait.
-    seams.atResult = () => void process.emit("SIGINT");
+    let recordsAtResult = 0;
+    seams.atResult = () => {
+      recordsAtResult = recordsWritten();
+      process.emit("SIGINT");
+    };
     const { settled } = await runBoth();
-    await vi.waitFor(() => expect(notices()).toBe(1), { timeout: BUDGET_MS });
-    expect(exits.every(({ records }) => records === 0)).toBe(true);
-    const before = exits.length;
-    release();
-    await exitCount(before + 1);
-    await settled;
+    // Party B, which the signal stops too, exits before party A's limit.
+    await vi.waitFor(
+      () =>
+        expect(logged()).toContain(
+          "The exchange completed, but its result was not saved.",
+        ),
+      { timeout: BUDGET_MS },
+    );
+    expect(recordsAtResult).toBe(1);
+    expect(notices()).toBe(0);
     expect(exits.at(-1)).toEqual({ code: 130, records: 1 });
+    release();
+    await settled;
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test(
+  "a run stopped as its last step waits on a server gives that step up at the limit, then states its outcome, its result event last",
+  async () => {
+    const stated: string[] = [];
+    const ends: { code: unknown; stated: number }[] = [];
+    exitSpy.mockImplementation(((code: unknown) => {
+      ends.push({ code, stated: stated.length });
+    }) as never);
+    // The step given up may be inside a system call, so the process is
+    // replaced; with both stood in for, the exit still gets its code.
+    const replace = vi
+      .spyOn(process as unknown as { execve: () => void }, "execve")
+      .mockImplementation(() => {});
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        writeOutcomeLine: (line) => stated.push(line),
+        fileSyncRuntime: {
+          eventStream: true,
+          onRemoteFollowUp: (givenUp) => {
+            process.emit("SIGINT");
+            return new Promise((resolve) => {
+              givenUp.addEventListener("abort", () => resolve());
+            });
+          },
+        },
+      });
+      await vi.waitFor(
+        () => expect(ends).toContainEqual({ code: 130, stated: 1 }),
+        { timeout: BUDGET_MS },
+      );
+      await settled;
+    }).finally(() => {
+      replace.mockRestore();
+      kill.mockRestore();
+    });
+    expect(stated[0]).toContain("exchange complete: 1 record matched");
+    expect(lines.at(-1)).toMatchObject({ type: "result" });
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test(
+  "a stop with a result file open removes its temp file, then replaces the process",
+  async () => {
+    fs.mkdirSync(outA);
+    const open = createOwnerOnlyWriteStream(path.join(outA, "rows.csv"));
+    open.on("error", () => {});
+    await new Promise((resolve) => open.write("a,b\n", resolve));
+    expect(fs.readdirSync(outA)).toHaveLength(1);
+    const ends: { by: string; left: string[] }[] = [];
+    const end = (by: string) => () => {
+      const left = fs.readdirSync(outA).filter((n) => n.includes("rows"));
+      ends.push({ by, left });
+    };
+    exitSpy.mockImplementation(end("exit") as never);
+    const replace = vi
+      .spyOn(process as unknown as { execve: () => void }, "execve")
+      .mockImplementation(end("replaced"));
+    const kill = vi
+      .spyOn(process, "kill")
+      .mockImplementation(end("killed") as never);
+    seams.atStart = () => void process.emit("SIGINT");
+    try {
+      const { settled } = await runBoth(false);
+      await vi.waitFor(() => expect(ends.length).toBeGreaterThan(0), {
+        timeout: BUDGET_MS,
+      });
+      expect(ends[0]).toEqual({ by: "replaced", left: [] });
+      release();
+      await settled;
+    } finally {
+      replace.mockRestore();
+      kill.mockRestore();
+      open.destroy();
+    }
   },
   TEST_MS,
 );

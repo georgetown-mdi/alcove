@@ -7,7 +7,6 @@ import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { ProtocolConnectionConfig } from "./protocol";
-import type { PsiWorkerExitWaitOptions } from "./psiWorkerHost";
 import { runArtifactFolder } from "./resultFile";
 import {
   LOG_FILE_SEARCH_BYTES,
@@ -135,27 +134,21 @@ export const RECORD_WAIT_NOTICE =
   "exiting; press Ctrl-C again or send the signal again to exit without it";
 
 /**
- * Wait for a stopped run's record ({@link SendLog.recordPending}). A SIGINT or
- * SIGTERM in that time calls `exitAtOnce`, and {@link RECORD_WAIT_NOTICE} goes
- * to `announce` after `noticeDelayMs`. There is no timeout: the connection is
- * closed by then, so what is left is this party's own work.
+ * Wait for a stopped run's record ({@link SendLog.recordPending}), telling
+ * `announce` {@link RECORD_WAIT_NOTICE} after `noticeDelayMs`. There is no
+ * timeout: the connection is closed by then, so what is left is this party's
+ * own work, and the caller ends the process at once on a further signal.
  */
 export async function waitForRecord(
   pending: Promise<void>,
-  options: PsiWorkerExitWaitOptions & { noticeDelayMs: number },
+  options: { announce: (line: string) => void; noticeDelayMs: number },
 ): Promise<void> {
-  const { announce, exitAtOnce, noticeDelayMs } = options;
-  const onSigint = () => exitAtOnce("SIGINT");
-  const onSigterm = () => exitAtOnce("SIGTERM");
-  process.on("SIGINT", onSigint);
-  process.on("SIGTERM", onSigterm);
+  const { announce, noticeDelayMs } = options;
   const notice = setTimeout(() => announce(RECORD_WAIT_NOTICE), noticeDelayMs);
   try {
     await pending;
   } finally {
     clearTimeout(notice);
-    process.off("SIGINT", onSigint);
-    process.off("SIGTERM", onSigterm);
   }
 }
 

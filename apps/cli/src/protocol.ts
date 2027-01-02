@@ -1,4 +1,6 @@
 import { getFips } from "node:crypto";
+import path from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import {
   authenticateConnection,
@@ -110,7 +112,10 @@ import {
   type ErrorPhase,
 } from "@alcove/cli-contract";
 import { shownPath } from "@alcove/party-files/commandLine";
-import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import {
+  removeOpenTempFiles,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
@@ -163,8 +168,11 @@ import {
 } from "./invitationRelayEnrollment";
 import {
   describeExchangeOutcome,
+  leftoverTempFileNotice,
+  undeliveredResultNotice,
   zeroMatchWarning,
   type ResultDelivery,
+  type UndeliveredResult,
 } from "./exchangeOutcome";
 import {
   rotationWriteContents,
@@ -230,6 +238,7 @@ import {
   withCommandsToCopyBeneath,
   withExitCode,
 } from "./util/exit";
+import { settleWithinCeiling } from "./util/ceiling";
 import { endProcess, noteSignalOwnsExit } from "./util/exitGate";
 import { logToDisk, runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
@@ -428,9 +437,13 @@ export interface FileSyncRuntimeOptions {
    * (the relay key registration), run after {@link onOutputComplete} on the
    * same fully-completed path and before the terminal events. It reports its
    * own failures; the frame never reports it as a local persistence loss, and
-   * a run whose result failed leaves it to the caller.
+   * a run whose result failed leaves it to the caller. A run stopped by a
+   * signal gives it what is left of the time its saves have. `givenUp` aborts
+   * at the end of that time: the step then reports its loss and settles
+   * without waiting on anything further, since the process ends one turn of
+   * the event loop later.
    */
-  onRemoteFollowUp?: () => void | Promise<void>;
+  onRemoteFollowUp?: (givenUp: AbortSignal) => void | Promise<void>;
   /**
    * Called once a run no signal cut short has delivered `result` and written
    * its other files, before the terminal events. What it does is no part of
@@ -1816,6 +1829,15 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
+/**
+ * How long a run stopped by a signal gives what it still has to save once its
+ * exchange completed: the result, what the caller saves after it, then the
+ * caller's remote step. Counted from the signal, or from the exchange
+ * completing where that came later. Below the console's second signal, as
+ * {@link STOPPED_RUN_MARKER_BUDGET_MS} is.
+ */
+const STOPPED_RUN_SAVE_LIMIT_MS = 3_000;
+
 /** What a stopped or failed run warns of where its partner's run was not
  * told. */
 const PARTNER_NOT_TOLD =
@@ -1993,6 +2015,10 @@ interface RunLifecycle {
    * starts it.
    */
   configWriteStarted: boolean;
+  /** The completed exchange's result, until all of it is where it goes. */
+  undeliveredResult: UndeliveredResult | undefined;
+  /** When the exchange completed, on the `performance.now()` clock. */
+  completedAt: number | undefined;
 }
 
 /**
@@ -2254,7 +2280,7 @@ export interface RunProtocolOptions {
   logFile?: string;
   /**
    * Whether to write the self-attested exchange record and its private
-   * verification keys in the run's folder, after the results
+   * verification keys in the run's folder, before the results
    * ({@link writeExchangeRecord}); omit to skip recording. A record that could
    * not be produced never fails the exchange: it is reported as a `warning`
    * event and `PERSISTENCE_LOSS_EXIT_CODE`, so an unattended run is neither
@@ -2567,7 +2593,17 @@ export async function runProtocol(
     signalReceived: undefined,
     configWriteError: undefined,
     configWriteStarted: false,
+    undeliveredResult: undefined,
+    completedAt: undefined,
   };
+  // Resolved once the run has emitted its result event, or has failed.
+  let outcomeSettled: () => void = () => {};
+  const outcomeStated = new Promise<void>((resolve) => {
+    outcomeSettled = resolve;
+  });
+  // Aborted where a stopped run reaches its limit before the remote step ends.
+  const followUpGivenUp = new AbortController();
+  let followUpUnfinished = false;
   // Cancels work still in flight when a signal arrives, which doCleanup
   // cannot reach: it closes what the run already holds, and a webrtc
   // rendezvous holds its broker socket and half-negotiated peer connection
@@ -2654,20 +2690,32 @@ export async function runProtocol(
   // may not know that this run ended, which may still wait on a write when the
   // run ends.
   let warnOfUntoldPartner: (() => void) | undefined;
+  // Every way a signal ends the process. All of it is synchronous, so no write
+  // this run has open can place its file between the message and the exit. The
+  // message comes first: the result's folder may not respond.
   function endStoppedProcess(exitCode: number): void {
+    if (run.undeliveredResult !== undefined)
+      log.error(undeliveredResultNotice(run.undeliveredResult));
     warnOfUntoldPartner?.();
-    endProcess(exitCode);
+    const tempFiles = removeOpenTempFiles();
+    for (const { path: tempFile, outcome } of tempFiles)
+      if (outcome !== "removed")
+        log.error(leftoverTempFileNotice(path.resolve(tempFile)));
+    // The remote step can be inside a name lookup the system does not answer.
+    // On Windows the exit waits for it, since ending at once loses exitCode.
+    const lookupOpen = followUpUnfinished && process.platform !== "win32";
+    endProcess(exitCode, tempFiles.length > 0 || lookupOpen);
   }
   const sends = sendLog(
     writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
     (line) => logToDisk(log, loggerName, line),
   );
+  const endOnSecondSigint = () => endStoppedProcess(INTERRUPTED_EXIT_CODE);
+  const endOnSecondSigterm = () => endStoppedProcess(TERMINATED_EXIT_CODE);
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
     exitAtOnce: (signal) =>
-      endStoppedProcess(
-        signal === "SIGINT" ? INTERRUPTED_EXIT_CODE : TERMINATED_EXIT_CODE,
-      ),
+      signal === "SIGINT" ? endOnSecondSigint() : endOnSecondSigterm(),
   };
   // The interrupted run's own cleanup, announced only when it is slow: a
   // file-channel close removes this run's files from the exchange folder, and
@@ -2699,14 +2747,25 @@ export async function runProtocol(
     exitCode: number,
     cleanup: () => Promise<void>,
   ): Promise<void> {
-    const repeated = run.signalReceived !== undefined;
+    if (run.signalReceived !== undefined) {
+      // endOnSecondSigint or endOnSecondSigterm, called after this, exits.
+      psiProgress.close();
+      log.info(`caught ${signal}, stopping`);
+      return;
+    }
     // Must be set synchronously, before the first await, so the runProtocol
     // catch block sees it as soon as the cleanup-induced failure propagates.
     run.signalReceived = signal;
+    const signalledAt = performance.now();
     // This handler ends the process, at exitCode below. The catch returns
     // normally on a signal, so the command promise settles while the teardown
     // here is still running, and nothing else may exit on that settlement.
     noteSignalOwnsExit();
+    // From here to the exit, past the cleanup that removes the handlers this
+    // runs in: a signal with no handler would end the process by itself, with
+    // a result file still open.
+    process.on("SIGINT", endOnSecondSigint);
+    process.on("SIGTERM", endOnSecondSigterm);
     // Synchronous too, and before the cleanup it cannot substitute for: an
     // in-flight rendezvous tears itself down on this rather than on doCleanup.
     interrupted.abort();
@@ -2733,13 +2792,31 @@ export async function runProtocol(
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
       // The cleanup ended the run's sends and its waits on the partner, so a
       // run that began to send is now building its record or writing it.
-      const record = repeated ? undefined : sends.recordPending();
+      const record = sends.recordPending();
       if (record !== undefined)
         await waitForRecord(record, {
-          ...psiWorkerExitWait,
+          announce: psiWorkerExitWait.announce,
           noticeDelayMs: TEARDOWN_WAIT_NOTICE_DELAY_MS,
         });
-      endStoppedProcess(exitCode);
+      if (run.completedAt !== undefined) {
+        const endsAt =
+          Math.max(signalledAt, run.completedAt) + STOPPED_RUN_SAVE_LIMIT_MS;
+        await settleWithinCeiling(
+          Math.max(0, endsAt - performance.now()),
+          () => outcomeStated,
+        );
+        followUpGivenUp.abort();
+        // One turn, in which the run reports a remote step given up and states
+        // its outcome.
+        await nextTurn();
+      }
+      try {
+        endStoppedProcess(exitCode);
+      } finally {
+        // Reached only where a test stands in for the exit.
+        process.off("SIGINT", endOnSecondSigint);
+        process.off("SIGTERM", endOnSecondSigterm);
+      }
     }
   }
   // 128 + the signal number (130, 143): the conventional exit codes for a
@@ -2888,6 +2965,7 @@ export async function runProtocol(
     // close(), but writeAbortMarker writes regardless, and the gate keys
     // on abortArmed, still true.)
     run.exchangeComplete = true;
+    run.completedAt = performance.now();
     // The last PSI stage completed when runExchange returned; emit its duration
     // before the terminal event. The output stage below is local I/O, not a named
     // protocol stage, so it is not timed here.
@@ -2897,7 +2975,17 @@ export async function runProtocol(
     // operator must not re-run it, so the catch classifies it as "output".
     terminalPhase = "output";
 
-    const { entityClusters, matching } = outcome;
+    const { bootstrap, entityClusters, matching } = outcome;
+    if (outcome.associationTable !== undefined)
+      run.undeliveredResult = {
+        destination: output === undefined ? "stdout" : "folder",
+        unsavedSetup:
+          saveIntent !== true
+            ? undefined
+            : bootstrap?.sharedSecret === undefined
+              ? "configuration"
+              : "configuration-and-key",
+      };
     const delivered = await writeExchangeOutputs({
       outcome,
       prepared,
@@ -2910,8 +2998,15 @@ export async function runProtocol(
       eventStream,
       onRecordSettled: (written) =>
         written ? sends.recordWritten() : sends.recordSettled(),
+      onResultDelivered: () => {
+        run.undeliveredResult = undefined;
+      },
       onOutputComplete: fileSyncRuntime.onOutputComplete,
-      onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
+      onRemoteFollowUp: async () => {
+        followUpUnfinished = fileSyncRuntime.onRemoteFollowUp !== undefined;
+        await fileSyncRuntime.onRemoteFollowUp?.(followUpGivenUp.signal);
+        followUpUnfinished = followUpGivenUp.signal.aborted;
+      },
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;
     if (run.signalReceived === undefined)
@@ -2972,6 +3067,7 @@ export async function runProtocol(
         run.keyExchangeSuite,
       ),
     );
+    outcomeSettled();
     // A close that throws past its own per-layer catch is logged at debug, as
     // the failure path below does with it: the run's result, record and
     // receipt are on disk and its outcome is already on the stream, so a
@@ -3451,6 +3547,7 @@ export async function runProtocol(
     throw terminal;
   } finally {
     sends.recordSettled();
+    outcomeSettled();
     await doCleanup();
   }
 }

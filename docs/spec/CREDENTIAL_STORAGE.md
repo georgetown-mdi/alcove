@@ -54,6 +54,12 @@ before any content is written, then atomically renamed into place, mirroring the
 Windows create-then-restrict discipline below: a symlink planted at the temp
 path cannot redirect the write to another file.
 
+A process killed between the temp file's creation and the last step leaves it,
+owner-only, as `<name>.tmp.<process id>` beside the key file or signing identity
+it was for. A later run removes it only where its process id is the same, as in
+a plain `docker run`. A create-if-absent write (below) into a folder that allows
+creating a file but not deleting one leaves it too, without a message.
+
 **Create-if-absent is a second final step, not a second write path.** The writer
 takes one option, and under it the temp file is `link`ed to the destination
 instead of being renamed onto it. `link()` refuses an existing destination, so
@@ -821,13 +827,39 @@ POSIX that is an exclusive, non-following create
 `0600` on that descriptor, and the extended-ACL strip of the temp path,
 without following a link. On Windows it is an exclusive create whose ACL is
 narrowed while its handle stays open, the rows then written through that
-handle. A temp file of the same name that a crashed run left is removed first;
-the name carries the process id and the result name changes each run, so a
-later run does not clear a different one. Closing the stream after its last
-row flushes the temp file's data, renames it onto the output path, and
-flushes the parent directory, as the
-[POSIX write discipline](#posix-write-discipline) does for the key file, and
-the write is reported complete only once that rename has returned.
+handle. The temp file's name carries the process id, and the result's name the
+time of the run. Closing the stream after its last row flushes the temp file's
+data, renames it onto the output path, and flushes the parent directory, as the
+[POSIX write discipline](#posix-write-discipline) does for the key file, and the
+write is reported complete only once that rename has returned.
+
+**What each way of ending leaves.** The exchange record, its keys, and the
+signed receipt, where the run makes them, are written before the first row, so a
+run that ends during this write has them.
+
+- **The write completes.** The result is at the output path, and no temp file.
+- **The write fails.** No temp file, and the output path as it was, except where
+  only the parent directory's flush failed (below).
+- **`SIGINT` or `SIGTERM`.** The result, where its write completes within 3
+  seconds of the signal or before the connection has closed. Otherwise no temp
+  file, and the output path as it was: the run says that the result was not
+  saved, removes the temp file, and ends, on a second signal too. It waits at
+  most 1 second for the removal; in a folder that does not respond by then, the
+  temp file stays, as after a kill. Where the removal failed, or was not
+  confirmed in that second, the run then logs one line at error level for each
+  such file, with its full path, that says to delete it. `process.exit` would wait for a write inside
+  a system call, so the run replaces its process image, as with [a busy PSI
+  worker](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon); on Windows it
+  kills its own process, which ends with code 1. Measured 2027-01-02 on Linux,
+  with the write blocked on a full FIFO: the process ended 3.05 s after one
+  signal and 0.05 s after a second. With a removal that never returned, it ended
+  1.03 s after the message. **Limit:** the run creates the temp file, renames it,
+  and flushes the folder on its main thread, and no signal is handled while such
+  a call does not return. With the main thread blocked on that FIFO, the process
+  was still there 13 s after the first of two signals, until `SIGKILL`.
+- **The process is killed, or the power fails.** `<result>.csv.tmp.<process id>`
+  stays in the output folder, owner-only, with the rows written so far. No later
+  run removes it, because the result's name differs each run.
 
 **What already holds the output path is replaced, not written through.** The
 rename puts the new file at the output path whatever entry was there before:

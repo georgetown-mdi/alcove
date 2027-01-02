@@ -295,11 +295,11 @@ On macOS a file can additionally inherit an extended (NFSv4) ACL that a `0600` m
 
 ### What not to do
 
-- Never commit the key file, or an invitation `alcove invite` saved, to version control. Add both to `.gitignore`, the key file under both names Alcove gives it (`alcove.key` is the web application's export):
+- Never commit the key file, or an invitation `alcove invite` saved, to version control. Add both to `.gitignore`, the key file under both names Alcove gives it (`alcove.key` is the web application's export). The `*` also covers the temporary file that a killed run can leave beside either:
   ```
-  /.alcove.key
-  /alcove.key
-  /invitation-*.txt
+  /.alcove.key*
+  /alcove.key*
+  /invitation-*.txt*
   ```
 - Never transmit the token over an unencrypted channel. If it must be copied between machines, use an encrypted transfer (for example `scp`, SFTP, or a secrets manager API).
 - Never log or display the token in plaintext. Keep `--key-file` content out of bug reports and support tickets.
@@ -314,7 +314,7 @@ Tokens may be backed up to a secrets manager or encrypted store (for example Has
 If a token is believed compromised (observed in a log, a process listing, a shared filesystem, or in transit on an unencrypted channel), treat it as invalid immediately:
 
 1. Notify the partner out of band before any further exchanges; their copy may also be exposed.
-2. Both parties delete their key files (`.alcove.key`, or `alcove.key` from the web application's export).
+2. Both parties delete their key files (`.alcove.key`, or `alcove.key` from the web application's export), and any `<key file>.tmp.<number>` beside them, which a killed run can leave and which holds the shared secret too.
 3. Re-invite over a channel known to be uncompromised. An observed token stays valid until the next successful exchange rotates it out, so close the window between observation and deletion as quickly as possible.
 
 ### Shared secret rotation and inactivity limit

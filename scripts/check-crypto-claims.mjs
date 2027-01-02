@@ -80,6 +80,10 @@ export const LIBRARY_MODULES = [
   },
   { module: "node:path", reason: "file paths" },
   { module: "node:util", reason: "comparing two parsed values" },
+  {
+    module: "node:worker_threads",
+    reason: "removing a temp file without waiting on its folder",
+  },
   { module: "papaparse", reason: "CSV parsing" },
   {
     module: "peerjs-js-binarypack",

@@ -14,6 +14,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import {
+  RELAY_REGISTRATION_CANCELLED_REASON,
   registerRelayKey,
   relayKeyNotRegisteredCause,
   relayRegistrationOutcomeDetail,
@@ -60,7 +61,7 @@ export function relayRegistrationError(
   const label = relayRegistrarLabel(registrar);
   const what =
     stage === "rotation"
-      ? `the exchange's shared secret rotated, and ${label} did not register ` +
+      ? `the exchange's shared secret rotated, and ${label} did not confirm ` +
         "the relay key derived from the new secret"
       : `the ${keyStoreWords(keyStoreKind).noun} records a relay key ` +
         `registration that was not confirmed, and ${label} did not confirm ` +
@@ -188,6 +189,30 @@ export async function registerRotatedRelayKey(
     return { kind: "registered", outcome, clearError, keyStoreKind };
   }
   return { kind: "registered", outcome, keyStoreKind };
+}
+
+/**
+ * The failure of a registration {@link registerRotatedRelayKey} had not
+ * confirmed when `givenUp` aborted. The request may still reach the registrar.
+ */
+export async function rotatedRelayKeyGivenUp(
+  registrar: RelayRegistrar,
+  keyStoreKind: KeyStoreKind,
+  givenUp: AbortSignal,
+): Promise<RotatedRelayKeyResult> {
+  if (!givenUp.aborted)
+    await new Promise<void>((resolve) => {
+      givenUp.addEventListener("abort", () => resolve(), { once: true });
+    });
+  return {
+    kind: "failed",
+    error: relayRegistrationError(
+      registrar,
+      { kind: "unavailable", reason: RELAY_REGISTRATION_CANCELLED_REASON },
+      "rotation",
+      keyStoreKind,
+    ),
+  };
 }
 
 /**

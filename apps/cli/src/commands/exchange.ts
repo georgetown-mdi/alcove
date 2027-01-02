@@ -67,6 +67,7 @@ import {
   logRotatedRelayKey,
   registerRotatedRelayKey,
   retryPendingRelayRegistration,
+  rotatedRelayKeyGivenUp,
   type RotatedRelayKeyResult,
 } from "../relayKeyRotation";
 import {
@@ -841,7 +842,10 @@ async function runConfiguredExchange(
         };
   const relayMaxAgeDays = authentication.tokenMaxAgeDays ?? null;
   let relayRegistrationAttempted = false;
-  const registerRotatedKey = async (): Promise<boolean> => {
+  // Once `givenUp` aborts, a registration not yet confirmed is a failed one.
+  const registerRotatedKey = async (
+    givenUp?: AbortSignal,
+  ): Promise<boolean> => {
     if (
       relayRegistrar === undefined ||
       rotatedSecret === undefined ||
@@ -851,13 +855,19 @@ async function runConfiguredExchange(
     relayRegistrationAttempted = true;
     let result: RotatedRelayKeyResult;
     try {
-      result = await registerRotatedRelayKey({
+      const registration = registerRotatedRelayKey({
         registrar: relayRegistrar,
         preRotationSecret: authentication.sharedSecret,
         rotatedSecret,
         keyStore,
         maxAgeDays: relayMaxAgeDays,
       });
+      result = await (givenUp === undefined
+        ? registration
+        : Promise.race([
+            registration,
+            rotatedRelayKeyGivenUp(relayRegistrar, keyStore.kind, givenUp),
+          ]));
     } catch (err) {
       result = {
         kind: "failed",
@@ -1178,10 +1188,10 @@ async function runConfiguredExchange(
             log,
           }),
         ...(relayRegistrar !== undefined && {
-          onRemoteFollowUp: async () => {
-            if (await registerRotatedKey())
+          onRemoteFollowUp: async (givenUp) => {
+            if (await registerRotatedKey(givenUp))
               reportPersistenceLoss(
-                "the relay registrar did not register the relay key " +
+                "the relay registrar did not confirm the relay key " +
                   "derived from the rotated shared secret; the exchange " +
                   "and its results succeeded and must not be re-run, and " +
                   "the error logged beside this notice names the registrar " +
