@@ -565,15 +565,14 @@ function setAsideTermsRemedy(
 ): string | undefined {
   const yourTerms = `pass your terms with ${localTermsFlag(supplied)}`;
   if (supplied.partnerTerms) {
-    // The receipt repeats the one half the record gave, so which party's terms
-    // are missing depends on whose copy it is.
-    const receiptRepeatsTheRecord =
-      supplied.receiptHoldsTerms === true &&
-      supplied.recordTermsSetAside?.length === 1;
-    return receiptRepeatsTheRecord
+    if (supplied.receiptHoldsTerms !== true) return yourTerms;
+    // Which party's terms the receipt holds depends on whose copy it is, and
+    // with neither half read no other source gives the other party's.
+    return supplied.recordTermsSetAside?.length === 1
       ? `${yourTerms}, or, if the signed receipt is your partner's copy, ` +
           "pass your own copy instead"
-      : yourTerms;
+      : `${yourTerms} and your own copy of the signed receipt with ` +
+          "--signed-record";
   }
   if (supplied.receiptStatesLocalTerms === true)
     return "pass your own copy of the signed receipt with --signed-record";

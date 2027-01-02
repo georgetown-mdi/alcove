@@ -2284,7 +2284,15 @@ describe("handler", () => {
           "this party's copy of the receipt",
           ["localTerms", "partnerTerms"],
           "own",
-          "; pass your terms with --config-file",
+          "; pass your terms with --config-file and your own copy of the " +
+            "signed receipt with --signed-record",
+        ],
+        [
+          "the partner's copy of the receipt",
+          ["localTerms", "partnerTerms"],
+          "partner's",
+          "; pass your terms with --config-file and your own copy of the " +
+            "signed receipt with --signed-record",
         ],
         [
           "a receipt holding no terms",
