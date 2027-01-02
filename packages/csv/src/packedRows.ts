@@ -2,7 +2,7 @@ import {
   characterBytes,
   PackedStrings,
 } from "@alcove/large-collections/packedStrings";
-import { readRowColumn } from "./file.ts";
+import { readRowColumn, setRowColumn } from "./file.ts";
 import type { CSVRow } from "./file.ts";
 
 /**
@@ -59,7 +59,7 @@ export class PackedCSVRows implements Iterable<CSVRow> {
       const row: CSVRow = {};
       for (const [name, cells] of this.columns) {
         const cell = cells.get(index);
-        if (cell !== undefined) row[name] = cell;
+        if (cell !== undefined) setRowColumn(row, name, cell);
       }
       yield row;
     }

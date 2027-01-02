@@ -302,6 +302,22 @@ const DETECTED_CSV_DELIMITERS = [
 ];
 
 /**
+ * Set one column of a {@link CSVRow} by name, as an own property whatever the
+ * name is: a plain assignment to `__proto__` keeps no value. Every by-name row
+ * write goes through here.
+ */
+export function setRowColumn(row: CSVRow, column: string, cell: string): void {
+  if (column === "__proto__")
+    Object.defineProperty(row, column, {
+      value: cell,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  else row[column] = cell;
+}
+
+/**
  * The `delimiter` handed to PapaParse: {@link DEFAULT_CSV_DELIMITER} when none
  * was chosen, and for {@link CSV_DELIMITER_DETECT} the one PapaParse finds in
  * `leading`, the start of the file. A named character is used alone, so a read
@@ -419,7 +435,8 @@ class CSVRowReader {
       this.dataRows += 1;
       const row: CSVRow = {};
       const held = Math.min(cells.length, this.columns.length);
-      for (let at = 0; at < held; at++) row[this.columns[at]] = cells[at];
+      for (let at = 0; at < held; at++)
+        setRowColumn(row, this.columns[at], cells[at]);
       rows.push(row);
     }
     return { rows, fault };
@@ -464,7 +481,8 @@ function fieldCountFault(
  * {@link assertHeaderIsText} is the safety check.
  *
  * {@link CSVRowReader} keys the rows, not PapaParse, which would take a blank
- * line that ends in CRLF for a row, or for the header.
+ * line that ends in CRLF for a row, or for the header, and which keeps a list
+ * of its own under the name `__parsed_extra`.
  *
  * Rows are read in the `chunk` callback: `complete` sees only the final chunk
  * or nothing. Of `meta`, only `fields` and `sanitizedColumnPositions` are

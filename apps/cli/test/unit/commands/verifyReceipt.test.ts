@@ -16,7 +16,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
 import YAML from "yaml";
 
+import PSI from "@openmined/psi.js";
+
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { UsageError } from "@alcove/errors/errors";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import {
   MAX_AGREED_TERMS_FILE_BYTES,
   AGREED_TERMS_VERSION,
@@ -85,6 +90,7 @@ import {
   SEND_SET_UNKNOWN_WARNING,
 } from "../../../src/commands/verifyReceipt";
 import { readInviteConfigSource } from "../../../src/config/loaders";
+import { loadInputRows } from "../../../src/inputRows";
 import { worseReceiptVerdictExitCode } from "../../../src/util/exit";
 import {
   LEAST_READ_HEAP_BYTES_PER_RECORD,
@@ -1306,6 +1312,98 @@ describe("handler", () => {
     expect(exits).toEqual([64]);
     expect(stderr).toContain("already a signed receipt");
     expect(stdout).toBe("");
+  });
+
+  test("a received and a sent column verify whatever their names are", async () => {
+    const names = ["first_name", "__proto__", "__parsed_extra"];
+    const dir = tmp();
+    const prepareFile = async (identity: string, file: string) => {
+      const path = join(dir, file);
+      writeFileSync(
+        path,
+        `${names.join(",")}\nCarol,${identity} note,${identity} extra\n`,
+      );
+      const { rawRows } = await loadInputRows(path);
+      const prepared = prepareForExchange(
+        {
+          linkageTerms: {
+            version: "1.0.0",
+            identity,
+            date: "2026-01-01",
+            algorithm: "psi",
+            linkageStrategy: "cascade",
+            output: { expectsOutput: true, shareWithPartner: true },
+            deduplicate: false,
+            linkageFields: [{ name: "first_name", type: "first_name" }],
+            linkageKeys: [
+              { name: "First name", elements: [{ field: "first_name" }] },
+            ],
+          },
+          metadata: [
+            {
+              name: "first_name",
+              type: "first_name",
+              role: "linkage",
+              isPayload: false,
+            },
+            ...names.slice(1).map((name) => ({
+              name,
+              type: "other" as const,
+              role: "payload" as const,
+              isPayload: true,
+            })),
+          ],
+        },
+        identity,
+        rawRows,
+        names,
+      );
+      return { path, prepared };
+    };
+    const ours = await prepareFile("Party A", "ours.csv");
+    const theirs = await prepareFile("Party B", "theirs.csv");
+    const psiLibrary = await PSI();
+    const [connA, connB] = createMessagePipe();
+    const [result] = await Promise.all([
+      runExchange(connA, "initiator", ours.prepared, { psiLibrary }),
+      runExchange(connB, "responder", theirs.prepared, { psiLibrary }),
+    ]);
+
+    const table = buildOutputTable(
+      result.associationTable!,
+      ours.prepared.rawRows,
+      ours.prepared.metadata,
+      result.partnerPayload,
+    );
+    const resultFile = join(dir, "result.csv");
+    writeFileSync(
+      resultFile,
+      [table.headers, ...table.rows]
+        .map((cells) => cells.join(",") + "\n")
+        .join(""),
+    );
+    expect(readFileSync(resultFile, "utf8")).toContain(
+      "Party B note,Party B extra",
+    );
+    const { record, keys } = result.audit!;
+    expect(record.governance.payloadSent.map(({ name }) => name)).toEqual(
+      names.slice(1),
+    );
+    const recordPath = join(dir, "rec.json");
+    writeFileSync(recordPath, serializeExchangeRecord(record));
+    writeFileSync(join(dir, "rec.keys.json"), serializeVerificationKeys(keys));
+
+    const { stdout, exits, exitCode } = await runVerify({
+      record: recordPath,
+      "input-file": ours.path,
+      "result-file": resultFile,
+    });
+    expect(stdout).toContain(
+      "commitment partnerPayloadReceived: opened and matches",
+    );
+    expect(stdout).toContain("commitment localPayloadSent: opened and matches");
+    expect(exits).toEqual([]);
+    expect(exitCode ?? 0).toBe(0);
   });
 
   describe("the heap gate", () => {

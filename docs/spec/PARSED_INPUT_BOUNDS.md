@@ -244,6 +244,7 @@ Two properties are what the spec fixes rather than the mechanics.
 It is at the **parse boundary**, so every name a consumer derives from the header is the sanitized one: metadata inference, the linkage terms derived from it, the disclosed payload column list those produce, and the invitation the partner receives.
 A name a document declares rather than derives -- an explicit `metadata` block, a linkage field, a standardization output -- is outside the boundary, since no read of the CSV produces it; refusing the first two belongs to the [name-class rule](#linkage-terms-name-class-character-rule) below.
 Each row is keyed by the names the transform returns, so no re-keying pass follows and no column's values are lost.
+A column keeps its values whatever its name is, `__proto__` and `__parsed_extra` included: each cell is an own property of its row (`setRowColumn`, `packages/csv/src/file.ts`), and is read as one (`readRowColumn`).
 And it is in **the library**, the one boundary the browser read, the console server's profiling pass, and the CLI's own read all cross, so both parties describe a column the same way whichever seat read the file.
 
 It removes rather than refuses.
