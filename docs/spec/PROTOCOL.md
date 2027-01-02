@@ -112,7 +112,7 @@ A conforming party states its `payload.send` from its metadata at the terms exch
 - A direction whose receiving party declares `output.expects_output: false` is never refused and resolves to no disclosure: the payload send gate transmits only to a partner entitled to the result, so no column moves that way for a declaration to contradict.
 - A party reads its own metadata for its own direction and the advertised flag for its partner's. Where a partner's flag disagrees with its metadata, one side refuses alone, and sends an abort frame before its refusal propagates. The abort ends the other side's wait, and that side's run ends naming the partner's termination ([An abort arriving where a round awaits binary](LINKAGE_MESSAGES.md#an-abort-arriving-where-a-round-awaits-binary)).
 
-**Stated limit: a sender set to send a column its terms do not state.** The terms exchange does not refuse it, and the run does not complete. Only modified software does this.
+**Stated limit: a sender set to send a column while its terms state none.** Where the receiving party's terms leave `payload.receive` unset, the terms exchange does not refuse it, and the run does not complete. Only modified software does this.
 
 - **The receiver** withholds message 3 and waits for a payload that does not come, until the peer-inactivity budget runs out or the sender's connection closes.
 - **The sender** waits for message 3. As the handshake initiator it waits until the same budget runs out. As the responder its run fails as soon as the receiver's own payload message arrives in place of message 3.

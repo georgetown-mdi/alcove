@@ -91,9 +91,9 @@ export async function assertPresentedDeduplicateOrAbort(
  * direction. It refuses where the receiving party's `payload.receive` is
  * declared present and empty and the disclosing party's `payload.send` is not.
  *
- * Stated limit: a party set to send a column its terms do not state is not
- * refused here (docs/spec/PROTOCOL.md, Withholding the sender's table from a
- * blind helper).
+ * Stated limit: where the receiver's terms leave `payload.receive` unset, a
+ * party set to send a column while its terms state none is not refused here
+ * (docs/spec/PROTOCOL.md, Withholding the sender's table from a blind helper).
  */
 export function resolveDirectionDisclosesPayload(
   disclosingPartyAsserts: boolean,

@@ -456,10 +456,11 @@ export type LinkageCardinality =
  * false`) that also discloses no payload, which a run reads from whether the
  * sender's agreed `payload.send` names a column.
  *
- * Stated limit: a sender set to send a column its terms do not state is not
- * refused at the terms exchange. The receiver suppresses the frame the sender
- * awaits, and waits for the payload until the peer-inactivity budget runs out
- * or the sender's connection closes. Only modified software does this.
+ * Stated limit: where the receiver's terms leave `payload.receive` unset, a
+ * sender set to send a column while its terms state none is not refused at the
+ * terms exchange. The receiver suppresses the frame the sender awaits, and
+ * waits for the payload until the peer-inactivity budget runs out or the
+ * sender's connection closes. Only modified software does this.
  *
  * The rule, how both parties derive it, and the limit: docs/spec/PROTOCOL.md,
  * Withholding the sender's table from a blind helper. The deduplicating

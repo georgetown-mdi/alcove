@@ -330,14 +330,14 @@ test("a terms message stating a version other than the negotiated one is refused
   }
 });
 
-// --- Payload-intent advertisement (single-pass table withholding) ------------
+// --- Payload-intent advertisement (payload-disclosure refusal) ---------------
 
 test("both parties advertise disclosesPayload on their terms messages, read back the partner's", async () => {
-  // The single-pass association-table withhold gate reads the SENDER's
-  // advertised payload intent, so both terms messages (message 1 for the
-  // initiator, message 2 for the responder) hold disclosesPayload when the
-  // caller supplies it, and each party reads the other's back. Message 3 -- the
-  // bare final decision -- does not hold it.
+  // The payload-disclosure refusal reads the partner's advertised payload
+  // intent, so both terms messages (message 1 for the initiator, message 2 for
+  // the responder) hold disclosesPayload when the caller supplies it, and each
+  // party reads the other's back. Message 3 -- the bare final decision -- does
+  // not hold it.
   const [connA, connB] = makeConnections();
   const { conn: recordingA, sent: initiatorSent } = recordingConnection(connA);
   const { conn: recordingB, sent: responderSent } = recordingConnection(connB);
@@ -369,9 +369,9 @@ test("both parties advertise disclosesPayload on their terms messages, read back
 });
 
 test("an omitted disclosesPayload reads back as undefined", async () => {
-  // A caller that does not exercise the withhold path passes nothing, so the field
-  // is omitted from the wire and the partner reads `undefined` -- which the withhold
-  // gate treats as "discloses payload" (never blinds a helper that needs its table).
+  // A caller that does not exercise the payload-disclosure refusal passes
+  // nothing, so the field is omitted from the wire and the partner reads
+  // `undefined` -- which the refusal treats as "discloses payload".
   const [connA, connB] = makeConnections();
   const [a, b] = await Promise.all([
     exchangeTerms(connA, "initiator", termsA, 100),

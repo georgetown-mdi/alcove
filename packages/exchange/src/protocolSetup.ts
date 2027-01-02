@@ -1263,10 +1263,10 @@ export async function exchangeTerms(
   // The payload-intent advertisement: spread when the caller supplies it
   // (the production caller always does, as a definite boolean), so both a
   // payload-disclosing and a no-payload party holds an explicit flag the
-  // partner's single-pass withhold gate reads. Omitted only by a caller
-  // that passes nothing (test helpers that do not exercise the withhold
-  // path); an omitted flag is read by the gate as "discloses payload" (do
-  // not withhold). See the schema comment.
+  // partner's payload-disclosure refusal reads. Omitted only by a caller
+  // that passes nothing (test helpers that do not exercise that refusal);
+  // the refusal reads an omitted flag as "discloses payload". See the schema
+  // comment.
   const disclosesPayloadField =
     localDisclosesPayload !== undefined
       ? { disclosesPayload: localDisclosesPayload }
