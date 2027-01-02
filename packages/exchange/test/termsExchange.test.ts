@@ -15,6 +15,10 @@ import {
 } from "../src/protocolSetup.ts";
 import { termsDifferenceReason } from "../src/linkageTermsNegotiation.ts";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
+import {
+  MAX_NODE_COUNT,
+  NodeCountExceededError,
+} from "@alcove/document-schema/camelizeKeys";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
@@ -2010,6 +2014,58 @@ test("a refusal naming a term is stated without values where the partner's terms
     `${PARTNER_REFUSED}algorithm mismatch${REASON_LINK}the operator declined the terms`,
   );
 });
+
+test.each(["initiator", "responder"] as const)(
+  "%s refuses partner terms over the node bound under a provider_options param",
+  async (role) => {
+    const [connOwn, connPartner] = makeConnections();
+    const own = exchangeTerms(connOwn, role, termsB, 200);
+    const partnerMessage = {
+      recordCount: 100,
+      receiveCeiling: MAX_PSI_DECODE_ELEMENTS,
+      effectiveKeyCount: 1,
+      protocolVersion: PROTOCOL_VERSION,
+      linkageTerms: {
+        ...termsA,
+        linkageKeys: [
+          {
+            name: "SSN",
+            elements: [
+              {
+                field: "ssn",
+                transform: [
+                  {
+                    function: "trim",
+                    params: {
+                      provider_options: Array.from(
+                        { length: MAX_NODE_COUNT },
+                        () => 0,
+                      ),
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    if (role === "initiator") {
+      await connPartner.receive();
+      await connPartner.send({ ...partnerMessage, decision: "proceed" });
+    } else {
+      await connPartner.send(partnerMessage);
+    }
+    const refusal = await own.catch((err: unknown) => err);
+    expect(refusal).toBeInstanceOf(ProtocolRefusalError);
+    expect(sanitizeErrorForDisplay(refusal)).toContain(
+      new NodeCountExceededError().message,
+    );
+    const abort = (await connPartner.receive()) as { abortReasons?: string[] };
+    expect(abort).toMatchObject({ decision: "abort" });
+    expect(abort.abortReasons?.[0]).toContain("failed to parse");
+  },
+);
 
 test("responder refuses partner terms holding two keys that fold to one name", async () => {
   // Resolving the pair to one key would let the parties derive different

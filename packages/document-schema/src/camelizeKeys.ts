@@ -17,10 +17,11 @@ export const MAX_NESTING_DEPTH = 256;
 
 /**
  * Maximum total node count (object members plus array elements, one running
- * total across the walk) {@link transformKeysDeep} rewrites before rejecting
- * the input. Bounds partner CPU spent ahead of Zod, including on a subtree the
- * schema would strip. Far above a realistic `ExchangeSpec`, yet a pathological
- * schema-valid config can still trip it. Spec: docs/spec/PARSED_INPUT_BOUNDS.md.
+ * total across the walk, subtrees left unfolded included)
+ * {@link transformKeysDeep} admits before rejecting the input. Bounds partner
+ * CPU and memory spent ahead of Zod, including on a subtree the schema would
+ * strip. Far above a realistic `ExchangeSpec`, yet a pathological schema-valid
+ * config can still trip it. Spec: docs/spec/PARSED_INPUT_BOUNDS.md.
  */
 export const MAX_NODE_COUNT = 262144;
 
@@ -172,15 +173,45 @@ interface KeyWalk {
 }
 
 /**
+ * Count the nodes of a subtree left unfolded against the walk's budget,
+ * throwing as soon as the total passes {@link MAX_NODE_COUNT}. Iterative, so
+ * nesting of any depth is counted without overflowing the stack: the schema,
+ * not this pass, decides how deep an unfolded value may nest.
+ *
+ * @throws {NodeCountExceededError} past {@link MAX_NODE_COUNT} nodes.
+ */
+function countUnfoldedNodes(subtree: unknown, budget: KeyWalk["budget"]): void {
+  const pending: Array<unknown> = [subtree];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (value === null || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      if (budget.nodes + value.length > MAX_NODE_COUNT)
+        throw new NodeCountExceededError();
+      budget.nodes += value.length;
+      for (const element of value) pending.push(element);
+      continue;
+    }
+    for (const key in value) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      if (++budget.nodes > MAX_NODE_COUNT) throw new NodeCountExceededError();
+      pending.push((value as Record<string, unknown>)[key]);
+    }
+  }
+}
+
+/**
  * The walker behind {@link camelizeKeys} and {@link snakeizeKeys}: rewrites
- * every object key, never a string value. An opaque key's value is not entered;
- * opacity is decided on `camelizeKey` of the input key in both directions, so
- * both skip the same subtrees (unit-tested from `OPAQUE_VALUE_KEYS`, and from
- * `ROOT_OPAQUE_VALUE_KEYS` at the walk's root only).
+ * every object key, never a string value. An opaque key's value is counted but
+ * not rewritten; opacity is decided on `camelizeKey` of the input key in both
+ * directions, so both leave the same subtrees unfolded (unit-tested from
+ * `OPAQUE_VALUE_KEYS`, and from `ROOT_OPAQUE_VALUE_KEYS` at the walk's root
+ * only).
  *
  * `depth` and `budget` bound recursion and total width against partner input;
- * an over-wide array or object is refused before it is materialized. A skipped
- * subtree counts toward neither. A numeric `widthBoundedKeys` entry leaves an
+ * an over-wide array or object is refused before it is materialized. A subtree
+ * left unfolded counts toward `budget` ({@link countUnfoldedNodes}) and not
+ * toward `depth`. A numeric `widthBoundedKeys` entry leaves an
  * over-count value verbatim, as an opaque one is, so a huge partner
  * `transform.params` is not rewritten before the schema's count bound rejects
  * it; the result is version-deterministic, so canonical encodings within a
@@ -233,8 +264,10 @@ function transformKeysDeep(
         if (
           OPAQUE_VALUE_KEYS.has(camel) ||
           (path.length === 0 && ROOT_OPAQUE_VALUE_KEYS.has(camel))
-        )
+        ) {
+          countUnfoldedNodes(v, budget);
           return [rewrittenKey, v];
+        }
         const widthBound = walk.widthBoundedKeys?.get(camel);
         if (typeof widthBound === "object" && walk.atBoundsRoot) {
           path.push(rewrittenKey);
@@ -252,8 +285,10 @@ function transformKeysDeep(
           typeof v === "object" &&
           !Array.isArray(v) &&
           exceedsOwnKeyCount(v, widthBound)
-        )
+        ) {
+          countUnfoldedNodes(v, budget);
           return [rewrittenKey, v];
+        }
         path.push(rewrittenKey);
         const rewritten = transformKeysDeep(v, depth + 1, memberWalk);
         path.pop();

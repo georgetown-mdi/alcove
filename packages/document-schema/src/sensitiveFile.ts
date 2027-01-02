@@ -1,4 +1,9 @@
-import YAML, { type Document, type ErrorCode, YAMLParseError } from "yaml";
+import YAML, {
+  type Document,
+  type ErrorCode,
+  LineCounter,
+  YAMLParseError,
+} from "yaml";
 
 import { UsageError } from "@alcove/errors/errors";
 import {
@@ -6,6 +11,13 @@ import {
   parseBoundedJson,
 } from "@alcove/untrusted-text/boundedJson";
 import { mergeUntouchedLines } from "./internal/mergeUntouchedLines.ts";
+import { orderedMapTag } from "./internal/yamlOrderedMapTag.ts";
+import { repeatedKeyCheck } from "./internal/repeatedYamlKeys.ts";
+import {
+  RefusedNodeError,
+  walkYamlDocument,
+  type YamlDocumentWalk,
+} from "./internal/yamlDocumentWalk.ts";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -29,11 +41,13 @@ import {
 //
 //   1. YAML.parse throws a YAMLParseError on a syntax error and a
 //      ReferenceError on an unresolved alias, both embedding a source snippet.
-//      The caught error is never interpolated; only a YAMLParseError's `code`
-//      and `linePos` are read.
+//      This module does not call it.
 //   2. YAML.parseDocument collects syntax errors in doc.errors, and an
 //      unresolved alias throws only when the document is materialized
-//      (toString / toJS). Both are guarded here.
+//      (toString / toJS). Both are guarded here. A caught or collected error
+//      is never interpolated: only a YAMLParseError's `code` and `linePos`
+//      are read, and a RefusedNodeError's `kind` and `correction`, fixed
+//      strings of walkYamlDocument.
 //   3. Non-fatal warnings (an unresolved custom tag, a bad !!int cast) contain
 //      the source line and go to process.emitWarning under Node or
 //      console.warn in a browser. logLevel "error" suppresses both while still
@@ -59,8 +73,9 @@ const SAFE_YAML_OPTIONS = { logLevel: "error", maxAliasCount: 100 } as const;
 export type SensitiveFileLabel = string | MessageWithOperatorText;
 
 /**
- * Where a YAML syntax error is and what kind it is, taken from the parser's
- * `code` and `linePos` fields, never its source-bearing `message`.
+ * Where a YAML document was refused and what for, taken from the error's
+ * `code` (or a {@link RefusedNodeError}'s fixed text) and `linePos`, never its
+ * source-bearing `message`.
  */
 export interface YamlSyntaxPosition {
   /** The 1-based line the parser reported. */
@@ -69,6 +84,8 @@ export interface YamlSyntaxPosition {
   readonly column: number;
   /** The kind of error in plain words, such as "a duplicate key". */
   readonly kind: string;
+  /** What to do about it, with no period, where the kind does not show it. */
+  readonly correction?: string;
 }
 
 const YAML_SYNTAX_ERROR_KINDS: ReadonlyMap<ErrorCode, string> = new Map([
@@ -104,9 +121,17 @@ function yamlSyntaxPositionOf(error: unknown): YamlSyntaxPosition | undefined {
     start.col < 1
   )
     return undefined;
+  const place = { line: start.line, column: start.col };
+  if (error instanceof RefusedNodeError)
+    return {
+      ...place,
+      kind: error.kind,
+      ...(error.correction === undefined
+        ? {}
+        : { correction: error.correction }),
+    };
   return {
-    line: start.line,
-    column: start.col,
+    ...place,
     kind:
       YAML_SYNTAX_ERROR_KINDS.get(error.code) ?? GENERIC_YAML_SYNTAX_ERROR_KIND,
   };
@@ -164,6 +189,50 @@ function yamlParseFailure(
 }
 
 /**
+ * `YAML.parseDocument` under {@link SAFE_YAML_OPTIONS}, refusing a repeated key
+ * as the library does ({@link repeatedKeyCheck}, {@link orderedMapTag}), and a
+ * list or map as a key, which the library would read as its own text. Only the
+ * first error gets its `linePos`, the one a failure names: `prettyErrors` would
+ * also quote the source line in every error.
+ */
+function parseYamlDocument(
+  source: string,
+  { jsonValuesOnly = false }: SensitiveYamlOptions = {},
+): {
+  doc: Document.Parsed;
+  bindAliases: YamlDocumentWalk["bindAliases"];
+} {
+  const lineCounter = new LineCounter();
+  const { uniqueKeys, realErrors } = repeatedKeyCheck();
+  const { customTags, dropUnused } = orderedMapTag();
+  const doc = YAML.parseDocument(source, {
+    ...SAFE_YAML_OPTIONS,
+    customTags,
+    uniqueKeys,
+    prettyErrors: false,
+    lineCounter,
+  });
+  dropUnused(doc);
+  doc.errors = realErrors(doc.errors);
+  const { refusedNode, bindAliases } = walkYamlDocument(doc, jsonValuesOnly);
+  if (refusedNode !== undefined) doc.errors.push(refusedNode);
+  const first = doc.errors.at(0);
+  if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
+  return { doc, bindAliases };
+}
+
+/** How {@link parseSensitiveYaml} reads a document. */
+export interface SensitiveYamlOptions {
+  /**
+   * Refuse a merge key (`<<`) the library would apply, and a key or value it
+   * reads as one JSON does not have, such as a date, a set or an ordered map.
+   * Set it for a document a partner may have written. Off by default: an
+   * operator's own configuration may hold them.
+   */
+  readonly jsonValuesOnly?: boolean;
+}
+
+/**
  * Parse YAML that may contain secrets. On any failure throws a
  * {@link SensitiveYamlParseError} naming `fileLabel` and, for a syntax error,
  * its line, column and kind.
@@ -171,9 +240,13 @@ function yamlParseFailure(
 export function parseSensitiveYaml(
   source: string,
   fileLabel: SensitiveFileLabel,
+  options?: SensitiveYamlOptions,
 ): unknown {
   try {
-    return YAML.parse(source, SAFE_YAML_OPTIONS);
+    const { doc, bindAliases } = parseYamlDocument(source, options);
+    if (doc.errors.length > 0) throw doc.errors[0];
+    bindAliases();
+    return doc.toJS({ maxAliasCount: SAFE_YAML_OPTIONS.maxAliasCount });
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
   }
@@ -194,7 +267,7 @@ export function editSensitiveYamlDocument(
 ): string {
   let doc: Document;
   try {
-    doc = YAML.parseDocument(source, SAFE_YAML_OPTIONS);
+    doc = parseYamlDocument(source).doc;
   } catch (parserError) {
     throw yamlParseFailure(fileLabel, parserError);
   }
@@ -217,10 +290,10 @@ export function editSensitiveYamlDocument(
  */
 function keepUntouchedSourceLines(source: string, edited: string): string {
   try {
-    const roundTrip = YAML.parseDocument(source, SAFE_YAML_OPTIONS).toString();
+    const roundTrip = parseYamlDocument(source).doc.toString();
     const merged = mergeUntouchedLines(source, roundTrip, edited);
     if (merged === undefined) return edited;
-    const check = YAML.parseDocument(merged, SAFE_YAML_OPTIONS);
+    const check = parseYamlDocument(merged).doc;
     return check.errors.length === 0 && check.toString() === edited
       ? merged
       : edited;

@@ -305,10 +305,12 @@ const WELL_FORMEDNESS_MESSAGES: Record<
  * The first string or key in `value` with an unpaired UTF-16 surrogate, the
  * first number that is not finite, the first integer-valued number outside the
  * safe range, or the first value nested past {@link MAX_NESTING_DEPTH}, or
- * undefined. A walk, so it reaches `params` keys and arbitrary param values. Its width is bounded by
- * the camelize pre-pass on every partner-reachable path. Its depth bound is its
- * own, since `LinkageTermsSchema` is also used bare and a deep value would
- * otherwise overflow the recursion.
+ * undefined. A walk, so it reaches `params` keys and arbitrary param values.
+ * Its width is bounded by the camelize pre-pass on every partner-reachable
+ * path, which counts the subtrees it leaves unfolded too. Its depth bound is
+ * its own: the pre-pass does not bound the depth of an unfolded subtree, and
+ * `LinkageTermsSchema` is also used bare, so a deep value would otherwise
+ * overflow the recursion.
  */
 function firstWellFormednessRefusal(
   value: unknown,
@@ -1499,9 +1501,10 @@ const LinkageTermsSchemaForItsAuthor: z.ZodType<LinkageTerms> =
 /**
  * Keys whose object value the camelize pre-pass leaves verbatim once its key
  * count exceeds the bound, rather than rewriting every key (see
- * {@link camelizeKeys}). Only `transform.params` is partner-controlled and
- * key-count-bounded; the bound matches {@link MAX_PARAMS_ENTRIES}, so any
- * record left verbatim here is one the schema also rejects. Full reasoning:
+ * {@link camelizeKeys}). The bound matches {@link MAX_PARAMS_ENTRIES}, so the
+ * schema rejects a step's own `params` left verbatim here. It admits an
+ * over-wide object under a `params` key deeper inside a step's `params`, which
+ * the pre-pass still counts toward its node bound. Full reasoning:
  * docs/spec/PARSED_INPUT_BOUNDS.md, "Application-layer parsed-input bounds".
  */
 export const PARAMS_WIDTH_BOUND: ReadonlyMap<string, number> = new Map([
