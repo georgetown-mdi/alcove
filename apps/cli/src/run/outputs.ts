@@ -59,6 +59,8 @@ export async function writeExchangeOutputs(params: {
   eventStream: EventStreamEmitter | undefined;
   /** Called once the exchange record is on disk, or cannot be had. */
   onRecordSettled: (written: boolean) => void;
+  /** Called once the result is in its file, or all of it is written to stdout. */
+  onResultDelivered: () => void;
   onOutputComplete: FileSyncRuntimeOptions["onOutputComplete"];
   onRemoteFollowUp: FileSyncRuntimeOptions["onRemoteFollowUp"];
 }): Promise<ExchangeOutputs> {
@@ -73,6 +75,7 @@ export async function writeExchangeOutputs(params: {
     log,
     eventStream,
     onRecordSettled,
+    onResultDelivered,
     onOutputComplete,
     onRemoteFollowUp,
   } = params;
@@ -241,6 +244,7 @@ export async function writeExchangeOutputs(params: {
           undefined,
           resultDelimiter,
         );
+        onResultDelivered();
         result =
           resultPath === undefined
             ? { kind: "stdout", matchedRows: table.rowCount }

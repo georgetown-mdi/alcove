@@ -1,11 +1,12 @@
 import logLibrary from "loglevel";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 
 import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 
 import {
   describeExchangeOutcome,
   outcomeLineWriter,
+  undeliveredResultNotice,
   zeroMatchWarning,
 } from "../../src/exchangeOutcome";
 
@@ -156,3 +157,33 @@ describe("outcomeLineWriter", () => {
     }
   });
 });
+
+test.each([
+  [
+    { destination: "folder", unsavedSetup: undefined },
+    "The exchange completed, but its result was not saved. Do not run it " +
+      "again before you agree that with your partner: a new run sends your " +
+      "data again.",
+  ],
+  [
+    { destination: "stdout", unsavedSetup: "configuration" },
+    "The exchange completed, but not all of its result was written to " +
+      "standard output. The configuration --save asks for was not saved " +
+      "either. Do not run it again before you agree that with your partner: " +
+      "a new run sends your data again.",
+  ],
+  [
+    { destination: "folder", unsavedSetup: "configuration-and-key" },
+    "The exchange completed, but its result was not saved. The " +
+      "configuration and key file --save asks for were not saved either, and " +
+      "your partner may have saved theirs. Before you set up a recurring " +
+      "exchange, confirm with your partner what each side saved. Do not run " +
+      "it again before you agree that with your partner: a new run sends " +
+      "your data again.",
+  ],
+] as const)(
+  "a stop before the result is delivered says %o",
+  (facts, notice) => {
+    expect(undeliveredResultNotice(facts)).toBe(notice);
+  },
+);

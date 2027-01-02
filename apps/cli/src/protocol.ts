@@ -166,8 +166,10 @@ import {
 } from "./invitationRelayEnrollment";
 import {
   describeExchangeOutcome,
+  undeliveredResultNotice,
   zeroMatchWarning,
   type ResultDelivery,
+  type UndeliveredResult,
 } from "./exchangeOutcome";
 import {
   rotationWriteContents,
@@ -1996,6 +1998,8 @@ interface RunLifecycle {
    * starts it.
    */
   configWriteStarted: boolean;
+  /** The completed exchange's result, until all of it is where it goes. */
+  undeliveredResult: UndeliveredResult | undefined;
 }
 
 /**
@@ -2570,6 +2574,7 @@ export async function runProtocol(
     signalReceived: undefined,
     configWriteError: undefined,
     configWriteStarted: false,
+    undeliveredResult: undefined,
   };
   // Cancels work still in flight when a signal arrives, which doCleanup
   // cannot reach: it closes what the run already holds, and a webrtc
@@ -2662,6 +2667,8 @@ export async function runProtocol(
   function endStoppedProcess(exitCode: number): void {
     removeOpenTempFiles();
     warnOfUntoldPartner?.();
+    if (run.undeliveredResult !== undefined)
+      log.error(undeliveredResultNotice(run.undeliveredResult));
     endProcess(exitCode);
   }
   const sends = sendLog(
@@ -2919,7 +2926,17 @@ export async function runProtocol(
     // operator must not re-run it, so the catch classifies it as "output".
     terminalPhase = "output";
 
-    const { entityClusters, matching } = outcome;
+    const { bootstrap, entityClusters, matching } = outcome;
+    if (outcome.associationTable !== undefined)
+      run.undeliveredResult = {
+        destination: output === undefined ? "stdout" : "folder",
+        unsavedSetup:
+          saveIntent !== true
+            ? undefined
+            : bootstrap?.sharedSecret === undefined
+              ? "configuration"
+              : "configuration-and-key",
+      };
     const delivered = await writeExchangeOutputs({
       outcome,
       prepared,
@@ -2932,6 +2949,9 @@ export async function runProtocol(
       eventStream,
       onRecordSettled: (written) =>
         written ? sends.recordWritten() : sends.recordSettled(),
+      onResultDelivered: () => {
+        run.undeliveredResult = undefined;
+      },
       onOutputComplete: fileSyncRuntime.onOutputComplete,
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });

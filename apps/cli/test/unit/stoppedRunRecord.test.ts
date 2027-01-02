@@ -311,6 +311,9 @@ test(
     );
     expect(recordsAtResult).toBe(1);
     expect(notices()).toBe(0);
+    expect(logged()).toContain(
+      "The exchange completed, but its result was not saved.",
+    );
     release();
     await settled;
     expect(listeners()).toEqual(listenersBefore);
