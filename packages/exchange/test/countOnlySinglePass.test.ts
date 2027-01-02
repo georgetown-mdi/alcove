@@ -186,7 +186,9 @@ describe("count-only terms declaring single-pass under the every-key constructio
     );
 
     expect(linkViaSinglePassPSI).toHaveBeenCalled();
-    expect(() => phaseResult(outcome.receiver)).toThrow(/single-pass/);
+    expect(() => phaseResult(outcome.receiver)).toThrow(
+      /too large to try all keys at once/,
+    );
   });
 
   test("the stages listed before the run are the cascade's", () => {
