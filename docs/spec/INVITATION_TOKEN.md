@@ -197,7 +197,7 @@ One function judges every relay url, the one in the token as it is and one a per
 In the token the refusal is a `ZodError` issue at `connectionEndpoint.relayUrl`, with the error's message and `params.sftpRelayUrlProblem`.
 The message starts with the field's name and never repeats the url, so it holds no user name or password.
 A url that does not begin with `wss://`, in capital letters or not, is told to start with it.
-Any other refused url is told what is wrong with it, such as `cannot have ? in it`, and only one the parser does not parse is called not valid.
+Any other refused url is told what is wrong with it, such as `cannot have ? in it` or, for a url with an `@` whatever else it holds, `cannot have a user name, a password, or @ in it`, and only one the parser does not parse is called not valid.
 Every message gives `SFTP_RELAY_URL_EXAMPLE`.
 
 **Why those characters.**

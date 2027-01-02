@@ -121,10 +121,13 @@ function refusalReason(url: string, problem: SftpRelayUrlProblem): string {
 }
 
 function refusedCharacterReason(url: string): string {
-  const character = SFTP_RELAY_URL_REFUSED_CHARACTERS.exec(url)?.[0] ?? "";
-  if (character === "@")
+  // First: with an @, any other refused character can be a password's.
+  if (url.includes("@"))
     return "cannot have a user name, a password, or @ in it";
-  return /[\\?#%]/.test(character)
+  const character = SFTP_RELAY_URL_REFUSED_CHARACTERS.exec(url)?.[0] ?? "";
+  // In words: a terminal shows an escaped one doubled.
+  if (character === "\\") return "cannot have a backslash in it";
+  return /[?#%]/.test(character)
     ? `cannot have ${character} in it`
     : "cannot have a space or a control character in it";
 }

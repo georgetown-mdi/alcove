@@ -69,15 +69,20 @@ describe("sftpRelayUrlRefusal", () => {
   test.each([
     ["userinfo", "wss://sftp.example.org@evil.example.org/sftp", HAS_USER],
     ["a user and password", "wss://user:pass@sftp.example.org/sftp", HAS_USER],
+    ["a password with %", "wss://user:p%40s@sftp.example.org/sftp", HAS_USER],
+    ["a password with #", "wss://user:p#s@sftp.example.org/sftp", HAS_USER],
+    ["a password with ?", "wss://user:p?s@sftp.example.org/sftp", HAS_USER],
+    ["a password with \\", "wss://user:p\\s@sftp.example.org/a", HAS_USER],
+    ["a password with a space", "wss://user:p s@sftp.example.org/a", HAS_USER],
     [
       "a backslash in the host",
       "wss://sftp.example.org\\evil.example.org/",
-      refusedFor("cannot have \\ in it"),
+      refusedFor("cannot have a backslash in it"),
     ],
     [
       "a backslash in the path",
       "wss://sftp.example.org/a\\b",
-      refusedFor("cannot have \\ in it"),
+      refusedFor("cannot have a backslash in it"),
     ],
     [
       "a query",
@@ -225,7 +230,7 @@ describe("readEnteredSftpRelayUrl", () => {
     [
       "\\ for /",
       "wss://sftp.example.org\\sftp",
-      refusedFor("cannot have \\ in it"),
+      refusedFor("cannot have a backslash in it"),
     ],
     [
       "% in the host",
