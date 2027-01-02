@@ -26,6 +26,8 @@ import { z } from "zod";
 import {
   REINVITE_STOPS_RUNS_TEXT,
   classifyManagedRunFailure,
+  expiredSecretNotice,
+  failureBeforeAnswer,
   managedReinviteRecoveryCopy,
   managedRunCausePlacement,
   managedRunFailureFromRecord,
@@ -3784,6 +3786,43 @@ describe("a rotation in flight across a crash", () => {
     );
     expect(failure.kind).toBe("partial-rotation");
     expect(failure.recovery).toBe("reinvite");
+  });
+});
+
+describe("failureBeforeAnswer: a failure shown while the two-outcome question has no answer", () => {
+  const expires = "2026-07-01T00:00:00.000Z";
+  const stored = record({ expires });
+  const classified = (error: Error, afterRun: ManagedExchangeRecord) =>
+    classifyManagedRunFailure(
+      error,
+      { atLaunch: stored, afterRun },
+      undefined,
+      Date.parse("2026-06-30T12:00:00.000Z"),
+      false,
+    );
+
+  test("an expired secret's says what the notice of one says, and no re-invite", () => {
+    const failure = classified(
+      new ManagedExchangeExpiredError(expires),
+      stored,
+    );
+    expect(failure.message).toContain("Re-invite your partner");
+    const shown = failureBeforeAnswer(failure, stored);
+    expect(shown).toEqual({ ...failure, ...expiredSecretNotice(stored) });
+    expect(shown.message).toMatch(/^The shared secret expired [^.]+\.$/);
+  });
+
+  test("any other failure keeps its text", () => {
+    const error = new RotationPersistError(
+      Date.parse("2026-06-30T12:00:00.000Z"),
+      new Error("the write failed"),
+    );
+    const failure = classified(
+      error,
+      record({ expires, lastRun: error.lastRun }),
+    );
+    expect(failure.kind).toBe("storage");
+    expect(failureBeforeAnswer(failure, stored)).toBe(failure);
   });
 });
 

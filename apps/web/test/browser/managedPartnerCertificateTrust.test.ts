@@ -185,9 +185,10 @@ describe("a run that refused a partner certificate other than the pin", () => {
       )
       .toBeInTheDocument();
     await expect.element(page.getByText(PRESENTED)).toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(
-      "Create a fresh invitation",
-    );
+    // The closed settings hold one, which has no role while they are closed.
+    expect(
+      page.getByRole("button", { name: "Create a fresh invitation" }).query(),
+    ).toBeNull();
 
     await trustButton().click();
 

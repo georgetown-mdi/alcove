@@ -70,7 +70,7 @@ import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   expiredSecretNotice,
-  managedRunReinvites,
+  failureBeforeAnswer,
   managedRunRetryable,
   recordedRunFailure,
   settingsStopFailure,
@@ -128,9 +128,10 @@ import {
 } from "./attendedRuns";
 import {
   managedConfirmationGranted,
-  managedFailureHoldsReinvite,
   managedGateUnanswered,
+  managedPageOnExpiredSecret,
   managedReinviteFailureAt,
+  managedReinvitePlace,
   managedStandingConditionShown,
 } from "./managedRunRecoveryModel";
 import { parkedRowPlaces, withoutNotesOfRuns } from "./parkedResultsModel";
@@ -319,15 +320,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
     failure,
   );
 
-  // Whether the live failure holds the re-invite: it offers the mint directly, or it
-  // holds the confirmation gate, whose two outcomes decide whether one happens at
-  // all. Both mint from this record, so the standing section keeps its status and
-  // its clear control and adds no button of its own -- neither a second copy of the
-  // offer, whose failed mint would alert twice, nor a way around the gate.
-  const failureHoldsReinvite = managedFailureHoldsReinvite(failure);
-  const failureOffersReinvite =
-    confirmationGated ||
-    (failure !== undefined && managedRunReinvites(failure));
   const gateUnanswered = managedGateUnanswered(
     recovery,
     standingView,
@@ -342,15 +334,23 @@ export function ManagedRunSurface({ id }: { id: string }) {
     () => managedExchangeLapsed({ expires }, Date.now()),
     [id, expires],
   );
+  const onExpiredSecret = managedPageOnExpiredSecret(
+    recovery,
+    openedExpired,
+    running || preparingRun,
+  );
+  // A live failure of an expired secret says it in its own alert.
   const expiredNotice =
-    openedExpired &&
-    record !== undefined &&
-    reinvite === undefined &&
-    !running &&
-    !preparingRun &&
-    failure?.kind !== "expired"
+    onExpiredSecret && record !== undefined && failure?.kind !== "expired"
       ? expiredSecretNotice(record)
       : undefined;
+  // One place, since two would each alert a failed mint.
+  const reinvitePlace = managedReinvitePlace({
+    onExpiredSecret,
+    gateUnanswered,
+    failure,
+    confirmed: confirmationGated,
+  });
 
   // What a scheduled run left for its operator to do is shown from the record,
   // where no live failure speaks for a run.
@@ -425,9 +425,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
   );
 
   const failureShown =
-    reinvite === undefined && !stoppedByAnswer ? failure : undefined;
+    failure === undefined || reinvite !== undefined || stoppedByAnswer
+      ? undefined
+      : gateUnanswered && record !== undefined
+        ? failureBeforeAnswer(failure, record)
+        : failure;
   const stopShown =
-    failureShown?.message === stopped?.message ? failureShown : undefined;
+    failure?.message === stopped?.message ? failureShown : undefined;
   const otherRunText =
     otherRun !== undefined && record !== undefined
       ? runNotStartedHereText(otherRun, record.schedule !== undefined)
@@ -591,7 +595,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 {PARTNER_NAME_NOTE}
               </p>
             )}
-            {expiredNotice === undefined && (
+            {!onExpiredSecret && (
               <p className={styles.sub}>
                 Run this exchange again with the same partner, without a new
                 invitation. Your partner must run their side at the same time.
@@ -652,28 +656,25 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     onTrust={trustPartnerCertificate}
                   />
                 )}
-                {/* An expired secret waits for the gate below, as its notice
-                    does where the page opened on it. */}
-                {!(failure.kind === "expired" && gateUnanswered) && (
-                  <FailureRecovery
-                    failure={failure}
-                    record={load.record}
-                    confirmationGated={confirmationGated}
-                    answering={answering}
-                    reinviting={reinviting}
-                    runInFlight={runInFlight}
-                    runHolder={runHolder}
-                    // The failed alert renders only at the site that triggered the
-                    // mint, so the recovery and the detail section do not both show it.
-                    reinviteFailure={managedReinviteFailureAt(
-                      recovery,
-                      "recovery",
-                    )}
-                    onReinvite={() => reinviteNow("recovery")}
-                    onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
-                    onResolveConfirmation={resolveConfirmation}
-                  />
-                )}
+                <FailureRecovery
+                  failure={failure}
+                  record={load.record}
+                  confirmationGated={confirmationGated}
+                  offersReinvite={reinvitePlace === "failure"}
+                  answering={answering}
+                  reinviting={reinviting}
+                  runInFlight={runInFlight}
+                  runHolder={runHolder}
+                  // The failed alert renders only at the site that triggered the
+                  // mint, so the recovery and the detail section do not both show it.
+                  reinviteFailure={managedReinviteFailureAt(
+                    recovery,
+                    "recovery",
+                  )}
+                  onReinvite={() => reinviteNow("recovery")}
+                  onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
+                  onResolveConfirmation={resolveConfirmation}
+                />
               </>
             )}
             {reinvite === undefined && recordedFailure !== undefined && (
@@ -724,9 +725,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 runInFlight={runInFlight}
                 runHolder={runHolder}
                 reinviteFailure={managedReinviteFailureAt(recovery, "recovery")}
-                reinviteHeldElsewhere={
-                  failureHoldsReinvite || expiredNotice !== undefined
-                }
+                offersReinvite={reinvitePlace === "standing"}
                 onReinvite={() => reinviteNow("recovery")}
                 onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
                 onClear={clearStanding}
@@ -734,35 +733,30 @@ export function ManagedRunSurface({ id }: { id: string }) {
               />
             )}
             {expiredNotice !== undefined && (
-              <>
-                <Alert color="warn" title={expiredNotice.title} mb="md">
-                  {expiredNotice.message}
-                </Alert>
-                {!failureOffersReinvite && !gateUnanswered && (
-                  <ReinviteRecovery
-                    record={load.record}
-                    reinviting={reinviting}
-                    runInFlight={runInFlight}
-                    runHolder={runHolder}
-                    reinviteFailure={managedReinviteFailureAt(
-                      recovery,
-                      "recovery",
-                    )}
-                    onReinvite={() => reinviteNow("recovery")}
-                    onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
-                  />
-                )}
-              </>
+              <Alert color="warn" title={expiredNotice.title} mb="md">
+                {expiredNotice.message}
+              </Alert>
+            )}
+            {reinvitePlace === "expired-notice" && (
+              <ReinviteRecovery
+                record={load.record}
+                reinviting={reinviting}
+                runInFlight={runInFlight}
+                runHolder={runHolder}
+                reinviteFailure={managedReinviteFailureAt(recovery, "recovery")}
+                onReinvite={() => reinviteNow("recovery")}
+                onStopRunAndReinvite={() => stopRunAndReinvite("recovery")}
+              />
             )}
             <HeldRunFiles
               kept={parkedRowPlaces(parkedResultsRead).kept}
               runs={held}
               onClear={clearsElsewhere ? undefined : clearParked}
             />
-            {expiredNotice === undefined && !hasFolder && folderGrantable && (
+            {!onExpiredSecret && !hasFolder && folderGrantable && (
               <WorkingFolderPrompt onGrant={grantWorkingFolder} />
             )}
-            {expiredNotice === undefined && !hasFolder && !folderGrantable && (
+            {!onExpiredSecret && !hasFolder && !folderGrantable && (
               <div className={styles.callout}>
                 <h2 className={styles.calloutLead}>Choose your input file.</h2>
                 <p className={styles.small}>
@@ -813,7 +807,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 running={running || preparingRun}
               />
             )}
-            {expiredNotice === undefined && (
+            {!onExpiredSecret && (
               <p>
                 {/* One element for both, so the focus stays on it. */}
                 <BusyButton
@@ -841,7 +835,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 </BusyButton>
               </p>
             )}
-            {expiredNotice === undefined && !online && (
+            {!onExpiredSecret && !online && (
               <p className={styles.sub}>
                 {OFFLINE_EXCHANGE_REASON} Everything else here is available.
               </p>

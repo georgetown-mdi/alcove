@@ -3,11 +3,12 @@ import { describe, expect, test } from "vitest";
 import {
   MANAGED_RECOVERY_INITIAL,
   managedConfirmationGranted,
-  managedFailureHoldsReinvite,
   managedGateUnanswered,
+  managedPageOnExpiredSecret,
   managedRecoveryReducer,
   managedReinviteFailureAt,
   managedReinviteInFlight,
+  managedReinvitePlace,
   managedReinviteTermsRefusal,
   managedStandingConditionShown,
 } from "@recurring/managedRunRecoveryModel";
@@ -568,15 +569,89 @@ describe("the standing condition's section", () => {
   });
 });
 
-describe("a failure that holds the re-invite", () => {
-  test("offers the mint directly or through the confirmation gate", () => {
-    expect(managedFailureHoldsReinvite(REINVITE_FAILURE)).toBe(true);
-    expect(managedFailureHoldsReinvite(CONFIRM_FAILURE)).toBe(true);
+describe("a page opened on an expired secret", () => {
+  const composed = fold([
+    { type: "reinvite-started", site: "recovery" },
+    { type: "reinvite-composed", reinvite: REINVITE },
+  ]);
+
+  test("stays one until a run or a fresh invitation is under way", () => {
+    expect(
+      managedPageOnExpiredSecret(MANAGED_RECOVERY_INITIAL, true, false),
+    ).toBe(true);
+    expect(
+      managedPageOnExpiredSecret(MANAGED_RECOVERY_INITIAL, true, true),
+    ).toBe(false);
+    expect(managedPageOnExpiredSecret(composed, true, false)).toBe(false);
   });
 
-  test("is no other failure, and no failure at all", () => {
-    expect(managedFailureHoldsReinvite(RETRY_FAILURE)).toBe(false);
-    expect(managedFailureHoldsReinvite(undefined)).toBe(false);
+  test("is not one whose secret expired after it was opened", () => {
+    expect(
+      managedPageOnExpiredSecret(MANAGED_RECOVERY_INITIAL, false, false),
+    ).toBe(false);
+  });
+});
+
+describe("the one place that offers a fresh invitation", () => {
+  const EXPIRED_FAILURE: ManagedRunFailure = {
+    ...REINVITE_FAILURE,
+    kind: "expired",
+  };
+  const FAILURES = [
+    undefined,
+    EXPIRED_FAILURE,
+    REINVITE_FAILURE,
+    CONFIRM_FAILURE,
+    RETRY_FAILURE,
+  ];
+
+  test("is none while the two-outcome question has no answer, whatever the failure", () => {
+    for (const failure of FAILURES)
+      for (const onExpiredSecret of [true, false])
+        expect(
+          managedReinvitePlace({
+            onExpiredSecret,
+            gateUnanswered: true,
+            failure,
+            confirmed: false,
+          }),
+        ).toBeUndefined();
+  });
+
+  test("is the expired secret's on a page opened on one, whatever the failure", () => {
+    for (const failure of FAILURES)
+      for (const confirmed of [true, false])
+        expect(
+          managedReinvitePlace({
+            onExpiredSecret: true,
+            gateUnanswered: false,
+            failure,
+            confirmed,
+          }),
+        ).toBe("expired-notice");
+  });
+
+  test.each([
+    ["an expired secret", EXPIRED_FAILURE, false, "failure"],
+    [
+      "another failure a re-invite recovers",
+      REINVITE_FAILURE,
+      false,
+      "failure",
+    ],
+    ["a failure the partner confirmed", CONFIRM_FAILURE, true, "failure"],
+    ["a suspected compromise", CONFIRM_FAILURE, false, "standing"],
+    ["a failure a run recovers", RETRY_FAILURE, false, "standing"],
+    ["no failure", undefined, false, "standing"],
+  ] as const)("elsewhere, with %s", (_state, failure, confirmed, place) => {
+    expect(
+      managedReinvitePlace({
+        onExpiredSecret: false,
+        gateUnanswered: false,
+        failure,
+        confirmed,
+      }),
+    ).toBe(place);
   });
 });
 

@@ -35,13 +35,10 @@ import {
   REINVITE_HELD_BY_RUN_TEXT,
   STOP_RUN_AND_REINVITE_LABEL,
 } from "./managedRunHolder";
-import {
-  managedReinviteRecoveryCopy,
-  managedRunReinvites,
-} from "./managedRunLaunchModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel";
+import { managedReinviteRecoveryCopy } from "./managedRunLaunchModel";
 
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { Ref } from "react";
@@ -62,6 +59,9 @@ interface FailureRecoveryProps {
   failure: ManagedRunFailure;
   record: ManagedExchangeRecord;
   confirmationGated: boolean;
+  /** Whether the page's one offer of a fresh invitation is here
+   * ({@link managedReinvitePlace}). */
+  offersReinvite: boolean;
   /** Whether the write the gate's other reply started is in flight. */
   answering: boolean;
   reinviting: boolean;
@@ -86,6 +86,7 @@ export function FailureRecovery({
   failure,
   record,
   confirmationGated,
+  offersReinvite,
   answering,
   reinviting,
   runInFlight,
@@ -95,22 +96,7 @@ export function FailureRecovery({
   onStopRunAndReinvite,
   onResolveConfirmation,
 }: FailureRecoveryProps) {
-  if (failure.recovery === "confirm") {
-    // Past the gate on a confirmed partner-side failure, the recovery is fast
-    // re-invite -- the same panel a direct re-invite tier shows (which mints for the
-    // inviter and names asking the partner for the acceptor, with a retry on failure).
-    if (confirmationGated)
-      return (
-        <ReinviteRecovery
-          record={record}
-          reinviting={reinviting}
-          runInFlight={runInFlight}
-          runHolder={runHolder}
-          reinviteFailure={reinviteFailure}
-          onReinvite={onReinvite}
-          onStopRunAndReinvite={onStopRunAndReinvite}
-        />
-      );
+  if (failure.recovery === "confirm" && !confirmationGated)
     return (
       <ConfirmationPanel
         record={record}
@@ -118,9 +104,10 @@ export function FailureRecovery({
         onResolve={onResolveConfirmation}
       />
     );
-  }
 
-  if (managedRunReinvites(failure))
+  // Past the gate on a confirmed partner-side failure, the recovery is the one a
+  // direct re-invite tier shows.
+  if (offersReinvite)
     return (
       <ReinviteRecovery
         record={record}
@@ -197,11 +184,10 @@ interface StandingConditionSectionProps {
   runInFlight: boolean;
   runHolder: ManagedRunHolder | undefined;
   reinviteFailure: ManagedReinviteFailureAlert | undefined;
-  /** Whether the live failure holds the re-invite, offering the mint itself or the
-   * gate deciding whether one happens, or the notice of an expired secret offers
-   * it. Either way this section shows its status and its clearance and no control
-   * of its own. */
-  reinviteHeldElsewhere: boolean;
+  /** Whether the page's one offer of a fresh invitation is here
+   * ({@link managedReinvitePlace}). Where it is not, this section shows its
+   * status and its clearance. */
+  offersReinvite: boolean;
   onReinvite: () => void;
   onStopRunAndReinvite: () => void;
   onClear: () => void;
@@ -223,9 +209,8 @@ interface StandingConditionSectionProps {
  *
  * Once cleared, the section keeps its place and shows the re-invite: settling a
  * condition is not the same act as re-establishing the secret it was raised over.
- * Where the live failure above holds that re-invite -- offering it, or holding the
- * gate that decides whether it happens -- or the notice of an expired secret below
- * offers it, the act is left there and this section adds no second control for it.
+ * Where the live failure above or the notice of an expired secret below offers
+ * it, or the two-outcome question has no answer, this section does not.
  */
 export function StandingConditionSection({
   record,
@@ -239,13 +224,12 @@ export function StandingConditionSection({
   runInFlight,
   runHolder,
   reinviteFailure,
-  reinviteHeldElsewhere,
+  offersReinvite,
   onReinvite,
   onStopRunAndReinvite,
   onClear,
   onResolve,
 }: StandingConditionSectionProps) {
-  const offersReinvite = !reinviteHeldElsewhere;
   const clearFailure = clearFailed ? <ClearFailureAlert /> : null;
   if (settled)
     return offersReinvite ? (

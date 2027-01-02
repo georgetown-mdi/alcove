@@ -1323,13 +1323,23 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   ],
 };
 
-/** What the page shows over the re-invite recovery where `record`'s secret had
- * already expired when it was opened. */
+/** What the page says of `record`'s expired secret without naming a step. */
 export function expiredSecretNotice(
   record: ManagedExchangeRecord,
 ): Pick<ManagedRunFailure, "title" | "message"> {
   const text = expiredText(record.expires);
   return { title: failureState("expired", text).title, message: text.cause };
+}
+
+/** `failure` as the page shows it while the two-outcome question has no answer:
+ * an expired secret's text names no re-invite until then. */
+export function failureBeforeAnswer(
+  failure: ManagedRunFailure,
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return failure.kind === "expired"
+    ? { ...failure, ...expiredSecretNotice(record) }
+    : failure;
 }
 
 /**

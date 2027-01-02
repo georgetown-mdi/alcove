@@ -1192,11 +1192,25 @@ describe("a secret that expired with the page open, beside an unexplained failur
         name: "Create a fresh invitation",
       });
       expect(mint.elements()).toHaveLength(0);
+      const step = page.getByText("to run this exchange again", {
+        exact: false,
+      });
+      expect(step.query()).toBeNull();
+      await expect.element(runButton).toBeInTheDocument();
+      // The stop is spoken as it is shown, without the step.
+      const spoken = page.getByTestId("stop-announcement");
+      await expect
+        .element(spoken, { timeout: AFTER_OTHER_LINES_MS + 2_000 })
+        .toMatchTextContent(
+          /^This exchange needs a fresh invitation\. The shared secret expired[^.]*\.$/,
+        );
 
       await page.getByRole("button", { name: answer }).click();
       await expect.element(mint).toBeInTheDocument();
       await flushPendingUpdates();
       expect(mint.elements()).toHaveLength(1);
+      await expect.element(step.first()).toBeInTheDocument();
+      await expect.element(runButton).toBeInTheDocument();
     },
   );
 });

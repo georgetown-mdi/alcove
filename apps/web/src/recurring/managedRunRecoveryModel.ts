@@ -382,14 +382,45 @@ export function managedGateUnanswered(
   return recovery.compromiseAnswer === "none" && (failureAsks || conditionAsks);
 }
 
-/** Whether the live failure offers the re-invite: directly, or through the
- * confirmation gate whose outcomes decide whether one happens. The standing
- * section then adds no mint control of its own. */
-export function managedFailureHoldsReinvite(
-  failure: ManagedRunFailure | undefined,
+/** Whether the page stands on a secret that had expired when it was opened
+ * (`openedExpired`), with no run and no fresh invitation under way. It then
+ * offers no run, whatever a live failure says. */
+export function managedPageOnExpiredSecret(
+  recovery: ManagedRecoveryState,
+  openedExpired: boolean,
+  runUnderWay: boolean,
 ): boolean {
   return (
-    failure !== undefined &&
-    (managedRunReinvites(failure) || failure.recovery === "confirm")
+    openedExpired && !runUnderWay && recovery.reinvite.composed === undefined
   );
+}
+
+/** The one part of the page that offers a fresh invitation: the notice of an
+ * expired secret, the live failure, or the standing condition's section. */
+export type ManagedReinvitePlace = "expired-notice" | "failure" | "standing";
+
+/**
+ * Where the page offers a fresh invitation above the closed settings, or
+ * `undefined` while the two-outcome question has no answer. `onExpiredSecret`
+ * is {@link managedPageOnExpiredSecret}, `gateUnanswered`
+ * {@link managedGateUnanswered} and `confirmed`
+ * {@link managedConfirmationGranted}. A place named here offers it only where
+ * its own state has the re-invite as a recovery.
+ */
+export function managedReinvitePlace({
+  onExpiredSecret,
+  gateUnanswered,
+  failure,
+  confirmed,
+}: {
+  onExpiredSecret: boolean;
+  gateUnanswered: boolean;
+  failure: ManagedRunFailure | undefined;
+  confirmed: boolean;
+}): ManagedReinvitePlace | undefined {
+  if (gateUnanswered) return undefined;
+  if (onExpiredSecret) return "expired-notice";
+  return confirmed || (failure !== undefined && managedRunReinvites(failure))
+    ? "failure"
+    : "standing";
 }
