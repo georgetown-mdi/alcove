@@ -531,7 +531,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the browser's own sentence and remedy for it, under the title "The SFTP server's fingerprint was not trusted" and with Try again, which asks it again.
 - **A sign-in that ends before it succeeds.**
   `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection once the sign-in request went out, since the server may have read the credential.
-  A connection that ends before then, as while the library keeps the request until a key exchange ends, is reported as one that ended before the sign-in.
+  A connection that ends before then, as while the library keeps the request until a key exchange ends, is not reported this way: it rejects with the error of what ended it.
   Its message says that the SFTP server closed the connection only where the server sent an SSH disconnect or the relay closed with 1000 or 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes), Close codes).
   Every other end, another relay close, a lost network, or the connect deadline, is stated as the connection to the SFTP server ending during the sign-in, with the relay's close as the cause link or the deadline in the sentence.
   The error's `serverEnded` field states which of the two it is, and a schedule reads that field, never the message.

@@ -640,7 +640,7 @@ const serverEndings = {
 const endings = Object.keys(serverEndings) as Array<keyof typeof serverEndings>;
 const endingMessages: Record<keyof typeof serverEndings, string> = {
   disconnects: "The SFTP server closed the connection.",
-  "has its relay socket closed": "Connection lost.",
+  "has its relay socket closed": "The SFTP server closed the connection.",
   "is lost": "The SFTP relay closed the connection (code 1006).",
 };
 
@@ -695,9 +695,9 @@ test.each(
     serverEndings[ending](connection);
     await vi.waitFor(() => expect(client.session.isClosed).toBe(true));
     answer.resolve(true);
-    expect(await failureOf(connection)).not.toBeInstanceOf(
-      BrowserSshSignInUnfinishedError,
-    );
+    const failure = await failureOf(connection);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(BrowserSshSignInUnfinishedError);
     await settle();
     expect(sentBy(client).slice(sentBefore)).toEqual(
       ending === "disconnects" ? ["DisconnectMessage"] : [],
