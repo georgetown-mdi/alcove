@@ -83,22 +83,25 @@ async function runStopped(dial: Dial): Promise<unknown> {
   );
 }
 
-/** {@link runStopped} over the SSH client and the library's server, which
- * `arrange` sets up to have the relay close. */
+/** {@link runStopped} over the SSH client and the library's server, with
+ * `hooks` on the dial and `onChannel` at the server's first channel. */
 async function clientStopped(
-  arrange: (
+  hooks: (
     server: LibraryServer,
     options: Parameters<Dial>[0],
-  ) => Partial<Parameters<Dial>[0]>,
+  ) => Partial<Pick<Parameters<Dial>[0], "onHostKey" | "onSigningIn">>,
+  onChannel: (server: LibraryServer) => void = () => undefined,
 ): Promise<unknown> {
   provideBufferGlobal();
   let library: LibraryServer | undefined;
   const error = await runStopped(async (options) => {
-    const server = await startLibraryServer(() => undefined);
+    const server: LibraryServer = await startLibraryServer(() =>
+      onChannel(server),
+    );
     library = server;
     return connectBrowserSsh({
       ...options,
-      ...arrange(server, options),
+      ...hooks(server, options),
       createSocket: server.createSocket,
     });
   });
@@ -223,13 +226,13 @@ describe("a relay close of 4001 with nothing refused or begun", () => {
 
   test("takes the general alert after a sign-in that succeeded", async () => {
     const signingIn: Array<boolean> = [];
-    const error = await clientStopped((server) => ({
-      onHostKey: () => true,
-      onSigningIn: (value) => {
-        signingIn.push(value);
-        if (!value) server.socket.remoteClose(4001);
-      },
-    }));
+    const error = await clientStopped(
+      () => ({
+        onHostKey: () => true,
+        onSigningIn: (value) => signingIn.push(value),
+      }),
+      (server) => server.socket.remoteClose(4001),
+    );
     expect(signingIn).toEqual([true, false]);
     expectGeneralAlert(error);
   });
