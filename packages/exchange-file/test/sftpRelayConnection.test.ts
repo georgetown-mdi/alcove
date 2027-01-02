@@ -97,7 +97,7 @@ describe("connection.sftp_relay", () => {
       });
     expect(stored(RELAY)).not.toThrow();
     expect(stored("wss://Sftp-Relay.example.org/sftp")).toThrow(
-      "sftp_relay must have its host in lowercase, and no :443",
+      "sftp_relay must have wss:// and its host in lowercase, and no :443",
     );
   });
 

@@ -1329,7 +1329,9 @@ test("encodeInvitation refuses a relay url not in the accepted form", async () =
         ...baseToken,
         connectionEndpoint: { ...SFTP_ENDPOINT, relayUrl },
       }),
-    ).rejects.toThrow("relayUrl must have its host in lowercase, and no :443");
+    ).rejects.toThrow(
+      "relayUrl must have wss:// and its host in lowercase, and no :443",
+    );
 });
 
 test("encodeInvitation refuses a relay url that is not wss", async () => {

@@ -131,8 +131,9 @@ function refusedCharacterReason(url: string): string {
 
 function notCanonicalReason(url: string): string {
   if (withPlainOrigin(url) !== undefined)
-    return "must have its host in lowercase, and no :443";
+    return "must have wss:// and its host in lowercase, and no :443";
   const authority = /^wss:\/\/([^/]*)/i.exec(url)?.[1] ?? "";
+  if (authority === "") return "must have its host right after wss://";
   const port = /:\d*$/.exec(authority)?.[0] ?? "";
   const host = authority.slice(0, authority.length - port.length);
   const parsed = new URL(url);

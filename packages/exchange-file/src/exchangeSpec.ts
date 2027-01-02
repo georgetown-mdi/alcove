@@ -262,7 +262,8 @@ export function parseExchangeSpec(
 /**
  * {@link parseExchangeSpec} for the document a web record's backup holds: a
  * relay url list holding a refused url is kept as written
- * ({@link StoredRecordExchangeSpecSchema}). Every other refusal holds.
+ * ({@link StoredRecordExchangeSpecSchema}). Every other refusal holds, and
+ * `connection.sftp_relay` must already be in the accepted form.
  *
  * @throws {ZodError} as {@link parseExchangeSpec} does.
  */

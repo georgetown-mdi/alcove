@@ -1072,6 +1072,8 @@ export function relayUrlListSchema(
 // every value a person or a partner gives, and "keep" for an exchange file a
 // web record has already stored, which keeps such a list exactly as stored,
 // unsplit, so the record still loads and its reader holds its runs.
+// An `sftp_relay` reads the other way round: "refuse" rewrites one to the
+// accepted form and "keep" refuses one not already in it.
 type RelayUrlRead = "refuse" | "keep";
 
 function keptRelayUrlListSchema(
@@ -2511,7 +2513,8 @@ export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
  * the `invitation_relay`'s, holding a url the block's own schema refuses is
  * kept exactly as stored, unsplit, rather than refused, so the record still
  * loads and its reader holds its runs while the url stands.
- * {@link safeParseConnectionRelayUrls} finds the url. Every other rule holds.
+ * {@link safeParseConnectionRelayUrls} finds the url. Every other rule holds,
+ * and `sftp_relay` must already be in the accepted form: nothing rewrites it.
  */
 export const StoredRecordConnectionConfigSchema: z.ZodType<ConnectionConfig> =
   connectionConfigSchema("keep");

@@ -30,7 +30,7 @@ const WRONG_PATH = refusedFor(
   "cannot have an accented or special character in its path",
 );
 const NOT_LOWERCASE = refusedFor(
-  "must have its host in lowercase, and no :443",
+  "must have wss:// and its host in lowercase, and no :443",
 );
 const WRONG_START =
   "the SFTP relay url must start with wss://, for example " +
@@ -253,7 +253,11 @@ describe("readEnteredSftpRelayUrl", () => {
     ["an IPv4 address and a dot", "wss://192.0.2.1./sftp", WRONG_HOST],
     ["an IPv6 address in full", "wss://[2001:db8:0:0:0:0:0:1]/a", WRONG_HOST],
     ["an IPv4 address in IPv6", "wss://[::ffff:192.0.2.1]/sftp", WRONG_HOST],
-    ["a third slash", "wss:///sftp.example.org/sftp", WRONG_HOST],
+    [
+      "a third slash",
+      "wss:///sftp.example.org/sftp",
+      refusedFor("must have its host right after wss://"),
+    ],
     ["one slash", "wss:/sftp.example.org/sftp", WRONG_START],
     ["no slash", "wss:sftp.example.org/sftp", WRONG_START],
     ["an empty port", "wss://sftp.example.org:/sftp", WRONG_PORT],
