@@ -374,11 +374,13 @@ function gatheringFailureMessage(
   return `${lead} ${subject} ${RELAY_REMEDY}`;
 }
 
-/** Whether `failure` is PeerJS's report that ICE gave up on a connection. */
-function isNegotiationFailure(failure: Error): boolean {
+/** Whether `failure` is PeerJS's report that ICE gave up on a connection,
+ * which it emits before it closes the connection, open or not. */
+export function isNegotiationFailure(failure: unknown): boolean {
   return (
+    failure instanceof Error &&
     (failure as { type?: unknown }).type ===
-    ("negotiation-failed" satisfies `${BaseConnectionErrorType.NegotiationFailed}`)
+      ("negotiation-failed" satisfies `${BaseConnectionErrorType.NegotiationFailed}`)
   );
 }
 

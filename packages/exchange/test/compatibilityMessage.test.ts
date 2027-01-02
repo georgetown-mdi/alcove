@@ -531,7 +531,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       warningStartingWith(
         { ...base, date: value },
         base,
-        "date mismatch",
+        "The dates of the two parties' linkage terms differ",
         "date mismatch warning, local side",
       ),
   },
@@ -542,7 +542,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       warningStartingWith(
         base,
         { ...base, date: value },
-        "date mismatch",
+        "The dates of the two parties' linkage terms differ",
         "date mismatch warning, partner side",
       ),
   },

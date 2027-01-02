@@ -19,6 +19,7 @@ import {
   assertIterativePackingSupported,
   packOutboundFramesIteratively,
 } from "./iterativePacking";
+import { isNegotiationFailure } from "./iceGathering";
 import { partnerChannelRefusal } from "./partnerChannel";
 import { redactErrorIds } from "./peerLogging";
 import { waitForConnectionOpen } from "./waitForOpen";
@@ -161,9 +162,13 @@ export async function openPeerMessageConnection(
       // into the errors it emits on a mid-exchange failure; redact it before
       // `asConnectionError` wraps, so neither the wrapped message nor the
       // attached `.cause` passes the id to the lifecycle's console/alert sinks.
+      // ICE failing on an open connection is the partner lost, which has the
+      // cause of a closed one; before the open it is a connection never made.
       const onError = (err: unknown) =>
         controls.fail(
-          asConnectionError(redactErrorIds(err, [conn.peer]), "transport"),
+          conn.open && isNegotiationFailure(err)
+            ? partnerConnectionClosedError()
+            : asConnectionError(redactErrorIds(err, [conn.peer]), "transport"),
         );
       // A clean remote close can hold the peer's final frame still queued, so
       // it uses finish(): receive() drains that frame before the close error

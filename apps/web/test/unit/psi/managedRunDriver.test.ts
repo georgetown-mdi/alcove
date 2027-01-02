@@ -526,8 +526,8 @@ const runExchangeWithFailedRemoval =
 /** What the library raises where the two parties' terms state different dates
  * (`validateCompatibility`). */
 const DATE_MISMATCH =
-  "date mismatch: yours is 2027-01-02, your partner's is 2026-12-01; one of " +
-  "you may have a stale copy of the linkage terms";
+  "The dates of the two parties' linkage terms differ: yours is 2027-01-02, " +
+  "your partner's is 2026-12-01. One of you may have an older copy of the terms.";
 
 /** The per-run input source; its contents never reach anything unmocked. */
 const SOURCE = {} as unknown as ManagedInputSource;

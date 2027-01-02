@@ -400,6 +400,67 @@ describe("openPeerMessageConnection", () => {
     expect((err as ConnectionError).cause).toBe(cause);
   });
 
+  /** PeerJS's own order when ICE fails: the typed error while the connection
+   * still reads as it did, then the close, which emits only on an open one. */
+  function failIce(fake: FakeDataConnection, id: string): void {
+    const wasOpen = fake.open;
+    fake.emit(
+      "error",
+      Object.assign(new Error(`Negotiation of connection to ${id} failed.`), {
+        type: "negotiation-failed",
+      }),
+    );
+    fake.open = false;
+    if (wasOpen) fake.emit("close");
+  }
+
+  test("ICE failing on an open connection has the cause of a closed one, behind a buffered frame", async () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    const { fake, conn } = makeConn();
+    fake.peer = id;
+    const mc = await openPeerMessageConnection(conn);
+
+    fake.emit("data", "final frame", 12);
+    failIce(fake, id);
+
+    expect(await mc.receive()).toBe("final frame");
+    const err = await mc.receive().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConnectionError);
+    expect((err as ConnectionError).kind).toBe("transport");
+    expect((err as ConnectionError).message).toBe(
+      "The connection to your partner closed before the exchange finished.",
+    );
+    expect(failureCauseOf(err)).toEqual({ kind: "partner-connection-closed" });
+  });
+
+  test("ICE failing before the connection opened keeps its own message", async () => {
+    const { fake, conn } = makeConn(false);
+    const promise = openPeerMessageConnection(conn);
+
+    failIce(fake, "partner");
+
+    const err = await promise.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConnectionError);
+    expect((err as ConnectionError).message).toBe(
+      "Negotiation of connection to partner failed.",
+    );
+    expect(failureCauseOf(err)).toBeUndefined();
+  });
+
+  test.each(["connection-closed", "not-open-yet", "message-too-big"])(
+    "a PeerJS error of type %s on an open connection keeps its own message",
+    async (type) => {
+      const { fake, conn } = makeConn();
+      const mc = await openPeerMessageConnection(conn);
+
+      fake.emit("error", Object.assign(new Error("PeerJS said so"), { type }));
+
+      const err = await mc.receive().catch((e: unknown) => e);
+      expect((err as ConnectionError).message).toBe("PeerJS said so");
+      expect(failureCauseOf(err)).toBeUndefined();
+    },
+  );
+
   test("redacts the derived peer id from a remote error before it is shown", async () => {
     const id = "0123456789abcdef0123456789abcdef";
     const { fake, conn } = makeConn();

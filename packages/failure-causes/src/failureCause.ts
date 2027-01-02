@@ -865,9 +865,11 @@ export type FailureCause =
     }
   | {
       /**
-       * The connection to the partner closed before the exchange finished. A
-       * partner that ended its run, one whose process or page ended, and a
-       * lost network can all close it, so the cause names none of them.
+       * The connection to the partner closed or was lost before the exchange
+       * finished. A partner that ended its run, one whose process or page
+       * ended, and a lost network can all close it, so the cause names none of
+       * them. Through the WebSocket relay, a partner's socket that ended
+       * without a normal close has the `relay-connection-failed` cause instead.
        */
       readonly kind: "partner-connection-closed";
     }
@@ -2912,8 +2914,8 @@ export function partnerStoppedRespondingError(
 }
 
 /**
- * The `transport` failure of a connection that closed before the exchange
- * finished, tagged with the `partner-connection-closed` cause.
+ * The `transport` failure of a connection that closed or was lost before the
+ * exchange finished, tagged with the `partner-connection-closed` cause.
  * `message` takes the place of the catalog's sentence where the operation that
  * met the close says more of it.
  */

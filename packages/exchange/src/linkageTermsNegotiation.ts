@@ -619,7 +619,7 @@ export function compareTerms(
 
   if (local.date !== partner.date) {
     warnings.push(
-      compatibilityMessage`date mismatch: yours is ${bareTermsValue(redactAndSanitizeForDisplay(local.date))}, your partner's is ${bareTermsValue(redactAndSanitizeForDisplay(partner.date))}; one of you may have a stale copy of the linkage terms`,
+      compatibilityMessage`The dates of the two parties' linkage terms differ: yours is ${bareTermsValue(redactAndSanitizeForDisplay(local.date))}, your partner's is ${bareTermsValue(redactAndSanitizeForDisplay(partner.date))}. One of you may have an older copy of the terms.`,
     );
   }
 

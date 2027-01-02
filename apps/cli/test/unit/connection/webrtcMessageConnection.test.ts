@@ -598,7 +598,10 @@ test("a partner that vanishes fails the connection rather than stranding it", as
     (err: unknown) => err as ConnectionError,
   );
   expect(lost?.kind).toBe("transport");
-  expect(lost?.message).toContain("lost");
+  expect(lost?.message).toBe(
+    "The connection to your partner closed before the exchange finished.",
+  );
+  expect(failureCauseOf(lost)).toEqual({ kind: "partner-connection-closed" });
 });
 
 test("a present partner going silent fails at inactivity_timeout_ms while the arrival wait is long", async () => {

@@ -58,9 +58,12 @@ export function withdrawRunWarning<TWarning extends string>(
 
 /**
  * The `runExchange` slot for what the two parties' terms differ in without
- * stopping the run, their dates, forwarded to `onWarning`: a driver passes the
- * sink its run states information through. Forwarded raw, since the seat behind
- * that sink escapes the line ({@link appendSanitizedRunWarning}).
+ * stopping the run, their dates, forwarded to `onWarning`, the sink a driver's
+ * run states information through. It stands where the seat warning-sink lint
+ * rule (`apps/web/eslint.config.js`) would ask a driver for
+ * {@link appendSanitizedRunWarning}, and the raw forward is safe there because
+ * the seat behind the sink folds the line through that function, so an escape
+ * in the driver would be a second one.
  */
 export function termsDifferenceSlot(onWarning: (message: string) => void): {
   onWarning: (message: string) => void;

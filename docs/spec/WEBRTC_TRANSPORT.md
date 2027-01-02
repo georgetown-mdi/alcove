@@ -1460,12 +1460,14 @@ What ends the wait on a partner that has gone is whichever comes first:
 - **The transport's own detection of a partner that closed or was lost.**
   - On the web transport a partner page's teardown arrives as an immediate
     channel close ([The clean close](#the-clean-close)), which fails the waiting
-    receive with the catalog's `partner-connection-closed` cause. A partner that crashes or loses its
-    network is reported by PeerJS closing the connection when ICE fails; how
+    receive with the catalog's `partner-connection-closed` cause. A partner that
+    crashes or loses its network is reported when ICE fails: PeerJS emits a
+    `negotiation-failed` error and then closes the connection, and on a
+    connection that was open that error fails the wait with the same cause. How
     long Chromium takes to report it mid-exchange is not measured.
   - On the CLI the peer connection reaching `failed` or `closed` fails the
-    connection, about 30 s after a partner disappears (measured,
-    [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)).
+    connection with that cause too, about 30 s after a partner disappears
+    (measured, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)).
   - Through the WebSocket relay, a partner whose socket ends closes this side
     with 4000 at once, and a lost socket is dropped 90 to 120 s after its last
     answer ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#keepalive)).

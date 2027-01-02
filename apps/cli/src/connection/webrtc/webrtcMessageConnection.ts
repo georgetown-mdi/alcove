@@ -8,7 +8,6 @@ import {
 } from "@alcove/webrtc/framedTransport";
 import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
 import {
-  ConnectionError,
   DeliveryUnconfirmedError,
   asConnectionError,
 } from "@alcove/errors/errors";
@@ -317,12 +316,7 @@ export function webRtcMessageConnection(
       // against this side's own teardown, which reaches a terminal state before
       // it closes the peer connection.
       session.onDisconnected(() =>
-        controls.fail(
-          new ConnectionError(
-            "the connection to the exchange partner was lost",
-            "transport",
-          ),
-        ),
+        controls.fail(partnerConnectionClosedError()),
       );
 
       // The report of a close that found the connection ended.

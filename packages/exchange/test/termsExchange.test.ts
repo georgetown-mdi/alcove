@@ -116,8 +116,9 @@ test("date mismatch produces a warning but exchange proceeds", async () => {
   expect(a.status).toBe("fulfilled");
   expect(b.status).toBe("fulfilled");
   if (a.status !== "fulfilled" || b.status !== "fulfilled") throw new Error();
-  expect(a.value.warnings.some((w) => w.includes("date mismatch"))).toBe(true);
-  expect(b.value.warnings.some((w) => w.includes("date mismatch"))).toBe(true);
+  const line = "The dates of the two parties' linkage terms differ: ";
+  expect(a.value.warnings.some((w) => w.startsWith(line))).toBe(true);
+  expect(b.value.warnings.some((w) => w.startsWith(line))).toBe(true);
 });
 
 // --- Observed host-key advertisement -----------------------------------------

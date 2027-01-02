@@ -263,7 +263,7 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, among them:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
@@ -272,6 +272,9 @@ export interface ManagedRunDriverConfig {
    * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a changed host key an SFTP run
    * met as it closed ({@link raiseHostKeyRefusedAtClose}); the clean
    * close ending on an exit with no delivery signal ({@link CLOSE_OUTCOME_WARNINGS});
+   * a partner certificate a first signed run pinned whose ML-DSA-87 signature
+   * this browser could not check
+   * ({@link PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
    * ({@link STOPPED_DISCLOSURE_NOT_FILED_WARNING}); and a disclosure whose record

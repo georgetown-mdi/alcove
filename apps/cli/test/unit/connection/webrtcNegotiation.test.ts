@@ -3484,7 +3484,8 @@ test("a re-registration whose certificate does not verify is not a path failure"
 
 // --- the peer connection's state once the channel is open -------------------
 
-const PARTNER_LOST_MESSAGE = "the connection to the exchange partner was lost";
+const PARTNER_LOST_MESSAGE =
+  "The connection to your partner closed before the exchange finished.";
 const SEND_ON_LOST_MESSAGE = "closed before a message could be sent";
 
 /** A message connection whose channel opened while the state read `state`. */
