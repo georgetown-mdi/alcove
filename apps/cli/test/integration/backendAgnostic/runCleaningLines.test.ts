@@ -221,25 +221,17 @@ test("a quick exchange, which reads no configuration, names no setting for the d
   expect(lines.filter((line) => line.endsWith(notice))).toHaveLength(1);
 }, 90_000);
 
-test("a run on SSN alone saves the columns and says why not the cleaning", async () => {
+test("a run on SSN alone saves the columns and says nothing of the cleaning", async () => {
   provision([SSN]);
   const columns = "client_id,ssn,last_name";
   writeInput("ours", columns, "a1,531-24-7869,Smith");
   writeInput("theirs", columns, "b1,531247869,Jones");
-  const { lines, warnings, types } = await run();
+  const { lines, warnings } = await run();
   expect(matchedRows(lines)).toBe(2);
   expect(savedBlocks().metadata).toHaveLength(3);
   expect(savedBlocks().standardization).toBeUndefined();
-  const line =
-    "the cleaning is not saved: this run did not match on last_name, and a " +
-    "saved cleaning would leave out that column if you match on it later. " +
-    "Later runs clean by the defaults, so there is nothing to do.";
-  // Both parties' runs, each once.
-  expect(lines.filter((each) => each === line)).toHaveLength(2);
-  expect(warnings).toEqual({ cleaningNotSaved: line });
-  expect(types.indexOf("cleaningNotSaved")).toBeLessThan(
-    types.indexOf("result"),
-  );
+  expect(lines.join("\n")).not.toContain("the cleaning is not saved");
+  expect(warnings).toEqual({});
 }, 90_000);
 
 test("a field read as typed is marked, and a column found by its name is named where nobody matched", async () => {

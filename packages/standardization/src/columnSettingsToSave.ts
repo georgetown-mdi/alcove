@@ -68,7 +68,7 @@ export interface ColumnSettingsToSave extends ColumnSettingsAdded {
   /** The columns listed to match on that the run's cleaning does not clean,
    * which keep the cleaning out of `add`; empty where the configuration states
    * a cleaning. */
-  uncleanedColumns: UncleanedColumn[];
+  uncleanedColumns: string[];
   /** Set where the columns found by name are in neither `add` nor `entries`:
    * why, what adds them once those are written, and the date columns whose
    * layout those lines state though their values do not settle it. */
@@ -93,14 +93,6 @@ export type FoundNotAddedReason =
 export interface UnsettledDates {
   column: string;
   readAs: string;
-}
-
-/** A column listed to match on that no field of its type is cleaned from. */
-export interface UncleanedColumn {
-  column: string;
-  /** Whether a field of another type is read from it: an `ssn4` field takes
-   * the last four digits of an `ssn` column. */
-  readForAnotherType: boolean;
 }
 
 /**
@@ -458,10 +450,7 @@ function missingBlocks(
       ].filter(([field]) => !foundFields.has(field)),
     ),
     unsettledDates,
-    uncleanedColumns: uncleaned.map(({ name: column }) => ({
-      column,
-      readForAnotherType: cleaning.some(({ input }) => input === column),
-    })),
+    uncleanedColumns: uncleaned.map(({ name }) => name),
   };
 }
 

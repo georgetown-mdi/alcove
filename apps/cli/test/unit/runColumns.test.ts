@@ -297,34 +297,19 @@ describe("what a completed run saves and prints", () => {
     linkageKeys: [{ name: "KEY", elements: [{ field: field.name }] }],
   });
   const ON_SSN = termsOn({ name: "ssn", type: "ssn" });
-  const LATER = "Later runs clean by the defaults, so there is nothing to do.";
-
-  test.each<{ terms: LinkageTerms; line: string }>([
+  test.each<{ what: string; terms: LinkageTerms; columnLines: string[] }>([
     {
+      what: "a column the run did not match on",
       terms: ON_SSN,
-      line:
-        "the cleaning is not saved: this run did not match on dob, and a " +
-        "saved cleaning would leave out that column if you match on it " +
-        `later. ${LATER}`,
+      columnLines: ["  SSN: ssn"],
     },
     {
+      what: "that and a column read for its last four digits",
       terms: termsOn({ name: "last4", type: "ssn4" }),
-      line:
-        "the cleaning is not saved: this run did not match on dob and used " +
-        "only the last four digits of ssn, and a saved cleaning would leave " +
-        `out those columns if you match on them later. ${LATER}`,
+      columnLines: ["  SSN (last 4): ssn"],
     },
-  ])(
-    "the columns alone, with the reason, under $terms.linkageFields",
-    (run) => {
-      const { printed, blocks } = save({ terms: run.terms });
-      expect(blocks).toEqual({ metadata: 3, cleaning: undefined });
-      expect(printed.at(-1)).toBe(run.line);
-    },
-  );
-
-  test("the last four digits alone, where the other columns are matched on", () => {
-    const { printed } = save({
+    {
+      what: "a column read for its last four digits alone",
       terms: {
         ...TERMS,
         linkageFields: [
@@ -335,19 +320,24 @@ describe("what a completed run saves and prints", () => {
           { name: "K", elements: [{ field: "last4" }, { field: "born" }] },
         ],
       },
-    });
-    expect(printed.at(-1)).toBe(
-      "the cleaning is not saved: this run used only the last four digits of " +
-        "ssn, and a saved cleaning would leave out the whole number if you " +
-        `match on it later. ${LATER}`,
-    );
-  });
+      columnLines: ["  SSN (last 4): ssn", "  date of birth: dob"],
+    },
+  ])(
+    "the columns alone, with no line or event on the cleaning, for $what",
+    ({ terms, columnLines }) => {
+      // `save` holds the events to the printed lines that report one.
+      const { printed, blocks } = save({ terms });
+      expect(blocks).toEqual({ metadata: 3, cleaning: undefined });
+      expect(printed).toEqual([
+        `saved in ${configPath}: the columns this run matched on. Later runs ` +
+          "use the same ones. If a column below is wrong, change it in that " +
+          "file, under metadata.",
+        ...columnLines,
+      ]);
+    },
+  );
 
-  test("no such line where the columns are not saved either", () => {
-    expect(
-      save({ terms: ON_SSN, result: { kind: "stdout", matchedRows: 0 } })
-        .printed,
-    ).toEqual([]);
+  test("nothing where the columns are stated and a column keeps the cleaning out", () => {
     expect(
       save({
         terms: ON_SSN,
@@ -1256,6 +1246,34 @@ describe("what a quick exchange saves of its columns", () => {
       ),
     ).toThrow(LinkageTermsUnsatisfiableError);
   });
+
+  test.each([{ result: MATCHED }, { result: MATCHED_NOTHING }])(
+    "no cleaning and no line, where only a column the run did not match on keeps it out, after $result",
+    ({ result }) => {
+      const onSsn: LinkageTerms = {
+        ...TERMS,
+        linkageFields: [{ name: "ssn", type: "ssn" }],
+        linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+      };
+      const prepared = prepareForOnlineExchange(
+        { linkageTerms: onSsn },
+        "Party",
+        {
+          rawRows: [{ ssn: "531247869", dob: "12/25/1980" }],
+          columns: ["ssn", "dob"],
+        },
+        "configuration",
+      );
+      const { columns, notices } = quickExchangeColumnsToSave(
+        prepared,
+        result,
+        { warn: () => {} },
+      );
+      expect(columns.metadata).toHaveLength(2);
+      expect(columns.standardization).toBeUndefined();
+      expect(notices).toEqual([]);
+    },
+  );
 
   test("both blocks where this party receives no result to count", () => {
     const { columns } = toSave("25/12/1980", { kind: "withheld" });

@@ -82,29 +82,18 @@ function saved(
 describe("the columns that keep the cleaning out", () => {
   const columns = ["ssn", "first_name", "last_name", "dob"];
   const rows = [{ ssn: "531247869", first_name: "A", dob: "12/25/1980" }];
-  const notMatchedOn = (...list: string[]) =>
-    list.map((column) => ({ column, readForAnotherType: false }));
 
   test.each<{
     fields: LinkageField[];
     stated?: StatedColumnSettings;
-    uncleaned: Array<{ column: string; readForAnotherType: boolean }>;
+    uncleaned: string[];
   }>([
-    {
-      fields: [SSN],
-      uncleaned: notMatchedOn("first_name", "last_name", "dob"),
-    },
-    {
-      fields: [SSN4, GIVEN, BORN],
-      uncleaned: [
-        { column: "ssn", readForAnotherType: true },
-        ...notMatchedOn("last_name"),
-      ],
-    },
+    { fields: [SSN], uncleaned: ["first_name", "last_name", "dob"] },
+    { fields: [SSN4, GIVEN, BORN], uncleaned: ["ssn", "last_name"] },
     {
       fields: [GIVEN],
       stated: { metadata: inferMetadata(["ssn", "first_name"], []) },
-      uncleaned: notMatchedOn("ssn"),
+      uncleaned: ["ssn"],
     },
     { fields: [SSN, GIVEN, BORN, FAMILY], uncleaned: [] },
     {
