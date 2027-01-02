@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
-  JOB_FILE_MODE,
   WORKDIR_MODE,
   createOwnerOnlyFile,
   createWorkdir,
@@ -71,7 +70,7 @@ describe("createWorkdir and writeJobFile enforce least-privilege modes", () => {
     const id = generateJobId();
     const { workdir } = await createWorkdir(root, id);
     const filePath = writeJobFile(workdir, ".alcove.key", "secret");
-    expect(fs.statSync(filePath).mode & 0o777).toBe(JOB_FILE_MODE);
+    expect(fs.statSync(filePath).mode & 0o777).toBe(0o600);
     expect(fs.readFileSync(filePath, "utf8")).toBe("secret");
   });
 
@@ -111,7 +110,7 @@ describe.each([
         process.umask(previous);
       }
       const file = path.join(directory, "secret");
-      expect(fs.statSync(file).mode & 0o777).toBe(JOB_FILE_MODE);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
       expect(fs.readFileSync(file, "utf8")).toBe("content");
     }
   });

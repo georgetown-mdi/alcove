@@ -41,6 +41,9 @@
 // checks that a key left in the working folder is used where it is while the
 // account's folder has none.
 //
+// It also has the console create an invitation, and checks that the alcove.yaml
+// and the key file it leaves in the working folder are this account's alone.
+//
 // It changes the console's folder by a path, as the page's paste box does, with
 // paths it must refuse, and starts the console again to see which folder it
 // remembers. Elsewhere than on Windows it sets the launcher's own variable for
@@ -640,6 +643,36 @@ async function checkSigningKey(server, folders) {
   expectEqual(existsSync(file), false, "a key in the account's folder");
 }
 
+/** An invitation the console creates, whose two files are this account's alone
+ * in a folder that passes read access on. */
+async function checkCreatedInvitation(server, folders) {
+  if (ON_WINDOWS) shareWithAllUsers(folders.work);
+  const { token, filesKept } = await answerOf(
+    server,
+    "/invitation",
+    sending("POST", {
+      channel: "filedrop",
+      side: "inviter",
+      inputFile: { name: "input.csv" },
+      lifetimeSeconds: 3600,
+      linkageTerms: {
+        identity: PARTIES.inviter.identity,
+        date: "2026-01-01",
+        algorithm: "psi",
+        linkageStrategy: "cascade",
+        output: { expectsOutput: true, shareWithPartner: true },
+        deduplicate: false,
+        linkageFields: [{ name: "ssn", type: "ssn" }],
+        linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+      },
+    }),
+  );
+  expectEqual(typeof token, "string", "the type of the invitation");
+  expectEqual(filesKept, [], "the files there before the invitation");
+  for (const name of ["alcove.yaml", ".alcove.key"])
+    expectReadableByThisAccountAlone(join(folders.work, name));
+}
+
 async function stopServerDuringRun(server, folders, how) {
   await pasteCredential(server, folders);
   await startWaitingRun(server, folders);
@@ -939,6 +972,8 @@ async function main(command, alcove) {
       () => checkKeptCredential(command, stops),
     "the signing key is made in its place, this account's alone": () =>
       withConsole(command, checkSigningKey),
+    "the files of an invitation the console creates are this account's alone":
+      () => withConsole(command, checkCreatedInvitation),
     ...(ON_WINDOWS
       ? {
           "a console's start removes what an ended console left, and nothing of a running one's":

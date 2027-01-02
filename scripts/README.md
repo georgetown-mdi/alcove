@@ -78,9 +78,9 @@ check off it. Beside them:
   `native_package.yaml` runs between two processes of the installed MSI;
 - `packaged-console-smoke.mjs`, the runs `native_package.yaml` starts through
   the installed MSI's console: one exchange completed with a terminal `alcove`,
-  and others it cancels and stops with the server; also the signing key it has
-  that console make, the folder and port the console picks, and a change of
-  that folder;
+  and others it cancels and stops with the server; also the signing key and the
+  invitation it has that console make, the folder and port the console picks,
+  and a change of that folder;
 - `packaged-console-lines-smoke.mjs`, the PowerShell lines a native Windows
   install's console shows for making a signing key and for applying a
   partner's changed terms, which `native_package.yaml` runs against the

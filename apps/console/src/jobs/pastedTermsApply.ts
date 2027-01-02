@@ -23,6 +23,7 @@ import {
   termsUpdatePreviewOf,
 } from "@alcove/console-job-api/termsUpdate";
 
+import { createOwnerOnlyFile } from "./workdir";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
@@ -176,11 +177,12 @@ export function termsPreviewOfStdout(
 }
 
 /**
- * Write `update` to an owner-only file in a new directory under `tempRoot`
- * (the system temporary directory by default), run `alcove terms apply` on it
- * in `cwd` through the shared captured-child boundary with the argv `argvOf`
+ * Write `update` to a file created for this user only
+ * ({@link createOwnerOnlyFile}) in a new directory under `tempRoot` (the
+ * system temporary directory by default), run `alcove terms apply` on it in
+ * `cwd` through the shared captured-child boundary with the argv `argvOf`
  * builds, and remove the directory once the child has exited, however it
- * ended.
+ * ended, or the file could not be written.
  */
 async function runOnPastedUpdate<TResult>(
   args: PastedTermsChildArgs,
@@ -208,7 +210,7 @@ async function runOnPastedUpdate<TResult>(
   }
   try {
     const updatePath = path.join(updateDir, PASTED_UPDATE_FILE_NAME);
-    fs.writeFileSync(updatePath, args.update, { flag: "wx", mode: 0o600 });
+    createOwnerOnlyFile(updatePath, args.update);
     const outcome = await runCapturedCliChild({
       argv: argvOf({ ...args, updatePath }),
       cwd: args.cwd,

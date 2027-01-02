@@ -8,6 +8,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
+  WorkingFolderFilesRefusedError,
+  createWorkingFolderConfiguration,
+} from "@jobs/workingFolderExchangeFiles";
+import {
   bootSftpCredentialScratchDir,
   registerJobManagerShutdown,
 } from "@jobs/index";
@@ -18,6 +22,10 @@ import {
   setupSftpCredentialScratchDir,
   sweepPastedCredentials,
 } from "@jobs/sftpScratch";
+import {
+  runPastedTermsApply,
+  runPastedTermsPreview,
+} from "@jobs/pastedTermsApply";
 import { AuthoredResources } from "@jobs/authoredResources";
 import { JOB_SFTP_CREDENTIAL_DIR_ENV } from "@jobs/jobEnv";
 import { validateSuppliedCredential } from "@jobs/sftpServer";
@@ -377,4 +385,103 @@ test("a run's files have their access lists narrowed before they are written", a
   const runs = icaclsRuns();
   expect(runs).toHaveLength(1);
   expectNarrowedWhileEmpty(runs[0]);
+});
+
+describe("the alcove.yaml of a console's invitation", () => {
+  const CONFIG = "connection:\n  channel: webrtc\n";
+
+  test("is created for this user only", () => {
+    const root = scratchDir("windows-configuration");
+    expect(createWorkingFolderConfiguration(root, CONFIG)).toBe(true);
+    const file = path.join(root, "alcove.yaml");
+    expect(fs.readFileSync(file, "utf8")).toBe(CONFIG);
+    expect(fs.readdirSync(root)).toEqual(["alcove.yaml"]);
+    const runs = icaclsRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].file.startsWith(file)).toBe(true);
+    expectNarrowedWhileEmpty(runs[0]);
+  });
+
+  test("is not kept where its access list cannot be narrowed", () => {
+    const root = scratchDir("windows-configuration-refused");
+    const failingRuns = stubIcacls(scratchDir("windows-icacls-failing"), 5);
+    expect(() => createWorkingFolderConfiguration(root, CONFIG)).toThrow(
+      new WorkingFolderFilesRefusedError("unwritable"),
+    );
+    expect(failingRuns()).toHaveLength(1);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test("is not written over a file already there", () => {
+    const root = scratchDir("windows-configuration-present");
+    const file = path.join(root, "alcove.yaml");
+    fs.writeFileSync(file, "the operator's file\n");
+    expect(createWorkingFolderConfiguration(root, CONFIG)).toBe(false);
+    expect(fs.readFileSync(file, "utf8")).toBe("the operator's file\n");
+    expect(fs.readdirSync(root)).toEqual(["alcove.yaml"]);
+  });
+});
+
+describe.each([
+  ["preview", runPastedTermsPreview, "preview"],
+  ["apply", runPastedTermsApply, "applied"],
+])("the pasted terms update's file for the %s", (_name, run, succeeded) => {
+  /** Run a CLI that records the file it is given on a pasted update, and
+   * return the answer, that record, and what is left in the temporary folder.
+   * The shared stub CLI waits for the end of its standard input, which stays
+   * open on Windows. */
+  async function runOnUpdate() {
+    const tempRoot = scratchDir("windows-terms-temp");
+    const scripts = scratchDir("windows-terms-cli");
+    const binaryPath = path.join(scripts, "cli.mjs");
+    const record = path.join(scripts, "record.json");
+    fs.writeFileSync(
+      binaryPath,
+      `import fs from "node:fs";
+const file = process.argv.at(-1).slice("@".length);
+const update = fs.readFileSync(file, "utf8");
+fs.writeFileSync(process.env.RECORD, JSON.stringify({ file, update }));
+console.log('{"version":1,"otherTerms":[],"stated":[]}');
+`,
+    );
+    const result = await run({
+      binaryPath,
+      configPath: "/data/alcove.yaml",
+      keyPath: "/data/.alcove.key",
+      update: "the update",
+      cwd: scripts,
+      tempRoot,
+      childEnv: { RECORD: record },
+    });
+    return {
+      kind: result.kind,
+      given: fs.existsSync(record)
+        ? (JSON.parse(fs.readFileSync(record, "utf8")) as {
+            file: string;
+            update: string;
+          })
+        : undefined,
+      left: fs.readdirSync(tempRoot),
+    };
+  }
+
+  test("is created for this user only, and removed after the child", async () => {
+    const { kind, given, left } = await runOnUpdate();
+    expect(kind).toBe(succeeded);
+    expect(given?.update).toBe("the update");
+    const runs = icaclsRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].file.startsWith(given!.file)).toBe(true);
+    expectNarrowedWhileEmpty(runs[0]);
+    expect(left).toEqual([]);
+  });
+
+  test("runs no child and is removed where its access list cannot be narrowed", async () => {
+    const failingRuns = stubIcacls(scratchDir("windows-icacls-failing"), 5);
+    const { kind, given, left } = await runOnUpdate();
+    expect(kind).toBe("failed");
+    expect(given).toBeUndefined();
+    expect(failingRuns()).toHaveLength(1);
+    expect(left).toEqual([]);
+  });
 });

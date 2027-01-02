@@ -602,6 +602,23 @@ describe("consoleInvitationMintAlert", () => {
     ).toBe(SIGNALING_SERVER_CHANGED_ALERT);
   });
 
+  test("says what to check where alcove.yaml could not be written", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "console-state",
+        reason: "working-folder-unwritable",
+      }),
+    ).toEqual({
+      title: "The console could not write to your working folder",
+      message:
+        "The console could not write alcove.yaml into the working folder. " +
+        "Check that the folder is there, that the console has permission to " +
+        "write to it and to set permissions on the files in it, and that it " +
+        "is not on a drive formatted as FAT or exFAT, then choose Create " +
+        "invitation again.",
+    });
+  });
+
   test("answers a console-owned SFTP credential with the guidance the run gives", () => {
     expect(
       consoleInvitationMintAlert({
