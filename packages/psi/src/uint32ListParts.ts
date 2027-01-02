@@ -3,11 +3,13 @@
 // the part's entry count, then holds each fixed column in turn, one word per
 // entry, and, for a layout with a list per entry, one count word per entry and
 // then the values those counts add up to. A body is read only once the words
-// its counts state are exactly the words it holds, so nothing is allocated
-// for entries the part does not hold (docs/spec/LINKAGE_MESSAGES.md, "The part body").
+// its counts state are exactly the words it holds, so no count a part states
+// sizes an array (docs/spec/LINKAGE_MESSAGES.md, "The part body"). A received
+// list is held in growing columns, each part's words appended as the part is
+// read, so it takes the size of its entries whatever its part count.
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
-  receiveListParts,
+  readListParts,
   WORD_LIST_BODY_PREFIX_BYTES,
   type ListPartContext,
   type MatchedListBound,
@@ -170,17 +172,22 @@ export function wordListSource(
   };
 }
 
-/**
- * Reads one part's body as a list of one of `layouts`, chosen by its tag. The
- * entry count is checked against the entries the list has still to send, and
- * the body's length against the words its counts state, before any array is
- * allocated.
- */
-export function readWordListBody(
+// A part's body whose length is the one its counts state.
+interface WordListBody {
+  readonly layout: WordListLayout;
+  readonly entries: number;
+  readonly view: DataView;
+  // The word the counts start at, which the fixed columns end before.
+  readonly countsAt: number;
+  // How many values the counts add up to.
+  readonly values: number;
+}
+
+function checkedWordListBody(
   body: Uint8Array,
   layouts: ReadonlyArray<WordListLayout>,
   part: ListPartContext,
-): WordList {
+): WordListBody {
   if (body.byteLength < WORD_LIST_BODY_PREFIX_BYTES)
     throw part.refuse(WORD_LIST_LENGTH_REFUSAL);
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
@@ -201,60 +208,146 @@ export function readWordListBody(
     for (let index = 0; index < entries && statedWords <= heldWords; index++)
       statedWords += view.getUint32(4 * (countsAt + index), true);
   if (statedWords !== heldWords) throw part.refuse(WORD_LIST_LENGTH_REFUSAL);
-
-  const read = (from: number, length: number): Uint32Array => {
-    const words = new Uint32Array(length);
-    for (let k = 0; k < length; k++)
-      words[k] = view.getUint32(4 * (from + k), true);
-    return words;
-  };
-  const columns: Array<Uint32Array> = [];
-  for (let column = 0; column < layout.columns; column++)
-    columns.push(read(2 + column * entries, entries));
-  return {
-    layout,
-    entries,
-    columns,
-    counts: read(countsAt, layout.ragged ? entries : 0),
-    values: layout.ragged
-      ? read(countsAt + entries, statedWords - countsAt - entries)
-      : new Uint32Array(0),
-  };
+  const values = layout.ragged ? statedWords - countsAt - entries : 0;
+  return { layout, entries, view, countsAt, values };
 }
 
-function joinWords(arrays: ReadonlyArray<Uint32Array>): Uint32Array {
-  let length = 0;
-  for (const array of arrays) length += array.length;
-  const joined = new Uint32Array(length);
-  let at = 0;
-  for (const array of arrays) {
-    joined.set(array, at);
-    at += array.length;
+// An array of `size` words opening with the `count` words of `view` from word
+// `from` on.
+function readWords(
+  view: DataView,
+  from: number,
+  count: number,
+  size: number,
+): Uint32Array {
+  const words = new Uint32Array(size);
+  for (let k = 0; k < count; k++)
+    words[k] = view.getUint32(4 * (from + k), true);
+  return words;
+}
+
+// The most words a column allocates past those it is given, an arbitrary
+// working value.
+const MAX_SPARE_WORDS = 16_384;
+
+// A column of unsigned 32-bit words, held in pieces. A piece is allocated only
+// for words that have arrived, with room for at most as many more as the
+// column already holds, up to MAX_SPARE_WORDS, so short appends share a piece
+// and no declared count sizes one.
+class WordColumn {
+  private pieces: Array<Uint32Array> = [];
+  private length = 0;
+  // The words the last piece has room for.
+  private spare = 0;
+
+  // Appends the `count` words of `view` from word `from` on.
+  append(view: DataView, from: number, count: number): void {
+    const fitting = Math.min(count, this.spare);
+    if (fitting > 0) {
+      const last = this.pieces[this.pieces.length - 1];
+      const start = last.length - this.spare;
+      for (let k = 0; k < fitting; k++)
+        last[start + k] = view.getUint32(4 * (from + k), true);
+      this.spare -= fitting;
+    }
+    const rest = count - fitting;
+    if (rest > 0) {
+      const size = Math.max(
+        rest,
+        Math.min(this.length + fitting, MAX_SPARE_WORDS),
+      );
+      this.pieces.push(readWords(view, from + fitting, rest, size));
+      this.spare = size - rest;
+    }
+    this.length += count;
   }
-  return joined;
+
+  // The words in order, in an array of their own length. Empties the column.
+  finish(): Uint32Array {
+    const { pieces, length, spare } = this;
+    this.pieces = [];
+    this.length = 0;
+    this.spare = 0;
+    if (pieces.length === 1 && spare === 0) return pieces[0];
+    const words = new Uint32Array(length);
+    let at = 0;
+    for (const piece of pieces) {
+      words.set(piece.subarray(0, length - at), at);
+      at += piece.length;
+    }
+    return words;
+  }
 }
 
-/** Joins the parts of one word list, read in order and of one layout. */
-export function joinWordListParts(parts: ReadonlyArray<WordList>): WordList {
-  if (parts.length === 1) return parts[0];
-  const { layout } = parts[0];
-  const columns: Array<Uint32Array> = [];
-  for (let column = 0; column < layout.columns; column++)
-    columns.push(joinWords(parts.map((part) => part.columns[column])));
-  return {
-    layout,
-    entries: parts.reduce((sum, part) => sum + part.entries, 0),
-    columns,
-    counts: joinWords(parts.map((part) => part.counts)),
-    values: joinWords(parts.map((part) => part.values)),
-  };
+// A word list as its parts are read, every part after the first held to the
+// first's layout.
+class ReceivedWordList {
+  private layouts: ReadonlyArray<WordListLayout>;
+  private entries = 0;
+  private readonly columns: Array<WordColumn> = [];
+  private readonly counts = new WordColumn();
+  private readonly values = new WordColumn();
+
+  constructor(layouts: ReadonlyArray<WordListLayout>) {
+    this.layouts = layouts;
+  }
+
+  // Appends the entries of one part's body, and returns how many it holds.
+  readPart(body: Uint8Array, part: ListPartContext): number {
+    const { layout, entries, view, countsAt, values } = checkedWordListBody(
+      body,
+      this.layouts,
+      part,
+    );
+    this.layouts = [layout];
+    for (let column = 0; column < layout.columns; column++) {
+      this.columns[column] ??= new WordColumn();
+      this.columns[column].append(view, 2 + column * entries, entries);
+    }
+    if (layout.ragged) {
+      this.counts.append(view, countsAt, entries);
+      this.values.append(view, countsAt + entries, values);
+    }
+    this.entries += entries;
+    return entries;
+  }
+
+  // The list once its parts are read. Empties the columns.
+  finish(): WordList {
+    return {
+      layout: this.layouts[0],
+      entries: this.entries,
+      columns: this.columns.map((column) => column.finish()),
+      counts: this.counts.finish(),
+      values: this.values.finish(),
+    };
+  }
+}
+
+/**
+ * Reads one part's body as a list of one of `layouts`, chosen by its tag. The
+ * entry count is checked against the entries the list has still to send, and
+ * the body's length against the words its counts state, before any array is
+ * allocated.
+ *
+ * @internal exported for the part tests; {@link receiveWordList} reads every
+ * part into one list.
+ */
+export function readWordListBody(
+  body: Uint8Array,
+  layouts: ReadonlyArray<WordListLayout>,
+  part: ListPartContext,
+): WordList {
+  const list = new ReceivedWordList(layouts);
+  list.readPart(body, part);
+  return list.finish();
 }
 
 /**
  * Receives a word list sent by `sendMatchedList` over
- * {@link wordListSource}: `receiveListParts`, each part read by
- * {@link readWordListBody} as one of `layouts`, every part after the first
- * held to the first's layout, the parts joined in order.
+ * {@link wordListSource}: {@link readListParts}, each part's body checked as
+ * {@link readWordListBody} checks it, every part after the first held to the
+ * first's layout, and its words appended to the list's columns.
  */
 export async function receiveWordList(
   conn: MessageConnection,
@@ -263,17 +356,9 @@ export async function receiveWordList(
   bound: MatchedListBound,
   layouts: ReadonlyArray<WordListLayout>,
 ): Promise<WordList> {
-  let first: WordListLayout | undefined;
-  const parts = await receiveListParts(
-    conn,
-    participantId,
-    what,
-    bound,
-    (body, part) => {
-      const list = readWordListBody(body, first ? [first] : layouts, part);
-      first = list.layout;
-      return { part: list, entries: list.entries };
-    },
+  const list = new ReceivedWordList(layouts);
+  await readListParts(conn, participantId, what, bound, (body, part) =>
+    list.readPart(body, part),
   );
-  return joinWordListParts(parts);
+  return list.finish();
 }

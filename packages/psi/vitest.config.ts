@@ -24,6 +24,9 @@ export default defineConfig({
             "test/corpus/**",
           ],
           environment: "node",
+          // `--expose-gc` for test/wordListGrowth.test.ts, which measures held
+          // memory and skips that without a collector.
+          execArgv: ["--expose-gc"],
           testTimeout: 15_000,
         },
       },
