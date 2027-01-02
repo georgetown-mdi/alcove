@@ -56,10 +56,10 @@ What an online `alcove invite` or `alcove accept` left when it ended is no cause
 
 These are no causes either:
 
-- **A refusal of a file or document the operator supplied**, or of other input of their own before a run: every app shows it as written.
+- **A refusal of a file or document the operator supplied, raised as a validation issue before any run**, and the refusal of an input too large for the machine's memory by a command that runs no exchange: every app shows it as written.
 - **A key the browser cannot sign in to an SFTP server with**: only the browser meets it.
 - **A configuration file that cannot be edited** when the operator accepts changed terms at the prompt: the refusal is the configuration writer's own, which every command that edits the file shares, and no second app reports it, since only a run at a terminal asks.
-- **A write or registration a completed run could not make**, and what a completed online setup says of a configuration it did not write: it ends no run, and a `warning` event has no cause.
+- **A key file that could not be read back or written after a relay key registration**, and what a completed online setup says of a configuration it did not write: both are warnings after the run, and a `warning` event has no cause. A relay key registration that was not confirmed has one, `relay-key-not-registered`.
 - **The console's lost event stream**: the page lost sight of a run that may still be going on, so it is no failure of the run.
 - **A WebSocket relay address no socket can be opened to, and a relay proof this side cannot make** because of its clock or its relay key: each app words these where it raises them.
 

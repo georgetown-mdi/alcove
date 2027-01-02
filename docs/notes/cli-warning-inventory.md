@@ -97,6 +97,7 @@ Kept as warnings, or unchanged:
 - **L77**, an agreed-terms file `alcove record verify` cannot use: keep, since the console's verify view runs at `--log-level=warn`, so information would drop the line there.
 - **L78**, a signing key `alcove record verify` cannot read: keep, as L77.
 - **L103**, another run's marker in the folder: keep as WARN, since a doctor check has no information status, and an ok check cannot state the step.
+- **L106**, a folder listing too long to read in full: keep as WARN.
 - **L108**, low free space: keep as WARN, as L103.
 
 Shortened or reworded, still warnings:
@@ -158,6 +159,6 @@ Row E5a of [warning-inventory.md](warning-inventory.md) is the frame the console
 
 Neither is row E5a:
 
-- **The terms update notice** (`apps/web/src/console/CliWarningAlert.tsx`, row C16 of [warning-inventory.md](warning-inventory.md)) paints every line `alcove terms update` wrote on stderr as a warning.
+- **The terms update notice** (`apps/web/src/console/TermsUpdateOffer.tsx`, row C16 of [warning-inventory.md](warning-inventory.md)) paints every line `alcove terms update` wrote on stderr as a warning.
   The command runs at `--log-level=warn`, so a line the CLI logs at information never reaches it.
 - **The verify view** (`apps/web/src/console/consoleVerifyModel.ts`) shows what `alcove record verify` wrote on stderr inside the verdict's own Alert, at the verdict's status, so it adds no warning of its own.
