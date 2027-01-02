@@ -143,6 +143,15 @@ async function reachColumns(
     .toBeInTheDocument();
 }
 
+/** The block naming the partner's server, as its text reads. */
+function partnerServer(): string {
+  const list = page
+    .getByText("From your partner's invitation:")
+    .element().nextElementSibling;
+  if (!(list instanceof HTMLElement)) throw new Error("no server block");
+  return list.innerText;
+}
+
 const start = () => page.getByRole("button", { name: "Start exchange" });
 
 /** Type the account's password, on the card or beside a retry. */
@@ -204,15 +213,22 @@ const keyFiles = await commands.sshKeyFileToolsAvailable();
 describe("a hosted SFTP accept run in this tab", () => {
   test("holds the start until the account is typed, the server fixed from the invitation", async () => {
     await reachColumns();
-    const host = page.getByLabelText("SFTP server address");
-    await expect.element(host).toHaveValue(ENDPOINT.host);
-    await expect.element(host).toHaveAttribute("readonly");
+    expect(partnerServer()).toBe(
+      `SFTP server address: ${ENDPOINT.host}\nPort: 22\n` +
+        "Folder: /exchanges/alcove",
+    );
+    for (const name of ["SFTP server address", "Port", "Folder"])
+      expect(
+        page.getByRole("textbox", { name, exact: true }).query(),
+      ).toBeNull();
     await expect
-      .element(page.getByLabelText("Folder", { exact: true }))
-      .toHaveValue("/exchanges/alcove");
-    await expect
-      .element(page.getByText(`names the SFTP relay ${INVITATION_RELAY}`))
+      .element(
+        page.getByText(
+          `SFTP relay: ${INVITATION_RELAY}, from your partner's invitation.`,
+        ),
+      )
       .toBeInTheDocument();
+    expect(page.getByText("No SFTP relay set.").query()).toBeNull();
 
     await expect.element(start()).toBeDisabled();
     await expect
@@ -232,6 +248,9 @@ describe("a hosted SFTP accept run in this tab", () => {
   test("holds the start until a relay is set where the invitation names none", async () => {
     const { relayUrl: _, ...withoutRelay } = ENDPOINT;
     await reachColumns(withoutRelay);
+    await expect
+      .element(page.getByText("No SFTP relay set."))
+      .toBeInTheDocument();
     await userEvent.fill(page.getByLabelText("Username"), "sam");
     await userEvent.fill(
       page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
@@ -372,15 +391,11 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(shownHost).not.toBe(named.host);
     await reachColumns(named);
 
-    const host = page.getByLabelText("SFTP server address");
-    const directory = page.getByLabelText("Folder", { exact: true });
-    await expect.element(host).toHaveValue(shownHost);
-    await expect.element(directory).toHaveValue(shownPath);
-    expect((host.element() as HTMLInputElement).value).not.toContain("\u0435");
-    for (const raw of ["\u200F", "\u061C", "\u00AD"])
-      expect((directory.element() as HTMLInputElement).value).not.toContain(
-        raw,
-      );
+    expect(partnerServer()).toBe(
+      `SFTP server address: ${shownHost}\nPort: 22\nFolder: ${shownPath}`,
+    );
+    for (const raw of ["\u0435", "\u200F", "\u061C", "\u00AD"])
+      expect(document.body.textContent).not.toContain(raw);
 
     const typed = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
     await userEvent.fill(page.getByLabelText("Server fingerprint"), typed);
@@ -388,6 +403,83 @@ describe("a hosted SFTP accept run in this tab", () => {
     await acquire(0);
     expect(sftpRunHarness.openedWith[0]).toMatchObject({
       connection: { server: { host: named.host, path: named.path } },
+    });
+  });
+
+  test("shows the server and relay as text, never a link, each inside its card at 390 px", async () => {
+    const width = window.innerWidth;
+    await page.viewport(390, 900);
+    try {
+      const long = "a-long-folder-name-with-no-place-to-break".repeat(5);
+      const named: SFTPEndpoint = {
+        ...ENDPOINT,
+        host: "https://evil.example/<b>x</b>",
+        port: 2222,
+        path: `/${long}`,
+        relayUrl: `${INVITATION_RELAY}/${long}`,
+      };
+      await reachColumns(named);
+      expect(partnerServer()).toBe(
+        `SFTP server address: ${named.host}\nPort: 2222\nFolder: /${long}`,
+      );
+      const block = page.getByText("From your partner's invitation:").element()
+        .nextElementSibling as HTMLElement;
+      const relay = page.getByText(/^SFTP relay: /).element();
+      for (const shown of [block, relay]) {
+        expect(shown.querySelector("a, b")).toBeNull();
+        expect(shown.closest("a")).toBeNull();
+        expect(shown.scrollWidth).toBeLessThanOrEqual(shown.clientWidth);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    } finally {
+      await page.viewport(width, 900);
+    }
+  });
+
+  test("names the account's home folder where the invitation names none", async () => {
+    const { path: _, ...withoutPath } = ENDPOINT;
+    await reachColumns(withoutPath);
+    expect(partnerServer()).toContain("Folder: the account's home folder");
+  });
+
+  test("says it runs over SFTP in this browser in the side panel, as the inviter's does", async () => {
+    await reachColumns();
+    await expect
+      .element(page.getByRole("complementary", { name: "This exchange" }))
+      .toMatchTextContent("SFTP, in this browser");
+  });
+
+  test("Use my own sets this browser's relay for the run, and removing it goes back to the invitation's", async () => {
+    await reachColumns();
+    const fromInvitation = page.getByText(
+      `SFTP relay: ${INVITATION_RELAY}, from your partner's invitation.`,
+    );
+    const useMyOwn = page.getByRole("button", {
+      name: "Use my own SFTP relay",
+    });
+    const setOwn = async () => {
+      await useMyOwn.click();
+      await expect.element(page.getByLabelText("SFTP relay url")).toHaveFocus();
+      await userEvent.fill(page.getByLabelText("SFTP relay url"), OWN_RELAY);
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect
+        .element(page.getByText(`SFTP relay: ${OWN_RELAY}`))
+        .toBeInTheDocument();
+      expect(fromInvitation.query()).toBeNull();
+    };
+    await expect.element(useMyOwn).toHaveTextContent("Use my own");
+    await setOwn();
+    await page.getByRole("button", { name: "Remove SFTP relay" }).click();
+    await expect.element(fromInvitation).toBeInTheDocument();
+
+    await setOwn();
+    await typeAccountAndStart();
+    await acquire(0, "Trust this fingerprint");
+    expect(sftpRunHarness.probedWith).toEqual([
+      { relayUrl: OWN_RELAY, password: PASSWORD },
+    ]);
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      relayUrl: OWN_RELAY,
     });
   });
 
@@ -441,13 +533,11 @@ describe("a hosted SFTP accept run in this tab", () => {
       },
       { inviterRetainsFiles: true },
     );
-    await expect
-      .element(page.getByLabelText("Folder your partner writes to"))
-      .toHaveValue(sanitizeForDisplay(partnerWrites));
-    await expect
-      .element(page.getByLabelText("Folder you write to"))
-      .toHaveValue(sanitizeForDisplay(partnerReads));
-    expect(page.getByLabelText("Folder", { exact: true }).query()).toBeNull();
+    expect(partnerServer()).toBe(
+      `SFTP server address: ${ENDPOINT.host}\nPort: 22\n` +
+        `Folder your partner writes to: ${sanitizeForDisplay(partnerWrites)}\n` +
+        `Folder you write to: ${sanitizeForDisplay(partnerReads)}`,
+    );
 
     await typeAccountAndStart();
     await acquire(0, "Trust this fingerprint");

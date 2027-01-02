@@ -1,5 +1,7 @@
 import { Button, Group, Text } from "@mantine/core";
 
+import styles from "@styles/app.module.css";
+
 import type { ReactNode, Ref } from "react";
 
 /**
@@ -13,6 +15,7 @@ export function SettingSummaryLine({
   isSet,
   settingName,
   setLabel,
+  setActionName,
   onOpen,
   onRemove,
   actionRef,
@@ -24,6 +27,9 @@ export function SettingSummaryLine({
   settingName: string;
   /** The action that opens the setting while it is unset. */
   setLabel: string;
+  /** That action's name to assistive technology, where `setLabel` does not
+   * name the setting. It starts with `setLabel`. */
+  setActionName?: string;
   onOpen: () => void;
   onRemove: () => void;
   actionRef?: Ref<HTMLButtonElement>;
@@ -32,7 +38,9 @@ export function SettingSummaryLine({
 }) {
   return (
     <Group gap="xs" align="center">
-      <Text size="sm">{summary}</Text>
+      <Text size="sm" className={styles.wrapLongText}>
+        {summary}
+      </Text>
       {actions &&
         (isSet ? (
           <>
@@ -55,7 +63,13 @@ export function SettingSummaryLine({
             </Button>
           </>
         ) : (
-          <Button ref={actionRef} size="xs" variant="default" onClick={onOpen}>
+          <Button
+            ref={actionRef}
+            size="xs"
+            variant="default"
+            aria-label={setActionName}
+            onClick={onOpen}
+          >
             {setLabel}
           </Button>
         ))}

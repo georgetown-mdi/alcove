@@ -3,7 +3,9 @@ import { Stack, Text } from "@mantine/core";
 import { acceptorDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import { hostedSftpConnectionErrors } from "@exchange/hostedSftpConnection";
+import styles from "@styles/app.module.css";
 
 import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
 import { SftpRelaySetting } from "./SftpRelaySetting";
@@ -45,29 +47,55 @@ export function acceptorHostedSftpValues(
   };
 }
 
-/** Where the relay this exchange dials comes from, below the setting. */
-function relaySourceNote(
-  relay: SftpRelayForExchange,
-  invitationRelayUrl: string | undefined,
-): string | undefined {
-  if (relay.kind === "invitation")
-    return (
-      `Your partner's invitation names the SFTP relay ` +
-      `${sanitizeForDisplay(relay.url)}. This exchange uses it unless you ` +
-      "set your own."
-    );
-  if (relay.kind === "own" && invitationRelayUrl !== undefined)
-    return (
-      "This exchange uses your SFTP relay instead of the one your partner's " +
-      "invitation names."
-    );
-  return undefined;
+/** Shown below this party's own relay, where the invitation names one too. */
+const OWN_RELAY_REPLACES_INVITATIONS =
+  "This exchange uses your SFTP relay instead of the one your partner's " +
+  "invitation names.";
+
+/** What leads the block naming the partner's server. */
+const PARTNER_SERVER_LEAD = "From your partner's invitation:";
+
+/** The server an invitation names, as one block of text: its address, its port,
+ * and the one folder or this party's two, each escaped for display. */
+function PartnerSftpServer({ endpoint }: { endpoint: SFTPEndpoint }) {
+  const directories = acceptorDirectories(endpoint);
+  const folders: Array<[label: string, path: string | undefined]> =
+    directories === undefined
+      ? [["Folder", endpoint.path]]
+      : [
+          [PARTNER_FOLDER_LABEL, directories.inboundPath],
+          [OWN_FOLDER_LABEL, directories.outboundPath],
+        ];
+  return (
+    <div>
+      <Text size="sm">{PARTNER_SERVER_LEAD}</Text>
+      <dl className={styles.factLines}>
+        <div>
+          <dt>SFTP server address:</dt>{" "}
+          <dd className={styles.mono}>{sanitizeForDisplay(endpoint.host)}</dd>
+        </div>
+        <div>
+          <dt>Port:</dt> <dd className={styles.mono}>{endpoint.port ?? 22}</dd>
+        </div>
+        {folders.map(([label, path]) => (
+          <div key={label}>
+            <dt>{label}:</dt>{" "}
+            {path === undefined ? (
+              <dd>the account's home folder</dd>
+            ) : (
+              <dd className={styles.mono}>{sanitizeForDisplay(path)}</dd>
+            )}
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 /**
  * The hosted accept's SFTP card: the relay this browser dials, and the account
  * on the partner-named server. The server, port and directory, or the two
- * folders of a split endpoint, are the invitation's, shown fixed; the username,
+ * folders of a split endpoint, are the invitation's, shown as text; the username,
  * the password or key file, and the server fingerprint are given here. What the
  * run signs in with is held by the caller, apart from the other values, and
  * never stored.
@@ -101,17 +129,17 @@ export function AcceptorHostedSftpCard({
         hostKeyFingerprint: allErrors.hostKeyFingerprint,
       }),
   };
-  const note = relaySourceNote(relay, endpoint.relayUrl);
   return (
     <Stack gap="md">
       <Stack gap="xs">
         <SftpRelaySetting
           intro={ACCEPTOR_SFTP_RELAY_INTRO}
+          invitationRelayUrl={endpoint.relayUrl}
           onChange={onRelayChange}
         />
-        {note !== undefined && (
+        {relay.kind === "own" && endpoint.relayUrl !== undefined && (
           <Text size="sm" c="dimmed">
-            {note}
+            {OWN_RELAY_REPLACES_INVITATIONS}
           </Text>
         )}
       </Stack>
@@ -128,8 +156,7 @@ export function AcceptorHostedSftpCard({
         }
         signIn={signIn}
         onSignInChange={onSignInChange}
-        locatorFixed
-        directories={acceptorDirectories(endpoint)}
+        partnerServer={<PartnerSftpServer endpoint={endpoint} />}
       />
     </Stack>
   );

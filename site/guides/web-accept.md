@@ -73,9 +73,9 @@ Change any other column's use only as you agreed:
 
 A use ending "sent to your partner" sends that column for matched records. If your partner receives no result, the screen says nothing is sent, whatever you choose.
 
-For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and its directory, or the folder each of you writes to, fixed from the invitation:
+For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and its directory, or the folder each of you writes to, as the invitation names them:
 
-- Choose **Set SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
+- Where the invitation names no SFTP relay, choose **Set SFTP relay** and enter your relay's `wss://` address. Where it names one, the page shows it, and **Use my own** replaces it with yours.
 - Enter your **Username**. Under **Sign in with**, enter your **SFTP password**, or choose **Private key file** and then your file, with its passphrase if it has one. Alcove saves it only if you save the exchange as a recurring one afterwards, and you can choose then not to keep it.
 - Enter the **Server fingerprint** if you have one. Left blank, the run shows the fingerprint the server presents and asks whether to trust it, so check it against the one from the server's administrator.
 

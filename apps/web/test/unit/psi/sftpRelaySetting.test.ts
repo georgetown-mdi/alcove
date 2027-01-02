@@ -40,9 +40,8 @@ describe("parseSftpRelayUrl", () => {
     expect(parseSftpRelayUrl("ws://relay.agency.example/sftp")).toEqual({
       ok: false,
       message:
-        "The SFTP relay url must start with wss://; write it as a wss:// " +
-        "url naming a host, an optional port, and a path, for example " +
-        "wss://sftp.example.org/sftp",
+        "The SFTP relay url must start with wss://, for example " +
+        "wss://relay.example.org/sftp",
     });
   });
 
@@ -54,12 +53,12 @@ describe("parseSftpRelayUrl", () => {
     "wss://relay.agency.example/s%66tp",
     "wss://relay.agency.example/s ftp",
   ])("refuses a delimiter: %s", (text) => {
-    const entry = parseSftpRelayUrl(text);
-    expect(entry.ok).toBe(false);
-    if (entry.ok) return;
-    expect(entry.message).toMatch(
-      /^The SFTP relay url contains a space, a control character, or one of/,
-    );
+    expect(parseSftpRelayUrl(text)).toEqual({
+      ok: false,
+      message:
+        "The SFTP relay url is not a valid url; write it like " +
+        "wss://relay.example.org/sftp",
+    });
   });
 });
 

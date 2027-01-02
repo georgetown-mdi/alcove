@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { SFTP_RELAY_URL_EXAMPLE } from "@alcove/connection-settings/sftpRelayUrl";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -30,12 +31,30 @@ export const SFTP_RELAY_BLANK_SAVE_STORED =
 /** The refusal of a Save with no url, where none is stored. */
 export const SFTP_RELAY_BLANK_SAVE = "Enter the SFTP relay url.";
 
-function summaryOf(setting: SftpRelayRead): string {
+/** The step after a save or a removal the browser refused. */
+const ALLOW_STORAGE_STEP = "Allow this site to store data, then try again.";
+
+/** What a save or a removal that failed states: `notDone`, the browser's own
+ * reason, and the step. */
+function storageFailure(notDone: string, thrown: unknown): string {
+  const reason = sanitizeForDisplay(
+    thrown instanceof Error ? thrown.message : String(thrown),
+  ).replace(/\.$/, "");
+  return `${notDone} (${reason}). ${ALLOW_STORAGE_STEP}`;
+}
+
+function summaryOf(
+  setting: SftpRelayRead,
+  invitationRelayUrl: string | undefined,
+): string {
   switch (setting.kind) {
     case "set":
       return `SFTP relay: ${sanitizeForDisplay(setting.url)}`;
     case "none":
-      return "No SFTP relay set.";
+      return invitationRelayUrl === undefined
+        ? "No SFTP relay set."
+        : `SFTP relay: ${sanitizeForDisplay(invitationRelayUrl)}, from your ` +
+            "partner's invitation.";
     case "unreadable":
       return SFTP_RELAY_UNREADABLE;
   }
@@ -45,17 +64,22 @@ function summaryOf(setting: SftpRelayRead): string {
  * This browser's own SFTP relay, kept in its storage for every exchange on
  * this site: one line until the user opens it, then the url field with Save.
  * Save refuses a blank url; Remove is the one way to clear the setting.
+ * Where none is set and the invitation names a relay, the line names that one.
  * `onChange` gets the setting as it stands after each save or removal.
  */
 export function SftpRelaySetting({
   onChange,
   intro = SFTP_RELAY_INTRO,
+  invitationRelayUrl,
   read = readSftpRelaySetting,
   write = writeSftpRelaySetting,
 }: {
   onChange?: (setting: SftpRelayRead) => void;
   /** What the relay is for, where the SFTP server is not the user's own. */
   intro?: string;
+  /** The relay an accepted invitation names, which this setting replaces for
+   * this party alone. */
+  invitationRelayUrl?: string | undefined;
   /** @internal */
   read?: () => SftpRelayRead;
   /** @internal */
@@ -73,10 +97,12 @@ export function SftpRelaySetting({
       write(url);
     } catch (thrown) {
       setError(
-        "This browser did not save the SFTP relay: " +
-          sanitizeForDisplay(
-            thrown instanceof Error ? thrown.message : String(thrown),
-          ),
+        storageFailure(
+          url === undefined
+            ? "The SFTP relay was not removed"
+            : "This browser did not save the SFTP relay",
+          thrown,
+        ),
       );
       return false;
     }
@@ -110,7 +136,7 @@ export function SftpRelaySetting({
         <TextInput
           ref={fieldRef}
           label="SFTP relay url"
-          description="For example: wss://relay.example.org/sftp"
+          description={`For example: ${SFTP_RELAY_URL_EXAMPLE}`}
           value={text}
           error={error}
           errorProps={{ role: "alert" }}
@@ -144,10 +170,15 @@ export function SftpRelaySetting({
     <Stack gap="xs">
       <Text size="sm">{intro}</Text>
       <SettingSummaryLine
-        summary={summaryOf(setting)}
+        summary={summaryOf(setting, invitationRelayUrl)}
         isSet={setting.kind !== "none"}
         settingName="SFTP relay"
-        setLabel="Set SFTP relay"
+        {...(invitationRelayUrl === undefined
+          ? { setLabel: "Set SFTP relay" }
+          : {
+              setLabel: "Use my own",
+              setActionName: "Use my own SFTP relay",
+            })}
         actionRef={actionRef}
         onOpen={() => {
           setText(setting.kind === "set" ? setting.url : "");

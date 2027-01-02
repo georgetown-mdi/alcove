@@ -195,7 +195,8 @@ One function judges the url in the token, the CLI configuration's `connection.sf
 | `notCanonical` | a url that differs from the parser's `href` for it, the trailing slash of an empty path aside |
 
 In the token the refusal is a `ZodError` issue at `connectionEndpoint.relayUrl`, with the error's message and `params.sftpRelayUrlProblem`.
-The message starts with the field's name and repeats the url, in its canonical form, only for `notCanonical`, after `@` is ruled out, so it holds no user name or password.
+The message starts with the field's name and never repeats the url, so it holds no user name or password.
+A url that does not begin with `wss://` is told to start with it, and any other refused url is called not valid, whatever its `problem`; both give `SFTP_RELAY_URL_EXAMPLE`.
 
 **Why those characters.**
 The token's encoding is base64url over JSON, so it carries every character of the url unchanged and makes none of them dangerous on its own.

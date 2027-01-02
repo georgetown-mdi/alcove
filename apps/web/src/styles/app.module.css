@@ -513,6 +513,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Short facts read as one block of text, a line each. A long value breaks
+   mid-token, so every character of it shows at 320 px. */
+.factLines,
+.factLines :is(dt, dd) {
+  margin: 0;
+}
+
+.factLines {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.factLines :is(dt, dd) {
+  display: inline;
+}
+
 .statusLine {
   font-weight: 600;
   margin: 0;

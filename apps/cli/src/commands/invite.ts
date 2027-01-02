@@ -26,7 +26,10 @@ import {
 } from "@alcove/exchange-file/invitation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import { serverProvisionOf } from "@alcove/exchange-file/serverProvision";
-import { sftpRelayUrlRefusal } from "@alcove/connection-settings/sftpRelayUrl";
+import {
+  SFTP_RELAY_URL_EXAMPLE,
+  sftpRelayUrlRefusal,
+} from "@alcove/connection-settings/sftpRelayUrl";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
@@ -327,8 +330,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
       describe:
         "sftp invitation only: the wss:// url of the SFTP relay in front of " +
         "the server, which the invitation names so a partner using the web " +
-        "app can reach the server (for example " +
-        "wss://sftp-relay.example.org/sftp). Default: connection.sftp_relay " +
+        `app can reach the server (for example ${SFTP_RELAY_URL_EXAMPLE}). ` +
+        "Default: connection.sftp_relay " +
         "of the configuration; an online invitation saves it there. The " +
         "command itself connects over SSH and does not use it.",
     });

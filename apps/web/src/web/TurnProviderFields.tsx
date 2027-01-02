@@ -21,7 +21,7 @@ import type { Ref } from "react";
 export const TURN_PROVIDER_INTRO =
   "To relay through your own Cloudflare account, enter a Cloudflare TURN " +
   "key. Each run asks Cloudflare for a TURN credential with it, and " +
-  "Cloudflare learns this device's network address.";
+  "Cloudflare learns each party's network address.";
 
 /** What the token field of a saved exchange states about where the token is
  * kept. */

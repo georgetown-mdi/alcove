@@ -63,7 +63,6 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
-import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
@@ -5243,10 +5242,14 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText("Folder you write to"),
       "/exchanges/to-partner",
     );
-    await expect.element(keep()).toBeChecked();
-    await expect.element(keep()).toBeDisabled();
+    await expect.element(keep()).not.toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: /How files are handled/ }).query(),
+    ).toBeNull();
     await expect
-      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
+      .element(
+        page.getByText("Alcove then keeps every exchange file on the server."),
+      )
       .toBeInTheDocument();
 
     await page.getByRole("button", { name: "Create invitation" }).click();
@@ -5301,8 +5304,6 @@ describe("a hosted SFTP invite run in this tab", () => {
     await page.getByLabelText("Folder you write to").click();
     await userEvent.tab();
     await expect.element(missing).toBeVisible();
-    await expect.element(keep()).toBeChecked();
-    await expect.element(keep()).toBeDisabled();
 
     await page.getByRole("button", { name: "Use one folder" }).click();
     await expect.element(create).toBeEnabled();
@@ -5331,18 +5332,15 @@ describe("a hosted SFTP invite run in this tab", () => {
         page.getByLabelText("Folder you write to"),
         "/exchanges/to-partner",
       );
-      await expect.element(keep()).toBeDisabled();
-      await expect.element(keep()).toBeChecked();
+      await expect.element(keep()).not.toBeInTheDocument();
 
       await page.getByRole("button", { name: "Use one folder" }).click();
       await expect
         .element(page.getByLabelText("Folder", { exact: true }))
         .toHaveValue("/exchanges/from-partner");
+      await openDisclosure(/How files are handled/);
       await expect.element(keep()).toBeEnabled();
       expect((keep().element() as HTMLInputElement).checked).toBe(chosen);
-      expect(
-        page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON).query(),
-      ).toBeNull();
     },
   );
 
