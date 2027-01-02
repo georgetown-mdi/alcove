@@ -75,8 +75,11 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 
+/** The message that closes a linkage key's round. */
+export const STATUS_COMPLETED = { status: "completed" } as const;
+
 const statusCompletedMessage = z.object({
-  status: z.literal("completed"),
+  status: z.literal(STATUS_COMPLETED.status),
 });
 
 const ASSOCIATION_TABLE_PARTNER_HALF = "round association table, partner half";
@@ -1263,7 +1266,7 @@ export class PSIParticipant {
       this.log.debug(`${this.id}: received original server indices`);
 
       this.log.debug(`${this.id}: sending status completed`);
-      await conn.send({ status: "completed" });
+      await conn.send(STATUS_COMPLETED);
       if (partRefusal !== undefined) throw partRefusal;
 
       assertPartnerIndexCount(

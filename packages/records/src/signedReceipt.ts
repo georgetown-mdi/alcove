@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import {
+  MAX_BASE64URL_LENGTH,
+  MAX_ML_DSA_87_SIGNATURE_LENGTH,
   boundedBase64UrlSchema,
   boundedMlDsa87SignatureSchema,
 } from "@alcove/signing/boundedBase64Url";
@@ -11,6 +13,7 @@ import { canonicalHmacSha256 } from "@alcove/document-schema/canonicalHmac";
 import { hkdfDerive, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { receiveAfterTerms } from "@alcove/connection/partnerAbortFrame";
 import {
+  LARGEST_WIRE_CERTIFICATE,
   SIGNING_CERTIFICATE_VERSION,
   SigningError,
   boundedWireCertificateSchema,
@@ -746,6 +749,16 @@ export function parseDualSignedRecord(
 const receiptWireSchema = SignedReceiptPartySchema;
 
 type ReceiptWireMessage = SignedReceiptParty;
+
+/**
+ * The receipt message {@link exchangeSignedReceipt} admits that takes the most
+ * bytes as JSON: every field at its bound. It holds no real key or signature.
+ */
+export const LARGEST_RECEIPT_MESSAGE: Required<SignedReceiptParty> = {
+  certificate: LARGEST_WIRE_CERTIFICATE,
+  signature: "A".repeat(MAX_BASE64URL_LENGTH),
+  mlDsaSignature: "A".repeat(MAX_ML_DSA_87_SIGNATURE_LENGTH),
+};
 
 /**
  * Verify a partner's presented receipt: the certificate is trusted by pin

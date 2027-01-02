@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
 import {
+  LARGEST_RECEIPT_MESSAGE,
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
@@ -1215,6 +1216,83 @@ describe("serialize / parse dual-signed record", () => {
         }),
       ),
     ).toThrow(/too_big|6170/);
+  });
+
+  describe("the largest receipt message", () => {
+    const largest = LARGEST_RECEIPT_MESSAGE;
+    const parsedBlock = (block: unknown) =>
+      parseDualSignedRecord({
+        version: SIGNED_RECEIPT_V2_VERSION,
+        content: content(),
+        initiator: block,
+        responder: { certificate: identityB.certificate, signature: "AAAA" },
+      }).initiator;
+    const withCertificate = (certificate: object) => ({
+      ...largest,
+      certificate: { ...largest.certificate, ...certificate },
+    });
+    const { publicKey, mlDsaPublicKey } = largest.certificate;
+
+    test("is one the schema admits", () => {
+      expect(parsedBlock(largest)).toEqual(largest);
+    });
+
+    test.each([
+      ["signature", { ...largest, signature: `${largest.signature}A` }],
+      [
+        "mlDsaSignature",
+        { ...largest, mlDsaSignature: `${largest.mlDsaSignature}A` },
+      ],
+      [
+        "certificate.identity",
+        withCertificate({ identity: `${largest.certificate.identity}a` }),
+      ],
+      [
+        "certificate.publicKey.x",
+        withCertificate({ publicKey: { ...publicKey, x: `${publicKey.x}A` } }),
+      ],
+      [
+        "certificate.publicKey.y",
+        withCertificate({ publicKey: { ...publicKey, y: `${publicKey.y}A` } }),
+      ],
+      [
+        "certificate.mlDsaPublicKey.pub",
+        withCertificate({
+          mlDsaPublicKey: { ...mlDsaPublicKey, pub: `${mlDsaPublicKey.pub}A` },
+        }),
+      ],
+      [
+        "certificate.signature",
+        withCertificate({ signature: `${largest.certificate.signature}A` }),
+      ],
+      [
+        "certificate.mlDsaSignature",
+        withCertificate({
+          mlDsaSignature: `${largest.certificate.mlDsaSignature}A`,
+        }),
+      ],
+    ])("is refused with one character more in %s", (path, block) => {
+      let refusal: unknown;
+      try {
+        parsedBlock(block);
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(z.ZodError);
+      expect((refusal as z.ZodError).issues).toMatchObject([
+        { code: "too_big", path: ["initiator", ...path.split(".")] },
+      ]);
+    });
+
+    test("has an identity of characters that take the most JSON bytes", () => {
+      const jsonBytes = (text: string): number =>
+        new TextEncoder().encode(JSON.stringify(text)).length - 2;
+      const { identity } = largest.certificate;
+      let most = 0;
+      for (let unit = 0; unit <= 0xffff; unit++)
+        most = Math.max(most, jsonBytes(String.fromCharCode(unit)));
+      expect(jsonBytes(identity)).toBe(most * identity.length);
+    });
   });
 
   test("rejects an oversized certificate identity before any crypto work", () => {

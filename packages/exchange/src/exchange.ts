@@ -183,6 +183,7 @@ import {
   resolvePayloadDisclosureOrAbort,
 } from "./internal/termsRefusals.ts";
 import { buildOwedExchangeRecord } from "./internal/owedRecord.ts";
+import { MAX_JSON_MESSAGE_AFTER_TERMS_BYTES } from "./internal/messagesAfterTerms.ts";
 import { runPsiPhase } from "./internal/psiPhase.ts";
 import {
   reportingPartnerWait,
@@ -1850,6 +1851,7 @@ export async function runExchange(
     options.rotation,
     options.unkeyedProtocolVersion,
   );
+  conn.setInboundJsonMessageCap?.(MAX_JSON_MESSAGE_AFTER_TERMS_BYTES);
   // The initiator that stored drops its previous secret on the responder's
   // first frame past the terms exchange that is not an abort.
   const partnerStored = options.rotation?.partnerStored;

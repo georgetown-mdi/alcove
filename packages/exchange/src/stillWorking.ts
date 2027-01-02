@@ -50,7 +50,7 @@ const STILL_WORKING_FRAME_KEYS: ReadonlySet<string> = new Set([
 // The plaintext lengths of the still-working frames the parse admits, as
 // JSON.stringify encodes them: no figure, and a figure of one, two and three
 // digits.
-const STILL_WORKING_FRAME_BYTES: ReadonlyArray<number> = [
+export const STILL_WORKING_FRAME_BYTES: ReadonlyArray<number> = [
   STILL_WORKING_FRAME,
   { ...STILL_WORKING_FRAME, percent: 0 },
   { ...STILL_WORKING_FRAME, percent: 10 },

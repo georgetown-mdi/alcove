@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   CHUNKED_ENVELOPE_VERSION,
   EncryptedMessageConnection,
+  JSON_MESSAGE_OVER_LIMIT_MESSAGE,
 } from "../src/encryptedMessageConnection.ts";
 import {
   MAX_AEAD_FRAME_BYTES,
@@ -200,6 +201,22 @@ describe("round trips", () => {
     expect(await b.receive()).toEqual({ round: 1, values: ["x", "y"] });
     expect(await a.receive()).toEqual(new Uint8Array([9, 8, 7, 6, 5, 4, 3]));
     expect(await b.receive()).toEqual(new Uint8Array(0));
+  });
+
+  test("a JSON message over several chunks is held to the limit setInboundJsonMessageCap sets", async () => {
+    chunk.bytes = 5;
+    const message = { text: "x".repeat(20) };
+    const messageBytes = JSON.stringify(message).length;
+    const [a, b] = await pair();
+    b.setInboundJsonMessageCap(messageBytes);
+    await a.send(message);
+    expect(await b.receive()).toEqual(message);
+    b.setInboundJsonMessageCap(messageBytes - 1);
+    await a.send(message);
+    await expect(b.receive()).rejects.toMatchObject({
+      kind: "protocol",
+      message: JSON_MESSAGE_OVER_LIMIT_MESSAGE,
+    });
   });
 
   test("a frame of one chunk and one byte at the real chunk size round-trips", async () => {
