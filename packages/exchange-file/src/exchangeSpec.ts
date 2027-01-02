@@ -13,6 +13,7 @@ import {
   withoutOldDefaults,
   type FormatVersionPolicy,
 } from "@alcove/document-schema/formatVersion";
+import { quotesValue } from "@alcove/document-schema/quotedValue";
 import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import {
   droppedSettingIssues,
@@ -437,7 +438,7 @@ function exchangeFileVersionIssues(
 
 // Matched by identity in exchangeFileRefusedAsNewer; its toJSON keeps it out of
 // the ZodError's message, which the CLI prints.
-const NEWER_FORMAT_VERSION = Object.freeze({ toJSON: () => undefined });
+const newerFormatVersion = () => undefined;
 
 /**
  * Whether a {@link parseExchangeSpec} refusal is of a file declaring a
@@ -445,7 +446,9 @@ const NEWER_FORMAT_VERSION = Object.freeze({ toJSON: () => undefined });
  */
 export function exchangeFileRefusedAsNewer(error: z.ZodError): boolean {
   return error.issues.some(
-    (issue) => issue.code === "custom" && issue.params === NEWER_FORMAT_VERSION,
+    (issue) =>
+      issue.code === "custom" &&
+      issue.params?.["toJSON"] === newerFormatVersion,
   );
 }
 
@@ -500,16 +503,18 @@ function newerExchangeFileIssue(
   const declared = (raw as Record<string, unknown>)[key];
   if (!Number.isSafeInteger(declared) || (declared as number) <= policy.current)
     return undefined;
+  const message = (named: number | undefined) =>
+    newerFormatVersionMessage(
+      "The exchange file",
+      named,
+      policy.current,
+      "Use the version of Alcove that made the file, or a newer one.",
+    );
   return {
     code: "custom",
     path: [key],
-    params: NEWER_FORMAT_VERSION,
-    message: newerFormatVersionMessage(
-      "The exchange file",
-      declared as number,
-      policy.current,
-      "Use the version of Alcove that made the file, or a newer one.",
-    ),
+    params: { ...quotesValue(message(undefined)), toJSON: newerFormatVersion },
+    message: message(declared as number),
   };
 }
 

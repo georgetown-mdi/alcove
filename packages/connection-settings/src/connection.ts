@@ -1496,11 +1496,16 @@ function checkPeerIdTemplate(
   ctx: z.RefinementCtx,
 ): void {
   if (opts.peerId === undefined) return;
-  const issue = (message: string) =>
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ["peerId"] });
+  const issue = (message: string, withoutValue?: string) =>
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message,
+      path: ["peerId"],
+      ...(withoutValue !== undefined && { params: quotesValue(withoutValue) }),
+    });
   const parsed = parsePeerIdTemplate(opts.peerId);
   if (!parsed.ok) {
-    issue(parsed.problem);
+    issue(parsed.problem, parsed.withoutValue);
     return;
   }
   const bytes = peerIdTemplateBytes(parsed.parts);

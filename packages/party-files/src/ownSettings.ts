@@ -308,7 +308,7 @@ export async function changeOwnSettings(params: {
     if (givenIdentity !== undefined)
       refuseUnloadedReplacement({
         configPath,
-        stated: before.identityFile,
+        stated: before.identityFiles,
         given: givenIdentity.file,
         read: givenIdentity.read,
         words,
@@ -345,9 +345,10 @@ export async function warnOfIdentityChange(
   log: { warn: (message: string) => void },
   words?: EditWords,
 ): Promise<void> {
-  const stated = before.identityFile;
-  if (spec.signing?.identityFile === stated) return;
-  if (stated !== undefined) {
+  const after = spec.signing?.identityFile;
+  const replaced = before.identityFiles.filter((file) => file !== after);
+  if (replaced.length === 0 && before.identityFiles.length > 0) return;
+  for (const stated of replaced) {
     const notice = await identityFileChangeNotice({
       configPath,
       before: stated,

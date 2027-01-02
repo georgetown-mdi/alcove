@@ -269,7 +269,7 @@ const WRITER_ANCHOR_REFUSAL = `alcove does not change it. ${ANCHOR_REMEDY}`;
 /**
  * Normalize the spelling of `write`'s key path in `doc`, then refuse it where
  * the path meets a YAML anchor, alias, or merge key, naming the line and
- * ending with `refusal`.
+ * ending with `refusal`. Returns what the normalizing removed.
  *
  * @throws {UsageError} for a refused write.
  */
@@ -279,10 +279,10 @@ export function refuseAnchoredWrite(
   source: string,
   write: ConfigWrite,
   refusal: string = WRITER_ANCHOR_REFUSAL,
-): void {
+): RemovedSpelling[] {
   const { keyPath, label } =
     "keyPath" in write ? write : { keyPath: write, label: write.join(".") };
-  normalizeKeyPathSpelling(configPath, doc, keyPath);
+  const removed = normalizeKeyPathSpelling(configPath, doc, keyPath);
   const line = anchorLineAlong(doc, source, keyPath);
   if (line !== undefined)
     throw configFileRefusal(
@@ -290,6 +290,7 @@ export function refuseAnchoredWrite(
       `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
         `so ${refusal}`,
     );
+  return removed;
 }
 
 /**
@@ -459,13 +460,23 @@ export function resolvedValueAt(
   return value;
 }
 
+/** A key {@link normalizeKeyPathSpelling} removed beside the setting it also
+ * names. */
+export interface RemovedSpelling {
+  /** The key's path, its last segment as the file wrote it. */
+  written: readonly string[];
+  /** The setting's path in snake_case, which the file keeps. */
+  setting: readonly string[];
+  value: unknown;
+}
+
 /**
  * Rewrite, along `keyPath`, every mapping key the exchange schema reads as the
  * path's snake_case segment -- a camelCase or mixed spelling -- to that
  * segment, so a following `setIn`/`deleteIn` on the snake_case path edits the
  * key the file holds instead of missing it or writing a second spelling the
  * next load refuses. Where the file already holds the snake_case spelling, the
- * other spellings are dropped; where it holds two others and no snake_case
+ * other spellings are removed and returned; where it holds two others and no snake_case
  * one, it is refused, since renaming both would write one key twice. Stops at
  * the first segment that is not a mapping.
  */
@@ -473,10 +484,11 @@ export function normalizeKeyPathSpelling(
   configPath: string,
   doc: Document,
   keyPath: readonly string[],
-): void {
+): RemovedSpelling[] {
+  const removed: RemovedSpelling[] = [];
   let node: unknown = doc.contents;
   for (const [depth, segment] of keyPath.entries()) {
-    if (!isMap(node)) return;
+    if (!isMap(node)) return removed;
     const spellingOf = (key: unknown): string | undefined => {
       const text = isScalar(key) ? key.value : key;
       return typeof text === "string" && snakeizeKey(text) === segment
@@ -502,11 +514,19 @@ export function normalizeKeyPathSpelling(
     node.items = node.items.filter((pair) => {
       const spelling = spellingOf(pair.key);
       if (spelling === undefined || spelling === segment) return true;
-      if (holdsSnakeCase) return false;
+      if (holdsSnakeCase) {
+        removed.push({
+          written: [...keyPath.slice(0, depth), spelling],
+          setting: keyPath.slice(0, depth + 1),
+          value: isNode(pair.value) ? pair.value.toJS(doc) : pair.value,
+        });
+        return false;
+      }
       if (isScalar(pair.key)) pair.key.value = segment;
       else pair.key = doc.createNode(segment);
       return true;
     });
     node = node.get(segment, true);
   }
+  return removed;
 }

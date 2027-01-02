@@ -4593,7 +4593,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       "a hostile name",
       { channel: "filedrop", path: HOSTILE_FOLDER_NAME },
       "Your shared folder is not set yet: the invitation names it " +
-        `"${redactAndSanitizeForDisplay(HOSTILE_FOLDER_NAME)}", without its path. `,
+        `"${redactAndSanitizeForDisplay(HOSTILE_FOLDER_NAME.replaceAll('"', '""'))}", without its path. `,
       "connection.path=PATH",
     ],
   ] as const)(

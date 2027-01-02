@@ -636,6 +636,12 @@ anything, except a `key_store` it reads first where a bullet below says so.
   or removes from any other. An unknown key, which no edit can name, is corrected
   in the file. An edit of the terms, or of the `connection.turn` list, needs a
   file that loads.
+- **A setting stated in two spellings.** An edit of a setting the file states as
+  both `csv_delimiter` and `csvDelimiter` keeps the snake_case line and removes
+  the other, which counts as a change: it is written only where the file then
+  loads, and it is listed. The checks of `signing.identity_file` and `key_store`
+  take every value stated, in either spelling, whatever else in the file is
+  wrong.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** A refusal under this rule never holds a host, a
@@ -748,12 +754,17 @@ credential and stays out of both, with the exceptions below.
 
 - **A shared folder that is not a full path.** The refusal names the setting, the
   folder name the file holds there, escaped and cut, and the `alcove config set`
-  command that sets it. A partner's invitation can have given that name, so the
-  command never holds it: it shows `PATH` in its place.
-- **A `provision.mode` or relay url the schema's own message repeats.** The
-  refusal of a file as it stands repeats it. The refusal of an edit gives the
-  same reason without the value the edit gave, which may be a secret pasted by
-  mistake.
+  command that sets it. A partner's invitation can have given that name, so a
+  quote inside it is doubled, which keeps it from ending its quotation, and the
+  command never holds it: it shows `PATH` in its place. Where the file names one
+  shared folder and also one for a direction, the refusal says so, with no
+  folder name and no command.
+- **A `format_version`, `provision.mode`, `peer_id` field, or relay url the
+  schema's own message repeats.** The refusal of a file as it stands repeats it.
+  The refusal of an edit gives the same reason without it, since a value the edit
+  gave may be a secret pasted by mistake. Any other reason that repeats a given
+  value of four characters or more, other than true or false, is replaced by one
+  that does not.
 
 ## Payload-disclosure consent
 

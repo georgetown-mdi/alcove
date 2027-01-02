@@ -888,6 +888,7 @@ Each of these is refused (exit 64), and nothing is written:
 
 - The command reads no key file and resolves no `@path` reference, so it runs where the credentials are not present.
 - It loads the edited file as `alcove exchange` does before writing it, so a change can correct a file that does not load. Where the file still would not load, nothing is written, and the refusal names what is wrong without repeating a value you gave. If one setting is refused, none is written.
+- Where the file states a setting twice, as `csv_delimiter` and as `csvDelimiter`, changing it keeps `csv_delimiter` and lists the other as removed, also where the value stays the same.
 - It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments, and the file keeps its permissions.
 - Where the file already states every value given, `alcove.yaml` is not changed.
 - A shared secret or an expiry under `authentication`, which [no run uses](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), stays in the file. The command warns of it and does not show the value.

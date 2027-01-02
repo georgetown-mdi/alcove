@@ -875,6 +875,7 @@ describe("a refused value", () => {
   const MARKER = "mk7pasted";
   // The schema's own message for a relay url in this form repeats it.
   const QUOTED_SHAPE = `wss://${MARKER}.EXAMPLE.org`;
+  const NUMBER = "987654321987";
   const SHAPES = [
     QUOTED_SHAPE,
     MARKER,
@@ -884,7 +885,16 @@ describe("a refused value", () => {
     `[${MARKER}]`,
     `[{${MARKER}: 1}]`,
     `[{${MARKER}_a: 1, ${MARKER}A: 2}]`,
+    `[[${MARKER}], {a: {${MARKER}: ${MARKER}}}]`,
+    `{${MARKER}: ${MARKER}}`,
+    `%${MARKER}`,
+    NUMBER,
+    `[{a: ${NUMBER}}]`,
+    "77",
+    "true",
+    "false",
   ];
+  const REPEATED = new RegExp(`${MARKER}|${NUMBER}|\\b77\\b|'%m'`, "i");
 
   // The one refusal that names a value: it says which file holds no key.
   const namesOn = (channel: string) =>
@@ -900,28 +910,236 @@ describe("a refused value", () => {
   ])(
     "is not repeated, for any setting of a %s file",
     async (channel, text) => {
-      const names = namesOn(channel);
       const source = text();
-      // Every change of this one is refused.
-      const broken = `${source}unknown_setting: 1\n`;
-      for (const name of names)
-        for (const shape of SHAPES) {
-          seed(broken);
-          const { exit, stderr } = await runSet([`${name}=${shape}`]);
-          expect(exit).toBe("exit:64");
-          expect(stderr.toLowerCase(), `${name}=${shape}`).not.toContain(
-            MARKER,
-          );
-        }
-      for (const name of names) {
-        seed(source);
-        const { exit, stderr } = await runSet([`${name}=${QUOTED_SHAPE}`]);
-        if (exit !== "")
-          expect(stderr.toLowerCase(), name).not.toContain(MARKER);
-      }
+      const files = [
+        source,
+        `${source.replace("channel:", "no_such_setting: 1\n  channel:")}unknown_setting: 1\n`,
+      ];
+      for (const name of namesOn(channel))
+        for (const shape of SHAPES)
+          for (const file of files) {
+            seed(file);
+            const { exit, stderr } = await runSet([`${name}=${shape}`]);
+            if (file !== source) expect(exit).toBe("exit:64");
+            if (exit === "") continue;
+            expect(stderr, `${name}=${shape}`).not.toMatch(REPEATED);
+            // A reason may say which value another setting must have.
+            if (shape === "true" || shape === "false")
+              expect(
+                stderr.replace(/requires \w+: true/g, ""),
+                `${name}=${shape}`,
+              ).not.toMatch(/\b(?:true|false)\b/);
+          }
     },
-    120_000,
+    240_000,
   );
+});
+
+test.each([
+  ["format_version=77", FILEDROP, "made by a newer version of Alcove"],
+  [
+    "connection.allowed_relays=[{unknown_setting: 1}]",
+    WEBRTC,
+    "every entry of this list must be text",
+  ],
+  ["connection.path=PATH", FILEDROP, "path must be an absolute path"],
+])("%s is refused with the reason", async (setting, text, reason) => {
+  expect(await runRefused(text, [setting])).toContain(reason);
+});
+
+test("a problem above a refused list is still named", async () => {
+  const stderr = await runRefused(`${WEBRTC}unknown_setting: 1\n`, [
+    "connection.allowed_relays=[{a: 1}]",
+  ]);
+  expect(stderr.match(/every entry of this list must be text/g)).toHaveLength(
+    1,
+  );
+  expect(stderr).toContain(
+    'The file has another problem (Unrecognized key: "unknown_setting".',
+  );
+});
+
+test("a problem above a given value is not worded with that value", async () => {
+  const stderr = await runRefused(`${FILEDROP}mk7pasted: 1\n`, [
+    "retention_disposition=mk7pasted",
+  ]);
+  expect(stderr).not.toContain("mk7pasted");
+  expect(stderr).toContain("still would not load");
+});
+
+describe("a file with one key in two spellings", () => {
+  const TWO_DELIMITERS = `csv_delimiter: ","\ncsvDelimiter: ";"\n${FILEDROP}`;
+  const DROPPED =
+    'csvDelimiter: ";" -> (removed, another spelling of csv_delimiter)';
+  const keyStore = (name: string, secret: string, rest = "") =>
+    `${name}:\n  backend: vault\n  address: https://vault.example.org:8200\n` +
+    `  path: ${secret}\n${rest}  auth:\n    method: kubernetes\n` +
+    "    role: alcove-agency-a\n";
+  const secretAt = (secret: string) =>
+    `the Vault secret secret/${secret} at https://vault.example.org:8200`;
+
+  beforeEach(() => {
+    vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+    vi.stubEnv("XDG_CONFIG_HOME", path.join(dir, "xdg"));
+    vi.stubEnv("LOCALAPPDATA", path.join(dir, "local"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("the value of the one kept, given again, reports the one removed", async () => {
+    seed(TWO_DELIMITERS);
+    const { exit, stderr } = await runSet(["csv_delimiter=,"]);
+    expect(exit, stderr).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(
+      `csv_delimiter: ","\n${FILEDROP}`,
+    );
+    expect(stderr).toContain(DROPPED);
+    expect(stderr).not.toContain("nothing was written");
+  });
+
+  test("another value reports both lines", async () => {
+    seed(TWO_DELIMITERS);
+    const { exit, stderr } = await runSet(["csv_delimiter=|"]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain(DROPPED);
+    expect(stderr).toContain('csv_delimiter: "," -> "|"');
+  });
+
+  test("the same value is refused where another problem is left", async () => {
+    for (const text of [
+      `${TWO_DELIMITERS}unknown_setting: 1\n`,
+      `csv_delimiter: ","\n${FILEDROP}unknown_setting: 1\n`,
+    ])
+      expect(await runRefused(text, ["csv_delimiter=,"])).toContain(
+        'still would not load (Unrecognized key: "unknown_setting".',
+      );
+  });
+
+  test("a setting another one puts to use reports its removed spelling", async () => {
+    seed(
+      FILEDROP.replace(
+        "path: /mnt/share/drop",
+        "path: /mnt/share/drop\n  options:\n    lockless_rendezvous: true\n" +
+          "    locklessRendezvous: false",
+      ),
+    );
+    const { exit, stderr } = await runSet([
+      "connection.options.retain_files=true",
+    ]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain(
+      "connection.options.locklessRendezvous: false -> (removed, another " +
+        "spelling of connection.options.lockless_rendezvous)",
+    );
+  });
+
+  test.each([
+    [
+      "an unrelated key",
+      "csvDelimiter: a\ncsv_delimiter: b\n",
+      "",
+      ["csv_delimiter=;"],
+    ],
+    ["the signing key itself", "", "  identityFile: older.json\n", []],
+  ])(
+    "%s does not let a missing signing key replace the stated one",
+    async (_label, top, twice, also) => {
+      const stated = path.join(dir, "stated.json");
+      await saveSigningIdentity(
+        stated,
+        await generateSigningIdentity("Test Party"),
+      );
+      const stderr = await runRefused(
+        `${top}${FILEDROP}signing:\n  mode: certificate\n  identity_file: '${stated}'\n${twice}`,
+        [...also, `signing.identity_file=${path.join(dir, "absent.json")}`],
+      );
+      expect(stderr).toContain("no signing key file is at");
+    },
+  );
+
+  test("the change of a signing key stated twice is told for each it named", async () => {
+    const keys = ["one", "two", "new"].map((name) =>
+      path.join(dir, `${name}.json`),
+    );
+    for (const key of keys)
+      await saveSigningIdentity(
+        key,
+        await generateSigningIdentity("Test Party"),
+      );
+    const [one, two, given] = keys;
+    seed(
+      `${FILEDROP}signing:\n  mode: certificate\n  identity_file: '${one}'\n  identityFile: '${two}'\n`,
+    );
+    const { exit, stderr } = await runSet([`signing.identity_file=${given}`]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain(`a different signing key from the one at ${one}`);
+    expect(stderr).toContain(`a different signing key from the one at ${two}`);
+  });
+
+  test("a setting of another channel is refused by the channel the file names", async () => {
+    const stderr = await runRefused(TWO_DELIMITERS, [
+      "csv_delimiter=,",
+      "connection.allowed_relays=[]",
+    ]);
+    expect(stderr).toContain("uses the filedrop channel");
+  });
+
+  test.each([
+    [
+      "an unrelated key twice",
+      TWO_DELIMITERS + keyStore("key_store", "alcove/a"),
+      ["csv_delimiter=,"],
+      secretAt("alcove/a"),
+    ],
+    [
+      "a key of the block twice",
+      FILEDROP +
+        keyStore("key_store", "alcove/a") +
+        '    service_account_token: "@a"\n    serviceAccountToken: "@b"\n',
+      [],
+      secretAt("alcove/a"),
+    ],
+    [
+      "the block twice",
+      FILEDROP +
+        keyStore("key_store", "alcove/a") +
+        keyStore("keyStore", "alcove/b"),
+      [],
+      `${secretAt("alcove/a")} or ${secretAt("alcove/b")}`,
+    ],
+    [
+      "a block that names no secret",
+      `${FILEDROP}key_store: vault\n`,
+      [],
+      "the key store it named before",
+    ],
+  ])(
+    "removing a key store says where the secret still is: %s",
+    async (_label, text, also, place) => {
+      seed(text);
+      const { exit, stderr } = await runSet([...also, "--unset", "key_store"]);
+      expect(exit, stderr).toBe("");
+      expect(stderr).toContain(`secret is still in ${place}. To run`);
+    },
+  );
+
+  test("keeping one of two key stores says the secret may be in the other", async () => {
+    seed(
+      FILEDROP +
+        keyStore("key_store", "alcove/a") +
+        keyStore("keyStore", "alcove/b"),
+    );
+    const { exit, stderr } = await runSet(["key_store.path=alcove/a"]);
+    expect(exit, stderr).toBe("");
+    expect(stderr).toContain(
+      "keyStore: removed, another spelling of key_store",
+    );
+    expect(stderr).toContain(
+      `still in ${secretAt("alcove/a")} or ${secretAt("alcove/b")}`,
+    );
+  });
 });
 
 describe("signing.mode=certificate", () => {

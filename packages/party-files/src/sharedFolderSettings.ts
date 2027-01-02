@@ -6,6 +6,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { quoteTermsValue } from "@alcove/linkage-terms/compatibilityMessage";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -46,20 +47,45 @@ export function setFoldersCommand(
   );
 }
 
-/** The folder setting `issue` refuses, with the text `document` states there,
- * where there is one. */
+/**
+ * A folder name in quotes that no character in it can end: a quote inside it is
+ * doubled, after the cut, which could otherwise split a pair. Unescaped, for the
+ * one escape of the error or log line that shows it.
+ */
+export function quotedFolderName(name: string): string {
+  const widest = name.includes('"') ? 2 : 1;
+  return quoteTermsValue(
+    redactAndFitUnescaped(name, DEFAULT_MAX_DISPLAY_LENGTH / widest),
+  );
+}
+
+/** The settings of `keys` in words, with "and" between them. */
+const named = (keys: readonly FolderKey[]): string =>
+  keys.map((key) => FOLDER_SETTINGS[key]).join(" and ");
+
+/** The value of each folder setting the `connection` block of `document`
+ * states. */
+function foldersStated(document: unknown): Map<FolderKey, unknown> {
+  const connection = (document as { connection?: object } | null)?.connection;
+  return new Map(
+    Object.entries(connection ?? {}).flatMap(([name, value]) => {
+      const key = FOLDER_KEYS.find((each) => each === camelizeKey(name));
+      return key === undefined || value === null ? [] : [[key, value] as const];
+    }),
+  );
+}
+
+/** The folder setting `issue` refuses, with the text the file has
+ * there (`stated`), where there is one. */
 function folderRefusedBy(
   issue: SchemaIssue,
-  document: unknown,
+  stated: ReadonlyMap<FolderKey, unknown>,
 ): { key: FolderKey; written: string } | undefined {
   const [block, field, ...rest] = issue.path ?? [];
   const key = FOLDER_KEYS.find((each) => each === field);
   if (block !== "connection" || key === undefined || rest.length > 0)
     return undefined;
-  const connection = (document as { connection?: object }).connection ?? {};
-  const written: unknown = Object.entries(connection).find(
-    ([name]) => camelizeKey(name) === key,
-  )?.[1];
+  const written = stated.get(key);
   return typeof written === "string" ? { key, written } : undefined;
 }
 
@@ -68,7 +94,9 @@ function folderRefusedBy(
  * without its full path, as an acceptance writes it from an invitation: the
  * setting, its value, the command that sets it, and any other problem the
  * schema found (`err`). `undefined` where no folder is refused. The value is
- * left unmarked, so the display escapes it: the partner can have chosen it.
+ * left unmarked, so the display escapes it: the partner can have chosen it. A
+ * file that names one shared folder and also one for a direction gets no
+ * command, since no value of either corrects it.
  */
 export function foldersNotSetRefusal(
   configFile: string,
@@ -76,10 +104,11 @@ export function foldersNotSetRefusal(
   err: unknown,
 ): OperatorConfigError | undefined {
   const { issues = [] } = err as { issues?: ReadonlyArray<SchemaIssue> };
+  const inFile = foldersStated(document);
   const folders = new Map<FolderKey, string>();
   const others: SchemaIssue[] = [];
   for (const issue of issues) {
-    const folder = folderRefusedBy(issue, document);
+    const folder = folderRefusedBy(issue, inFile);
     if (folder === undefined) others.push(issue);
     else folders.set(folder.key, folder.written);
   }
@@ -88,26 +117,36 @@ export function foldersNotSetRefusal(
   const stated = [...folders]
     .map(
       ([key, written]) =>
-        `${FOLDER_SETTINGS[key]} is "${redactAndFitUnescaped(
-          written,
-          DEFAULT_MAX_DISPLAY_LENGTH,
-        )}"`,
+        `${FOLDER_SETTINGS[key]} is ${quotedFolderName(written)}`,
     )
     .join(" and ");
-  const fault = one
-    ? `does not say where your shared folder is: ${stated}, not a full path. ` +
-      "Set it to the full path of your own folder."
-    : `does not say where your shared folders are: ${stated}, not full ` +
-      "paths. Set each to the full path of your own folder.";
+  const directions = FOLDER_KEYS.filter(
+    (key) => key !== "path" && inFile.has(key),
+  );
+  const bothForms = inFile.has("path") && directions.length > 0;
+  const fault = bothForms
+    ? `names one shared folder (${named(["path"])}) and also one for each ` +
+      `direction (${named(directions)}). Remove one of the two forms, and ` +
+      "give each folder you keep its full path."
+    : one
+      ? `does not say where your shared folder is: ${stated}, not a full path. ` +
+        "Set it to the full path of your own folder."
+      : `does not say where your shared folders are: ${stated}, not full ` +
+        "paths. Set each to the full path of your own folder.";
   const other =
-    others.length === 0
+    others.length === 0 || bothForms
       ? ""
       : ` The file has another problem to correct: ${describeConfigSchemaError({ issues: others })}.`;
   const message = messageWithOperatorText`config file ${operatorSuppliedText(
     configFile,
   )} ${fault}${other}`;
-  return withCommandsToCopy(
-    keepOperatorSuppliedText(new OperatorConfigError(message.text), message),
-    [setFoldersCommand(configFile, [...folders.keys()])],
+  const refusal = keepOperatorSuppliedText(
+    new OperatorConfigError(message.text),
+    message,
   );
+  return bothForms
+    ? refusal
+    : withCommandsToCopy(refusal, [
+        setFoldersCommand(configFile, [...folders.keys()]),
+      ]);
 }

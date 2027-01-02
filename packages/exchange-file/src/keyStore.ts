@@ -60,7 +60,9 @@ export type KeyStoreConfig = VaultKeyStoreConfig;
 
 /** Which secret `config` names, in words. Two configurations name the same
  * secret exactly when these words are the same, however each spells it. */
-export function keyStoreLocation(config: KeyStoreConfig): string {
+export function keyStoreLocation(
+  config: Pick<KeyStoreConfig, "address" | "mount" | "path">,
+): string {
   const mount = config.mount ?? DEFAULT_VAULT_KV_MOUNT;
   return `the Vault secret ${mount}/${config.path} at ${new URL(config.address).origin}`;
 }

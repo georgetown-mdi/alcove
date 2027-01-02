@@ -33,9 +33,10 @@ const isField = (letter: string): letter is PeerIdField =>
 export type PeerIdPart = { literal: string } | { field: PeerIdField };
 
 /** A parsed `peer_id`, or the reason it does not parse, in words for the
- * operator. */
+ * operator: `problem`, and `withoutValue` where it repeats part of the value. */
 export type PeerIdParse =
-  { ok: true; parts: Array<PeerIdPart> } | { ok: false; problem: string };
+  | { ok: true; parts: Array<PeerIdPart> }
+  | { ok: false; problem: string; withoutValue?: string };
 
 const FIELD_LIST =
   "%Y, %m, %d, %H, %M and %S (the UTC date and time), %K (16 random hex " +
@@ -73,6 +74,9 @@ export function parsePeerIdTemplate(peerId: string): PeerIdParse {
         problem:
           `peer_id has the field '%${String.fromCodePoint(peerId.codePointAt(i)!)}', ` +
           `which Alcove does not fill in. Use ${FIELD_LIST}.`,
+        withoutValue:
+          "peer_id has a field Alcove does not fill in. " +
+          `Use ${FIELD_LIST}.`,
       };
     if (literal !== "") parts.push({ literal });
     literal = "";

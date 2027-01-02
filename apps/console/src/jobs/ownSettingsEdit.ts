@@ -30,7 +30,7 @@ import {
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { keyStoreLocation } from "@alcove/exchange-file/keyStore";
+import { keepsKeyStore } from "@alcove/party-files/settingsEdit";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
@@ -48,6 +48,10 @@ import type {
   OwnSettingName,
   OwnSettingRequest,
 } from "@alcove/party-files/ownSettings";
+import type {
+  SettingValue,
+  SettingsBefore,
+} from "@alcove/party-files/settingsEdit";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
@@ -56,7 +60,6 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
-import type { SettingValue } from "@alcove/party-files/settingsEdit";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { TurnEntriesEdit } from "@alcove/party-files/turnEntriesEdit";
 
@@ -279,14 +282,11 @@ const CONSOLE_EDIT_WORDS: EditWords = {
  * `key_store` at another secret, or undefined where it does none of these. The
  * edit moves no secret. */
 function keyStoreChangeNotice(
-  before: KeyStoreConfig | undefined,
+  before: SettingsBefore["keyStores"],
   after: KeyStoreConfig | undefined,
 ): string | undefined {
-  if (
-    (before && keyStoreLocation(before)) === (after && keyStoreLocation(after))
-  )
-    return undefined;
-  if (before === undefined)
+  if (keepsKeyStore(before, after)) return undefined;
+  if (before.length === 0)
     return (
       "Runs now read the shared secret from the key store that key_store " +
       "names. The secret was not moved: if runs used a key file, it is still " +
@@ -356,7 +356,7 @@ export async function editOwnSettings(
     for (const setting of change.unusable)
       log.warn(`No run can use the configuration until you correct ${setting}`);
     const keyStoreNotice = keyStoreChangeNotice(
-      change.before.keyStore,
+      change.before.keyStores,
       change.spec.keyStore,
     );
     if (keyStoreNotice !== undefined) log.warn(keyStoreNotice);

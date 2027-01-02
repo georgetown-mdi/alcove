@@ -41,6 +41,10 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   InvitationRefusalReason,
   ReviewedKeptConfiguration,
@@ -84,6 +88,7 @@ import {
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   FOLDER_KEYS,
+  quotedFolderName,
   setFoldersCommand,
   type FolderKey,
 } from "@alcove/party-files/sharedFolderSettings";
@@ -3482,7 +3487,9 @@ function foldersNotSetNote(
 ): string {
   const one = folders.length === 1;
   const named = folders.map(({ key, name }) => {
-    const shown = `"${redactAndSanitizeForDisplay(name)}"`;
+    const shown = sanitizeForDisplay(quotedFolderName(name), {
+      maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    });
     return key === "path"
       ? `it ${shown}`
       : `the one you ${key === "inboundPath" ? "read from" : "write to"} ${shown}`;
