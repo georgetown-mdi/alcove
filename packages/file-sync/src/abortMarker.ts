@@ -31,6 +31,7 @@ import { unrefTimer } from "@alcove/connection-settings/promise";
 import {
   TransportOperationStalledError,
   UsageError,
+  chainDetailCauses,
 } from "@alcove/errors/errors";
 import { ABORT_TOKEN_BYTES } from "@alcove/connection/frameSize";
 import { sizedControlName } from "./fileSyncNames.ts";
@@ -489,11 +490,13 @@ export class AbortMarkerSubsystem {
         "utf-8",
         () =>
           new UsageError(
-            largerThanNamedCountMessage(
-              `abort marker ${redactPrivateKeyMaterial(markerName)} in ` +
-                redactPrivateKeyMaterial(path),
-              declaredSize,
-            ),
+            largerThanNamedCountMessage("an abort marker", declaredSize),
+            {
+              cause: chainDetailCauses([
+                `abort marker: ${redactPrivateKeyMaterial(markerName)}`,
+                `shared folder: ${redactPrivateKeyMaterial(path)}`,
+              ]),
+            },
           ),
       );
       if (raw.length !== declaredSize) return false;

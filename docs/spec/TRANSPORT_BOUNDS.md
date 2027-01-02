@@ -57,7 +57,8 @@ In bytes, the messages read ahead and not yet received come to at most `MAX_FRAM
 A file left unread is neither consumed nor acknowledged, so the partner's next send waits on it, within that send's own inactivity budget, until the consumer receives what is queued: frames a partner sends back to back, such as the parts of a PSI set, wait on disk rather than in memory, and none is refused.
 A partner that stops sending is still caught by the receive deadline, since a receive waits only on an empty queue, and an empty queue holds no file back.
 A message file over the read gate is left unread in the same way while no receive waits on the next message, since the consumer may yet set a per-exchange cap for it; once a receive waits with nothing queued, the file is the message asked for, and one still over the gate is refused.
-A peer's abort marker is read while such a file waits.
+A peer's abort marker is read while a file over the read gate waits.
+It is not read while a file within the gate waits for the messages already read to be received: that file is read first, and the marker after it.
 
 ### Single-pass per-exchange cap
 
@@ -294,6 +295,10 @@ The entry-count check therefore stops the walk - capping both the retained array
 The SFTP adapter does not delegate to ssh2-sftp-client's `list()` (which passes the directory path to `readdir`, accumulating the entire remote listing into one array before returning).
 Instead it opens a directory handle and reads one server batch at a time through the low-level `opendir`/`readdir`/`close` protocol, applying the checks as entries arrive, so a single READDIR response - itself bounded by the SSH transport's maximum packet size - bounds the allocation to at most the cap plus one batch.
 Guarding only the local adapter would leave the SFTP path - the one with the explicitly in-scope adversary, the server admin - exposed, so both adapters are bounded.
+
+These bounds are on one listing, and a run lists the directory at every poll.
+Over a run, the poll loop warns about at most **8,192** different names that are not part of the exchange (`MAX_DIRECTORY_ENTRIES`, the most one listing may hold), then writes one line saying that further ones will not be listed.
+After that line it neither warns about a further name nor keeps it in memory, and the exchange continues (`warnUnexpectedFiles`, `packages/file-sync/src/fileSyncMessageLoop.ts`).
 
 ## Rendezvous symlink refusal
 

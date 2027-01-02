@@ -10,6 +10,9 @@ import {
   ENTRY_GUARD_NAME_BUDGET_FLOOR,
   isPeerHelloName,
   isPeerJoiningName,
+  MAX_FILE_NAME_BYTES,
+  peerIdLengthRefusal,
+  peerIdPrefixRefusal,
   FileSyncRendezvous,
   type RendezvousDeps,
   type RendezvousOptions,
@@ -263,6 +266,28 @@ describe("isPeerHelloName / isPeerJoiningName", () => {
   });
 });
 
+test("ids too alike are refused with the longest partner id on a line of its own", () => {
+  const selfId = "a";
+  const longest = (padding: number): string =>
+    `${selfId}-${"\u0001".repeat(padding)}`;
+  let padding = 1;
+  while (peerIdLengthRefusal(selfId, longest(padding + 1)) === undefined)
+    padding++;
+
+  const rendered = sanitizeErrorForDisplay(
+    peerIdPrefixRefusal(selfId, longest(padding)),
+  );
+
+  expect(rendered.split("\ncaused by: ")).toEqual([
+    "the partner's id and this party's id are too alike: one is the other " +
+      "followed by '-' and more text (as 'site' and 'site-2' are), so the " +
+      "two parties' file names would be confused. Set a different peer_id on " +
+      "one side.",
+    `the partner's id: a-${"\\x01".repeat(padding)}`,
+    "this party's id: a",
+  ]);
+});
+
 describe("readControlFileWithGate", () => {
   const future = () => new Date(Date.now() + 60_000);
   const signal = () => new AbortController().signal;
@@ -272,6 +297,10 @@ describe("readControlFileWithGate", () => {
   const lockBody = helloBuffer(false, false);
   const helloPath = sizedPath(lockBody.length);
   const listedSize = lockBody.length;
+  // The cause links that end every refusal of the file at `path`.
+  const shownAt = (path: string): string =>
+    `\ncaused by: control file: ${path.slice("in/".length)}` +
+    "\ncaused by: shared folder: in";
 
   test("refuses a hello listed over HELLO_MAX_BYTES without reading it", async () => {
     let calls = 0;
@@ -294,7 +323,7 @@ describe("readControlFileWithGate", () => {
     );
     expect(thrown).toBeInstanceOf(FrameSizeExceededError);
     expect(calls).toBe(0);
-    expect(sanitizeErrorForDisplay(thrown)).toContain(helloPath);
+    expect(sanitizeErrorForDisplay(thrown)).toContain(shownAt(helloPath));
   });
 
   test("refuses a hello whose name states more than HELLO_MAX_BYTES without reading it", async () => {
@@ -319,7 +348,7 @@ describe("readControlFileWithGate", () => {
     );
     expect(thrown).toBeInstanceOf(FrameSizeExceededError);
     expect(calls).toBe(0);
-    expect(sanitizeErrorForDisplay(thrown)).toContain(path);
+    expect(sanitizeErrorForDisplay(thrown)).toContain(shownAt(path));
   });
 
   test("refuses a control file whose name has no byte count without reading it", async () => {
@@ -367,8 +396,8 @@ describe("readControlFileWithGate", () => {
     ).rejects.toMatchObject({
       name: "UsageError",
       message:
-        `control file at ${path} states 0 bytes in its name, and a hello ` +
-        "is never empty",
+        "a control file states 0 bytes in its name, and a hello is never " +
+        "empty",
     });
     expect(calls).toBe(0);
   });
@@ -523,10 +552,9 @@ describe("readControlFileWithGate", () => {
     ).rejects.toMatchObject({
       name: "UsageError",
       message:
-        `control file at ${helloPath} is larger than the ${listedSize} ` +
-        "byte(s) its name states, so it is not the file your partner " +
-        "finished writing. The run stops; inspect the directory before " +
-        "retrying.",
+        `a control file is larger than the ${listedSize} byte(s) its name ` +
+        "states, so it is not the file your partner finished writing. The " +
+        "run stops; inspect the directory before retrying.",
     });
     expect(reads).toEqual([
       { name: helloPath.slice("in/".length), maxBytes: listedSize },
@@ -613,8 +641,91 @@ describe("readControlFileWithGate", () => {
     expect(calls).toBe(1);
   });
 
-  // The control file's path holds a partner-chosen filename, and every
-  // refusal of a read body puts the diagnosis BEHIND it in the same link.
+  // A name as long as a directory holds, whose control characters are each
+  // shown as four.
+  test.each([
+    {
+      refusal: "a name with no byte count",
+      ending: "-hello.json",
+      listed: 2,
+      body: "{}",
+      says: /^a control file has no byte count in its name$/,
+    },
+    {
+      refusal: "a named count of 0",
+      ending: sizedControlName("", "hello", 0),
+      listed: 0,
+      body: "",
+      says: /^a control file states 0 bytes in its name, and a hello is never empty$/,
+    },
+    {
+      refusal: "a size over the control file maximum",
+      ending: sizedControlName("", "hello", 2),
+      listed: HELLO_MAX_BYTES + 1,
+      body: "{}",
+      says: /^a peer hello is listed at .*; refusing to read it$/,
+    },
+    {
+      refusal: "a size over the named count",
+      ending: sizedControlName("", "hello", 2),
+      listed: 3,
+      body: "{} ",
+      says: /^a control file is 3 byte\(s\), more than the 2 its name states$/,
+    },
+    {
+      refusal: "a read past the named count",
+      ending: sizedControlName("", "hello", 2),
+      listed: 2,
+      body: "{} ",
+      capped: true,
+      says: /^a control file is larger than .* inspect the directory before retrying\.$/,
+    },
+    {
+      refusal: "a body that is not JSON",
+      ending: sizedControlName("", "hello", 2),
+      listed: 2,
+      body: "{{",
+      says: /^a control file has a malformed payload: it is not valid JSON$/,
+    },
+    {
+      refusal: "a body the schema refuses",
+      ending: sizedControlName("", "hello", 2),
+      listed: 2,
+      body: "{}",
+      says: /^a control file has a malformed payload: /,
+    },
+  ])(
+    "$refusal is shown whole, with the longest name on a line of its own",
+    async ({ ending, listed, body, capped, says }) => {
+      const padding = MAX_FILE_NAME_BYTES - ending.length;
+      const client = stubClient(
+        async () => Buffer.from(body) as Buffer<ArrayBufferLike>,
+      );
+      if (capped) capReadsAtMaxBytes(client);
+      const err = await readControlFileWithGate(
+        client,
+        `in/${"\u0001".repeat(padding)}${ending}`,
+        listed,
+        future(),
+        1,
+        HelloEnvelopeSchema,
+        "presentAtEntry",
+        signal(),
+      ).catch((e: unknown) => e);
+
+      const rendered = sanitizeErrorForDisplay(err);
+      expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
+      const links = rendered.split("\ncaused by: ");
+      expect(links[0]).toMatch(says);
+      expect(links.slice(-2)).toEqual([
+        `control file: ${"\\x01".repeat(padding)}${ending}`,
+        "shared folder: in",
+      ]);
+    },
+  );
+
+  // A marker in the partner-chosen name is redacted with all after it on its
+  // own link, and the diagnosis stays.
   test.each([
     [
       "size",
@@ -687,7 +798,7 @@ describe("readControlFileWithGate", () => {
     expect((thrown as Error).message).toContain("Re-run");
     expect((thrown as Error).message).toContain("remove only if it persists");
     expect(((thrown as Error).cause as Error).message).toBe(
-      `peer hello: ${helloPath}`,
+      `control file: ${helloPath.slice("in/".length)}`,
     );
   });
 
@@ -716,7 +827,7 @@ describe("readControlFileWithGate", () => {
     expect((thrown as Error).message).toContain("appeared during this run");
     expect((thrown as Error).message).toContain("Re-run");
     expect(((thrown as Error).cause as Error).message).toBe(
-      `peer hello: ${helloPath}`,
+      `control file: ${helloPath.slice("in/".length)}`,
     );
   });
 
@@ -750,7 +861,10 @@ describe("readControlFileWithGate", () => {
       const rendered = sanitizeErrorForDisplay(thrown);
       expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
       expect(rendered).toContain(recoveryStep);
-      expect(rendered).toContain(filePath);
+      expect(rendered).toContain(
+        "control file: 2f1c9a04-3b7e-4f6a-9d21-88ca0e6b5477-hello-48.json",
+      );
+      expect(rendered).toContain("shared folder: /srv/exchange/partner-drop");
     },
   );
 
@@ -784,10 +898,13 @@ describe("readControlFileWithGate", () => {
 
       expect(thrown?.message).not.toContain(filePath);
       const links = sanitizeErrorForDisplay(thrown).split("\ncaused by: ");
-      expect(links).toHaveLength(2);
+      expect(links).toHaveLength(3);
       expect(links[0]).toBe(thrown?.message);
-      expect(links[1].startsWith("peer hello: /ddd")).toBe(true);
-      expect(links[1].endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
+      expect(links[1]).toBe(
+        `control file: ${sizedControlName("peer", "hello", listedSize)}`,
+      );
+      expect(links[2].startsWith("shared folder: /ddd")).toBe(true);
+      expect(links[2].endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
     },
   );
 
@@ -801,7 +918,7 @@ describe("readControlFileWithGate", () => {
 
       expect(thrown?.message).not.toContain("BEGIN");
       expect((thrown?.cause as Error).message).toBe(
-        "peer hello: in/[redacted private key]",
+        "control file: [redacted private key]",
       );
     },
   );
@@ -2547,11 +2664,9 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
   });
 
-  // The same shape at the other composed enumeration: `<name> (<transport
-  // error>)` joined with `"; "`, and the sentence that tells the operator the
-  // directory is only partly swept composed after the join. This one message
-  // holds the whole report, so it is measured on names short enough that the
-  // per-link cap is not what decides the outcome -- suppression is.
+  // The same shape at the other composed enumeration, the sweep failure's list
+  // of the files it did not delete, on names short enough that the per-link cap
+  // is not what decides the outcome -- suppression is.
   test("a private-key-shaped name in a sweep failure does not take the rest of the report", async () => {
     const files = new Map<string, Buffer>();
     const planted = `-----BEGIN RSA PRIVATE KEY-----lock.json`;
@@ -2569,19 +2684,16 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     );
 
     const rendered = sanitizeErrorForDisplay(err);
-    expect(rendered).toContain("[redacted private key]");
-    // What the operator acts on, all of it composed behind the planted name.
-    expect(rendered).toContain(second);
-    expect(rendered).toContain(
-      "The directory may be partially swept; resolve the transport error and re-run.",
-    );
-    // The name and its transport error are redacted separately, so the planted
-    // entry keeps its own parenthetical: redacting `<name> (<error>)` as one
-    // string would leave the entry reading as a bare replacement and drop the
-    // reason its delete failed, which is the half that says what to fix.
-    expect(rendered).toContain(
-      "[redacted private key] (delete not supported on this transport)",
-    );
+    // Each name is redacted alone: redacting the joined list would drop every
+    // name after the planted one.
+    expect(rendered.split("\ncaused by: ")).toEqual([
+      "--sweep-exchange-files failed to delete 2 of 2 protocol file(s). The " +
+        "directory may be partially swept; resolve the transport error and " +
+        "re-run.",
+      `shared folder: ${DIR}`,
+      `not deleted: [redacted private key], ${second}`,
+      "transport error: delete not supported on this transport",
+    ]);
   });
 
   // The scope is the one fragment the entry guard clips itself, and it is clipped

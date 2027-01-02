@@ -88,9 +88,9 @@ export async function readBoundedJsonBody(
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) {
-        // A cancel that rejects leaves the verdict alone: the cap was already
-        // passed, so the refusal is decided before the cancel runs.
-        await reader.cancel().catch(() => undefined);
+        // Not awaited, as below: the cap was already passed, so a cancel that
+        // rejects or never settles leaves the verdict alone.
+        void reader.cancel().catch(() => undefined);
         return { kind: "too-large" };
       }
       chunks.push(value);

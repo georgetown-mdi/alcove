@@ -182,6 +182,23 @@ describe("readBoundedJsonBody stops on its abort signal", () => {
     expect(cancelled).toBe(true);
   });
 
+  test("a body over the cap whose cancel never settles is too-large without waiting for it", async () => {
+    let cancelled = false;
+    const overCap = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(64).fill(0x20));
+      },
+      cancel() {
+        cancelled = true;
+        return new Promise<void>(() => {});
+      },
+    });
+    expect(await readBoundedJsonBody(new Response(overCap), 32)).toEqual({
+      kind: "too-large",
+    });
+    expect(cancelled).toBe(true);
+  });
+
   test("a signal already aborted refuses the read before any byte", async () => {
     const response = byteResponse(encoder.encode('{"ok":true}'));
     expect(

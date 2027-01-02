@@ -15,6 +15,8 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { failureCauseError } from "@alcove/failure-causes/failureCause";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { MAX_FILE_NAME_BYTES } from "../src/fileSyncRendezvous.ts";
 import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { capReadsAtMaxBytes } from "../src/testing/memoryFileTransport.ts";
@@ -474,12 +476,39 @@ test("verifyPeerMarker refuses a body served past its name's byte count, reading
   ).rejects.toMatchObject({
     name: "UsageError",
     message:
-      `abort marker ${PEER_MARKER} in ${DIR} is larger than the ` +
-      `${PEER_MARKER_BYTES} byte(s) its name states, so it is not the file ` +
-      "your partner finished writing. The run stops; inspect the directory " +
-      "before retrying.",
+      `an abort marker is larger than the ${PEER_MARKER_BYTES} byte(s) its ` +
+      "name states, so it is not the file your partner finished writing. The " +
+      "run stops; inspect the directory before retrying.",
+    cause: {
+      message: `abort marker: ${PEER_MARKER}`,
+      cause: { message: `shared folder: ${DIR}` },
+    },
   });
   expect(reads).toEqual([{ name: PEER_MARKER, maxBytes: PEER_MARKER_BYTES }]);
+});
+
+test("verifyPeerMarker shows the longest marker name on a line of its own", async () => {
+  const peerId = "\u0001".repeat(
+    MAX_FILE_NAME_BYTES - abortMarkerName("", TOKEN_PEER).length,
+  );
+  const name = abortMarkerName(peerId, TOKEN_PEER);
+  const client = makeClient({
+    get: vi.fn(async () => Buffer.alloc(PEER_MARKER_BYTES + 1)),
+  });
+  capReadsAtMaxBytes(client);
+  const { subsystem } = armed(client);
+
+  const err = await subsystem
+    .verifyPeerMarker(client, listing(PEER_MARKER_BYTES, name), DIR, peerId)
+    .catch((e: unknown) => e);
+
+  expect(sanitizeErrorForDisplay(err).split("\ncaused by: ")).toEqual([
+    expect.stringMatching(
+      /^an abort marker is larger than .* inspect the directory before retrying\.$/,
+    ),
+    `abort marker: ${name.replaceAll("\u0001", "\\x01")}`,
+    `shared folder: ${DIR}`,
+  ]);
 });
 
 test("verifyPeerMarker does not verify a marker whose name states 0 bytes, listed at 0, and does not read it", async () => {

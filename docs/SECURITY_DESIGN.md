@@ -338,7 +338,7 @@ The AEAD construction is in [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#appli
 The wrap begins once the key exchange has produced the session key. Three kinds of artifact sit outside it, and none holds exchange data or linkage identifiers:
 
 - **The key-exchange handshake frames** -- each party's version hello, ephemeral public key and request-encryption flag, the confirmation MACs, the rotation-history proofs, the initiator's wrapped rotation value and previous-secret flag, and, on a handshake that fails, an abort that can hold a behind notice ([KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Message flow). In a shared folder they are ordinary files; on SFTP the SSH session protects them. The handshake is authenticated, so tampering with them fails the exchange.
-- **The rendezvous hello and joining files**, written before the key exchange, which hold the two bilateral mode flags and, in the hello, how often its writer checks the folder.
+- **The rendezvous hello and joining files**, written before the key exchange, which hold the two bilateral mode flags and how often its writer checks the folder.
 - **The abort marker** a party whose run failed or was stopped leaves for its partner, which holds a version marker and one token derived from the session key.
 
 [COMPLIANCE_CONTROLS.md, SC-8](COMPLIANCE_CONTROLS.md#sc-8-what-the-wrap-covers), states the exceptions in the form an assessor asks for.

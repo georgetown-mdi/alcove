@@ -6,6 +6,7 @@
 import {
   TransportWriteIndeterminateError,
   UsageError,
+  chainDetailCauses,
   errorMessage,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
@@ -47,8 +48,8 @@ function answersRename(err: unknown): boolean {
 /**
  * Renames `tempPath`, which this party has just written, to `finalPath`. A
  * terminal failure the server or folder answered with a status or error code
- * is rethrown under the `rename-refused` cause, over a link naming the file
- * and quoting that answer. Every other failure (an
+ * is rethrown under the `rename-refused` cause, over a link quoting that
+ * answer and one naming the file. Every other failure (an
  * undetermined write, one that already states its own next step, a dropped
  * session, a refused host key on re-dial) is rethrown as itself.
  *
@@ -73,10 +74,12 @@ export async function renameOwnTemp(
     const cause = { kind: "rename-refused" } as const;
     throw markFailureCause(
       new Error(failureCauseSentence(cause), {
-        cause: new Error(
-          `the rename to ${redactPrivateKeyMaterial(finalName)} failed ` +
-            describeRenameFailure(err),
-          { cause: err },
+        cause: chainDetailCauses(
+          [
+            `the rename failed ${describeRenameFailure(err)}`,
+            `renamed to: ${redactPrivateKeyMaterial(finalName)}`,
+          ],
+          err,
         ),
       }),
       cause,
