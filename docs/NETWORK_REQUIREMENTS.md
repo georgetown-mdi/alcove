@@ -125,9 +125,9 @@ The project's own broker is reached on TCP 443 through its relay host's front an
 | Registrar clients | HTTPS, 443 under a name of its own, otherwise `ALCOVE_RELAY_REGISTRAR_PORT` (8443 where unset; 8444 in `relay.env.example`, beside the broker) | In | Enrollments, rotations, revocations | [infra/relay/README.md](../infra/relay/README.md#the-registrar) |
 | Peers of a relayed allocation | UDP, 49152-49200 in the reference (`ALCOVE_RELAY_MIN_PORT`, `ALCOVE_RELAY_MAX_PORT`) | In and out | The relayed WebRTC channel | [infra/relay/aws/provision.md](../infra/relay/aws/provision.md#ports) |
 | WebSocket relay clients | `wss:`, 443, behind the 443 front | In | Paired parties' messages | [infra/relay/README.md](../infra/relay/README.md#the-websocket-relay) |
-| STUN clients | UDP 3478 | In | A query for the party's public address, and the answer | [infra/relay/README.md](../infra/relay/README.md#stun-over-udp) |
+| STUN clients, and TURN clients over UDP | UDP 3478 | In | A query for the party's public address, and the answer; a TURN allocation made with a valid credential, and the WebRTC channel relayed through it | [infra/relay/README.md](../infra/relay/README.md#stun-over-udp) |
 
-TURN clients of the reference relay reach it over TLS on the 443 front. UDP 3478 answers STUN, which a party uses to learn its public address, and its relay range carries peer traffic whatever transport the client arrived on.
+TURN clients of the reference relay reach it over TLS on the 443 front. UDP 3478 answers STUN, which a party uses to learn its public address, and also takes a TURN allocation made with a valid credential. The relay range carries peer traffic whatever transport the client arrived on.
 
 ## SFTP relay operator
 

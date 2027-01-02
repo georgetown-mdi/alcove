@@ -23,8 +23,8 @@ server and is not this; the two `demo-*.sh` scripts stop and start it
 
 ## What the relay sees
 
-**The relay carries the encrypted WebRTC channel and nothing else.** A TURN
-server forwards DTLS without terminating it, so what passes through it is
+**The relay sees no exchange data.** It forwards the encrypted WebRTC channel.
+A TURN server forwards DTLS without terminating it, so what passes through it is
 ciphertext: it sees addresses, timing, and volume, and no exchange data at any
 point. That is not a design intention -- it was measured. An interception point
 sitting on the relay path read only the STUN and TURN envelope, about 13 KB each
@@ -33,11 +33,23 @@ way, while both parties still resolved the correct intersection (see
 and [SECURITY_DESIGN.md](../../docs/SECURITY_DESIGN.md#channel-security) for the
 posture the measurement confirms).
 
-The consequence for an agency reviewing a deployment: the relay is not a place
-where personal data is processed, and hosting it does not put the host inside the
-data path. A party that will not accept a relay it does not operate can run this
-one itself, which is the whole reason a self-hosted reference exists beside the
-managed option.
+Where the [WebSocket relay](#the-websocket-relay) is installed, it forwards an
+exchange's messages outside WebRTC, without reading them. They are encrypted
+under the two parties' shared secret, apart from the key-exchange messages that
+set up that encryption, which hold no exchange data. It sees the exchange id and
+the role each party presents.
+
+**The relay does handle connection data, which is personal data.** It handles
+the IP address of each client, and its logs keep some of these addresses for
+about 90 days. It also keeps the exchange id and the relay key of each
+registered exchange.
+[The next section](#what-a-relay-from-this-template-logs-keeps-and-does) lists
+what it logs and keeps, and for how long.
+
+The consequence for an agency reviewing a deployment: whoever hosts the relay
+handles this connection data and cannot read the exchange's data. A party that
+will not accept a relay it does not operate can run this one itself, which is
+the whole reason a self-hosted reference exists beside the managed option.
 
 ## What a relay from this template logs, keeps, and does
 
@@ -123,9 +135,13 @@ such as log forwarding or backups, is the operator's to state.
   Setting: [`journald-alcove-relay.conf`](journald-alcove-relay.conf),
   installed by `install.sh`. Check: `scripts/relay-logging-posture.test.mjs`.
 - **The relay refuses to reach private, loopback and link-local addresses**,
-  the cloud metadata endpoint among them. Setting: the `denied-peer-ip` lines
-  in `turnserver.conf.tmpl`. Check: `scripts/relay-front.test.mjs`, and
-  `verify.sh` against the running relay daily.
+  the cloud metadata endpoint among them, **except its own host's private
+  address**. Through the relay, a UDP service on the host can be reached at the
+  host's private or public address, unless it listens on loopback only. Keep
+  every other UDP service on the host listening on loopback only. Setting: the
+  `denied-peer-ip` lines in `turnserver.conf.tmpl`. Check, for the addresses it
+  refuses: `scripts/relay-front.test.mjs`, and `verify.sh` against the running
+  relay daily.
 - **443 refuses TLS below 1.2.** Setting: `ssl_protocols` in
   `front.conf.tmpl`. Check: `scripts/relay-front.test.mjs`, and `verify.sh`
   daily.
@@ -324,10 +340,11 @@ A web application build can name it as its default relay's STUN url
   attribute, and passes the Allocate only on error 401. In a pause it sends
   the Binding alone. Both requests were run on 2026-12-25 against coturn
   4.19.2 built from its release tag in a dev container, and again there with
-  `aux-server` in the template. The Allocate with no credential has not been
-  sent to the pinned image with `aux-server`. On the project's relay host, in a
-  pause on 2026-12-25, a Binding sent to UDP 3478 from outside was answered;
-  the Allocate was not run there.
+  `aux-server` in the template. On 2027-01-01 an Allocate with no credential
+  was sent to the pinned image with `aux-server`, in Docker, not on the relay
+  host: it got error 401, in an answer with no SOFTWARE attribute. On the
+  project's relay host, in a pause on 2026-12-25, a Binding sent to UDP 3478
+  from outside was answered; the Allocate was not run there.
 - **The settings.** `aux-server`, naming the private address and port 3478,
   with `listening-port=3478` and `no-udp` not set. UDP cannot pass through the
   443 front, which names a TCP client's address in a PROXY header and has no
@@ -339,6 +356,7 @@ A web application build can name it as its default relay's STUN url
   endpoint's 9641. coturn opens nothing on 3479.
 - **What is answered.** A Binding over UDP 3478 and through the front, and an
   allocation through the front, where a wrong credential gets error 401.
+  Over UDP 3478, answers to requests without a credential are not rate limited.
 - **Allocation over UDP.** coturn accepts a TURN allocation over UDP 3478 made
   with a valid credential, so a party holding one can allocate over plain UDP.
   The template sets its quotas, peer denials, and lifetime once, not for each
@@ -346,8 +364,10 @@ A web application build can name it as its default relay's STUN url
 - **Measurement.** The date, image, set-up, and results, and the other ways of
   listening on the private address:
   [the deployment record](../../docs/notes/webrtc-relay-deployment.md#the-stun-listener-on-the-private-address).
-- **Not measured yet:** whether a Binding answer on UDP 3478 carries
-  OTHER-ADDRESS or RESPONSE-ORIGIN, and which address either names.
+- **What a Binding answer contains.** Over UDP 3478, XOR-MAPPED-ADDRESS, the
+  address the request came from, and FINGERPRINT, a checksum, and no other
+  attribute. Measured 2027-01-01 on the pinned image with `aux-server`, in
+  Docker, not on the relay host.
 
 ## Per-exchange keys
 
@@ -407,11 +427,11 @@ revoke-exchange.sh <exchange-id>
     stops refreshing: coturn closed such an allocation 600 s after its last
     refresh.
   - A restart of coturn, `systemctl restart alcove-relay.service`, ends every
-    open allocation, those in use included. Measured 2026-12-25 on coturn
-    4.19.2 built from its release source in a dev container: of 38 allocations
-    whose clients went on refreshing across a restart, none survived, over UDP
-    or TCP, and a new one was granted at once. The restart does not keep a
-    client out. One whose key was revoked before it was refused, and one whose
+    open allocation, those in use included. Measured 2027-01-01 on the pinned
+    image in Docker, not on the relay host and not through `systemctl`: of 36
+    allocations whose clients went on refreshing across a restart, 18 over UDP
+    and 18 over TCP, none survived, and a new one was granted over each. The
+    restart does not keep a client out. One whose key was revoked before it was refused, and one whose
     key was still registered opened a new allocation, so revoke first, then
     restart.
 - **Lifetime.** A row registered with max-age-days lapses that many days after
@@ -1732,7 +1752,7 @@ a restart of coturn ([Per-exchange keys](#per-exchange-keys), Revoking), which
 ## Portability
 
 The core of this directory is cloud-neutral. Moving it to Azure, to another
-provider, or on-prem changes five things and nothing else:
+provider, or on-prem changes six things and nothing else:
 
 - **The external address.** `render-config.sh` calls whatever
   `ALCOVE_RELAY_EXTERNAL_IP_HELPER` names and requires only that it print
@@ -1743,6 +1763,11 @@ provider, or on-prem changes five things and nothing else:
   [aws/provision.md, Ports](aws/provision.md#ports) admits and nothing more:
   TCP 443, UDP 3478 and the UDP relay range, plus TCP 8443, 22 and the
   registrar's own port only where the host uses them.
+- **The addresses the new network serves from inside.** The `denied-peer-ip`
+  list in `turnserver.conf.tmpl` does not include a provider's own service
+  address outside the private and link-local ranges, or a shared range such as
+  100.64.0.0/10. Add a line for each that applies, in the form
+  `denied-peer-ip=100.64.0.0-100.127.255.255`.
 - **The DNS-01 provider**, where a host renews by DNS-01. Two variables in
   `acme.env`.
 - **OS updates.** [The update unit](#os-updates) is
@@ -1754,9 +1779,9 @@ provider, or on-prem changes five things and nothing else:
   [The traffic budget](#the-traffic-budget) needs no cloud service; without
   the publisher, a pause shows only in the journal and in `verify.sh`.
 
-The image, the configuration, the units, the credential model, and the
-verification are the same everywhere. Neither `install.sh`'s `dnf` lines nor the
-`aws/` directory is reached by anything else here, but for the publisher's
+The image, the rest of the configuration, the units, the credential model, and
+the verification are the same everywhere. Neither `install.sh`'s `dnf` lines nor
+the `aws/` directory is reached by anything else here, but for the publisher's
 timer, which stays disabled without that setting; on a distribution without
 `dnf`, install podman or docker with that distribution's own package manager and
 `install.sh` uses what it finds.
