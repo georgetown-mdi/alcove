@@ -296,6 +296,22 @@ describe("savedExchangeRow", () => {
     );
   });
 
+  test("an SFTP server that sent too much names it and the step", () => {
+    const at = "2026-07-10T09:00:00.000Z";
+    const stored = record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: {
+        at,
+        outcome: "failed",
+        failureKind: "sftp-server-sent-too-much",
+      },
+    });
+    expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
+      `Last run stopped: the SFTP server sent far more data than this browser asked for (${dateTimeLabel(new Date(at))}); ` +
+        "run it again, and if this keeps happening, tell the server's administrator",
+    );
+  });
+
   test("an SFTP server refusing connections names it and the step", () => {
     const at = "2026-07-10T09:00:00.000Z";
     const row = savedExchangeRow(

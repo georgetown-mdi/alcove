@@ -4,7 +4,9 @@ import { BaseStream, Buffer } from "./sshLibrary";
 import {
   BrowserSshClientClosedError,
   BrowserSshRelayClosedError,
+  BrowserSshUnreadLimitError,
 } from "./browserSshErrors";
+import { sshUnreadLimitBytes } from "./sshSessionConfiguration";
 
 /**
  * The largest message the SFTP relay takes from a browser
@@ -48,7 +50,8 @@ export type RelaySocket = Pick<
  * close other than 1000 fails pending reads with
  * {@link BrowserSshRelayClosedError} carrying the relay's code. A text message
  * closes the socket and fails every later read and write, so no byte after it
- * is read.
+ * is read. Over `unreadLimitBytes` bytes received and not yet read, the stream
+ * closes with {@link BrowserSshUnreadLimitError}.
  */
 export class SshRelayStream extends BaseStream {
   #closeError: BrowserSshRelayClosedError | null = null;
@@ -60,19 +63,31 @@ export class SshRelayStream extends BaseStream {
   /** The server's first bytes, one past the refusal line's length at most, so
    * a longer answer that starts with the line does not equal it. */
   #opening = "";
+  #unreadLimitError: BrowserSshUnreadLimitError | null = null;
+  #unreadBytes = 0;
+  /** What arrived while nothing was reading, copied into one buffer of a
+   * message's largest size: each message held on its own takes some hundreds
+   * of bytes, however few it brings. It follows the library's queue. */
+  #tail: Buffer | null = null;
+  #tailBytes = 0;
+  #reading = false;
 
-  constructor(private readonly socket: RelaySocket) {
+  constructor(
+    private readonly socket: RelaySocket,
+    private readonly unreadLimitBytes: number = sshUnreadLimitBytes(),
+  ) {
     super();
     socket.binaryType = "arraybuffer";
     socket.addEventListener("message", (event: MessageEvent) => {
-      if (this.#textMessageError !== null) return;
+      if (this.#textMessageError !== null || this.#unreadLimitError !== null)
+        return;
       if (event.data instanceof ArrayBuffer) {
         const data = Buffer.from(event.data);
         const room =
           SFTP_CONNECTIONS_REFUSED_LINE.length + 1 - this.#opening.length;
         if (room > 0)
           this.#opening += data.subarray(0, room).toString("latin1");
-        this.onData(data);
+        this.#receive(data);
         return;
       }
       this.#textMessageError = new Error("The SFTP relay sent a text message.");
@@ -81,7 +96,9 @@ export class SshRelayStream extends BaseStream {
     });
     socket.addEventListener("close", (event: CloseEvent) => {
       this.#relayClosed = true;
-      if (this.#textMessageError !== null) return;
+      if (this.#textMessageError !== null || this.#unreadLimitError !== null)
+        return;
+      this.#flushTail();
       // A 1000 that answers this client's own close says nothing of the target.
       this.#targetEnded =
         !this.#closedLocally &&
@@ -159,10 +176,61 @@ export class SshRelayStream extends BaseStream {
     return this.#targetEnded;
   }
 
-  /** What ended the stream from the relay's side: its close with a code other
-   * than 1000, or the text message it sent. */
+  /** What ended the stream from the other side: a server over the unread
+   * limit, or the relay's close with a code other than 1000 or text message. */
   get endError(): Error | null {
-    return this.#textMessageError ?? this.#closeError;
+    return this.#unreadLimitError ?? this.#textMessageError ?? this.#closeError;
+  }
+
+  /** How many bytes have arrived and not been read. */
+  get unreadBytes(): number {
+    return this.#unreadBytes;
+  }
+
+  override async read(
+    ...args: Parameters<BaseStream["read"]>
+  ): ReturnType<BaseStream["read"]> {
+    if (this.#unreadBytes === this.#tailBytes) this.#flushTail();
+    this.#reading = true;
+    try {
+      const data = await super.read(...args);
+      this.#unreadBytes -= data?.length ?? 0;
+      return data;
+    } finally {
+      this.#reading = false;
+    }
+  }
+
+  #receive(data: Buffer): void {
+    if (this.disposed) return;
+    this.#unreadBytes += data.length;
+    if (this.#unreadBytes > this.unreadLimitBytes) {
+      this.#unreadLimitError = new BrowserSshUnreadLimitError(
+        this.unreadLimitBytes,
+      );
+      this.#tail = null;
+      void this.close(this.#unreadLimitError);
+      return;
+    }
+    if (this.#reading && this.#tailBytes === 0) {
+      this.onData(data);
+      return;
+    }
+    for (let offset = 0; offset < data.length;) {
+      this.#tail ??= Buffer.alloc(SSH_RELAY_MAX_MESSAGE_BYTES);
+      const copied = data.copy(this.#tail, this.#tailBytes, offset);
+      this.#tailBytes += copied;
+      offset += copied;
+      if (this.#tailBytes === this.#tail.length) this.#flushTail();
+    }
+  }
+
+  /** Hand the tail to the library's queue. */
+  #flushTail(): void {
+    if (this.#tail !== null && this.#tailBytes > 0)
+      this.onData(this.#tail.subarray(0, this.#tailBytes));
+    this.#tail = null;
+    this.#tailBytes = 0;
   }
 
   /**
@@ -243,6 +311,7 @@ export class SshRelayStream extends BaseStream {
 
   #requireOpen(): void {
     if (this.socket.readyState === SOCKET_OPEN && !this.disposed) return;
+    if (this.#unreadLimitError !== null) throw this.#unreadLimitError;
     if (this.#textMessageError !== null) throw this.#textMessageError;
     if (this.#closedLocally) throw new BrowserSshClientClosedError();
     throw (

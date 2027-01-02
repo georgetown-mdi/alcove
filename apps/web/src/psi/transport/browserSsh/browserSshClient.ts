@@ -8,6 +8,7 @@ import {
   BrowserSshPasswordRefusedError,
   BrowserSshSignInUnfinishedError,
   BrowserSshSubsystemRefusedError,
+  BrowserSshUnreadLimitError,
   noCommonAlgorithmError,
 } from "./browserSshErrors";
 import {
@@ -15,6 +16,7 @@ import {
   CommandRequestMessage,
   ObjectDisposedError,
   SshAuthenticationType,
+  SshChannelOpenFailureReason,
   SshClientSession,
 } from "./sshLibrary";
 import { KeyFileKeyPair } from "./keyFileKeyPair";
@@ -176,6 +178,12 @@ function connectSession(
   return connecting;
 }
 
+/** Close `channel` on this side alone: its `onClosed` fires with `error`, and
+ * nothing is sent. The library declares no such form of `close`. */
+function closeChannelLocally(channel: SshChannel, error: Error): void {
+  (channel as unknown as { close: (error: Error) => void }).close(error);
+}
+
 /** How long a failed sign-in waits for the close event of a relay socket that
  * is already closing, which says who ended the connection. */
 const RELAY_CLOSE_SETTLE_MS = 2_000;
@@ -277,9 +285,11 @@ function signInRefusal(
  * the `sftp` subsystem. Rejects with a named error from ./browserSshErrors.ts
  * when the server offers no algorithm in common, the host key or the sign-in
  * is refused, the connection ends during the sign-in, the subsystem is
- * refused, the server refuses the connection in place of identifying itself, or
- * the relay closes, and with the signal's reason when `options.signal` aborts
- * first.
+ * refused, the server refuses the connection in place of identifying itself,
+ * the server goes over the unread limit, or the relay closes, and with the
+ * signal's reason when `options.signal` aborts first. A server over the limit
+ * later closes the returned channel with that error. Every channel the server
+ * opens is refused.
  */
 export async function connectBrowserSsh(
   options: BrowserSshConnectOptions,
@@ -317,6 +327,28 @@ export async function connectBrowserSsh(
     })();
   });
 
+  session.onChannelOpening((event) => {
+    if (!event.isRemoteRequest) return;
+    event.failureReason =
+      SshChannelOpenFailureReason.administrativelyProhibited;
+    // The library disposes of a channel it refused, which also sends a close
+    // for it unless the channel is closed already; this form sends nothing.
+    closeChannelLocally(event.channel, new Error("The channel was refused."));
+  });
+
+  let channel = undefined as SshChannel | undefined;
+  const overLimit = new AbortController();
+  stream.closed(({ error }) => {
+    if (!(error instanceof BrowserSshUnreadLimitError)) return;
+    overLimit.abort(error);
+    if (channel !== undefined) closeChannelLocally(channel, error);
+    session.dispose();
+  });
+  const stop =
+    signal === undefined
+      ? overLimit.signal
+      : AbortSignal.any([signal, overLimit.signal]);
+
   let closedBy = null as Error | null;
   session.onClosed(({ error }) => {
     // The library's error holds the server's own text after a disconnect, and
@@ -329,15 +361,16 @@ export async function connectBrowserSsh(
 
   let refusal: Error | undefined;
   const establish = async (): Promise<{
-    channel: SshChannel;
+    sftpChannel: SshChannel;
     acceptedHostKey: BrowserSshHostKey;
   }> => {
-    // After an abort the session is disposed, and a step called on it raises
-    // an error nothing awaits, so each step first checks the signal.
+    // After an abort, or a server over the unread limit, the session is
+    // disposed, and a step called on it raises an error nothing awaits, so
+    // each step first checks the signal.
     await connectSession(session, stream, () => setSigningIn(true));
-    signal?.throwIfAborted();
+    stop.throwIfAborted();
     const serverAccepted = await session.authenticateServer();
-    signal?.throwIfAborted();
+    stop.throwIfAborted();
     if (!serverAccepted || hostKey === undefined)
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
@@ -346,28 +379,29 @@ export async function connectBrowserSsh(
       options.username,
       options,
     );
-    signal?.throwIfAborted();
+    stop.throwIfAborted();
     setSigningIn(false);
     if (!authenticated) {
       refusal = signInRefusal(session, options.username, options);
       throw refusal;
     }
-    const channel = await session.openChannel("session");
-    signal?.throwIfAborted();
+    const sftpChannel = await session.openChannel("session");
+    channel = sftpChannel;
+    stop.throwIfAborted();
     const request = new CommandRequestMessage();
     request.requestType = "subsystem";
     request.command = "sftp";
     request.wantReply = true;
-    const subsystemStarted = await channel.request(request);
-    signal?.throwIfAborted();
+    const subsystemStarted = await sftpChannel.request(request);
+    stop.throwIfAborted();
     if (!subsystemStarted) throw new BrowserSshSubsystemRefusedError();
-    return { channel, acceptedHostKey };
+    return { sftpChannel, acceptedHostKey };
   };
 
-  let channel: SshChannel;
+  let sftpChannel: SshChannel;
   let acceptedHostKey: BrowserSshHostKey;
   try {
-    ({ channel, acceptedHostKey } = await untilAborted(establish(), signal));
+    ({ sftpChannel, acceptedHostKey } = await untilAborted(establish(), stop));
   } catch (raised) {
     // A step on a session that has closed says only that it is disposed.
     const error =
@@ -382,6 +416,7 @@ export async function connectBrowserSsh(
     session.dispose();
     stream.dispose();
     if (signal?.aborted) throw signal.reason as Error;
+    if (overLimit.signal.aborted) throw overLimit.signal.reason as Error;
     // Ahead of the relay's close: the server's reset after the line reaches
     // the page as a failed target.
     if (stream.connectionsRefused)
@@ -400,11 +435,11 @@ export async function connectBrowserSsh(
   }
 
   return {
-    channel,
+    channel: sftpChannel,
     hostKey: acceptedHostKey,
     async close() {
       try {
-        await channel.close();
+        await sftpChannel.close();
       } catch {
         // The session may already be closed; closing it below ends the channel.
       }

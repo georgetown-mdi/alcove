@@ -64,6 +64,7 @@ import { browserSftpSignInFailure } from "../transport/browserSsh/browserSftpSig
 import { failedWithDefaultRelayOff } from "../transport/iceGathering";
 import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
+import { unreadLimitErrorIn } from "../transport/browserSsh/browserSshErrors";
 
 import {
   ManagedExchangeExpiredError,
@@ -743,6 +744,8 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "message-write-unconfirmed");
   if (failureCauseOf(error)?.kind === "sftp-sessions-cut-off")
     return failedRun(at, "failed", "sftp-sessions-cut-off");
+  if (unreadLimitErrorIn(error) !== undefined)
+    return failedRun(at, "failed", "sftp-server-sent-too-much");
   if (
     failureCauseOf(error)?.kind === "sftp-connections-refused" &&
     !dataExchangeStarted

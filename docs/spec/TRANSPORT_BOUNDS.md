@@ -4,7 +4,7 @@ title: "Transport Memory Bounds"
 
 # Transport memory bounds
 
-This document specifies the memory bounds Alcove's transports hold against what a hostile party writes for them to read, with their constant values and enforcement points: the file-sync inbound frame-size bound and the per-exchange and per-part bounds beneath it, the browser SFTP client's packet bound and its file transport's bounds, the directory-listing bound, the rendezvous symlink refusal, and the WebRTC data-channel inbound bound.
+This document specifies the memory bounds Alcove's transports hold against what a hostile party writes for them to read, with their constant values and enforcement points: the file-sync inbound frame-size bound and the per-exchange and per-part bounds beneath it, the browser SFTP client's packet bound, its file transport's bounds and what its SSH session holds, the directory-listing bound, the rendezvous symlink refusal, and the WebRTC data-channel inbound bound.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover how long a transport operation may take (see [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md)), the application-layer encryption (see [CHANNEL_SECURITY.md](CHANNEL_SECURITY.md)), the bounds on partner-parsed input (see [PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md)), or the coordination server's bounds (see [SIGNALING_SERVER_BOUNDS.md](SIGNALING_SERVER_BOUNDS.md)).
 Intended readers are security auditors and implementors.
@@ -266,6 +266,59 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from `@a
   A reply declaring more than 8,192 names is refused from its count field, before any name is read, and `list()` reports it as the same `DirectoryListingBoundsError`, so it never holds more than 8,192 entries.
 
 Its liveness bounds are in [TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness).
+
+Two bounds cover the SSH session beneath it, from the connect on: the client keeps no channel the server opens, and it holds a limited number of bytes it has not read.
+
+### Channels the server opens
+
+The client refuses every channel the server opens, with the reason "administratively prohibited" (RFC 4254, section 5.1), before and after the sign-in, and keeps none (`connectBrowserSsh`, `apps/web/src/psi/transport/browserSsh/browserSshClient.ts`).
+An SFTP client has no use for one.
+The run goes on: the one channel of the session is the one the client opened for SFTP.
+
+### Browser SSH unread bound
+
+The client counts the bytes that arrived from the relay and that the SSH library has not read (`SshRelayStream`, `apps/web/src/psi/transport/browserSsh/sshRelayStream.ts`).
+Over **355,467,264 bytes** (339 MiB, `sshUnreadLimitBytes`) it closes the relay socket, drops what it held, and ends the run with a `BrowserSshUnreadLimitError`, a `UsageError`.
+The run does not connect again, and a schedule does not try again in the same window.
+
+**The figure is a sum.**
+An SSH server may send only as much channel data as the client's window allows, and the client gives window back only for data it has read.
+The figure is the most wire bytes that window can take, so a server that keeps to the window never reaches it, whatever the size of its packets:
+
+| Term | Bytes | Where it comes from |
+| --- | --- | --- |
+| The channel window the client advertises | 1,048,576 | `SshChannel.defaultMaxWindowSize`, read from the library |
+| The longest packet holding one byte of channel data | 338 | 4 for the packet length, 1 for the padding length, 14 for an extended data message with one byte, 255 for the most padding SSH allows, and 64 for the longest MAC the client offers, read from its configuration |
+| A window full of such packets | 354,418,688 | 1,048,576 x 338 |
+| Packets the window does not count, such as those of a key exchange | 1,048,576 | The longest packet the library reads |
+| **The bound** | **355,467,264** | |
+
+Under the ciphers and MACs the client offers, packets of one byte built with the library take 36 to 100 bytes with the least padding, and at most 336 with the most.
+The longest with the least padding is an extended data message under `aes256-ctr` with `hmac-sha2-512-etm@openssh.com`, and the longest with the most is one under `aes256-ctr` with `hmac-sha2-512`.
+With the least padding alone a full window is 100 MiB; the bound takes the most, since SSH lets a server choose its padding (RFC 4253, section 6).
+
+**What an OpenSSH server reaches.**
+Measured on 2027-01-02: 100,000,000 bytes written and read back twice through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, counting the unread bytes as each message arrives, that message included.
+
+| The server's `RekeyLimit` | Most unread during a write | Most unread during a read |
+| --- | --- | --- |
+| Not set | 2,976 bytes | 65,536 bytes |
+| `1M`, 229 key exchanges in each write and read | 2,524 bytes | 65,536 bytes |
+| `16M` | 3,832 bytes | 65,536 bytes |
+| `default 1`, every second | 3,416 bytes | 65,536 bytes |
+
+65,536 bytes is one relay message.
+The run measured one machine and one browser.
+
+**What the bytes take in memory.**
+Messages that arrive while nothing reads are copied together into buffers of 64 KiB, so many small messages take little more than their bytes.
+In Node, a small message kept on its own took about 550 bytes.
+
+**A limit.**
+The count starts where the browser hands a message to the page.
+What the browser itself holds before that is not counted, and was not measured.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSshBounds.test.ts` (the refused channels, the sum, the size of each packet, a window full of one-byte packets that are not read, a stalled write with the server sending on, the same with acknowledgements queued ahead, and a server over the bound during the sign-in); `sshRelayStream.test.ts` (the count) and `browserSftpReconnect.test.ts` (no further connection), beside it.
 
 ## Directory-listing bound
 

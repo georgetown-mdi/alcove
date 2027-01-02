@@ -645,7 +645,8 @@ A drop is a session whose channel or relay socket closed, so that its requests r
 Everything else stays final: a stall, an oversized file or listing, and an SFTP reply this side refuses (an `SftpProtocolError`, an `SftpPacketTooLargeError`, a name count over the cap).
 The first two of those refusals are final at the start of SFTP on a reconnect too: the server had accepted the sign-in, so each further dial would sign in again.
 A refused `sftp` subsystem (`BrowserSshSubsystemRefusedError`) is not: the SSH library reports a refusal and a drop at that moment alike, so it is dialed again within [the limits](#its-limits), and a server that takes the sign-in and refuses SFTP can be signed in to up to `max_reconnect_attempts` + 1 times in one reconnect.
-A fault below SFTP, such as a corrupted SSH record or a text message from the relay, reaches the transport as a closed session, so it is a drop, and the next dial checks the host key again.
+A server over the [bound on unread bytes](TRANSPORT_BOUNDS.md#browser-ssh-unread-bound) is final on an open session and during a reconnect.
+Any other fault below SFTP, such as a corrupted SSH record or a text message from the relay, reaches the transport as a closed session, so it is a drop, and the next dial checks the host key again.
 A failure of the run's first connect is never tried again by the transport.
 
 - **One reconnect at a time.** Every operation a drop cut off waits for the same reconnect, and each is then repeated once. An operation whose repeat is cut off too ends with [the cause that names the server's limit](#the-switch-to-a-session-for-each-poll).

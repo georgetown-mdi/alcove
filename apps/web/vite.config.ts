@@ -202,6 +202,7 @@ const browserSshLibraryEntries = [
   "@microsoft/dev-tunnels-ssh/io/sshData",
   "@microsoft/dev-tunnels-ssh/io/sshProtocol",
   "@microsoft/dev-tunnels-ssh/messages/connectionMessages",
+  "@microsoft/dev-tunnels-ssh/sshChannel",
   "@microsoft/dev-tunnels-ssh/sshClientSession",
   "@microsoft/dev-tunnels-ssh/sshSessionConfiguration",
   "@microsoft/dev-tunnels-ssh/streams",

@@ -56,6 +56,7 @@ import {
 import {
   BrowserSshHostKeyRefusedError,
   BrowserSshSignInUnfinishedError,
+  BrowserSshUnreadLimitError,
 } from "./browserSshErrors";
 import { SFTP_MAX_READ_BYTES, SftpClient } from "./sftp/sftpClient";
 import {
@@ -1133,8 +1134,8 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * The error that ends the run where the reconnect that failed with `error`
-   * met a refused host key or a sign-in that did not succeed: neither is tried
-   * again.
+   * met a refused host key, a sign-in that did not succeed, or a server over
+   * the unread limit: none is tried again.
    */
   private async finalRefusal(
     { explainHostKeyRefusal }: DialSettings,
@@ -1150,6 +1151,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     if (hostKeyRefusal !== undefined) return hostKeyRefusal;
     return error instanceof Error &&
       (error instanceof BrowserSshHostKeyRefusedError ||
+        error instanceof BrowserSshUnreadLimitError ||
         signingIn ||
         browserSftpSignInFailure(error) !== undefined)
       ? error

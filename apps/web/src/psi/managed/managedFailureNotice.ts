@@ -44,6 +44,10 @@ import {
   savedRelayNotificationStep,
   savedRelayStep,
 } from "../transport/relayStep";
+import {
+  SERVER_SENT_TOO_MUCH_STEP,
+  SERVER_SENT_TOO_MUCH_TEXT,
+} from "../transport/browserSsh/browserSshErrors";
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "../transport/browserSftpFileHandlingMismatch";
 import { dateTimeLabel } from "../formatting";
 import { namedFingerprints } from "../transport/browserSsh/browserHostKeyMismatch";
@@ -1466,6 +1470,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     describe: () => ({
       cause: failureCauseSentence({ kind: "sftp-sessions-cut-off" }),
       step: SFTP_SESSIONS_CUT_OFF_REMEDY,
+    }),
+  },
+  "sftp-server-sent-too-much": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      cause: SERVER_SENT_TOO_MUCH_TEXT,
+      step: SERVER_SENT_TOO_MUCH_STEP,
     }),
   },
   // The record holds no name, which only the live error states.

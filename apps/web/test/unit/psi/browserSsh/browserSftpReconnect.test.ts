@@ -29,6 +29,7 @@ import {
   BrowserSshPasswordRefusedError,
   BrowserSshRelayClosedError,
   BrowserSshSignInUnfinishedError,
+  BrowserSshUnreadLimitError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   SftpFailureError,
@@ -845,6 +846,44 @@ describe("the limits", () => {
     ).toBeInstanceOf(SftpSessionClosedError);
     expect(server.dials).toBe(2);
   });
+
+  test.each([
+    [
+      "ends a session in use",
+      1,
+      (server: Server, error: Error) => server.live.endSession(error),
+    ],
+    [
+      "meets a reconnect's sign-in",
+      2,
+      async (server: Server, error: Error) => {
+        server.redials = [failing(error)];
+        await server.drop();
+      },
+    ],
+    [
+      "meets a reconnect's SFTP start",
+      2,
+      async (server: Server, error: Error) => {
+        server.sftpStartError = error;
+        await server.drop();
+      },
+    ],
+  ] as const)(
+    "a server over the unread limit that %s ends the run with no further dial",
+    async (_, dials, meet) => {
+      const error = new BrowserSshUnreadLimitError(1);
+      for (const server of [await connected(), await polling()]) {
+        await meet(server, error);
+        for (let poll = 1; poll <= 3; poll++)
+          expect(
+            await failure(afterTheWaits(server.transport.list(ROOT))),
+          ).toBe(error);
+        expect(server.transport.endedForGood()).toBe(true);
+        expect(server.dials).toBe(dials);
+      }
+    },
+  );
 
   test("the reconnects of the run's close are exempt and unannounced", async () => {
     const server = await connected({ maxReconnectAttempts: 0 });

@@ -167,6 +167,11 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       "Ask whoever runs the server whether it limits how long one connection may last",
     ],
     [
+      "sftp-server-sent-too-much",
+      "The run could not be completed",
+      "If this keeps happening, tell the SFTP server's administrator.",
+    ],
+    [
       "sftp-sign-in",
       "Could not sign in to the SFTP server",
       "replace it under SFTP sign-in on this page",

@@ -1,5 +1,6 @@
 import {
   SshAlgorithms,
+  SshChannel,
   SshProtocolExtensionNames,
   SshSessionConfiguration,
 } from "./sshLibrary";
@@ -88,4 +89,43 @@ export function createBrowserSshConfiguration(
   );
   config.enableKeyExchangeGuess = false;
   return config;
+}
+
+/** What surrounds one byte of channel data, at its largest: the packet length,
+ * the padding length and up to 255 bytes of padding (RFC 4253, section 6), and
+ * the message's type, channel, data type and length (RFC 4254, section 5.2,
+ * extended data). */
+const PACKET_LENGTH_BYTES = 4;
+const PADDING_LENGTH_BYTES = 1;
+const MAX_PADDING_BYTES = 255;
+const ONE_BYTE_DATA_MESSAGE_BYTES = 1 + 4 + 4 + 4 + 1;
+
+/** Room for the packets the channel window does not count, such as those of a
+ * key exchange: the longest packet the SSH library reads. */
+export const SSH_PACKETS_OUTSIDE_WINDOW_BYTES = 1024 * 1024;
+
+/** The longest packet a server can send one byte of channel data in, under the
+ * algorithms the client offers. */
+export function largestOneByteDataPacket(): number {
+  const { hmacAlgorithms } = createBrowserSshConfiguration();
+  return (
+    PACKET_LENGTH_BYTES +
+    PADDING_LENGTH_BYTES +
+    ONE_BYTE_DATA_MESSAGE_BYTES +
+    MAX_PADDING_BYTES +
+    Math.max(...hmacAlgorithms.map((hmac) => hmac?.digestLength ?? 0))
+  );
+}
+
+/**
+ * The most bytes the client holds from a server before it reads them. A server
+ * that keeps to the channel window never has more on the way, whatever the size
+ * of its packets: a window full of one-byte packets, each as long as SSH allows
+ * (docs/spec/TRANSPORT_BOUNDS.md, Browser SSH unread bound).
+ */
+export function sshUnreadLimitBytes(): number {
+  return (
+    SshChannel.defaultMaxWindowSize * largestOneByteDataPacket() +
+    SSH_PACKETS_OUTSIDE_WINDOW_BYTES
+  );
 }

@@ -1,3 +1,4 @@
+import { UsageError, markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   formatWaitDuration,
@@ -8,6 +9,7 @@ import {
   keepOperatorSuppliedText,
   markOwnValue,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { findInCauseChain } from "@alcove/errors/failureAnnotation";
 
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
@@ -318,6 +320,40 @@ export class BrowserSshRelayClosedError extends Error {
         : `The SFTP relay closed the connection (code ${code}${reason === "" ? "" : `: ${reason}`}).`,
     );
   }
+}
+
+/** What happened when the server went over the unread limit, with no step. */
+export const SERVER_SENT_TOO_MUCH_TEXT =
+  "The SFTP server sent far more data than this browser asked for, so the " +
+  "run was stopped.";
+
+/** The step after {@link SERVER_SENT_TOO_MUCH_TEXT}. */
+export const SERVER_SENT_TOO_MUCH_STEP =
+  "Run the exchange again. If this keeps happening, tell the SFTP server's " +
+  "administrator.";
+
+/**
+ * The server sent more than `limitBytes` bytes that the client had not read,
+ * which a server that keeps to the SSH channel window never does
+ * (./sshSessionConfiguration.ts, `sshUnreadLimitBytes`). Like the library's
+ * refusals of a partner's oversized file or a stalled operation, it is a
+ * `UsageError`, by which the exchange ends at once.
+ */
+export class BrowserSshUnreadLimitError extends UsageError {
+  constructor(readonly limitBytes: number) {
+    super(`${SERVER_SENT_TOO_MUCH_TEXT} ${SERVER_SENT_TOO_MUCH_STEP}`);
+    this.name = "BrowserSshUnreadLimitError";
+    markStatesItsOwnNextStep(this);
+  }
+}
+
+/** The {@link BrowserSshUnreadLimitError} in `error`'s cause chain, if any. */
+export function unreadLimitErrorIn(
+  error: unknown,
+): BrowserSshUnreadLimitError | undefined {
+  return findInCauseChain(error, (link) =>
+    link instanceof BrowserSshUnreadLimitError ? link : undefined,
+  );
 }
 
 /** This client closed its connection to the relay, and then used it. */

@@ -87,6 +87,7 @@ words:
 | `"partner-protocol-refusal"` | This party refused what the partner sent as not following the exchange protocol, at any point from the version hello until the exchange completes. [What counts as one](#more-on-single-kinds) | Not known | The two parties check which version each runs, and the one running the older version updates | No: the partner's run sends the same nonconforming data |
 | `"message-write-unconfirmed"` | Over SFTP, the run could not confirm that a message it wrote reached the exchange folder (the catalog's `message-write-unconfirmed` failure cause), before or after a linkage key or payload was sent | Not known | Remove this exchange's files from the exchange folder on the server, then both parties start the exchange again | No: a run in a folder that may hold an unconfirmed message cannot go on from it |
 | `"sftp-sessions-cut-off"` | Over SFTP, the server ended the connection twice in a row at one step of the run (the catalog's `sftp-sessions-cut-off` failure cause, [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-switch-to-a-session-for-each-poll)), before or after a linkage key or payload was sent | Not known | Ask whoever runs the server whether it limits how long one connection may last and whether the limit can be raised, then run again | Yes |
+| `"sftp-server-sent-too-much"` | Over SFTP, the server sent more than this browser holds unread (`BrowserSshUnreadLimitError`, [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#browser-ssh-unread-bound)), before or after a linkage key or payload was sent | Not known | Run again; if it keeps happening, tell the server's administrator | Yes, but a schedule does not run again in the same window |
 | `"cancelled"` | The operator stopped the run | *Terms* where the entry holds `stoppedAtTerms`, and otherwise not known | Shown as `"transport"` is, except that the run history says the operator stopped the run | Yes |
 | `"transport"` | A connection was made and broke, or the run failed for a cause no other row names | Not known | Run again. Where the entry holds `defaultRelayOff`, also turn on the site's relay. Where it keeps failing, re-invite the partner, or over SFTP check the server and relay under Connection settings | Yes |
 | `"partner-data-unusable"` | The exchange completed, and this party then refused the partner's data as it built the result, such as a payload with no row for a matched record (`ManagedPartnerDataUnusableError`, `apps/web/src/psi/managed/managedRun.ts`) | All | Contact the partner, since the usual cause is their software or settings. The next run, the next scheduled one where one follows (the `schedule` is on, the record holds a working folder, no setting holds the runs, and the secret does not expire first), sends this party's records again. The warning [stays until a run succeeds](#more-on-single-kinds) | No: a new run sends this party's records again, and the partner's data is the thing to correct |
@@ -117,7 +118,7 @@ relay.
 - **An alert on the exchange's page at a later visit** is shown for
   `"other-run-files"`, `"shared-name"`,
   `"message-write-unconfirmed"`, `"sftp-connections-refused"`,
-  `"sftp-sessions-cut-off"`,
+  `"sftp-sessions-cut-off"`, `"sftp-server-sent-too-much"`,
   `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`,
   `"sftp-sign-in-missing"`, `"sftp-server-key-changed"`,
   `"file-handling-mismatch"`, and
@@ -317,7 +318,7 @@ failure, and is treated as the state of the kind it holds:
 
 | It holds | For what a current build records as |
 | --- | --- |
-| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"sftp-sessions-cut-off"`, `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, `"other-run-files"`, `"file-handling-mismatch"`, `"no-direct-connection"` |
+| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"sftp-sessions-cut-off"`, `"sftp-server-sent-too-much"`, `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, `"other-run-files"`, `"file-handling-mismatch"`, `"no-direct-connection"` |
 | `"partner-protocol-refusal"` | `"partner-stop-at-matching-start"`, `"partner-data-unusable"` |
 | `"refused-partner-certificate"` | `"partner-stopped-signing"` |
 | `"input"` | `"terms-shortfall"` |

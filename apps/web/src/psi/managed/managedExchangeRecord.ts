@@ -584,6 +584,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "message-write-unconfirmed",
   "sftp-connections-refused",
   "sftp-sessions-cut-off",
+  "sftp-server-sent-too-much",
   "sftp-sign-in",
   "sftp-sign-in-key-unusable",
   "sftp-sign-in-missing",

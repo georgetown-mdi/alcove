@@ -209,6 +209,13 @@ const TIERS: Record<
       "connection may last, and whether that limit can be raised. Then run the " +
       "exchange again.",
   ],
+  "sftp-server-sent-too-much": [
+    RUN_AGAIN,
+    ["failed", "missed"],
+    "The SFTP server sent far more data than this browser asked for, so the " +
+      "run was stopped. Run the exchange again. If this keeps happening, tell " +
+      "the SFTP server's administrator.",
+  ],
   "sftp-sign-in": [
     ["Could not sign in to the SFTP server", "none"],
     ["failed", "missed"],

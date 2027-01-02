@@ -55,6 +55,7 @@ import {
   BrowserSshRelayClosedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
+  BrowserSshUnreadLimitError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   ManagedInputError,
@@ -1823,6 +1824,52 @@ describe("classifyManagedRunFailure: an SFTP server that keeps ending the connec
   );
 });
 
+describe("classifyManagedRunFailure: an SFTP server that sent too much", () => {
+  test.each([
+    ["before the data exchange", false],
+    ["once it began", true],
+  ])(
+    "says so and what to do, live and at a later visit, %s",
+    (_, dataExchangeStarted) => {
+      const error = new ConnectionError("the send failed", "transport", {
+        cause: new BrowserSshUnreadLimitError(1),
+      });
+      const live = classifyAgainstOneRecord(
+        error,
+        record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(live).toMatchObject({
+        kind: "sftp-server-sent-too-much",
+        message:
+          "The SFTP server sent far more data than this browser asked for, so the " +
+          "run was stopped. Run the exchange again. If this keeps happening, tell " +
+          "the SFTP server's administrator.",
+        recovery: "retry",
+      });
+      const lastRun = rerunFailureLastRun(
+        error,
+        NOW,
+        false,
+        dataExchangeStarted,
+      );
+      expect(lastRun).toMatchObject({
+        failureKind: "sftp-server-sent-too-much",
+      });
+      expect(
+        recordedRunFailure(
+          record({ ...SFTP_RECORD_FIELDS, lastRun }),
+          undefined,
+          NOW,
+          false,
+        ),
+      ).toEqual(live);
+    },
+  );
+});
+
 describe("classifyManagedRunFailure: an SFTP server refusing connections", () => {
   const stored = record({
     ...SFTP_RECORD_FIELDS,
@@ -3473,6 +3520,7 @@ describe("the launch error a classified state shows", () => {
     "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",
     "sftp-sessions-cut-off": "withheld",
+    "sftp-server-sent-too-much": "withheld",
     "sftp-server-key-changed": "withheld",
     "role-taken": "withheld",
     "sftp-sign-in": "withheld",

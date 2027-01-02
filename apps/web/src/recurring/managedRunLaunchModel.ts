@@ -41,6 +41,7 @@ import {
   BrowserSshSignInFailedError,
   BrowserSshSignInUnfinishedError,
   RSA_SHA512_CHECK,
+  unreadLimitErrorIn,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   CHANGE_SAVED_SERVER_REMEDY,
@@ -556,6 +557,7 @@ export function recordedRunFailure(
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused" ||
     tier === "sftp-sessions-cut-off" ||
+    tier === "sftp-server-sent-too-much" ||
     tier === "sftp-sign-in" ||
     tier === "sftp-sign-in-key-unusable" ||
     tier === "sftp-sign-in-missing" ||
@@ -777,6 +779,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
   "sftp-sessions-cut-off": "withheld",
+  "sftp-server-sent-too-much": "withheld",
   "sftp-sign-in": "withheld",
   "sftp-sign-in-key-unusable": "withheld",
   "sftp-sign-in-missing": "withheld",
@@ -1160,6 +1163,8 @@ function classifyLaunchState(
       cause?.kind === "sftp-sessions-cut-off")
   )
     return recorded(cause.kind);
+  if (liveTransport && unreadLimitErrorIn(error) !== undefined)
+    return recorded("sftp-server-sent-too-much");
   // The live error says which way the sign-in ended, which no record holds.
   const signInFailure =
     liveTransport ||
