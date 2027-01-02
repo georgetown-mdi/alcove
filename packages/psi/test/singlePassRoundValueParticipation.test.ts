@@ -6,6 +6,7 @@ import {
   roundValueFirstRows,
 } from "../src/internal/singlePassReplay.ts";
 import { mulberry32 } from "@alcove/testkit/mulberry32";
+import { runUnpaced } from "@alcove/large-collections/eventLoop";
 
 // The single-pass replay asks the sender's side of each round one question --
 // does the row the sweep has reached take part with this value
@@ -203,10 +204,12 @@ describe("the round-value participation question a deduplicating sender does not
       // The form the elided branch would have built: the round's own first pass,
       // asked only whether ANY candidate row holds the value, since a sender that
       // keeps its duplicates deletes none of them.
-      const { firstRow } = roundValueFirstRows(
-        cellsView(round.cells),
-        round.numRecords,
-        candidacyFlags(round),
+      const { firstRow } = runUnpaced(
+        roundValueFirstRows(
+          cellsView(round.cells),
+          round.numRecords,
+          candidacyFlags(round),
+        ),
       );
       for (const { value } of reads.pairs) {
         asked += 1;
@@ -222,10 +225,12 @@ describe("the round-value participation question a deduplicating sender does not
     // wherever a value sits on more than one candidate row.
     let answeredNo = 0;
     for (const { round, reads } of SWEEPS) {
-      const participation = RoundValueParticipation.forRound(
-        cellsView(round.cells),
-        round.numRecords,
-        candidacyFlags(round),
+      const participation = runUnpaced(
+        RoundValueParticipation.forRound(
+          cellsView(round.cells),
+          round.numRecords,
+          candidacyFlags(round),
+        ),
       );
       for (const { row, value } of reads.pairs)
         if (!participation.holds(value, row)) answeredNo += 1;
@@ -241,10 +246,12 @@ describe("the round-value participation question a deduplicating sender does not
     let withMultiValuedRow = 0;
     for (const { round, reads } of SWEEPS) {
       if (reads.pairs.length === 0) continue;
-      const { recurring } = roundValueFirstRows(
-        cellsView(round.cells),
-        round.numRecords,
-        candidacyFlags(round),
+      const { recurring } = runUnpaced(
+        roundValueFirstRows(
+          cellsView(round.cells),
+          round.numRecords,
+          candidacyFlags(round),
+        ),
       );
       if (recurring.size > 0) withRecurringValue += 1;
       if (round.outOfCandidacy.length > 0) withRowOutOfCandidacy += 1;

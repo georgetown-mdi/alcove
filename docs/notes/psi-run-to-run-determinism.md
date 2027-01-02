@@ -44,7 +44,7 @@ The measurement scripts are not kept;
 Where a round's candidate pairs admit more than one largest pairing, the sweep keeps the first in (sender rank, receiver rank) order,
 so the role, and each party's row order, decide which largest pairing the table holds.
 Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/psi/src/internal/roundResolution.ts`,
-fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/psi/src/internal/singlePassReplay.ts`) under single-pass.
+fed ranks from the two groupings under the cascade and rows by `singlePassCascadeReplaySteps` (`packages/psi/src/internal/singlePassReplay.ts`) under single-pass.
 Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak).
 
 **Driven input.**

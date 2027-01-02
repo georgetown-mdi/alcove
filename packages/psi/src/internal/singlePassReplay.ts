@@ -1,4 +1,4 @@
-import { resolveRoundCandidatePairs } from "./roundResolution.ts";
+import { roundCandidatePairSweep } from "./roundResolution.ts";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { ClosureBlock } from "../entityClosure.ts";
 import {
@@ -9,6 +9,11 @@ import {
   type MultiplicitySides,
   roundAcceptance,
 } from "./linkageCardinality.ts";
+import {
+  PACED_STRETCH_RECORDS,
+  type PaceableSteps,
+  runUnpaced,
+} from "@alcove/large-collections/eventLoop";
 import type { KeyCells } from "../singlePassIndexTable.ts";
 
 // --- the record-level resolution ---------------------------------------------
@@ -38,18 +43,19 @@ import type { KeyCells } from "../singlePassIndexTable.ts";
 // round holds one entry per distinct value, which can be more than one V8 Map
 // holds.
 /** @internal exported for the round-value participation differential test. */
-export function roundValueFirstRows(
+export function* roundValueFirstRows(
   cells: KeyCells,
   numRecords: number,
   outOfCandidacy: Uint8Array,
   shardEntries: number = MAX_MAP_SHARD_ENTRIES,
-): {
+): PaceableSteps<{
   firstRow: ShardedMap<number, number>;
   recurring: ShardedMap<number, true>;
-} {
+}> {
   const firstRow = new ShardedMap<number, number>(shardEntries);
   const recurring = new ShardedMap<number, true>(shardEntries);
   for (let row = 0; row < numRecords; ++row) {
+    if ((row + 1) % PACED_STRETCH_RECORDS === 0) yield;
     if (outOfCandidacy[row]) continue;
     const width = cells.count(row);
     for (let k = 0; k < width; ++k) {
@@ -65,11 +71,15 @@ export function roundValueFirstRows(
 // candidate rows holds, which the round drops: no row, as no entry is deleted.
 const DROPPED_FROM_ROUND = -1;
 
-function dropRecurring(
+function* dropRecurring(
   firstRow: ShardedMap<number, number>,
   recurring: ShardedMap<number, true>,
-): void {
-  recurring.forEach((_held, value) => firstRow.set(value, DROPPED_FROM_ROUND));
+): PaceableSteps<void> {
+  let dropped = 0;
+  for (const value of recurring.keys()) {
+    if (++dropped % PACED_STRETCH_RECORDS === 0) yield;
+    firstRow.set(value, DROPPED_FROM_ROUND);
+  }
 }
 
 // The sender's form on a party that DROPS its duplicates: the values the round
@@ -82,19 +92,19 @@ export class RoundValueParticipation {
     this.firstRow = firstRow;
   }
 
-  static forRound(
+  static *forRound(
     cells: KeyCells,
     numRecords: number,
     outOfCandidacy: Uint8Array,
     shardEntries: number = MAX_MAP_SHARD_ENTRIES,
-  ): RoundValueParticipation {
-    const { firstRow, recurring } = roundValueFirstRows(
+  ): PaceableSteps<RoundValueParticipation> {
+    const { firstRow, recurring } = yield* roundValueFirstRows(
       cells,
       numRecords,
       outOfCandidacy,
       shardEntries,
     );
-    dropRecurring(firstRow, recurring);
+    yield* dropRecurring(firstRow, recurring);
     return new RoundValueParticipation(firstRow);
   }
 
@@ -121,30 +131,35 @@ class RoundValueOwners {
     this.groups = groups;
   }
 
-  static forRound(
+  static *forRound(
     cells: KeyCells,
     numRecords: number,
     outOfCandidacy: Uint8Array,
     keepsDuplicates: boolean,
     shardEntries: number = MAX_MAP_SHARD_ENTRIES,
-  ): RoundValueOwners {
-    const { firstRow, recurring } = roundValueFirstRows(
+  ): PaceableSteps<RoundValueOwners> {
+    const { firstRow, recurring } = yield* roundValueFirstRows(
       cells,
       numRecords,
       outOfCandidacy,
       shardEntries,
     );
     if (!keepsDuplicates) {
-      dropRecurring(firstRow, recurring);
+      yield* dropRecurring(firstRow, recurring);
       return new RoundValueOwners(firstRow, undefined);
     }
     const groups = new ShardedMap<number, Array<number>>(shardEntries);
-    recurring.forEach((_held, value) => groups.setIfAbsent(value, []));
+    let opened = 0;
+    for (const value of recurring.keys()) {
+      if (++opened % PACED_STRETCH_RECORDS === 0) yield;
+      groups.setIfAbsent(value, []);
+    }
     // A second pass over the recurring values alone, in row order, so each group
     // ascends -- which is what makes the sweep's candidate order reproducible. A
     // row holding one value twice (a candidate producer whose set did not collapse
     // its repeats) stands in the group once.
     for (let row = 0; row < numRecords; ++row) {
+      if ((row + 1) % PACED_STRETCH_RECORDS === 0) yield;
       if (outOfCandidacy[row]) continue;
       const width = cells.count(row);
       for (let k = 0; k < width; ++k) {
@@ -170,7 +185,7 @@ class RoundValueOwners {
  * The receiver's value each matched sender value pairs with, looked up by the
  * sender's value id; `undefined` where it matched none.
  *
- * @internal the lookup {@link replaySinglePassCascade} reads.
+ * @internal the lookup {@link singlePassCascadeReplaySteps} reads.
  */
 export interface MatchedValueLookup {
   get(senderValue: number): number | undefined;
@@ -217,7 +232,7 @@ export class MatchedValues implements MatchedValueLookup {
  * What one replay of the cascade produced: the matched table, and -- under
  * `many-to-many` alone -- the round each pair was matched in together with the
  * round's blocks, which the closure check reads
- * ({@link ./entityClosure.assertRoundDiagonalClosure}).
+ * ({@link ./entityClosure.roundDiagonalClosureSteps}).
  *
  * Every other cardinality leaves `closure` absent: a matched value stands for
  * a group on one side at most, so a cluster is one record of the distinct side
@@ -273,10 +288,10 @@ export interface SinglePassReplay {
  * sweep accepts every pair and removal on a potential match coincides with
  * removal on a match.
  *
- * @internal exported for the round-value participation differential test, which
- *   drives the sweep over instrumented cells.
+ * The replay runs on an open connection, so it comes as steps the caller
+ * paces.
  */
-export function replaySinglePassCascade(
+export function* singlePassCascadeReplaySteps(
   receiverCells: Array<KeyCells>,
   senderCells: Array<KeyCells>,
   senderToReceiverDistinctValue: MatchedValueLookup,
@@ -284,7 +299,7 @@ export function replaySinglePassCascade(
   numSenderRecords: number,
   sides: MultiplicitySides,
   shardEntries: number = MAX_MAP_SHARD_ENTRIES,
-): SinglePassReplay {
+): PaceableSteps<SinglePassReplay> {
   const receiverKeepsDuplicates = sides.localKeepsDuplicates;
   const senderKeepsDuplicates = sides.partnerKeepsDuplicates;
   const acceptance = roundAcceptance(sides, false);
@@ -331,7 +346,7 @@ export function replaySinglePassCascade(
     : undefined;
 
   for (let j = 0; j < receiverCells.length; ++j) {
-    const receiverOwners = RoundValueOwners.forRound(
+    const receiverOwners = yield* RoundValueOwners.forRound(
       receiverCells[j],
       numReceiverRecords,
       receiverOut,
@@ -344,7 +359,7 @@ export function replaySinglePassCascade(
     // a sender that drops them has a round its own rows can fall out of.
     const senderParticipation = senderKeepsDuplicates
       ? undefined
-      : RoundValueParticipation.forRound(
+      : yield* RoundValueParticipation.forRound(
           senderCells[j],
           numSenderRecords,
           senderOut,
@@ -362,11 +377,17 @@ export function replaySinglePassCascade(
     const blockOfValue = bothSided
       ? new ShardedMap<
           number,
-          { senderRows: Array<number>; receiverRows: ReadonlyArray<number> }
+          { localRows: ReadonlyArray<number>; partnerRows: Array<number> }
         >(shardEntries)
       : undefined;
 
+    // The records walked and the pairs formed since the last yield.
+    let work = 0;
     for (let senderRow = 0; senderRow < numSenderRecords; ++senderRow) {
+      if (++work >= PACED_STRETCH_RECORDS) {
+        work = 0;
+        yield;
+      }
       if (senderOut[senderRow]) continue;
       receiverCandidates.length = 0;
       const width = senderCells[j].count(senderRow);
@@ -390,15 +411,16 @@ export function replaySinglePassCascade(
         let block = blockOfValue.get(receiverValue);
         if (block === undefined) {
           block = {
-            senderRows: [],
-            receiverRows: receiverCandidates.slice(owned),
+            localRows: receiverCandidates.slice(owned),
+            partnerRows: [],
           };
           blockOfValue.set(receiverValue, block);
+          blocks?.push(block);
         }
         // A row holding one value twice -- a candidate producer whose set did
         // not collapse its repeats -- stands in the block once.
-        if (block.senderRows[block.senderRows.length - 1] !== senderRow)
-          block.senderRows.push(senderRow);
+        if (block.partnerRows[block.partnerRows.length - 1] !== senderRow)
+          block.partnerRows.push(senderRow);
       }
       if (receiverCandidates.length === 0) continue;
       receiverCandidates.sort((a, b) => a - b);
@@ -406,25 +428,20 @@ export function replaySinglePassCascade(
         pairSenderRows.push(senderRow);
         pairReceiverRows.push(receiverRow);
       }
+      work += receiverCandidates.length;
     }
 
-    const resolved = resolveRoundCandidatePairs(
+    const resolved = yield* roundCandidatePairSweep(
       pairSenderRows,
       pairReceiverRows,
       acceptance,
     );
     for (let p = 0; p < resolved.acceptedSenderRanks.length; ++p) {
+      if ((p + 1) % PACED_STRETCH_RECORDS === 0) yield;
       const receiverRow = resolved.acceptedReceiverRanks[p];
       acceptPair(receiverRow, resolved.acceptedSenderRanks[p]);
       if (roundOfReceiverRow !== undefined) roundOfReceiverRow[receiverRow] = j;
     }
-    if (blocks !== undefined && blockOfValue !== undefined)
-      blockOfValue.forEach((block) =>
-        blocks.push({
-          localRows: block.receiverRows,
-          partnerRows: block.senderRows,
-        }),
-      );
 
     for (const row of resolved.touchedReceiverRanks) receiverOut[row] = 1;
     for (const row of resolved.touchedSenderRanks) senderOut[row] = 1;
@@ -438,6 +455,7 @@ export function replaySinglePassCascade(
   const roundOfPair: Array<number> | undefined =
     roundOfReceiverRow === undefined ? undefined : [];
   for (let row = 0; row < numReceiverRecords; ++row) {
+    if ((row + 1) % PACED_STRETCH_RECORDS === 0) yield;
     if (pairedWith[row] < 0) continue;
     result[0].push(row);
     result[1].push(pairedWith[row]);
@@ -445,6 +463,7 @@ export function replaySinglePassCascade(
     const further = furtherSenderRows?.get(row);
     if (further === undefined) continue;
     for (const senderRow of further) {
+      if (result[0].length % PACED_STRETCH_RECORDS === 0) yield;
       result[0].push(row);
       result[1].push(senderRow);
       roundOfPair?.push(roundOfReceiverRow![row]);
@@ -453,4 +472,11 @@ export function replaySinglePassCascade(
   return roundOfPair !== undefined && blocks !== undefined
     ? { table: result, closure: { roundOfPair, blocks } }
     : { table: result };
+}
+
+/** @internal {@link singlePassCascadeReplaySteps} run without yielding. */
+export function replaySinglePassCascade(
+  ...replay: Parameters<typeof singlePassCascadeReplaySteps>
+): SinglePassReplay {
+  return runUnpaced(singlePassCascadeReplaySteps(...replay));
 }

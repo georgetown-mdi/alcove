@@ -87,4 +87,9 @@ export class ShardedMap<K, V extends NonNullable<unknown>> {
   forEach(visit: (value: V, key: K) => void): void {
     for (const shard of this.shards) shard.forEach(visit);
   }
+
+  /** Every key, in insertion order. */
+  *keys(): Generator<K, void, undefined> {
+    for (const shard of this.shards) yield* shard.keys();
+  }
 }

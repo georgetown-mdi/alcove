@@ -17,6 +17,7 @@ import {
   roundValueFirstRows,
 } from "../../src/internal/singlePassReplay.ts";
 import { MAX_SINGLE_PASS_SET_ELEMENTS } from "@alcove/connection/frameSize";
+import { runUnpaced } from "@alcove/large-collections/eventLoop";
 
 export const PROBE_CASES = [
   "distinctValues",
@@ -69,10 +70,12 @@ function distinctValues(entries: number): boolean {
 }
 
 function firstRows(entries: number): boolean {
-  const { firstRow, recurring } = roundValueFirstRows(
-    cyclicCells(entries),
-    entries + 1,
-    new Uint8Array(entries + 1),
+  const { firstRow, recurring } = runUnpaced(
+    roundValueFirstRows(
+      cyclicCells(entries),
+      entries + 1,
+      new Uint8Array(entries + 1),
+    ),
   );
   return (
     firstRow.size === entries &&

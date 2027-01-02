@@ -15,14 +15,14 @@ const closureCheck = vi.hoisted(() => ({
 vi.mock("../src/entityClosure.ts", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("../src/entityClosure.ts")>();
-  const counted: typeof original.assertRoundDiagonalClosure = (
+  const counted: typeof original.roundDiagonalClosureSteps = function* (
     id,
     table,
     roundOfPair,
     blocks,
-  ) => {
+  ) {
     closureCheck.calls += 1;
-    closureCheck.returned = original.assertRoundDiagonalClosure(
+    closureCheck.returned = yield* original.roundDiagonalClosureSteps(
       id,
       table,
       closureCheck.relabelRounds
@@ -32,7 +32,7 @@ vi.mock("../src/entityClosure.ts", async (importOriginal) => {
     );
     return closureCheck.returned as EntityClusterSummary;
   };
-  return { ...original, assertRoundDiagonalClosure: counted };
+  return { ...original, roundDiagonalClosureSteps: counted };
 });
 
 async function withRelabeledRounds<T>(run: () => Promise<T>): Promise<T> {

@@ -64,23 +64,11 @@ export interface ResolvedRound {
  * between the same two records are one candidate pair. Every rank is a whole
  * number.
  *
+ * The sweep runs on an open connection, so it comes as steps the caller paces.
+ *
  * @param senderRanks - One entry per candidate pair.
  * @param receiverRanks - The other half of each pair, positionally aligned.
  * @param acceptance - Which side is held to one accepted pair per round.
- */
-export function resolveRoundCandidatePairs(
-  senderRanks: ArrayLike<number>,
-  receiverRanks: ArrayLike<number>,
-  acceptance: RoundAcceptance,
-): ResolvedRound {
-  return runUnpaced(
-    roundCandidatePairSweep(senderRanks, receiverRanks, acceptance),
-  );
-}
-
-/**
- * The sweep {@link resolveRoundCandidatePairs} runs, as steps a caller holding
- * an open connection paces.
  */
 export function* roundCandidatePairSweep(
   senderRanks: ArrayLike<number>,
@@ -112,6 +100,17 @@ export function* roundCandidatePairSweep(
     touchedSenderRanks,
     touchedReceiverRanks: Array.from(receivers),
   };
+}
+
+/** @internal {@link roundCandidatePairSweep} run without yielding. */
+export function resolveRoundCandidatePairs(
+  senderRanks: ArrayLike<number>,
+  receiverRanks: ArrayLike<number>,
+  acceptance: RoundAcceptance,
+): ResolvedRound {
+  return runUnpaced(
+    roundCandidatePairSweep(senderRanks, receiverRanks, acceptance),
+  );
 }
 
 /**

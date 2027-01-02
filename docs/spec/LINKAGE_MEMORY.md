@@ -57,7 +57,7 @@ The refusal (`RoundSetLimitError`, a usage error, CLI exit 64) states the count,
 
 - **This party's records owning one round's matched positions**: their rows, ranks and slots in `describeLocalRoundGrouping` (`packages/psi/src/internal/roundGrouping.ts`), each record's rank read off the sorted distinct rows.
 - **Either party's records matched in one round**: the round's incidence, its accepted pairs and the positions each accepted record's pairs rest on, grouped by rank in `linkViaPSI` (`packages/psi/src/cascadeLink.ts`), and the sweep's removal set and once-only rule, kept against the sorted distinct receivers in `roundCandidatePairSweep` (`packages/psi/src/internal/roundResolution.ts`). A party that keeps its duplicates sends one value for a group of its records, so a round whose values fit one set can match more than 2^24 records.
-- **The entity closure's records on either side, and its pairs**: the disjoint-set forest of `entityClusters` and the pair coverage of `assertRoundDiagonalClosure` (`packages/psi/src/entityClosure.ts`), over each party's sorted distinct rows.
+- **The entity closure's records on either side, and its pairs**: the disjoint-set forest of `entityClusters` and the pair coverage of `roundDiagonalClosureSteps` (`packages/psi/src/entityClosure.ts`), over each party's sorted distinct rows.
 
 The round's deduplication stores its values in shards and holds any number of distinct values ([FILE_SYNC_MEMORY.md, Round set size limits](FILE_SYNC_MEMORY.md#round-set-size-limits)), and the lists naming the matched records go in parts, below.
 
