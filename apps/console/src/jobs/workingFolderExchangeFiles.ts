@@ -153,7 +153,8 @@ export function workingFolderExchangeFilesLeft(
  * @returns whether the file was written.
  * @throws {WorkingFolderFilesRefusedError} `unwritable` when the folder is
  *   missing or cannot be written, or the file cannot be created for this user
- *   only. No file is left.
+ *   only. No file is left, unless the parent-directory flush fails and the
+ *   writer's best-effort removal fails too.
  */
 export function createWorkingFolderConfiguration(
   dataRoot: string,

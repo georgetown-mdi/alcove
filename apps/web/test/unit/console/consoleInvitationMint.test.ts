@@ -612,9 +612,10 @@ describe("consoleInvitationMintAlert", () => {
       title: "The console could not write to your working folder",
       message:
         "The console could not write alcove.yaml into the working folder. " +
-        "Check that the folder is there and that the console has permission " +
-        "to write to it and to set permissions on the files in it, then " +
-        "choose Create invitation again.",
+        "Check that the folder is there, that the console has permission to " +
+        "write to it and to set permissions on the files in it, and that it " +
+        "is not on a drive formatted as FAT or exFAT, then choose Create " +
+        "invitation again.",
     });
   });
 
