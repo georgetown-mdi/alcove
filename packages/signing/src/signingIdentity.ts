@@ -45,6 +45,9 @@ import {
   verifyWithMlDsa87,
 } from "./mlDsa87.ts";
 import {
+  MAX_BASE64URL_LENGTH,
+  MAX_ML_DSA_87_PUBLIC_KEY_LENGTH,
+  MAX_ML_DSA_87_SIGNATURE_LENGTH,
   boundedBase64UrlSchema,
   boundedMlDsa87PublicKeySchema,
   boundedMlDsa87SignatureSchema,
@@ -481,6 +484,31 @@ export const boundedWireCertificateSchema: z.ZodType<SigningCertificate> =
           });
       }),
   ]);
+
+/**
+ * The certificate with only the members {@link boundedWireCertificateSchema}
+ * names that takes the most bytes as JSON: a dual v2 certificate with every
+ * field at its bound, and an identity of control characters, each a six-byte
+ * `\uXXXX` escape. Its fields hold no real key or signature.
+ */
+export const LARGEST_WIRE_CERTIFICATE: Required<DualSigningCertificate> = {
+  version: SIGNING_CERTIFICATE_V2_VERSION,
+  algorithm: SIGNING_ALGORITHM,
+  identity: "\u0001".repeat(MAX_TEXT_LENGTH),
+  publicKey: {
+    kty: "EC",
+    crv: "P-256",
+    x: "A".repeat(MAX_BASE64URL_LENGTH),
+    y: "A".repeat(MAX_BASE64URL_LENGTH),
+  },
+  mlDsaPublicKey: {
+    kty: "AKP",
+    alg: "ML-DSA-87",
+    pub: "A".repeat(MAX_ML_DSA_87_PUBLIC_KEY_LENGTH),
+  },
+  signature: "A".repeat(MAX_BASE64URL_LENGTH),
+  mlDsaSignature: "A".repeat(MAX_ML_DSA_87_SIGNATURE_LENGTH),
+};
 
 // --- Canonical inputs --------------------------------------------------------
 

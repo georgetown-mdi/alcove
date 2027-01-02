@@ -3,6 +3,7 @@ import {
   DeliveryUnconfirmedError,
   InternalConsistencyError,
   asConnectionError,
+  markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { deriveAeadKey, type AuthResult } from "./auth.ts";
 import {
@@ -68,6 +69,15 @@ const TYPE_BINARY = 1;
 // encode path (seqToIv) and the decode path (handleInbound) must agree on it.
 /** @internal */
 export const IV_SEQ_OFFSET = 4;
+
+/**
+ * The refusal of a JSON message over the limit
+ * {@link MessageConnection.setInboundJsonMessageCap} sets.
+ */
+export const JSON_MESSAGE_OVER_LIMIT_MESSAGE =
+  "Your partner sent a message that is larger than this step of the " +
+  "exchange allows, so the run stopped without reading it. Ask your partner " +
+  "to run the same Alcove version as you, then run again.";
 
 // A frame this layer or the transport refused, as opposed to a connection
 // closed or lost.
@@ -195,6 +205,10 @@ export class EncryptedMessageConnection implements Required<
   // to the largest envelope this layer opens; undefined holds a frame to
   // MAX_FRAME_SIZE_BYTES.
   private inboundFrameCap: number | undefined;
+
+  // The most bytes of JSON text a message may hold, set by
+  // setInboundJsonMessageCap; undefined sets no limit.
+  private inboundJsonMessageCap: number | undefined;
 
   private constructor(
     inner: MessageConnection,
@@ -690,6 +704,16 @@ export class EncryptedMessageConnection implements Required<
     if (tag === TYPE_BINARY) {
       return plain.subarray(1);
     } else if (tag === TYPE_JSON) {
+      if (
+        this.inboundJsonMessageCap !== undefined &&
+        plain.length - 1 > this.inboundJsonMessageCap
+      ) {
+        throw this.fail(
+          markStatesItsOwnNextStep(
+            new ConnectionError(JSON_MESSAGE_OVER_LIMIT_MESSAGE, "protocol"),
+          ),
+        );
+      }
       try {
         // parseBoundedJson structurally bounds the body BEFORE JSON.parse, so a
         // partner object wide enough or array long enough cannot drive the parse
@@ -767,6 +791,10 @@ export class EncryptedMessageConnection implements Required<
         ),
       ),
     );
+  }
+
+  setInboundJsonMessageCap(maxBytes: number): void {
+    this.inboundJsonMessageCap = maxBytes;
   }
 
   frameCeilingBytes(): number | undefined {

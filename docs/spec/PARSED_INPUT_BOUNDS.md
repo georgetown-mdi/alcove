@@ -138,22 +138,25 @@ It caps any single container's width before the walker ever sees it, while the w
 The structural ceilings bound a body's shape, not the memory its parse holds, which grows with the body's length.
 So each message the table below lists is held to a byte cap sized to the largest legitimate message of its type, and a longer one is refused before it reaches `parseBoundedJson`.
 These caps sit at the parse sites rather than in the chokepoint, because only the site knows which message it reads.
-Each cap's worst case is static: the last column is the most a body at the cap was measured to hold once parsed, on Node 26.13.0 under `--expose-gc`, across the object, array, string and number shapes the structural ceilings admit.
+Each cap's worst case is static: the last column is the most a body at the cap was measured to hold once parsed, on Node 26.15.1 under `--expose-gc`, across flat and nested objects and arrays, integer and named keys, strings, and numbers within the structural ceilings.
+At every cap the most came from objects nested in one another, each with the one integer key `34`, about 50 times the body's length.
 
 | Message | Cap, checked before the parse | Basis | Most held at the cap |
 | --- | --- | --- | --- |
-| File-sync rendezvous hello and control file (`fileSyncRendezvous.ts`) | 1,024 bytes (`HELLO_MAX_BYTES`), on the listed size and on the read | The envelope is under 100 bytes | 41 KB |
-| File-sync abort marker (`abortMarker.ts`) | 1,024 bytes (`ABORT_MARKER_MAX_BYTES`), on the listed size and on the read | The envelope is about 80 bytes | 41 KB |
-| JSON message on a file-sync run with a key exchange (`fileSyncMessageLoop.ts`, set by `apps/cli/src/run/prepare.ts`) | 4,096 bytes of payload (`KEX_MESSAGE_MAX_BYTES`) | The run's only JSON messages are the key exchange's; the largest, message 2 with a hello at the hello's limit, is 1,683 bytes on suite 3 and 3,774 bytes on suite 4 ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), Message sizes and the message cap) | 163 KB |
-| Version hello within a key-exchange message (`versionHello.ts`) | 1,368 characters, 1,024 decoded bytes | The prologue length-prefixes a hello in two bytes; a hello this build writes is under 100 bytes | 41 KB |
-| Invitation and terms update (`invitation.ts`, `termsUpdate.ts`) | 65,536 characters (`MAX_ENCODED_INVITATION_LENGTH`, `MAX_ENCODED_TERMS_UPDATE_LENGTH`), at most 49,147 decoded bytes | The encoder refuses to write a longer one | 2.0 MB |
-| Coordination-server signaling frame, CLI and web (`brokerClient.ts`, `signalingBounds.ts`) | 262,144 bytes (`MAX_SIGNALING_FRAME_BYTES`), an arbitrary working value, raised on request | A frame is an SDP or one ICE candidate, kilobytes with every interface's candidates inlined | 10.5 MB |
+| File-sync rendezvous hello and control file (`fileSyncRendezvous.ts`) | 1,024 bytes (`HELLO_MAX_BYTES`), on the listed size and on the read | The envelope is under 100 bytes | 52 KB |
+| File-sync abort marker (`abortMarker.ts`) | 1,024 bytes (`ABORT_MARKER_MAX_BYTES`), on the listed size and on the read | The envelope is about 80 bytes | 52 KB |
+| JSON message on a file-sync run with a key exchange (`fileSyncMessageLoop.ts`, set by `apps/cli/src/run/prepare.ts`) | 4,096 bytes of payload (`KEX_MESSAGE_MAX_BYTES`) | The run's only unencrypted JSON messages are the key exchange's; the largest, message 2 with a hello at the hello's limit, is 1,683 bytes on suite 3 and 3,774 bytes on suite 4 ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), Message sizes and the message cap) | 207 KB |
+| JSON message read once the terms are agreed, on a run with a key exchange (`encryptedMessageConnection.ts`, set by `packages/exchange/src/exchange.ts`) | 23,243 bytes of decrypted JSON (`MAX_JSON_MESSAGE_AFTER_TERMS_BYTES`), one cap for them all | The largest signed receipt with only the members the receipt schema names, computed from its bounds. The others are smaller: an abort at most 159 bytes, a count report 35, a still-working frame 30, a completion status 22 | 1.2 MB |
+| Version hello within a key-exchange message (`versionHello.ts`) | 1,368 characters, 1,024 decoded bytes | The prologue length-prefixes a hello in two bytes; a hello this build writes is under 100 bytes | 52 KB |
+| Invitation and terms update (`invitation.ts`, `termsUpdate.ts`) | 65,536 characters (`MAX_ENCODED_INVITATION_LENGTH`, `MAX_ENCODED_TERMS_UPDATE_LENGTH`), at most 49,147 decoded bytes | The encoder refuses to write a longer one | 2.5 MB |
+| Coordination-server signaling frame, CLI and web (`brokerClient.ts`, `signalingBounds.ts`) | 262,144 bytes (`MAX_SIGNALING_FRAME_BYTES`), an arbitrary working value, raised on request | A frame is an SDP or one ICE candidate, kilobytes with every interface's candidates inlined | 13.2 MB |
 | WebSocket relay control frame, CLI and web (`websocketRelayClient.ts`) | 17 characters | The length of `{"type":"paired"}`, the longer of the two control frames the relay sends | under 1 KB |
-| A party's hello or start, at the WebSocket relay (`packages/websocket-relay`) | 16,384 bytes (`RELAY_MAX_MESSAGE_BYTES`, the socket's maximum message) | The largest chunk a party sends | 656 KB |
-| A client's frame, at the coordination server (`packages/peerjs-broker`) | 262,144 bytes (`MAX_SIGNALING_PAYLOAD_BYTES`, the socket's maximum message), an arbitrary working value, raised on request | As the signaling frame | 10.5 MB |
-| Published coordination-server document (`signalingDiscovery.ts`) | 4,096 bytes (`MAX_SIGNALING_DISCOVERY_BYTES`) | The document names one server address of at most 2,048 characters | 163 KB |
-| Relay registrar answer (`relayRegistrarClient.ts`) | 4,096 bytes | The registrar's requests are capped at 1,024 bytes, and an answer holds less | 163 KB |
+| A party's hello or start, at the WebSocket relay (`packages/websocket-relay`) | 16,384 bytes (`RELAY_MAX_MESSAGE_BYTES`, the socket's maximum message) | The largest chunk a party sends | 824 KB |
+| A client's frame, at the coordination server (`packages/peerjs-broker`) | 262,144 bytes (`MAX_SIGNALING_PAYLOAD_BYTES`, the socket's maximum message), an arbitrary working value, raised on request | As the signaling frame | 13.2 MB |
+| Published coordination-server document (`signalingDiscovery.ts`) | 4,096 bytes (`MAX_SIGNALING_DISCOVERY_BYTES`) | The document names one server address of at most 2,048 characters | 207 KB |
+| Relay registrar answer (`relayRegistrarClient.ts`) | 4,096 bytes | The registrar's requests are capped at 1,024 bytes, and an answer holds less | 207 KB |
 
+A JSON message over its cap once the terms are agreed ends the connection as a `protocol` failure, and the run keeps the exchange record it owes ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#when-a-record-is-owed)).
 A file-sync message over its cap is a terminal `UsageError` that leaves the file in place, and a relay control frame over its cap ends the relay connection as a `protocol` failure.
 A signaling frame over its cap, or one that is not text, ends the CLI's signaling socket as a `transport` failure.
 The CLI checks that cap on a frame already received whole: Node's `WebSocket` sets no message limit below its own 128 MiB, so a coordination server can make the CLI hold one frame of up to that size before the socket ends, measured at about 410 MiB of resident memory above the process's baseline on Node 26.13.0.
@@ -164,13 +167,16 @@ Both read sites already guard that read: `sanitizeErrorForDisplay` reads each li
 So the schema-layer bounds turn an ungraceful internal exception and a one-shot CPU burn into a clean, bounded rejection.
 The set of accepted messages is unchanged: each count gate's `.pipe` re-runs the original element schema, so a legitimate exchange parses to a byte-identical structure (the cross-party receipt hash is preserved).
 The decode-layer chokepoint refuses a body before `JSON.parse` can reach an engine limit that no `catch` intercepts, so a partner's JSON ends in a clean refusal.
-The memory a partner's message holds once read is bounded on every path, each bound checked before the message is parsed or any array is made from it:
+Apart from the limits stated at the end of this section, the memory a partner's message holds once read is bounded, each bound checked before the message is parsed or any array is made from it:
 
-- **JSON messages** are each held to the byte cap of their type, and the table above states the most a body at the cap was measured to hold; only small structured messages travel as JSON.
+- **The JSON messages the table above lists** are each held to their byte cap, and the table states the most a body at the cap was measured to hold; only small structured messages travel as JSON.
 - **The matched-record lists and the payload rows** travel as binary parts, each checked against its own length before any array is made from it ([LINKAGE_MESSAGES.md, A list of matched records is sent in parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)); a received payload part was measured to hold 1.03 to 1.50 times its bytes, a grouping or a mapped-element list 1.00 times, and a round's index list 2.95 times (there, "What a received payload holds" and "What a received word list holds").
 - **Frames delivered but not yet received** are held to a byte bound: on file-sync the read-ahead, at most `MAX_FRAME_SIZE_BYTES` of message files, and on every transport the inbound queue, at most 2,415,919,104 bytes of frames, 1,879,048,192 in a browser, each charged the length it was received at ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The inbound queue").
 
-One limit remains, stated rather than closed.
+Three limits remain, stated rather than closed.
+The terms messages have no byte cap of their own, since the size of the agreed terms is the parties' to choose.
+On a run with no key exchange, no JSON message of the exchange has one, those after the terms included.
+Both are held to the structural ceilings above and to the transport's own frame bound ([TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)).
 A WebRTC frame that unpacks to a structure rather than to binary holds a stated multiple of its wire bytes, about 208 times, rather than a figure near its length ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The envelope these rules leave").
 
 ## CSV-read single-line byte ceiling

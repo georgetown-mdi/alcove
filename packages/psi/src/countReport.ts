@@ -1,6 +1,9 @@
 import * as z from "zod";
 
-import { recordCountField } from "@alcove/connection/frameSize";
+import {
+  MAX_RECORD_COUNT,
+  recordCountField,
+} from "@alcove/connection/frameSize";
 import { receiveAfterTerms } from "@alcove/connection/partnerAbortFrame";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
@@ -11,6 +14,9 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 // and entitlement").
 const countReportMessage = (maxCount: number) =>
   z.object({ intersectionCount: recordCountField.max(maxCount) });
+
+/** The count report that takes the most bytes as JSON. */
+export const LARGEST_COUNT_REPORT = { intersectionCount: MAX_RECORD_COUNT };
 
 /**
  * Whether a count-only (`psi-c`) round's tally travels from the receiver

@@ -90,6 +90,14 @@ export interface MessageConnection {
    */
   holdInboundQueueBytes?(minBytes: number | undefined): void;
   /**
+   * Optional: from this call on, refuse a JSON message whose UTF-8 text is
+   * over `maxBytes` before parsing it, as a `protocol` failure that ends the
+   * connection. Binary messages are not held to it. Only the encryption layer
+   * implements it, so a run with no key exchange has no such limit. See
+   * docs/spec/PARSED_INPUT_BOUNDS.md ("Per-message byte caps").
+   */
+  setInboundJsonMessageCap?(maxBytes: number): void;
+  /**
    * Optional: the largest frame this connection can send or open whole, or
    * `undefined` where nothing below the runtime's own limits bounds it. The
    * encryption layer states the AEAD's limit.
@@ -237,6 +245,7 @@ export const OPTIONAL_CONNECTION_MEMBERS = {
   terminated: "override",
   setInboundFrameCap: "forward",
   holdInboundQueueBytes: "override",
+  setInboundJsonMessageCap: "override",
   frameCeilingBytes: "override",
   inboundPollIntervalMs: "forward",
   partnerReadWaitMs: "forward",

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   EncryptedMessageConnection,
   IV_SEQ_OFFSET,
+  JSON_MESSAGE_OVER_LIMIT_MESSAGE,
   TYPE_JSON,
 } from "../src/encryptedMessageConnection.ts";
 import {
@@ -620,6 +621,57 @@ test("a JSON body nested past the depth bound is rejected without crashing", asy
     recv.receive(),
     /structure exceeds the permitted bound/i,
   );
+});
+
+describe("the limit setInboundJsonMessageCap sets", () => {
+  // Each character takes two bytes, so a count of characters would pass it.
+  const message = { text: "\u00e9".repeat(20) };
+  const messageBytes = jsonPlaintext(message).length - 1;
+
+  test("a JSON message of exactly the limit is read", async () => {
+    const [encA, encB] = await makeEncryptedPair();
+    encB.setInboundJsonMessageCap(messageBytes);
+    await encA.send(message);
+    expect(await encB.receive()).toEqual(message);
+  });
+
+  test("a JSON message one byte over it ends the connection as a protocol refusal", async () => {
+    const [encA, encB] = await makeEncryptedPair();
+    encB.setInboundJsonMessageCap(messageBytes - 1);
+    await encA.send(message);
+    const refusal = await expectRejection(
+      encB.receive(),
+      "protocol",
+      new RegExp(JSON_MESSAGE_OVER_LIMIT_MESSAGE),
+    );
+    await expect(encB.receive()).rejects.toBe(refusal);
+    await expect(encB.send({ a: 1 })).rejects.toBe(refusal);
+  });
+
+  test("a message over it is refused before it is parsed", async () => {
+    const [recv, peer] = await makeInjectable("responder");
+    recv.setInboundJsonMessageCap(1);
+    // Neither byte is JSON, which the parse would report.
+    await peer.send(
+      await sealRawBytes(
+        "initiator",
+        0,
+        new Uint8Array([TYPE_JSON, 0x7b, 0x7b]) as Uint8Array<ArrayBuffer>,
+      ),
+    );
+    await expectRejection(
+      recv.receive(),
+      "protocol",
+      new RegExp(JSON_MESSAGE_OVER_LIMIT_MESSAGE),
+    );
+  });
+
+  test("a binary message over it is read", async () => {
+    const [encA, encB] = await makeEncryptedPair();
+    encB.setInboundJsonMessageCap(1);
+    await encA.send(new Uint8Array([1, 2, 3]));
+    expect(await encB.receive()).toEqual(new Uint8Array([1, 2, 3]));
+  });
 });
 
 test("an inbound seq above MAX_SAFE_INTEGER is rejected before decryption", async () => {
