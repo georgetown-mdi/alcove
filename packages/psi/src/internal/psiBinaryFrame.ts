@@ -73,8 +73,8 @@ function asBinaryFrame(
 }
 
 /**
- * Runs a PSI engine operation over a partner's frame, framing a failure the
- * PSI library raised ({@link isPsiLibraryFailure}) as a `protocol`
+ * Runs a PSI engine operation over a partner's frame, framing the PSI
+ * library's refusal of its data ({@link isPsiLibraryFailure}) as a `protocol`
  * {@link ConnectionError} that names the frame and holds the library's own
  * message as its `cause`.
  *

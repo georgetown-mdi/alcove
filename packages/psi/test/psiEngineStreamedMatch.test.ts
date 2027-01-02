@@ -30,6 +30,12 @@ import {
   referenceAssociationTable,
   referenceSetup,
 } from "../src/testing/packedPsiReference.ts";
+import {
+  engineError,
+  failingPsiLibrary,
+  LOCAL_ENGINE_FAULTS,
+  type PartnerFrameStep,
+} from "./failingPsiLibrary.ts";
 
 // The streamed match against the engine's one-piece match, under one key on
 // both sides, on every backend the platform has: the setup fed in pieces cut
@@ -491,6 +497,78 @@ describe.each([
     await held.receiveServerSetup(round.setup);
     held.dispose();
     expect(deleted).toStrictEqual(["match", "match"]);
+  });
+});
+
+describe("an engine failure over a partner's frame", () => {
+  // The round up to the step that fails, over the partner's own frames.
+  const runTo = async (
+    step: PartnerFrameStep,
+    failure: Error,
+  ): Promise<unknown> => {
+    const round = frames(wasm);
+    const library = failingPsiLibrary(wasm, step, failure);
+    if (step === "reMaskPoints") {
+      const sender = new InProcessPsiEngine(
+        library,
+        "starter",
+        "starter",
+        "identifier-revealing",
+        { secretKey: SERVER_KEY },
+      );
+      try {
+        return await caught(async () =>
+          sender.processClientRequest(
+            maskedSet(wasm, CLIENT_KEY, clientValues),
+          ),
+        );
+      } finally {
+        sender.dispose();
+      }
+    }
+    const engine = joiner(library);
+    try {
+      return await caught(async () => {
+        await engine.receiveServerSetup(round.setup);
+        await match(engine, round.response);
+      });
+    } finally {
+      engine.dispose();
+    }
+  };
+
+  describe.each<PartnerFrameStep>([
+    "reMaskPoints",
+    "createMatch",
+    "addSetupPiece",
+    "sealSetup",
+    "matchResponsePiece",
+    "finish",
+  ])("in %s", (step) => {
+    test.each(LOCAL_ENGINE_FAULTS)(
+      "%s crosses unchanged, as a fault on this computer",
+      async (_name, code, engineStopped) => {
+        const failure = engineError(code, engineStopped);
+        const raised = await runTo(step, failure);
+        expect(raised).toBe(failure);
+        expect(isPsiLibraryFailure(raised)).toBe(false);
+        expect(classifyFailure(raised)).toBe("unavailable");
+      },
+    );
+
+    test("a refusal of the data is tagged as the library's", async () => {
+      const failure = engineError(3, false);
+      const raised = await runTo(step, failure);
+      expect(raised).toBe(failure);
+      expect(isPsiLibraryFailure(raised)).toBe(true);
+    });
+
+    test("an error that is not the engine's crosses unchanged", async () => {
+      const failure = new RangeError("Array buffer allocation failed");
+      const raised = await runTo(step, failure);
+      expect(raised).toBe(failure);
+      expect(isPsiLibraryFailure(raised)).toBe(false);
+    });
   });
 });
 

@@ -123,10 +123,11 @@ export type PsiWorkerResponse =
       ok: false;
       error: string;
       /**
-       * Whether the PSI library raised this failure. Only the message crosses
-       * the boundary, so the host cannot read that off the error it rebuilds;
-       * carried here instead, it lets the rebuilt error keep the tag the PSI
-       * frame boundary reads (see `markPsiLibraryFailure`, `errors.ts`).
+       * Whether this failure is the PSI library's refusal of the partner's
+       * data. Only the message crosses the boundary, so the host cannot read
+       * that off the error it rebuilds; stated here instead, it lets the
+       * rebuilt error keep the tag the PSI frame boundary reads (see
+       * `markPsiLibraryFailure`, `errors.ts`).
        */
       libraryFailure?: boolean;
       /** Which refusal the failure is, rebuilt as that error: a

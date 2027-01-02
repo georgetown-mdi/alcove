@@ -890,12 +890,12 @@ export function isPeerWaitTimeout(error: unknown): boolean {
 const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
 
 /**
- * Tags a failure the PSI library raised while it handled a frame, the one
+ * Tags the PSI library's refusal of the data in a partner's frame, the one
  * failure the PSI frame boundary reports as the partner's frame failing to
  * decode (`decodePsiBinaryFrame`, `packages/psi/src/internal/psiBinaryFrame.ts`). Every other
  * failure crosses that boundary unchanged, so a fault on this party's machine,
- * a step stopped on connection loss, or a refusal the engine names keeps its
- * own message.
+ * the library running out of memory or stopping included, a step stopped on
+ * connection loss, or a refusal the engine names keeps its own message.
  *
  * An annotation rather than a subclass, on {@link markPeerWaitTimeout}'s
  * reasoning, and because the library throws errors of its own classes.

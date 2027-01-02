@@ -1,9 +1,11 @@
 import type {
   PackedBytes,
   PackedEngine,
+  PackedEngineError,
   PackedIndices,
   PackedKey,
   PackedMatch,
+  PackedStatusCode,
   PackedSuites,
 } from "@openmined/psi.js/packed";
 
@@ -41,6 +43,9 @@ export type { PackedEngine };
  * that type here.
  */
 export const PSI_ENGINE_SUITE: (typeof PackedSuites)["P384"]["id"] = 0;
+
+// The engine's status for data it refuses, held to the engine's type as above.
+const ENGINE_INVALID_ARGUMENT: (typeof PackedStatusCode)["INVALID_ARGUMENT"] = 3;
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
 interface SetupInProgress {
@@ -109,14 +114,26 @@ export function knownEngineMode(mode: PsiEngineMode): PsiEngineMode {
   );
 }
 
-// Runs a PSI library call over a partner's frame, tagging what it throws as
-// the library's failure: the one failure the frame boundary above reports as
-// the frame failing to decode (decodePsiBinaryFrame, psiBinaryFrame.ts).
+// What to throw for an `error` raised while the engine handled a partner's
+// frame: the library's refusal of the data, tagged, which the frame boundary
+// reports as the frame failing to decode (decodePsiBinaryFrame,
+// psiBinaryFrame.ts), or any other error unchanged. Any other status, or a
+// stopped engine, is a fault on this computer, such as a lack of memory.
+function tagRefusalOfPartnerData(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const { code, engineStopped } = error as Partial<PackedEngineError>;
+  return code === ENGINE_INVALID_ARGUMENT && engineStopped === false
+    ? markPsiLibraryFailure(error)
+    : error;
+}
+
+// Runs a PSI library call over a partner's frame, throwing what
+// tagRefusalOfPartnerData makes of its error.
 function fromLibrary<T>(call: () => T): T {
   try {
     return call();
   } catch (error) {
-    throw markPsiLibraryFailure(error);
+    throw tagRefusalOfPartnerData(error);
   }
 }
 
@@ -205,9 +222,10 @@ export interface PsiFrameHandOff {
  * byte and index arrays it returns, so a worker can move them to its host.
  *
  * An engine is built for one {@link PsiEngineMode}; the other mode's
- * operations refuse. A failure the PSI library raises on a partner's frame is
- * tagged with `markPsiLibraryFailure` (`errors.ts`), and only that failure, so
- * the caller can report it as the frame failing to decode.
+ * operations refuse. The PSI library's refusal of the data in a partner's
+ * frame is tagged with `markPsiLibraryFailure` (`errors.ts`), and only that
+ * failure, so the caller can report it as the frame failing to decode. A fault
+ * on this party's computer, such as a lack of memory, is not tagged.
  */
 export interface PsiEngine {
   /**
@@ -552,7 +570,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   // Runs one step of a round. In the count-only-permuted mode, any failure
-  // latches: a refusal of the partner's input or the library's failure on it
+  // latches: a refusal of the partner's input, this engine's or the library's,
   // as the partner's, anything else as this party's. The latch discards the
   // replay and the round's setup.
   private latchingRoundFailure<T>(step: () => T): T {
@@ -983,8 +1001,8 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.heldSetupElements = receiving.bytes / PSI_ELEMENT_BYTES;
   }
 
-  // A refusal frees the setup and raises a protocol error for the condition
-  // the engine names, or else the library's failure on the partner's frame.
+  // A failure frees the setup and raises a protocol error for the condition
+  // the engine names, or else what tagRefusalOfPartnerData makes of it.
   private setupStep(receiving: SetupInProgress, step: () => void): void {
     try {
       step();
@@ -996,7 +1014,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
         throw setupNotStrictlyAscendingError(this.id);
       if (ENGINE_SETUP_PARTIAL_POINT.test(message))
         throw setupNotWholePointsError(this.id);
-      throw markPsiLibraryFailure(error);
+      throw tagRefusalOfPartnerData(error);
     }
   }
 

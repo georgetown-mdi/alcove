@@ -37,6 +37,11 @@ import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import { fanOutFreeBounds } from "../src/testing/singlePassBounds.ts";
 import { classifyFailure } from "@alcove/connection/failureClass";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  engineError,
+  failingPsiLibrary,
+  LOCAL_ENGINE_FAULTS,
+} from "./failingPsiLibrary.ts";
 import { repeatedSetupElement } from "./psiChunkIdentity.ts";
 
 const psiLibrary = await PSI();
@@ -298,6 +303,36 @@ test("a library failure stays recognizable after the worker round trip", async (
     "response element 0 is not a canonical compressed P-384 point",
   );
 });
+
+test.each(LOCAL_ENGINE_FAULTS)(
+  "%s in the worker ends the run on the engine's message, not as the partner's frame failing to decode",
+  async (_name, code, engineStopped) => {
+    const failure = engineError(
+      code,
+      engineStopped,
+      "could not allocate the setup",
+    );
+    const participant = joinerOver(
+      inProcessWorkerEngine(
+        "joiner",
+        "receiver",
+        {},
+        failingPsiLibrary(psiLibrary, "sealSetup", failure),
+      ),
+    );
+    const [setup, response] = joinerMatchFrames();
+    await participant.createClientRequest([]);
+
+    const raised = await rejection(
+      participant.computeValueMatches(setup, response),
+    );
+
+    expect(raised?.message).toBe("could not allocate the setup");
+    expect(raised).not.toBeInstanceOf(ConnectionError);
+    expect(isPsiLibraryFailure(raised)).toBe(false);
+    expect(classifyFailure(raised)).toBe("unavailable");
+  },
+);
 
 describe("an engine failure keeps the engine's own status message", () => {
   // A request element that is no curve point passes every check this side runs
