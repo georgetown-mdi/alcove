@@ -2916,15 +2916,11 @@ export function partnerStoppedRespondingError(
 /**
  * The `transport` failure of a connection that closed or was lost before the
  * exchange finished, tagged with the `partner-connection-closed` cause.
- * `message` takes the place of the catalog's sentence where the operation that
- * met the close says more of it.
  */
-export function partnerConnectionClosedError(
-  message?: string,
-): ConnectionError {
+export function partnerConnectionClosedError(): ConnectionError {
   const cause: FailureCause = { kind: "partner-connection-closed" };
   return markFailureCause(
-    new ConnectionError(message ?? failureCauseSentence(cause), "transport"),
+    new ConnectionError(failureCauseSentence(cause), "transport"),
     cause,
   );
 }

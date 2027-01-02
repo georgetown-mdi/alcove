@@ -3484,9 +3484,9 @@ test("a re-registration whose certificate does not verify is not a path failure"
 
 // --- the peer connection's state once the channel is open -------------------
 
-const PARTNER_LOST_MESSAGE =
-  "The connection to your partner closed before the exchange finished.";
-const SEND_ON_LOST_MESSAGE = "closed before a message could be sent";
+const PARTNER_LOST_MESSAGE = failureCauseSentence({
+  kind: "partner-connection-closed",
+});
 
 /** A message connection whose channel opened while the state read `state`. */
 async function openedWhile(state: string): Promise<{
@@ -3545,7 +3545,7 @@ test.each(["failed", "closed"])(
     peer.reportState(state);
     const connection = webRtcMessageConnection(await session);
     await expect(connection.send({ step: 1 })).rejects.toThrow(
-      SEND_ON_LOST_MESSAGE,
+      PARTNER_LOST_MESSAGE,
     );
     expect(channel.sent).toHaveLength(0);
   },

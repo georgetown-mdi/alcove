@@ -56,10 +56,7 @@ export interface FramedTransport {
  * chunks were handed over.
  */
 export function sendCutError(): ConnectionError {
-  return partnerConnectionClosedError(
-    "the connection to the exchange partner closed before a message " +
-      "could be sent",
-  );
+  return partnerConnectionClosedError();
 }
 
 /** `bytes` as a view a socket or channel takes: itself when it is backed by an

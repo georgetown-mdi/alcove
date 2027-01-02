@@ -420,26 +420,23 @@ test.each([
 ] as const)(
   "a connection that closed mid-run tells the %s how both sides connect again, with no report",
   (seat, message) => {
-    for (const closed of [
-      partnerConnectionClosedError(),
-      partnerConnectionClosedError("closed before a message could be sent"),
-    ])
-      for (const error of [
-        closed,
-        new ConnectionError("receive failed", "transport", { cause: closed }),
-      ]) {
-        const failure = failureFor("exchange", error, {
-          seat,
-          channel: "webrtc",
-        });
-        expect(failure).toMatchObject({
-          category: "exchange",
-          title: "The connection to your partner closed",
-          message,
-          retry: "offered",
-        });
-        expect(failure.reportedCause).toBeUndefined();
-      }
+    const closed = partnerConnectionClosedError();
+    for (const error of [
+      closed,
+      new ConnectionError("receive failed", "transport", { cause: closed }),
+    ]) {
+      const failure = failureFor("exchange", error, {
+        seat,
+        channel: "webrtc",
+      });
+      expect(failure).toMatchObject({
+        category: "exchange",
+        title: "The connection to your partner closed",
+        message,
+        retry: "offered",
+      });
+      expect(failure.reportedCause).toBeUndefined();
+    }
   },
 );
 

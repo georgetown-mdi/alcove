@@ -1057,9 +1057,7 @@ describe("pacing", () => {
       .catch((e: unknown) => e);
     expect(failure).toMatchObject({
       kind: "transport",
-      message:
-        "the connection to the exchange partner closed before a message " +
-        "could be sent",
+      message: failureCauseSentence({ kind: "partner-connection-closed" }),
     });
     expect(failureCauseOf(failure)).toEqual({
       kind: "partner-connection-closed",
