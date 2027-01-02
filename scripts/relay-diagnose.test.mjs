@@ -1,12 +1,16 @@
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -216,6 +220,10 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
     '      echo ended > "$stub/input-ended"',
     "      exit 0",
     "    fi",
+    '    if [ -f "$stub/host-garbled" ]; then',
+    "      printf 'a failed \\033[31msession\\r\\n'",
+    "      exit 1",
+    "    fi",
     "    while [ $# -gt 0 ]; do",
     '      [ "$1" = --parameters ] && parameters="$2"',
     "      shift",
@@ -264,7 +272,8 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
     `  *"state established"*"sport ="*) cat '${join(stub, "ss-established")}' ;;`,
     "  -Hltn) echo 'LISTEN 0 4096 0.0.0.0:443 0.0.0.0:*'; echo 'LISTEN 0 4096 0.0.0.0:3478 0.0.0.0:*' ;;",
     "  -Htnp*) echo '0 0 10.0.0.5:51234 52.1.1.1:443 users:((\"curl\",pid=1,fd=3))' ;;",
-    "  -Huanp) echo 'UNCONN 0 0 0.0.0.0:49160 0.0.0.0:* users:((\"turnserver\",pid=9,fd=5))' ;;",
+    "  -Huanp) echo 'UNCONN 0 0 0.0.0.0:49160 0.0.0.0:* users:((\"turnserver\",pid=9,fd=5))'",
+    `    [ ! -f '${join(stub, "ss-udp")}' ] || cat '${join(stub, "ss-udp")}' ;;`,
     "esac",
   ]);
 
@@ -476,7 +485,8 @@ describe("diagnose.sh", () => {
     ["ss -Htnp *", "the connections the host opened"],
     ["ss -Huanp", "the UDP sockets"],
     ["journalctl -u alcove-relay.service *", "the relay's journal"],
-    ["python3 *", "the table of keys"],
+    ["python3 *turndb", "the table of keys"],
+    ["python3 *registrar-counters", "/var/lib/alcove-relay/registrar-counters"],
     ["systemctl list-units *", "the list of failed units"],
   ])("counts a host read that ran out of time: %s", (pattern, what) => {
     const relay = fixtureRelay();
@@ -486,6 +496,114 @@ describe("diagnose.sh", () => {
     expect(stdout).toContain(`NOT READ: ${what}`);
     expect(stdout).toContain("\n1 of the steps above could not be read.\n");
     expect(stdout).not.toContain("alcove-diagnose-");
+  });
+
+  describe("a counters file", () => {
+    const REGISTRAR = "var/lib/alcove-relay/registrar-counters";
+    const expectNotRead = ({ status, stdout }) => {
+      expect(status).toBe(1);
+      expect(stdout).toContain(
+        "NOT READ: /var/lib/alcove-relay/registrar-counters could not be read",
+      );
+      expect(stdout).toContain("\n1 of the steps above could not be read.\n");
+      expect(stdout).toContain("-- the WebSocket relay\nstarted=");
+      expect(stdout).toContain("== Programs holding UDP sockets\nturnserver");
+    };
+
+    it("is not read where it is a link", () => {
+      const relay = fixtureRelay();
+      const target = join(relay.host, "elsewhere");
+      writeFileSync(target, "started=elsewhere\n");
+      rmSync(join(relay.host, REGISTRAR));
+      symlinkSync(target, join(relay.host, REGISTRAR));
+      const result = relay.run();
+      expect(result.stdout).not.toContain("elsewhere");
+      expectNotRead(result);
+    });
+
+    it("is not read where it is a FIFO, and the later sections still are", () => {
+      const relay = fixtureRelay();
+      const fifo = join(relay.host, REGISTRAR);
+      rmSync(fifo);
+      expect(spawnSync("mkfifo", [fifo]).status).toBe(0);
+      const result = relay.run({ ALCOVE_DIAGNOSE_HOST_SECONDS: "10" });
+      // Ends a reader still waiting for a writer; with none, the open fails.
+      try {
+        closeSync(openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK));
+      } catch (error) {
+        expect(error.code).toBe("ENXIO");
+      }
+      expectNotRead(result);
+    });
+
+    it("shows its name=value lines alone, from its first 4096 bytes", () => {
+      const relay = fixtureRelay();
+      const file = join(relay.host, REGISTRAR);
+      writeFileSync(file, "started=now\nnot a count\nbusy_refusals=2\n");
+      const mixed = relay.run();
+      expect(mixed.stdout).toContain(
+        "-- the registrar\nstarted=now\nbusy_refusals=2\nNOT READ: ",
+      );
+      expect(mixed.stdout).not.toContain("not a count");
+      expectNotRead(mixed);
+
+      writeFileSync(file, `started=now\nlong=${"9".repeat(4096)}\nlast=1\n`);
+      const long = relay.run();
+      expect(long.stdout).toContain(
+        "-- the registrar\nstarted=now\nNOT READ: ",
+      );
+      expect(long.stdout).not.toMatch(/999|last=1/);
+      expectNotRead(long);
+    });
+
+    it("is read whole at 4096 bytes, and not where more follows a line that ends there", () => {
+      const relay = fixtureRelay();
+      const file = join(relay.host, REGISTRAR);
+      writeFileSync(file, "a=1\n".repeat(1024));
+      const whole = relay.run();
+      expect(whole.status, whole.stdout).toBe(0);
+
+      writeFileSync(file, `${"a=1\n".repeat(1024)}junk\n`);
+      const longer = relay.run();
+      expect(longer.stdout).not.toContain("junk");
+      expect(longer.status).toBe(1);
+      expect(longer.stdout).toContain(
+        "NOT READ: /var/lib/alcove-relay/registrar-counters could not be read",
+      );
+    });
+  });
+
+  it("prints no control character the host sent but tab and newline", () => {
+    const relay = fixtureRelay();
+    writeFileSync(
+      join(relay.host, "var/lib/alcove-relay/registrar-counters"),
+      Buffer.from(
+        "started=\x1b[2Jnow\x07\x00\nbusy_refusals=\x9b31m4\x7f\n",
+        "latin1",
+      ),
+    );
+    writeFileSync(
+      join(relay.stub, "ss-udp"),
+      Buffer.from(
+        'UNCONN 0 0 0.0.0.0:9 0.0.0.0:* users:(("od\x1b]0;d\xe9\x07",pid=9,fd=5))\n',
+        "latin1",
+      ),
+    );
+    const { status, stdout } = relay.run();
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain("started=[2Jnow\nbusy_refusals=31m4\n");
+    expect(stdout).toContain("od]0;d");
+
+    expect(stdout).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
+  });
+
+  it("prints no control character from a host that said nothing it expects", () => {
+    const relay = fixtureRelay();
+    relay.flag("host-garbled");
+    const { status, stdout } = relay.run();
+    expect(status).toBe(1);
+    expect(stdout).toContain("  a failed [31msession\n");
+    expect(stdout).not.toContain("\x1b");
   });
 
   it("counts the host reads that failed with the steps off it", () => {

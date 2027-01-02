@@ -1080,7 +1080,7 @@ its maximum run time:
 
 | job | timer | start (UTC) | maximum | busy (UTC) | may restart |
 | --- | --- | --- | --- | --- | --- |
-| the relay's certificate renewal | `alcove-relay-cert.timer` | 08:00, plus up to 5 min | 10 min | 08:00 to 08:15 | `alcove-relay-front.service` and `alcove-relay-registrar.service`, on a day the certificate changed |
+| the relay's certificate renewal | `alcove-relay-cert.timer` | 08:00, plus up to 5 min | 10 min | 08:00 to 08:15 | `alcove-relay-front.service` and `alcove-relay-registrar.service`, each where it is running and started before the deployed certificate or key was written ([Certificates](#certificates)) |
 | the broker's certificate renewal | `alcove-broker-cert.timer` | 08:15, plus up to 5 min | 10 min | 08:15 to 08:30 | `alcove-broker.service`, `alcove-broker-tls.service` and the timer, where their inputs changed ([`infra/broker/README.md`](../broker/README.md)) |
 | the OS update | `alcove-relay-os-update.timer` | 08:30 | 60 min | 08:30 to 09:30 | `docker.service`, and with it `alcove-relay.service`, `alcove-relay-front.service` and `alcove-broker-tls.service`, where a package's update restarts it ([OS updates](#os-updates)) |
 | the host pull | `alcove-host-pull.timer` | 09:30 | 60 min | 09:30 to 10:30 | `alcove-broker.service`, then what both install scripts restart, on a day `main` moved ([`infra/host-pull/README.md`](../host-pull/README.md)) |
@@ -1105,6 +1105,10 @@ its maximum run time:
   and each service's [further name](#adding-a-name) adds a minute or less. The
   renewals' 10 minutes are a working value, not a measured one: neither
   `renew.sh` bounds its ACME client.
+- **What counts as a refusal.** The verification asks the relay to reach two
+  internal addresses, and passes each only where the client prints coturn's
+  `error 403 (`. A run that sent fails, and output that shows neither is
+  reported as unclear, which fails the verification too.
 - **A host that was down** at a job's start runs the renewals and the
   verification when it boots, under the lock below; the OS update and the pull
   skip the day.
@@ -1314,11 +1318,24 @@ The hook **restarts** the front and the registrar rather than reloading them.
 Whether a signal makes nginx re-read its certificate is a question nobody has
 driven against the real front, so the hook does the thing that certainly
 works. A restart of the front drops every connection through 443, TURN
-allocations in flight among them, so the hook restarts only when the
-certificate or key it deploys differs from the copy already in
-`/etc/alcove-relay/certs` in content or owner -- on most days the timer fires,
-the ACME client renews nothing and the front keeps running -- and the timer
-runs in [the daily schedule](#the-daily-schedule) for the day it does renew.
+allocations in flight among them, so the hook restarts a service only for
+files written since it started, and the timer runs in
+[the daily schedule](#the-daily-schedule) for the day there are any:
+
+- **The files.** The hook writes the certificate and key only when one differs
+  from the copy already in `/etc/alcove-relay/certs` in content or owner. On
+  most days the ACME client renews nothing, and the files keep the time they
+  were last written.
+- **The restarts.** It restarts each of the two services that is running and
+  started before either file was written. So a restart that was not made,
+  because the run stopped first or systemd did not take the request, is made by
+  the next run of the hook. The hook starts no service that is down. One that a
+  failed restart left down is started again by its unit's `Restart=always`, and
+  reads the files when it starts.
+- **A failed restart.** When the front does not restart, the hook still
+  restarts the registrar if it is due, then fails, and
+  `alcove-relay-cert.service` with it. A registrar that does not restart is
+  named in that unit's journal, and the run does not fail for it.
 
 **A renewal that stops working** emails the owner. On a host that publishes to
 CloudWatch, [an alarm](#the-alarms) fires once the certificate being served, the

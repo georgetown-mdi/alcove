@@ -25,6 +25,8 @@ Take the time to look before you act.
    ```
 
    If it says AWS did not accept a sign-in, run `aws sso login` and try again.
+   `NOT READ` at a counts file means the file is missing or is not what the
+   service writes. Go on with the rest of the answers.
 3. **Read the COST lines.** "The last hour, if it went on" is the one to judge
    by. The newest five minutes jump around: one large exchange can make them
    look alarming. A quiet relay reads `under $0.01 a day`.

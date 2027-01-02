@@ -471,9 +471,12 @@ elif [ -n "$TURN_USER" ] && [ -n "$TURN_CRED" ]; then
   fi
 
   # The refusal, once per denied class that a leaked credential would reach.
+  # Measured 2027-01-01 against coturn 4.19.2, over UDP: the client prints
+  # "channel bind: error 403 ()" and exits 255. A bare 403 also occurs in the
+  # ports, channel numbers and times of a run that sent.
   for internal in 169.254.169.254 10.0.0.1; do
     OUT="$(uclient "$internal")"
-    if printf '%s' "$OUT" | grep -qi 'forbidden\|403\|denied\|not allowed'; then
+    if printf '%s' "$OUT" | grep -qF 'error 403 ('; then
       report pass "an allocation toward $internal was refused"
     elif printf '%s' "$OUT" | grep -qi 'allocate.*success.*permission.*success\|total transmit time'; then
       report fail "an allocation toward $internal was NOT refused" \

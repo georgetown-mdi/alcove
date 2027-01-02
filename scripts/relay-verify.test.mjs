@@ -453,6 +453,67 @@ describe.skipIf(runningAsRoot)(
 );
 
 describe.skipIf(runningAsRoot)(
+  "verify.sh internal peers",
+  { timeout: 60000 },
+  () => {
+    const INTERNAL = ["169.254.169.254", "10.0.0.1"];
+    // A docker whose TURNS client prints `output` for a run toward an internal
+    // peer; every other run is the fixture host's recording stub.
+    const verifyWithClient = (output) => {
+      const host = fixtureHost();
+      const stubDir = join(host.root, "client-stub");
+      mkdirSync(stubDir);
+      const printed = join(stubDir, "output");
+      writeFileSync(printed, `${output.join("\n")}\n`);
+      writeFileSync(
+        join(stubDir, "docker"),
+        [
+          "#!/bin/bash",
+          'case "$*" in',
+          ...INTERNAL.map(
+            (peer) =>
+              `  *turnutils_uclient*" -e ${peer} "*) exec cat '${printed}' ;;`,
+          ),
+          "esac",
+          `exec '${join(host.root, "docker")}' "$@"`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(stubDir, "docker"), 0o755);
+      return host.verify({ PATH: `${stubDir}:${host.env.PATH}` });
+    };
+
+    it("reports a run that sent as not refused, with 403 in a port and a channel number", () => {
+      const { status, stdout } = verifyWithClient([
+        "0: : IPv4. Connected from: 172.17.0.2:40395",
+        "0: : allocate response received: success",
+        "0: : channel bind: success: 0x4030",
+        "3: : Total transmit time is 3",
+      ]);
+      expect(status).toBe(1);
+      for (const peer of INTERNAL) {
+        expect(stdout).toContain(
+          `FAIL     an allocation toward ${peer} was NOT refused`,
+        );
+      }
+    });
+
+    it("passes a run coturn refused", () => {
+      const { stdout } = verifyWithClient([
+        "0: : IPv4. Connected from: 172.17.0.2:51000",
+        "0: : allocate response received: success",
+        "0: : channel bind: error 403 ()",
+      ]);
+      for (const peer of INTERNAL) {
+        expect(stdout).toContain(
+          `PASS     an allocation toward ${peer} was refused`,
+        );
+      }
+    });
+  },
+);
+
+describe.skipIf(runningAsRoot)(
   "verify.sh TLS floor",
   { timeout: 60000 },
   () => {
