@@ -187,7 +187,7 @@ export function readSmbProbeInput(env: NodeJS.ProcessEnv): SmbProbeInput {
 /**
  * Read and validate the `doctor mount` inputs from `env`. Both are optional:
  * without them the mount run performs its write, exclusive-create, and rename
- * checks and reports the marker cross-check as skipped.
+ * checks and leaves the marker cross-check out of its lines.
  *
  * @throws {UsageError} on a malformed marker name or token.
  * @internal exported for testing

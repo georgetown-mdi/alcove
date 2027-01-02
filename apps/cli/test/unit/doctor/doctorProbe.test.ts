@@ -1008,8 +1008,42 @@ describe("inputs that change the shape of the run", () => {
     const probeDeps = deps(healthyReply);
     const report = await runProbe({ ...INPUT, marker: "" }, probeDeps);
     expect(checkById(report, "marker").status).toBe("skipped");
+    const lines = verdictLines(report);
+    expect(lines).toContain("OK: deleted it.");
+    expect(lines.join("\n")).not.toMatch(/SKIP|marker|cross-check/);
     for (const call of probeDeps.calls)
       expect(commandOf(call.args) ?? "").not.toContain("alcove-check.txt");
+  });
+
+  test("a marker named with no token prints the row and says both are needed", async () => {
+    const report = await runProbe({ ...INPUT, token: "" }, deps(healthyReply));
+    expect(verdictLines(report)).toContain(
+      "SKIP: no cross-check file was left behind.",
+    );
+    expect(checkById(report, "marker").meaning).toBe(
+      "SMB_MARKER is set and SMB_TOKEN is not, and the file needs both.",
+    );
+  });
+
+  test("a run that stops early names each later check, the marker only where one was asked for", async () => {
+    const stopsAtRename = (args: string[]) =>
+      commandOf(args)?.startsWith("rename ") === true
+        ? { code: 1, output: "NT_STATUS_ACCESS_DENIED renaming files" }
+        : healthyReply(args);
+    const skippedLines = async (marker: string) =>
+      verdictLines(
+        await runProbe({ ...INPUT, marker }, deps(stopsAtRename)),
+      ).filter((line) => /^(SKIP|MEANING: an earlier)/.test(line));
+    const reason = "MEANING: an earlier check failed and stopped the run.";
+    expect(await skippedLines("")).toEqual([
+      "SKIP: deleting a file - not run.",
+      reason,
+    ]);
+    expect(await skippedLines(INPUT.marker)).toEqual([
+      "SKIP: deleting a file - not run.",
+      "SKIP: leaving the cross-check file for `alcove doctor mount` - not run.",
+      reason,
+    ]);
   });
 
   test("a marker the share refuses is a skip, not a failure", async () => {
