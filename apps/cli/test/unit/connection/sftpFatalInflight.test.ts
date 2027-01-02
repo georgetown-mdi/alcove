@@ -230,7 +230,7 @@ describe("malformed in-flight SFTP reply", () => {
   const DATA = 103;
   const NAME = 104;
 
-  // Every well-formed reply but a status.
+  // Each reply type that a request here can draw, but a status.
   const NOT_A_STATUS: [string, InjectedAnswer][] = [
     ["a name", "name"],
     ["attrs", "attrs"],

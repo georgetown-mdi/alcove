@@ -1,8 +1,8 @@
 // Checks that what an SFTP server answers a request with is a reply of the
 // type that request draws. ssh2 gives a callback the contents of any
 // well-formed reply as its value, and ssh2-sftp-client and ssh2's own file
-// streams read a callback without an error as success. And makes a put fail
-// where one of its writes did.
+// streams read a callback without an error as success. A put also fails where
+// one of its writes did.
 // Re-verify on any bump: docs/spec/SFTP_STACK.md.
 
 import { unusableReplyError } from "./sftpLivenessGuard";
@@ -47,8 +47,9 @@ const REPLY_CHECKS: Record<string, (...reply: unknown[]) => boolean> = {
  * wrapper. The check is on the request itself, because ssh2's `write` drops
  * the reply before its callback.
  *
- * The error of the first write to a file that fails, by a status or so, becomes
- * that of the file's close too, which is the one that fails the whole put.
+ * The error of the first write to a file that fails, by a status or by a reply
+ * of another type, becomes that of the file's close too, which is the one that
+ * fails the whole put.
  */
 export function refuseUnusableReplies(sftp: object): void {
   const requests = sftp as SftpRequestTable;

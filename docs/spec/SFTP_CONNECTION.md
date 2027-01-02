@@ -188,7 +188,7 @@ A DATA reply, which an open does not allow either, is the exception: ssh2 report
   - `createExclusive()` fails at once on an open without a handle, and on any reply but a STATUS to the close.
   - `get()` fails at once on an open without a handle and on a read answered with a NAME, an ATTRS, or a handle, and `exists()` on any reply without attributes that is not a failure.
 - The adapter does not repeat an operation that failed so on the same session, and the server may or may not have carried it out. A message whose rename fails so ends the run as a failure. `safeDelete()`, which never rejects, leaves the file and offers its path to the deferred cleanup-delete record ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-deferred-cleanup-delete-record)).
-- Three replies are not checked. A read answered with a STATUS of OK ends the file there, as an end-of-file status does. The reply to the mode change that ssh2 sends after it opens a file to write does not decide the `put()`, whatever its type. The reply to the close of a file that was read does not change what `get()` returns.
+- Four replies are not checked. A read answered with a STATUS of OK ends the file there, as an end-of-file status does. The reply to the mode change that ssh2 sends after it opens a file to write does not decide the `put()`, whatever its type. The reply to the close of a file that was read does not change what `get()` returns. An EXTENDED_REPLY, which none of these requests allows, reads as a STATUS of OK does, since ssh2 calls back for both in the same way; a server that sends a STATUS of OK for an operation it did not carry out is not detected either.
 
 Both are driven against the real library in `apps/cli/test/unit/connection/sftpFatalInflight.test.ts`, and as whole runs in `apps/cli/test/integration/backendAgnostic/sftpUnusableReply.test.ts`.
 
@@ -198,7 +198,7 @@ A server with a full disk or a used-up quota can accept the open of a file and r
 Either fails the `put()`, once the close is answered, with the status and the message of the first refusal, whatever the close answers.
 SFTP version 3 has no status for a full disk, so a server sends `SSH_FX_FAILURE` (4), or a later version's `SSH_FX_NO_SPACE_ON_FILESYSTEM` (14) or `SSH_FX_QUOTA_EXCEEDED` (15), which ssh2 passes on.
 
-- A status of 4 repeats the whole `put()` within the retry of [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md), which opens the file again and truncates it. Any other status is final.
+- A status of 4 repeats the whole `put()` within the retry of [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md), which opens the file again and truncates it; no run puts a file with the append flag, whose bytes a repeat would write twice. Any other status is final.
 - A message whose write is refused is not renamed into place, and its temporary file is deleted. Under `write_without_renaming` the file has its final name, and the run's close deletes it in delete mode.
 - The run ends with exit code 69, which a scheduler may try again.
 - `createExclusive()` writes nothing to its file, and a refused close fails it.
