@@ -36,8 +36,7 @@ function whoami(): string {
     // clear message rather than as a downstream icacls error.
     if (value === "")
       throw new Error(
-        "whoami returned an empty string; cannot identify the current user " +
-          "for key file ACL operations",
+        "whoami returned an empty string; cannot identify the current user",
       );
     _whoami = value;
   }

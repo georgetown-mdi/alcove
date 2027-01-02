@@ -44,13 +44,17 @@ export function classifyProbeFailure(
 /**
  * Why the write probe's check could not be made: the failure's own text, or,
  * where that names the probe file, as the text of a command ended by a signal
- * does, the signal or the error code alone.
+ * does, the signal or the error code alone. The text is put on one line, with
+ * no full stop, since a command's own output can be in it.
  */
 export function uncheckedReason(
   failure: unknown,
   probePath: string,
 ): MessageWithOperatorText {
-  const text = failure instanceof Error ? failure.message : String(failure);
+  const text = (failure instanceof Error ? failure.message : String(failure))
+    .trim()
+    .replace(/\s*[\r\n]+\s*/g, ": ")
+    .replace(/\.$/, "");
   if (!text.includes(path.basename(probePath)))
     return messageWithOperatorText`: ${operatorSuppliedText(text)}`;
   const { signal } = failure as { signal?: unknown };

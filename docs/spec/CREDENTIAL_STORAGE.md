@@ -229,10 +229,9 @@ Stated limits:
   `.DS_Store` of a folder opened in the macOS Finder, keeps that folder from being
   removed. A write of the same destination by a process with the same id is then
   refused until the folder is deleted by hand.
-- The construction was not run on macOS or Windows when it was written
-  (2027-01-02). The nightly platform workflow
-  (`.github/workflows/nightly_platform.yaml`) runs the tests that read a temp
-  file's access list as it is created, on both.
+- What checks the construction on macOS and Windows is the nightly platform
+  workflow (`.github/workflows/nightly_platform.yaml`), which runs the tests that
+  read a temp file's access list as it is created. No pull request runs them.
 
 ## Rewriting the configuration in place
 

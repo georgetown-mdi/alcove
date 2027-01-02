@@ -375,6 +375,29 @@ describe.skipIf(HOST === "win32").each(["win32", "darwin"] as const)(
       },
     );
 
+    test.skipIf(platform !== "win32")(
+      "what whoami printed as it failed is on the refusal's one line",
+      () => {
+        const script =
+          "process.stderr.write('ERROR: Unable to get user name.' + " +
+          "String.fromCharCode(13, 10)); process.exit(1)";
+        let failure: Error | undefined;
+        try {
+          system.execFileSync(process.execPath, ["-e", script], {
+            encoding: "utf8",
+            stdio: "pipe",
+          });
+        } catch (err) {
+          failure = err as Error;
+        }
+        fail("whoami.exe", () => failure as Error);
+        expectUnchecked(
+          `Command failed: ${process.execPath} -e ${script}: ` +
+            "ERROR: Unable to get user name",
+        );
+      },
+    );
+
     test("a command that exits with a non-zero status refuses the volume", () => {
       const failure = exitedOne();
       fail(program, () => failure);
