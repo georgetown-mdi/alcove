@@ -218,9 +218,9 @@ Under a given delimiter, every CSV read in `packages/csv/src/file.ts` ends a row
 - **An LF and a CRLF each end a row, in any mix and in either order**, in every file but one of bare CRs. No value keeps the CR or the LF that ends its row.
 - **A line break inside quotes stays in its value**, a CRLF as a CRLF.
 - **A CR alone is text in such a file** and stays in its value.
-- **A CR alone ends a row in a file of bare CRs.** In the file's first 1,048,576 characters (`ROW_END_SEARCH_CHARACTERS`, `packages/csv/src/internal/csvTextSource.ts`), the length PapaParse looks at for its own guess, count the CRs and LFs outside quotes, a CRLF as an LF. The file is one of bare CRs where the first of them is a CR alone and the CRs alone outnumber the LFs.
+- **A CR alone ends a row in a file of bare CRs.** In the file's first 1,048,576 characters (`ROW_END_SEARCH_CHARACTERS`, `packages/csv/src/internal/csvTextSource.ts`), the length PapaParse looks at for its own guess, count the CRs and LFs outside quotes, a CRLF as an LF. The file is one of bare CRs where the first of them is a CR alone and the CRs alone are at least as many as the LFs.
 - **An LF is text in a file of bare CRs**, one past that length included, except an LF at the very end of the file, which ends the last row and is in no value.
-- **Where the two are equal in number, rows end at each LF.** So a header and one record with a CR between them and an LF at the end are read as a header alone.
+- **Where the two are equal in number, rows end at each CR.** So a header and one record with a CR between them and an LF at the end are read as both. A file of LFs with as many bare CRs as LFs, the first of them in a column name, is read by CR too.
 
 Where the delimiter is detected, it is judged from the text that had arrived when the row end was known, so a file read in pieces far shorter than its first rows can be judged differently from the same file read whole.
 

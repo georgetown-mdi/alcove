@@ -235,7 +235,7 @@ describe("generated files, cut in two at each position and into small pieces", (
 });
 
 test("a CR alone stays in its value beside LF or CRLF row ends", async () => {
-  const text = 'no\rte,x\r\na\rb,1\n"c\r","d\r"\r\ne,f\r\r\ng,h\r';
+  const text = 'no\rte,x\r\na\rb,1\n"c\r","d\r"\r\ne,f\r\r\ni,j\ng,h\r';
   for (let pieceSize = 1; pieceSize <= text.length; pieceSize++) {
     const { data, meta } = await loadCSVFile(streamOfPieces(text, pieceSize));
     expect(meta.fields).toEqual(["note", "x"]);
@@ -244,6 +244,7 @@ test("a CR alone stays in its value beside LF or CRLF row ends", async () => {
       { note: "a\rb", x: "1" },
       { note: "c\r", x: "d\r" },
       { note: "e", x: "f\r" },
+      { note: "i", x: "j" },
       { note: "g", x: "h\r" },
     ]);
   }
@@ -269,6 +270,8 @@ test.each([
     ],
   ],
   ["one column and a final LF", "id\r1\r2\r3\n", ["id"], [["1"], ["2"], ["3"]]],
+  ["one record and a final LF", "id\r1\n", ["id"], [["1"]]],
+  ["one record and a final CRLF", "id\r1\r\n", ["id"], [["1"]]],
   [
     "one column and a final CRLF",
     "id\r1\r2\r3\r\n",
@@ -330,7 +333,15 @@ test.each([
       ["3", "4"],
     ],
   ],
-  ["a name, as many as the LFs", "a\rb\r,c\n1,2\n", ["ab", "c"], [["1", "2"]]],
+  [
+    "a name, one fewer than the LFs",
+    "a\rb\r,c\n1,2\n3,4\n",
+    ["ab", "c"],
+    [
+      ["1", "2"],
+      ["3", "4"],
+    ],
+  ],
   [
     "a name, and in quotes",
     'a\rb,c\n"\r\r\r",2\n',
@@ -350,13 +361,14 @@ test("bare CRs that outnumber the LFs after a first LF are text", async () => {
 });
 
 test("a CRLF across the end of the row end search is one LF", async () => {
-  // One bare CR against one CRLF: a tie, so the rows end at each LF.
-  const pad = "x".repeat(ROW_END_SEARCH_CHARACTERS - 4);
-  const text = `a\rb${pad}\r\n1\n`;
+  // One bare CR against two row ends; a CRLF read as a CR would make the CRs
+  // the more.
+  const pad = "x".repeat(ROW_END_SEARCH_CHARACTERS - 5);
+  const text = `a\rb\n${pad}\r\n1\n`;
   for (const cut of [1, 2, 3].map((at) => ROW_END_SEARCH_CHARACTERS - 2 + at)) {
     const { data, meta } = await loadCSVFile(streamCutAt(text, [cut]));
-    expect(meta.fields).toEqual([`ab${pad}`]);
-    expect(data).toHaveLength(1);
+    expect(meta.fields).toEqual(["ab"]);
+    expect(data).toHaveLength(2);
   }
 });
 

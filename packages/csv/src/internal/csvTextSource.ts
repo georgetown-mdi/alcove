@@ -46,9 +46,9 @@ export const ROW_END_SEARCH_CHARACTERS = 1024 * 1024;
 /**
  * Finds what ends the rows of a CSV from its first
  * {@link ROW_END_SEARCH_CHARACTERS}, reading each once. It is a CR where the
- * first row end outside quotes is a bare CR and the bare CRs there outnumber
- * the LFs, a CRLF counted as an LF, and an LF otherwise. The answer depends on
- * the file alone, never on how it is split into chunks.
+ * first row end outside quotes is a bare CR and the bare CRs there are at least
+ * as many as the LFs, a CRLF counted as an LF, and an LF otherwise. The answer
+ * depends on the file alone, never on how it is split into chunks.
  */
 class RowEndSearch {
   /** The characters that stand before a quote that opens a cell. */
@@ -103,7 +103,7 @@ class RowEndSearch {
   }
 
   private answer(): CSVRowEnd {
-    return this.bareCRs > this.lfs ? "\r" : "\n";
+    return this.bareCRs > 0 && this.bareCRs >= this.lfs ? "\r" : "\n";
   }
 }
 
