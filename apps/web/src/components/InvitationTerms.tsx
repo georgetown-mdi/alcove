@@ -16,6 +16,7 @@ import { useReducedMotion } from "@mantine/hooks";
 
 import {
   CONSENT_FACTS,
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
@@ -1165,8 +1166,8 @@ export function InvitationTerms({
             Viewer-neutral, since which party becomes the disclosing sender is
             settled at exchange time. Mirrors the inviter's Alert and the CLI's
             linkageStrategyNote: count-only terms declaring single-pass run the
-            cascade's rounds, so they state the strategy as written and nothing
-            beneath it (docs/spec/PSI_C.md, PSI-C). */}
+            cascade's rounds, so they state the strategy as written and, beneath
+            it, that the setting changes nothing (docs/spec/PSI_C.md, PSI-C). */}
         {summary.linkageStrategy === "single-pass" && (
           // No emphasis tag on the lead: the Term's bold caption already anchors
           // the block, so a second bold restating it would double up for screen
@@ -1175,9 +1176,12 @@ export function InvitationTerms({
             {runsSinglePassLink(summary) ? (
               <Text size="sm">{SINGLE_PASS_TERMS_STATEMENT}</Text>
             ) : (
-              <Text size="sm">
-                {LINKAGE_STRATEGY_OPTION_COPY[summary.linkageStrategy].label}.
-              </Text>
+              <>
+                <Text size="sm">
+                  {LINKAGE_STRATEGY_OPTION_COPY[summary.linkageStrategy].label}.
+                </Text>
+                <Text size="sm">{COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}</Text>
+              </>
             )}
           </Term>
         )}

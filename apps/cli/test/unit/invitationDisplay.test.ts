@@ -6,6 +6,7 @@ import {
 import {
   builtInRuleChoiceStatement,
   CONSENT_FACTS,
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
@@ -722,26 +723,32 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     );
     expect(singlePass).toContain("consented disclosure tradeoff");
     expect(singlePass).toContain("docs/EXCHANGE_REFERENCE.md");
+    for (const shown of [cascade, singlePass])
+      expect(shown).not.toContain(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT);
   });
 
-  test("displayInvitation: count-only terms declaring single-pass state it without the single-pass disclosure", () => {
+  test("displayInvitation: count-only terms declaring single-pass state that it changes nothing, without the single-pass disclosure", () => {
     // A count-only run takes the cascade's rounds whichever strategy its terms
     // name (docs/spec/PSI_C.md, PSI-C).
     const log = getLogger("accept-display-count-only-strategy-test");
     log.setLevel("silent");
-    const shown = renderDisplayInvitation(log, {
-      ...sampleToken(FUTURE()),
-      linkageTerms: {
-        ...COUNT_ONLY_PROBE_TERMS,
-        linkageStrategy: "single-pass",
-      },
-    });
+    const shownUnder = (linkageStrategy: "cascade" | "single-pass"): string =>
+      renderDisplayInvitation(log, {
+        ...sampleToken(FUTURE()),
+        linkageTerms: { ...COUNT_ONLY_PROBE_TERMS, linkageStrategy },
+      });
+    const shown = shownUnder("single-pass");
     expect(shown).toContain(
-      "How keys are tried (enforced): All keys at once (single-pass)",
+      "How keys are tried (enforced): All keys at once (single-pass)\n" +
+        `    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}\n`,
     );
+    expect(shown.split(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT)).toHaveLength(2);
     expect(shown).not.toContain("consented disclosure tradeoff");
     expect(shown).toContain(
       `      ${missingFieldConditionStatement("date of birth", "psi-c")}\n`,
+    );
+    expect(shownUnder("cascade")).not.toContain(
+      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
     );
   });
 

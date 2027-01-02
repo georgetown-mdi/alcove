@@ -1004,10 +1004,9 @@ export function displayInvitation(params: {
   // algorithm, and single-pass is disclosure-affecting -- the critical
   // thing the acceptor consents to here -- so show it as written plus the
   // note for what the run does with it: the disclosure-tradeoff note for a
-  // single-pass run, never for count-only terms, which run the cascade's
-  // rounds (docs/spec/PSI_C.md, PSI-C). The value is a schema enum, not
-  // partner free text; the note is shared with the inviter's selection
-  // surface so both parties read identical framing.
+  // single-pass run, and for count-only terms declaring single-pass, which run
+  // the cascade's rounds, that the setting changes nothing (docs/spec/PSI_C.md,
+  // PSI-C). The value is a schema enum, not partner free text.
   emit(
     `  ${marked(LINKAGE_STRATEGY_LABEL, "linkageStrategy")}: ` +
       linkageStrategyWithValue(summary.linkageStrategy),

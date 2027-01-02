@@ -934,11 +934,11 @@ export function missingFieldConditionStatement(
 
 /**
  * The line beside the linkage strategy choice while a count-only (`psi-c`)
- * exchange is authored, in place of each option's description. The run takes
- * the cascade's rounds
- * whichever strategy the terms name, so the strategy changes nothing either
- * party learns (docs/spec/PSI_C.md, A declared `single-pass` runs the same
- * rounds).
+ * exchange is authored, in place of each option's description, and beneath a
+ * declared `single-pass` where count-only terms are shown. The run takes the
+ * cascade's rounds whichever strategy the terms name, so the strategy changes
+ * nothing either party learns (docs/spec/PSI_C.md, A declared `single-pass`
+ * runs the same rounds).
  */
 export const COUNT_ONLY_DECLARED_STRATEGY_STATEMENT =
   "A count-only exchange runs the same rounds however its terms say keys are " +

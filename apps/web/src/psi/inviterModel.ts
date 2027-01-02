@@ -5,6 +5,10 @@
  */
 
 import {
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+  COUNT_ONLY_DISCLOSURE_STATEMENT,
+} from "@alcove/consent/consentFacts";
+import {
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
   summarizeInvitation,
 } from "@alcove/consent/invitationSummary";
@@ -24,7 +28,6 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -917,7 +920,9 @@ function answersDisclosures(terms: LinkageTerms): {
         : [],
     linkageStrategy: runsSinglePassLink(terms)
       ? [{ statement: SINGLE_PASS_TERMS_STATEMENT }]
-      : [],
+      : terms.linkageStrategy === "single-pass"
+        ? [{ statement: COUNT_ONLY_DECLARED_STRATEGY_STATEMENT }]
+        : [],
     keys: summarizeInvitation({ linkageTerms: terms }).conditionLines.map(
       (line) => ({ statement: line.statement, keyNames: line.keyNames }),
     ),

@@ -9,6 +9,7 @@ import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
@@ -275,6 +276,9 @@ test.each([
       "  PSI algorithm (enforced): Count only (psi-c)",
       `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
       `  How keys are tried (enforced): ${linkageStrategyWithValue(linkageStrategy)}`,
+      ...(linkageStrategy === "single-pass"
+        ? [`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`]
+        : []),
     ]);
     expect(block).toContain(
       `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,
@@ -329,4 +333,7 @@ test("a psi block states the single-pass note and the psi missing-field line", a
     `      ${missingFieldConditionStatement("date of birth", "psi")}`,
   );
   expect(block.join("\n")).not.toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
+  expect(block.join("\n")).not.toContain(
+    COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+  );
 });

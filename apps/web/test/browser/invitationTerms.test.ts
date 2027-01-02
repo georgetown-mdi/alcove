@@ -8,6 +8,7 @@ import { createElement } from "react";
 
 import {
   CONSENT_FACTS,
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
@@ -2691,6 +2692,9 @@ describe("InvitationTerms: the linkage strategy is shown at the consent point", 
     );
     // Stated viewer-neutrally: the acceptor itself could be the disclosing party.
     expect(app.container.textContent).toContain("so it may be you");
+    expect(app.container.textContent).not.toContain(
+      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+    );
   });
 
   test("cascade (the baseline) shows no strategy note", async () => {
@@ -2712,7 +2716,18 @@ describe("InvitationTerms: the linkage strategy is shown at the consent point", 
     );
   });
 
-  test("count-only terms declaring single-pass state it without the single-pass disclosure", async () => {
+  test("count-only terms declaring cascade say nothing about the strategy's effect", async () => {
+    await renderTerms({
+      ...COUNT_ONLY_PROBE_TERMS,
+      linkageStrategy: "cascade",
+    });
+    await expect.element(toggle("Other details")).toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+    );
+  });
+
+  test("count-only terms declaring single-pass state that it changes nothing, without the single-pass disclosure", async () => {
     // A count-only run takes the cascade's rounds whichever strategy its terms
     // name, so the strategy is stated as written and the psi single-pass
     // disclosure is not (docs/spec/PSI_C.md, PSI-C).
@@ -2723,6 +2738,11 @@ describe("InvitationTerms: the linkage strategy is shown at the consent point", 
     await expect.element(toggle("Other details")).toBeInTheDocument();
     await expect
       .element(page.getByText("All keys at once.", { exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT, { exact: true }),
+      )
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("tries all keys at once");
     expect(app.container.textContent).not.toContain("so it may be you");
