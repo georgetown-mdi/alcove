@@ -111,7 +111,7 @@ import {
   openedTermsSaved,
   openedTermsStanding,
 } from "@console/consoleInviterScreenModel";
-import { sectionToRestore } from "@exchange/inviterScreenModel";
+import { fileStepView, sectionToRestore } from "@exchange/inviterScreenModel";
 
 import {
   TERMS_UPDATE_FILE_TERMS_NOTE,
@@ -262,6 +262,10 @@ function currentDelimiter(state: InviterScreenState): string | undefined {
   return resolved.ok ? resolved.delimiter : undefined;
 }
 
+/** The box the file step shows over an opened configuration. */
+const fileAlert = (state: InviterScreenState) =>
+  fileStepView(state, { reading: false, keysFromFile: true }).alert;
+
 /** The console's commit of a mounted input file, profiled by the current
  * delimiter: the draft is seeded from the file's own headers, as it is for a
  * console with no configuration open. */
@@ -275,6 +279,7 @@ function withFileCommitted(
     delimiter: currentDelimiter(state),
     acquired: csv,
     editor: editorFromCsv("County Health", csv),
+    sanitizedPositions: [],
   });
 }
 
@@ -953,6 +958,7 @@ describe("the open configuration holds across the files it is derived over", () 
     );
     const voided = inviterScreenReducer(withFileRead(opened), {
       type: "console-file-voided",
+      failed: false,
     });
     const again = withFileRead(voided);
     expect(columnRole(again, "program_code")).toMatchObject({
@@ -980,6 +986,7 @@ describe("the open configuration holds across the files it is derived over", () 
       delimiter: currentDelimiter(applied),
       acquired: csv,
       editor,
+      sanitizedPositions: [],
       announcement: "Re-profiled with the file's current contents",
     });
     expect(reprofiled.loadedTermsFile).toBe(csv);
@@ -993,6 +1000,7 @@ describe("the open configuration holds across the files it is derived over", () 
     const committed = withFileCommitted(opened, acquired());
     const voided = inviterScreenReducer(committed, {
       type: "console-file-voided",
+      failed: false,
     });
     const late = inviterScreenReducer(voided, {
       type: "loaded-terms-applied",
@@ -2435,7 +2443,7 @@ describe("a delimiter a late read lands under a committed file", () => {
     expect(landed.consoleSource).toBeUndefined();
     expect(landed.acquired).toBeUndefined();
     expect(landed.editor).toBeUndefined();
-    expect(landed.intakeAlert?.title).toBe("Choose your file again");
+    expect(fileAlert(landed)?.title).toBe("Choose your file again");
     // The configuration itself opened; only the columns went.
     expect(landed.mountedConfiguration.status).toBe("opened");
   });
@@ -2484,7 +2492,7 @@ describe("a delimiter a late read lands under a committed file", () => {
     expect(landed.section).toBe("file");
     expect(landed.consoleSource).toBeUndefined();
     expect(landed.acquired).toBeUndefined();
-    expect(landed.intakeAlert?.title).toBe("Set a valid field delimiter");
+    expect(fileAlert(landed)?.title).toBe("Set a valid field delimiter");
   });
 
   test("on the file step the commit is left to the file picker", () => {
@@ -2510,7 +2518,7 @@ describe("a delimiter a late read lands under a committed file", () => {
         section: settled,
       });
       expect(restored.section).toBe("file");
-      expect(restored.intakeAlert?.title).toBe("Choose your file again");
+      expect(fileAlert(restored)?.title).toBe("Choose your file again");
     }
   });
 
@@ -2543,7 +2551,7 @@ describe("closing the configuration under a committed file", () => {
     expect(closed.section).toBe("columns");
     expect(closed.consoleSource).toBe(advanced.consoleSource);
     expect(closed.acquired?.columns).toEqual(COLUMNS);
-    expect(closed.intakeAlert).toBeUndefined();
+    expect(fileAlert(closed)).toBeUndefined();
     const resolved = resolveCsvDelimiter(closed.delimiterChoice);
     expect(resolved.ok && resolved.delimiter).toBe("|");
   });
@@ -2944,6 +2952,7 @@ describe("the terms an opened configuration built are compared, not tracked", ()
     const changed = withOutputDirection(applied, other);
     const voided = inviterScreenReducer(changed, {
       type: "console-file-voided",
+      failed: false,
     });
     expect(edited(withFileRead(voided))).toBe(false);
   });
