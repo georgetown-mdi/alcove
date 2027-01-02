@@ -1318,9 +1318,9 @@ The hook **restarts** the front and the registrar rather than reloading them.
 Whether a signal makes nginx re-read its certificate is a question nobody has
 driven against the real front, so the hook does the thing that certainly
 works. A restart of the front drops every connection through 443, TURN
-allocations in flight among them, so the hook restarts nothing on a day with
-nothing new, and the timer runs in [the daily schedule](#the-daily-schedule)
-for the day there is:
+allocations in flight among them, so the hook restarts a service only for
+files written since it started, and the timer runs in
+[the daily schedule](#the-daily-schedule) for the day there are any:
 
 - **The files.** The hook writes the certificate and key only when one differs
   from the copy already in `/etc/alcove-relay/certs` in content or owner. On
@@ -1332,7 +1332,8 @@ for the day there is:
   that is stopped stays stopped, and reads the files when it starts.
 - **A failed restart.** When the front does not restart, the hook still
   restarts the registrar if it is due, then fails, and
-  `alcove-relay-cert.service` with it.
+  `alcove-relay-cert.service` with it. A registrar that does not restart is
+  named in that unit's journal, and the run does not fail for it.
 
 **A renewal that stops working** emails the owner. On a host that publishes to
 CloudWatch, [an alarm](#the-alarms) fires once the certificate being served, the
