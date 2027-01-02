@@ -1153,9 +1153,10 @@ challenge:
   `127.0.0.1:444`, which listens only for the length of the run. The host
   holds no DNS credential, so whoever takes it over cannot repoint a name in
   the zone. Who can answer a validation for the host's names is whatever
-  holds 443 (the front) or port 444, which is below 1024: root, and the
-  front (`alcove-relay-front`). This takes the place of the trust DNS-01
-  puts in its credential's root-only file. Each name must resolve to this host
+  holds 443 (the front) or port 444, which is below 1024: root, the front
+  (`alcove-relay-front`) and, under podman, coturn (`alcove-relay`), whose
+  process holds `CAP_NET_BIND_SERVICE` there and not under docker. This takes
+  the place of the trust DNS-01 puts in its credential's root-only file. Each name must resolve to this host
   with no proxy in front, since the authority validates at the name's address.
   lego only: `renew.sh` refuses it with acme.sh.
 - **`dns-01`**, the default where the variable is unset, so an `acme.env`
