@@ -122,12 +122,12 @@ export function undeliveredResultNotice(
   );
 }
 
-/** What a stopped run says of a temp file of its result that it could not
- * confirm removed. `path` is absolute. */
+/** What a stopped run says of a temp file of its result, or the folder made for
+ * it, that it could not confirm removed. `path` is absolute. */
 export function leftoverTempFileNotice(path: string): string {
   return (
-    "A temporary file may still be in the output folder and can hold " +
-    `matched rows: ${shownWholePath(path)}. Delete it.`
+    "What this run had written of its result may still be in the output " +
+    `folder and can hold matched rows: ${shownWholePath(path)}. Delete it.`
   );
 }
 

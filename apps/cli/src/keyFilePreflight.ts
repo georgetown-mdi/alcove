@@ -14,10 +14,9 @@ import {
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
-  accessListCommandFailure,
   ownerOnlyTempPath,
+  removeOwnerOnlyTemp,
   warnIfHardLinked,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
@@ -27,6 +26,7 @@ import { systemRealPath } from "@alcove/party-files/realPath";
 import { classifyKeyPath } from "./keyPathClassification";
 import type { NotRegularEntry } from "./keyPathClassification";
 import { missingDrive, noDriveSentences } from "./missingDrive";
+import { classifyProbeFailure, uncheckedReason } from "./writeProbeFailure";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AT_SAVE = "otherwise the run could not save the key file";
@@ -117,12 +117,9 @@ function sweepStaleProbes(folder: string): void {
     if (match === null) continue;
     const probe = pathInFolder(folder, name);
     try {
-      if (
-        match[1] !== undefined &&
-        Date.now() - fs.lstatSync(probe).mtimeMs < STALE_PROBE_TEMP_MS
-      )
-        continue;
-      fs.unlinkSync(probe);
+      if (match[1] === undefined) fs.unlinkSync(probe);
+      else if (Date.now() - fs.lstatSync(probe).mtimeMs >= STALE_PROBE_TEMP_MS)
+        removeOwnerOnlyTemp(probe);
     } catch {
       /* a concurrent run may have removed it first */
     }
@@ -136,34 +133,6 @@ const FOLDER_WRITE_CALLS: ReadonlySet<string> = new Set([
   "open",
   "rename",
 ]);
-
-/** Whether `failure` is a command that ran and exited with a non-zero status. */
-function exitedNonZero(failure: unknown): boolean {
-  const { status, syscall } = (failure ?? {}) as {
-    status?: unknown;
-    syscall?: unknown;
-  };
-  // A command ended by its time limit has the `syscall` of its start.
-  return typeof status === "number" && status !== 0 && syscall === undefined;
-}
-
-/**
- * Why the write probe's check could not be made: the failure's own text, or,
- * where that names the probe file, as the text of a command ended by a signal
- * does, the signal or the error code alone.
- */
-function uncheckedReason(
-  failure: unknown,
-  probePath: string,
-): MessageWithOperatorText {
-  const text = failure instanceof Error ? failure.message : String(failure);
-  if (!text.includes(path.basename(probePath)))
-    return messageWithOperatorText`: ${operatorSuppliedText(text)}`;
-  const { signal } = failure as { signal?: unknown };
-  return typeof signal === "string"
-    ? messageWithOperatorText`: the program that limits a file there to its owner was stopped (${signal})`
-    : messageWithOperatorText`${errnoClause(failure)}`;
-}
 
 /**
  * The refusal for the write probe's failure: a folder that cannot be written,
@@ -185,22 +154,17 @@ function probeFailureError(
     return operatorUsageError(
       messageWithOperatorText`key file parent directory ${parentText} is not writable${errnoClause(err)}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
     );
-  const command =
-    err instanceof Error ? accessListCommandFailure(err) : undefined;
-  const volumeRefused =
-    syscall === undefined
-      ? exitedNonZero(command)
-      : !syscall.startsWith("spawnSync");
-  if (!volumeRefused)
+  const failure = classifyProbeFailure(err);
+  if (failure.kind === "unchecked")
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} could not be checked${uncheckedReason(command ?? err, probePath)}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} could not be checked${uncheckedReason(failure.failure, probePath)}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
     );
   // The writer's own access-list error is no system error, and its text gives
   // steps for a file that exists, which the probe's does not.
   const reason =
-    syscall === undefined
+    failure.kind === "access-list-refused"
       ? messageWithOperatorText`access to a file there could not be limited to its owner`
-      : syscall === "link"
+      : failure.syscall === "link"
         ? messageWithOperatorText`a hard link could not be made there${errnoClause(err)}`
         : messageWithOperatorText`a file could not be saved there${errnoClause(err)}`;
   return operatorUsageError(
@@ -398,7 +362,8 @@ export function preflightKeyFilePath(
   // Only once the parent exists: under a missing directory lstat fails ENOENT
   // before it measures the final component. The write's first act is on
   // `<name>.tmp.<pid>`, longer than the key's own name, so a name within a
-  // few bytes of the limit fits and its temp sibling does not.
+  // few bytes of the limit fits and its temp sibling does not. On macOS and
+  // Windows that is a folder, and the path checked is the file's in it.
   for (const name of [target, ownerOnlyTempPath(target)]) {
     try {
       fs.lstatSync(name);

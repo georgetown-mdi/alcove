@@ -40,6 +40,7 @@ import {
 import {
   currentWindowsUser,
   isOwnerOnly,
+  otherPrincipals,
   ownerRights,
   readAcl,
 } from "../windowsAcl";
@@ -121,6 +122,19 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+/** What the owner-only writers create beside `dest`: their temp file, or on
+ * macOS and Windows the folder it is created in. */
+function tempEntry(dest: string): string {
+  return `${dest}.tmp.${process.pid}`;
+}
+
+/** The temp file the owner-only writers create for `dest` on `platform`. */
+function tempFile(dest: string, platform: string = process.platform): string {
+  return platform === "darwin" || platform === "win32"
+    ? `${tempEntry(dest)}${path.sep}alcove.tmp`
+    : tempEntry(dest);
+}
+
 // Drive the writer's first `fs.unlinkSync` (its stale-temp cleanup) and then,
 // in the window before the writer creates the temp file, plant `target` as a
 // symlink at `tmp` -- simulating an attacker who wins the unlink->create race.
@@ -139,6 +153,26 @@ function plantSymlinkInCreateWindow(tmp: string, target: string): void {
       fs.symlinkSync(target, tmp);
     })
     .mockImplementation((p) => realUnlink(p));
+}
+
+/** Record, for each file `fs.openSync` creates from here on, what `read`
+ * gives for it as that call returns, joined to one string. */
+function recordAtCreate(read: (file: string) => string[]): string[] {
+  const created: string[] = [];
+  const realOpen = fs.openSync;
+  vi.spyOn(fs, "openSync").mockImplementation(
+    (...args: Parameters<typeof fs.openSync>) => {
+      const fd = realOpen(...args);
+      const flags = args[1];
+      if (
+        flags === "wx" ||
+        (typeof flags === "number" && (flags & fs.constants.O_CREAT) !== 0)
+      )
+        created.push(read(String(args[0])).join("; "));
+      return fd;
+    },
+  );
+  return created;
 }
 
 // Spies on openSync/fsyncSync and the two commit steps (rename, link),
@@ -290,7 +324,7 @@ describe("writeFileOwnerOnly", () => {
       // The directory fsync opens a directory handle, which Node's fs cannot do on
       // Windows; the directory-flush path is POSIX-only by design.
       const dest = path.join(dir, "secret");
-      const tmp = `${dest}.tmp.${process.pid}`;
+      const tmp = tempFile(dest);
       const events = recordDurabilitySyncs();
 
       writeFileOwnerOnly(dest, "x");
@@ -309,7 +343,7 @@ describe("writeFileOwnerOnly", () => {
     "with exclusive, fsyncs the temp file before the link and the parent dir after it (POSIX)",
     () => {
       const dest = path.join(dir, "secret");
-      const tmp = `${dest}.tmp.${process.pid}`;
+      const tmp = tempFile(dest);
       const events = recordDurabilitySyncs();
 
       writeFileOwnerOnly(dest, "only", { exclusive: true });
@@ -871,9 +905,7 @@ describe("createOwnerOnlyWriteStream", () => {
     });
 
     expect(fs.readFileSync(p, "utf8")).toBe("previous,result\n");
-    expect(fs.readFileSync(`${p}.tmp.${process.pid}`, "utf8")).toBe(
-      "fresh,data\n",
-    );
+    expect(fs.readFileSync(tempFile(p), "utf8")).toBe("fresh,data\n");
 
     await new Promise<void>((resolve, reject) => {
       stream.on("error", reject);
@@ -938,9 +970,11 @@ describe("createOwnerOnlyWriteStream", () => {
       const [gone, kept] = names.map((name) =>
         path.join(dir, `${name}.tmp.${process.pid}`),
       );
-      fs.unlinkSync(gone);
-      fs.unlinkSync(kept);
+      fs.rmSync(gone, { recursive: true });
+      fs.rmSync(kept, { recursive: true });
+      // Not empty, or the folder is one this writer made on macOS.
       fs.mkdirSync(kept);
+      fs.writeFileSync(path.join(kept, "another program's"), "");
 
       expect(removeOpenTempFiles()).toEqual([
         { path: gone, outcome: "removed" },
@@ -1080,16 +1114,43 @@ describe.skipIf(process.platform !== "darwin")("macOS extended ACL", () => {
   // A directory whose inheritable `everyone allow read` ACE every file created
   // inside it picks up -- the configuration that leaves a 0600 artifact
   // readable by another principal on macOS.
-  function makeAclInheritingDir(name: string): string {
+  function makeAclInheritingDir(
+    name: string,
+    inheritance = "file_inherit",
+  ): string {
     const aclDir = path.join(dir, name);
     fs.mkdirSync(aclDir);
     childProcess.execFileSync(
       "/bin/chmod",
-      ["+a", "everyone allow read,file_inherit", aclDir],
+      ["+a", `everyone allow read,${inheritance}`, aclDir],
       { stdio: "ignore" },
     );
     return aclDir;
   }
+
+  test("each writer's temp file has no entry as it is created", async () => {
+    const aclDir = makeAclInheritingDir(
+      "at-create",
+      "file_inherit,directory_inherit",
+    );
+    const edited = path.join(aclDir, "alcove.yaml");
+    fs.writeFileSync(edited, "before");
+    const created = recordAtCreate(readExtendedAcl);
+    fs.closeSync(fs.openSync(path.join(aclDir, "control"), "wx", 0o600));
+    expect(created.splice(0)).toEqual([expect.stringContaining("everyone")]);
+
+    writeFileOwnerOnly(path.join(aclDir, "secret"), "x");
+    writeFileOwnerOnly(path.join(aclDir, "once"), "x", { exclusive: true });
+    rewriteFileOwnerOnly(path.join(aclDir, "secret"), "y");
+    writeFileInPlace(edited, "after");
+    await writeAndClose(
+      createOwnerOnlyWriteStream(path.join(aclDir, "result.csv")),
+      "a,b\n",
+    );
+
+    expect(created).toEqual(["", "", "", "", ""]);
+    expect(tempLeftovers(aclDir)).toEqual([]);
+  });
 
   test("each writer clears an inherited non-owner ACE", async () => {
     const aclDir = makeAclInheritingDir("inheriting");
@@ -1262,6 +1323,19 @@ function capturedChmodRefusal(
       stdio: "ignore",
     }),
   );
+}
+
+/** Remove `folder` in the window after the next `fs.mkdirSync`, the temp
+ * file's folder, and before the strip of it. */
+function removeAsTempFolderIsCreated(folder: string): void {
+  const realMkdir = fs.mkdirSync.bind(fs);
+  vi.spyOn(fs, "mkdirSync").mockImplementationOnce(((
+    target: string,
+    options: fs.MakeDirectoryOptions,
+  ) => {
+    realMkdir(target, options);
+    fs.rmSync(folder, { recursive: true });
+  }) as typeof fs.mkdirSync);
 }
 
 // Arm the recorder so the strip's `execFileSync` throws `failure` instead of
@@ -1540,17 +1614,13 @@ describe("extended-ACL strip failure reporting", () => {
     () => {
       // `process.cwd()` throws once the working directory is gone, but only after
       // a `chdir` invalidates Node's cached value -- so the removal has to land
-      // after the chdir and before the strip, where the stream writer's fchmod
-      // sits. The `uv_cwd` assertion proves that window was hit; a still-warm cache
-      // would have let the strip run and the cause would be a `chmod` failure
-      // instead.
+      // after the chdir and before the strip, where the stream writer creates the
+      // temp file's folder. The `uv_cwd` assertion proves that window was hit; a
+      // still-warm cache would have let the strip run and the cause would be a
+      // `chmod` failure instead.
       const gone = path.join(dir, "gone");
       fs.mkdirSync(gone);
-      const realFchmod = fs.fchmodSync.bind(fs);
-      vi.spyOn(fs, "fchmodSync").mockImplementationOnce((fd, mode) => {
-        realFchmod(fd, mode);
-        fs.rmSync(gone, { recursive: true });
-      });
+      removeAsTempFolderIsCreated(gone);
       const previousCwd = process.cwd();
       let thrown: unknown;
       process.chdir(gone);
@@ -1706,8 +1776,10 @@ describe("writeFileInPlace on Windows", () => {
     answerIcacls();
     withPlatform("win32", () => writeFileInPlace(dest, "after"));
 
-    expect(forNewFile).toHaveLength(1);
-    expect(forNewFile[0]?.[1]).toBe(`${dest}.tmp.${process.pid}`);
+    expect(forNewFile.map((call) => call[1])).toEqual([
+      tempEntry(dest),
+      tempFile(dest, "win32"),
+    ]);
     expect(icaclsCalls()).toEqual(forNewFile);
     expect(fs.readFileSync(dest, "utf8")).toBe("after");
     expect(tempLeftovers(dir)).toEqual([]);
@@ -1765,9 +1837,11 @@ describe("extended-ACL strip symlink posture", () => {
       await writeAndClose(stream, "a,b\n1,2\n");
 
       expect(commands).toEqual([
-        ["/bin/chmod", "-h", "-N", `${secret}.tmp.${process.pid}`],
-        ["/bin/chmod", "-h", "-N", `${cert}.tmp.${process.pid}`],
-        ["/bin/chmod", "-h", "-N", `${result}.tmp.${process.pid}`],
+        ["/bin/chmod", "-h", "-N", tempEntry(secret)],
+        ["/bin/chmod", "-h", "-N", tempFile(secret, "darwin")],
+        ["/bin/chmod", "-h", "-N", tempEntry(cert)],
+        ["/bin/chmod", "-h", "-N", tempEntry(result)],
+        ["/bin/chmod", "-h", "-N", tempFile(result, "darwin")],
       ]);
     },
   );
@@ -1786,7 +1860,7 @@ describe("extended-ACL strip symlink posture", () => {
         // Built from the working directory the writer itself prefixes, which the
         // kernel reports canonicalized: under a symlinked TMPDIR (macOS's
         // /var -> /private/var) it is not the mkdtemp path this test holds.
-        expected = `${process.cwd()}/-dashed-secret.tmp.${process.pid}`;
+        expected = tempEntry(`${process.cwd()}/-dashed-secret`);
         withPlatform("darwin", () => {
           writeFileOwnerOnly("-dashed-secret", "x");
         });
@@ -1794,10 +1868,9 @@ describe("extended-ACL strip symlink posture", () => {
         process.chdir(cwd);
       }
 
-      expect(commands).toHaveLength(1);
-      const operand = commands[0][commands[0].length - 1];
-      expect(operand.startsWith("/")).toBe(true);
-      expect(operand).toBe(expected);
+      const operands = commands.map((command) => command.at(-1));
+      expect(operands).toEqual([expected, `${expected}/alcove.tmp`]);
+      expect(expected.startsWith("/")).toBe(true);
     },
   );
 
@@ -1822,7 +1895,8 @@ describe("extended-ACL strip symlink posture", () => {
       }
 
       expect(commands).toEqual([
-        ["/bin/chmod", "-h", "-N", `/${relative}.tmp.${process.pid}`],
+        ["/bin/chmod", "-h", "-N", tempEntry(`/${relative}`)],
+        ["/bin/chmod", "-h", "-N", tempFile(`/${relative}`, "darwin")],
       ]);
       expect(fs.readFileSync(path.join(dir, "rooted-secret"), "utf8")).toBe(
         "x",
@@ -1837,18 +1911,14 @@ describe("extended-ACL strip symlink posture", () => {
       // working directory -- and a strip that reached for one anyway would refuse
       // every write on a host whose working directory has been removed, since
       // `process.cwd()` throws there once a `chdir` has invalidated Node's cached
-      // value. The removal lands in the stream writer's fchmod, the step before
-      // the strip -- the same window the relative-path refusal above is driven
+      // value. The removal lands as the temp file's folder is created, before
+      // either strip -- the same window the relative-path refusal above is driven
       // through, so the two differ only in whether the path needed a prefix.
       const commands = recordAclStripCommands();
       const gone = path.join(dir, "gone");
       fs.mkdirSync(gone);
       const dest = path.join(dir, "result.csv");
-      const realFchmod = fs.fchmodSync.bind(fs);
-      vi.spyOn(fs, "fchmodSync").mockImplementationOnce((fd, mode) => {
-        realFchmod(fd, mode);
-        fs.rmSync(gone, { recursive: true });
-      });
+      removeAsTempFolderIsCreated(gone);
       const previousCwd = process.cwd();
       let stream: fs.WriteStream;
       process.chdir(gone);
@@ -1859,7 +1929,8 @@ describe("extended-ACL strip symlink posture", () => {
       }
 
       expect(commands).toEqual([
-        ["/bin/chmod", "-h", "-N", `${dest}.tmp.${process.pid}`],
+        ["/bin/chmod", "-h", "-N", tempEntry(dest)],
+        ["/bin/chmod", "-h", "-N", tempFile(dest, "darwin")],
       ]);
       await writeAndClose(stream, "a,b\n1,2\n");
       expect(fs.readFileSync(dest, "utf8")).toBe("a,b\n1,2\n");
@@ -1891,8 +1962,10 @@ describe("extended-ACL strip symlink posture", () => {
       withPlatform("darwin", () => writeFileOwnerOnly(secret, "x"));
 
       expect(commands).toEqual([
-        ["/bin/chmod", "-h", "-N", `${streamed}.tmp.${process.pid}`],
-        ["/bin/chmod", "-h", "-N", `${secret}.tmp.${process.pid}`],
+        ["/bin/chmod", "-h", "-N", tempEntry(streamed)],
+        ["/bin/chmod", "-h", "-N", tempFile(streamed, "darwin")],
+        ["/bin/chmod", "-h", "-N", tempEntry(secret)],
+        ["/bin/chmod", "-h", "-N", tempFile(secret, "darwin")],
       ]);
       // Both writes landed where the kernel resolves their paths, and nothing
       // landed at the lexically collapsed one.
@@ -1904,6 +1977,395 @@ describe("extended-ACL strip symlink posture", () => {
     },
   );
 });
+
+// --- the folder a temp file is created in ------------------------------------
+
+// The narrowing commands are answered and recorded, so these show the order of
+// the steps and what is left on disk. What the access lists then are is for the
+// macOS and Windows describes of this file, on those hosts.
+describe.skipIf(process.platform === "win32").each(["darwin", "win32"])(
+  "the temp file's folder on %s",
+  (platform) => {
+    const isMac = platform === "darwin";
+
+    /** The commands that narrow `dest`'s temp folder and then its file. */
+    function narrowing(dest: string): string[][] {
+      const command = (target: string, rights: string) =>
+        isMac
+          ? ["/bin/chmod", "-h", "-N", target]
+          : [
+              ICACLS,
+              target,
+              "/inheritance:r",
+              "/grant:r",
+              expect.stringMatching(new RegExp(`^\\S+:${rights}$`)) as string,
+            ];
+      return [
+        command(tempEntry(dest), "\\(OI\\)\\(M\\)"),
+        command(tempFile(dest, platform), "\\(M\\)"),
+      ];
+    }
+
+    /** Answer and record the narrowing commands, throwing for one on a path
+     * that ends in `failsOn`. */
+    function answerNarrowing(failsOn?: string): () => string[][] {
+      execFile.commands.length = 0;
+      execFile.respond = (file, args) => {
+        if (file !== ICACLS && file !== "/bin/chmod") return undefined;
+        const target = file === ICACLS ? args[0] : args.at(-1);
+        if (failsOn !== undefined && target?.endsWith(failsOn))
+          throw Object.assign(new Error("refused"), { status: 1 });
+        return "";
+      };
+      return () => execFile.commands.filter(([file]) => file !== WHOAMI);
+    }
+
+    const finish = (stream: fs.WriteStream) => writeAndClose(stream, "new");
+
+    /** Each writer, as a write of "new" to `dest` under `platform`. */
+    const writers: Array<[string, (dest: string) => Promise<void> | void]> = [
+      [
+        "writeFileOwnerOnly",
+        (dest) => withPlatform(platform, () => writeFileOwnerOnly(dest, "new")),
+      ],
+      [
+        "an exclusive writeFileOwnerOnly",
+        (dest) => {
+          fs.rmSync(dest, { force: true });
+          withPlatform(platform, () =>
+            writeFileOwnerOnly(dest, "new", { exclusive: true }),
+          );
+        },
+      ],
+      [
+        "rewriteFileOwnerOnly",
+        (dest) =>
+          withPlatform(platform, () => rewriteFileOwnerOnly(dest, "new")),
+      ],
+      [
+        "writeFileInPlace",
+        (dest) => withPlatform(platform, () => writeFileInPlace(dest, "new")),
+      ],
+      [
+        "createOwnerOnlyWriteStream",
+        (dest) =>
+          finish(
+            withPlatform(platform, () => createOwnerOnlyWriteStream(dest)),
+          ),
+      ],
+    ];
+
+    /** A file that exists, by its real path, which the rewriters name. */
+    function existing(): string {
+      const dest = path.join(fs.realpathSync(dir), "dest");
+      fs.writeFileSync(dest, "old", { mode: 0o600 });
+      return dest;
+    }
+
+    test.each(writers)(
+      "%s narrows the folder, then creates the file in it, and leaves neither",
+      async (_name, write) => {
+        const dest = existing();
+        const commands = answerNarrowing();
+        const atCreate: unknown[] = [];
+        const realOpen = fs.openSync;
+        vi.spyOn(fs, "openSync").mockImplementation(
+          (...args: Parameters<typeof fs.openSync>) => {
+            if (typeof args[1] === "number")
+              atCreate.push({
+                file: args[0],
+                folderMode: fs.statSync(tempEntry(dest)).mode & 0o777,
+                inFolder: fs.readdirSync(tempEntry(dest)),
+                commands: commands().length,
+              });
+            return realOpen(...args);
+          },
+        );
+
+        await write(dest);
+
+        expect(atCreate).toEqual([
+          {
+            file: tempFile(dest, platform),
+            folderMode: 0o700,
+            inFolder: [],
+            commands: 1,
+          },
+        ]);
+        expect(commands()).toEqual(narrowing(dest));
+        expect(fs.readFileSync(dest, "utf8")).toBe("new");
+        expect(fs.readdirSync(dir)).toEqual(["dest"]);
+      },
+    );
+
+    test.each(writers)(
+      "%s replaces what an interrupted run with the same process id left",
+      async (_name, write) => {
+        const dest = existing();
+        answerNarrowing();
+        const leftovers: Array<() => void> = [
+          () => {
+            fs.mkdirSync(tempEntry(dest));
+            fs.writeFileSync(tempFile(dest, platform), "part of it");
+          },
+          () => fs.mkdirSync(tempEntry(dest)),
+          () => fs.writeFileSync(tempEntry(dest), "part of it"),
+        ];
+        for (const leave of leftovers) {
+          leave();
+          await write(dest);
+          expect(fs.readFileSync(dest, "utf8")).toBe("new");
+          expect(fs.readdirSync(dir)).toEqual(["dest"]);
+        }
+      },
+    );
+
+    test.each(writers)(
+      "%s follows no link where its folder or file would be",
+      async (_name, write) => {
+        const dest = existing();
+        answerNarrowing();
+        const elsewhere = path.join(dir, "elsewhere");
+        fs.mkdirSync(elsewhere);
+        const other = path.join(elsewhere, "alcove.tmp");
+        fs.writeFileSync(other, "another program's");
+
+        fs.symlinkSync(elsewhere, tempEntry(dest));
+        await write(dest);
+        fs.mkdirSync(tempEntry(dest));
+        fs.symlinkSync(other, tempFile(dest, platform));
+        await write(dest);
+
+        expect(fs.readFileSync(other, "utf8")).toBe("another program's");
+        expect(fs.readFileSync(dest, "utf8")).toBe("new");
+        expect(fs.readdirSync(dir).sort()).toEqual(["dest", "elsewhere"]);
+      },
+    );
+
+    test("a link put at the folder's name after the leftover's removal refuses the write", () => {
+      const dest = existing();
+      const commands = answerNarrowing();
+      const elsewhere = path.join(dir, "elsewhere");
+      fs.mkdirSync(elsewhere);
+      plantSymlinkInCreateWindow(tempEntry(dest), elsewhere);
+
+      withPlatform(platform, () =>
+        expect(() => writeFileOwnerOnly(dest, "new")).toThrow("EEXIST"),
+      );
+
+      expect(commands()).toEqual([]);
+      expect(fs.readFileSync(dest, "utf8")).toBe("old");
+      expect(fs.readdirSync(elsewhere)).toEqual([]);
+      expect(fs.readdirSync(dir).sort()).toEqual(["dest", "elsewhere"]);
+    });
+
+    test("a folder at the name that holds another file refuses the write and keeps that file", () => {
+      const dest = existing();
+      answerNarrowing();
+      fs.mkdirSync(tempEntry(dest));
+      const other = path.join(tempEntry(dest), "another program's");
+      fs.writeFileSync(other, "kept");
+
+      withPlatform(platform, () => {
+        expect(() => writeFileOwnerOnly(dest, "new")).toThrow("ENOTEMPTY");
+        expect(() => createOwnerOnlyWriteStream(dest)).toThrow("ENOTEMPTY");
+      });
+
+      expect(fs.readFileSync(other, "utf8")).toBe("kept");
+      expect(fs.readFileSync(dest, "utf8")).toBe("old");
+    });
+
+    test.each([
+      ["folder", `.tmp.${process.pid}`, 1],
+      ["file", "alcove.tmp", 2],
+    ])(
+      "a %s that cannot be narrowed refuses the write and leaves nothing",
+      (_what, failsOn, commandCount) => {
+        const dest = existing();
+        const refusal = isMac
+          ? `Could not clear extended ACLs on ${dest}`
+          : `Could not restrict ACLs on ${dest}; no content was written`;
+        for (const write of [
+          () => writeFileOwnerOnly(dest, "new"),
+          () => writeFileOwnerOnly(dest, "new", { exclusive: true }),
+          () => writeFileInPlace(dest, "new"),
+          () => createOwnerOnlyWriteStream(dest),
+        ]) {
+          const commands = answerNarrowing(failsOn);
+          withPlatform(platform, () => expect(write).toThrow(refusal));
+          expect(commands()).toHaveLength(commandCount);
+          expect(fs.readFileSync(dest, "utf8")).toBe("old");
+          expect(fs.readdirSync(dir)).toEqual(["dest"]);
+        }
+      },
+    );
+
+    test("a folder or file that cannot be created refuses the write and leaves nothing", () => {
+      const dest = existing();
+      answerNarrowing();
+      const refuse = (call: string) => () => {
+        throw Object.assign(new Error(`ENOSPC: ${call}`), { code: "ENOSPC" });
+      };
+      for (const call of ["mkdirSync", "openSync"] as const) {
+        const realMkdir = fs.mkdirSync;
+        const spy =
+          call === "openSync"
+            ? vi.spyOn(fs, "openSync").mockImplementation(refuse(call))
+            : vi
+                .spyOn(fs, "mkdirSync")
+                .mockImplementation(((
+                  target: string,
+                  options: fs.MakeDirectoryOptions,
+                ) =>
+                  target === tempEntry(dest)
+                    ? refuse(call)()
+                    : realMkdir(target, options)) as typeof fs.mkdirSync);
+        withPlatform(platform, () => {
+          expect(() => writeFileOwnerOnly(dest, "new")).toThrow("ENOSPC");
+          expect(() => createOwnerOnlyWriteStream(dest)).toThrow("ENOSPC");
+        });
+        spy.mockRestore();
+        expect(fs.readdirSync(dir)).toEqual(["dest"]);
+      }
+    });
+
+    test("an exclusive write refuses a file that exists, and a volume without hard links, leaving no folder", () => {
+      const dest = existing();
+      answerNarrowing();
+      const write = () =>
+        withPlatform(platform, () =>
+          writeFileOwnerOnly(dest, "new", { exclusive: true }),
+        );
+      expect(write).toThrow(FileExistsError);
+      expect(fs.readFileSync(dest, "utf8")).toBe("old");
+      expect(fs.readdirSync(dir)).toEqual(["dest"]);
+
+      fs.rmSync(dest);
+      vi.spyOn(fs, "linkSync").mockImplementation(() => {
+        throw Object.assign(new Error("ENOTSUP: link"), { code: "ENOTSUP" });
+      });
+      expect(write).toThrow("ENOTSUP");
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    test.each([false, true])(
+      "the file is flushed before it is moved, and the emptied folder goes before the directory's flush (exclusive %s)",
+      (exclusive) => {
+        const dest = path.join(dir, "dest");
+        answerNarrowing();
+        const events = recordDurabilitySyncs();
+        const realRmdir = fs.rmdirSync;
+        vi.spyOn(fs, "rmdirSync").mockImplementation((target) => {
+          events.push(`rmdir:${String(target)}`);
+          realRmdir(target);
+        });
+
+        withPlatform(platform, () =>
+          writeFileOwnerOnly(dest, "new", { exclusive }),
+        );
+
+        expect(events).toEqual([
+          `fsync:${tempFile(dest, platform)}`,
+          exclusive ? "link" : "rename",
+          `rmdir:${tempEntry(dest)}`,
+          // Windows has no flush of a directory.
+          ...(isMac ? [`fsync:${dir}`] : []),
+        ]);
+      },
+    );
+
+    test("removeOpenTempFiles removes an open stream's folder, and names one it could not remove", async () => {
+      const open = path.join(dir, "open.csv");
+      const shared = path.join(dir, "shared.csv");
+      const notOpen = path.join(dir, "not-open.csv");
+      answerNarrowing();
+      const streams = withPlatform(platform, () =>
+        [open, shared].map((dest) => createOwnerOnlyWriteStream(dest)),
+      );
+      for (const stream of streams) stream.on("error", () => {});
+      const other = path.join(tempEntry(shared), "another program's");
+      fs.writeFileSync(other, "kept");
+      fs.mkdirSync(tempEntry(notOpen));
+      fs.writeFileSync(tempFile(notOpen, platform), "another run's");
+
+      expect(removeOpenTempFiles()).toEqual([
+        { path: tempEntry(open), outcome: "removed" },
+        { path: tempEntry(shared), outcome: "failed" },
+      ]);
+
+      expect(fs.readdirSync(dir).sort()).toEqual(
+        [tempEntry(notOpen), tempEntry(shared)]
+          .map((entry) => path.basename(entry))
+          .sort(),
+      );
+      expect(fs.readdirSync(tempEntry(shared))).toEqual(["another program's"]);
+      expect(fs.readFileSync(tempFile(notOpen, platform), "utf8")).toBe(
+        "another run's",
+      );
+      for (const stream of streams)
+        await new Promise<void>((resolve) => {
+          stream.on("close", () => resolve());
+          stream.destroy();
+        });
+    });
+  },
+);
+
+test.skipIf(process.platform !== "linux")(
+  "on Linux the temp file is created beside its destination, with no folder and no command",
+  async () => {
+    const dest = path.join(dir, "dest");
+    execFile.commands.length = 0;
+    const calls: string[] = [];
+    for (const name of [
+      "mkdirSync",
+      "rmdirSync",
+      "lstatSync",
+      "unlinkSync",
+      "openSync",
+      "renameSync",
+      "linkSync",
+    ] as const) {
+      const real = fs[name] as (...args: unknown[]) => unknown;
+      vi.spyOn(fs, name).mockImplementation(((...args: unknown[]) => {
+        calls.push(`${name} ${path.basename(String(args[0]))}`);
+        return real(...args);
+      }) as never);
+    }
+    const temp = path.basename(tempEntry(dest));
+    const parent = path.basename(dir);
+
+    writeFileOwnerOnly(dest, "x");
+    expect(calls.splice(0)).toEqual([
+      `mkdirSync ${parent}`,
+      `unlinkSync ${temp}`,
+      `openSync ${temp}`,
+      `renameSync ${temp}`,
+      `openSync ${parent}`,
+    ]);
+
+    await writeAndClose(createOwnerOnlyWriteStream(dest), "a,b\n");
+    expect(calls.splice(0)).toEqual([
+      `unlinkSync ${temp}`,
+      `openSync ${temp}`,
+      `renameSync ${temp}`,
+      `openSync ${parent}`,
+    ]);
+
+    fs.rmSync(dest);
+    calls.length = 0;
+    writeFileOwnerOnly(dest, "x", { exclusive: true });
+    expect(calls).toEqual([
+      `mkdirSync ${parent}`,
+      `unlinkSync ${temp}`,
+      `openSync ${temp}`,
+      `linkSync ${temp}`,
+      `unlinkSync ${temp}`,
+      `openSync ${parent}`,
+    ]);
+    expect(execFile.commands).toEqual([]);
+  },
+);
 
 // --- Windows access-list check: tier selection -------------------------------
 
@@ -2294,6 +2756,41 @@ describe.skipIf(process.platform !== "win32")("Windows owner-only ACL", () => {
     await writeAndClose(createOwnerOnlyWriteStream(streamed), "a,b\n1,2\n");
     expect(isOwnerOnly(streamed, owner)).toBe(true);
     expect(ownerRights(streamed, owner)).toEqual(["(M)"]);
+  });
+
+  test("each writer's temp file has no other account's entry as it is created", async () => {
+    const owner = currentWindowsUser();
+    const parent = path.join(dir, "inheriting");
+    fs.mkdirSync(parent);
+    // BUILTIN\Users, by SID.
+    childProcess.execFileSync(
+      "icacls",
+      [parent, "/grant", "*S-1-5-32-545:(OI)(CI)R"],
+      { stdio: "ignore" },
+    );
+    const created = recordAtCreate((file) => otherPrincipals(file, owner));
+    fs.closeSync(fs.openSync(path.join(parent, "control"), "wx"));
+    expect(created.splice(0)).toEqual([
+      expect.stringMatching(/Users/i) as string,
+    ]);
+
+    const secret = path.join(parent, "secret");
+    const once = path.join(parent, "once");
+    const streamed = path.join(parent, "result.csv");
+    writeFileOwnerOnly(secret, "x");
+    writeFileOwnerOnly(once, "x", { exclusive: true });
+    rewriteFileOwnerOnly(secret, "y");
+    writeFileInPlace(secret, "z");
+    await writeAndClose(createOwnerOnlyWriteStream(streamed), "a,b\n");
+
+    expect(created).toEqual(["", "", "", "", ""]);
+    for (const file of [secret, once, streamed]) {
+      expect(isOwnerOnly(file, owner), JSON.stringify(readAcl(file))).toBe(
+        true,
+      );
+      expect(ownerRights(file, owner)).toEqual(["(M)"]);
+    }
+    expect(tempLeftovers(parent)).toEqual([]);
   });
 
   test("rewriteFileOwnerOnly leaves a file holding a foreign grant owner-only", () => {

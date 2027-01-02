@@ -460,8 +460,7 @@ describe.skipIf(process.platform === "win32")(
         expect(rendered).toContain(
           says(
             `config file ${whole} could not be written: whoami returned an ` +
-              "empty string; cannot identify the current user for key file " +
-              "ACL operations",
+              "empty string; cannot identify the current user",
           ),
         );
         // A link's own path, and the file it names.

@@ -704,6 +704,30 @@ test("sweeps the writer's temp name only once it is too old to be in use", () =>
   expect(fs.readdirSync(dir).sort()).toEqual([inUse, ...lookAlikes].sort());
 });
 
+test("sweeps the folder macOS and Windows put the temp file in once it is too old to be in use", () => {
+  const { log } = makeLogger();
+  const inUse = ".alcove-write-probe-7-deadbeef.tmp.7";
+  const stale = ".alcove-write-probe-8-deadbeef.tmp.8";
+  const emptied = ".alcove-write-probe-9-deadbeef.tmp.9";
+  const notOurs = ".alcove-write-probe-10-deadbeef.tmp.10";
+  const twoMinutesAgo = new Date(Date.now() - 120_000);
+  const hold = (folder: string, file: string) =>
+    fs.writeFileSync(path.join(dir, folder, file), "");
+  for (const name of [inUse, stale, emptied, notOurs])
+    fs.mkdirSync(path.join(dir, name));
+  hold(inUse, "alcove.tmp");
+  hold(stale, "alcove.tmp");
+  hold(notOurs, "important.txt");
+  for (const name of [stale, emptied, notOurs])
+    fs.utimesSync(path.join(dir, name), twoMinutesAgo, twoMinutesAgo);
+
+  preflightKeyFilePath(path.join(dir, "key.json"), log);
+
+  expect(fs.readdirSync(dir).sort()).toEqual([inUse, notOurs].sort());
+  expect(fs.readdirSync(path.join(dir, inUse))).toEqual(["alcove.tmp"]);
+  expect(fs.readdirSync(path.join(dir, notOurs))).toEqual(["important.txt"]);
+});
+
 // --- a volume the save's steps do not work on ---------------------------------
 
 /** Assert `error` is the volume refusal, and that `dir` holds no file. */
@@ -752,16 +776,17 @@ describe.skipIf(process.platform === "win32")("the access-list step", () => {
   );
 
   test.each([true, false])(
-    "is taken on the probe's temp file (exclusive %s)",
+    "is taken on the probe's temp folder and the file in it (exclusive %s)",
     (exclusive) => {
       const { log } = makeLogger();
       onDarwin(() =>
         preflightKeyFilePath(path.join(dir, "key.json"), log, { exclusive }),
       );
-      expect(strip.operands).toHaveLength(1);
-      expect(path.basename(strip.operands[0])).toMatch(
+      const [folder, ...files] = strip.operands;
+      expect(path.basename(folder)).toMatch(
         /^\.alcove-write-probe-\d+-[0-9a-f]{8}\.tmp\.\d+$/,
       );
+      expect(files).toEqual([path.join(folder, "alcove.tmp")]);
       expect(fs.readdirSync(dir)).toEqual([]);
     },
   );
@@ -1023,6 +1048,36 @@ test.skipIf(process.platform === "win32")(
     expect(() => preflightKeyFilePath(keyFilePath, log)).toThrow(
       REMEDY_AND_CONSEQUENCE,
     );
+  },
+);
+
+// Linux's limit on a whole path, its closing zero byte included, is 4096.
+test.skipIf(process.platform !== "linux")(
+  "rejects a key path that is too long only for the file in its temp folder",
+  () => {
+    const { log } = makeLogger();
+    const temp = `.tmp.${process.pid}`;
+    const leaf = "k".repeat(200);
+    let folder = dir;
+    for (;;) {
+      const left = 4095 - `${folder}/${leaf}${temp}`.length;
+      if (left < 2) break;
+      folder += `/${"d".repeat(Math.min(left - 1, 200))}`;
+    }
+    fs.mkdirSync(folder, { recursive: true });
+    const keyFilePath = `${folder}/${leaf}`;
+
+    expect(preflightKeyFilePath(keyFilePath, log)).toBe(keyFilePath);
+    writeFileOwnerOnly(keyFilePath, "{}");
+
+    onDarwin(() => {
+      expect(() => writeFileOwnerOnly(keyFilePath, "{}")).toThrow(
+        /ENAMETOOLONG/,
+      );
+      expect(() => preflightKeyFilePath(keyFilePath, log)).toThrow(
+        /temporary file written beside it .*Choose a shorter key file name/,
+      );
+    });
   },
 );
 

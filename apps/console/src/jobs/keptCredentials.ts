@@ -63,6 +63,18 @@ const CREDENTIAL_NAME = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const RECORD_NAME = /^([0-9a-f-]{36})\.(\d+-\d+)$/;
 
 /**
+ * The folder an interrupted write of a credential or a record leaves on macOS
+ * and Windows, with what it had written inside.
+ */
+const INTERRUPTED_WRITE_NAME = /^[0-9a-f-]{36}(?:\.\d+-\d+)?\.tmp\.\d+$/;
+
+/** Whether `name`, a folder's in the folder of pasted credentials, is that of
+ * an interrupted write. */
+export function isInterruptedWriteFolder(name: string): boolean {
+  return INTERRUPTED_WRITE_NAME.test(name);
+}
+
+/**
  * What tells one folder from another at the same path, as two folders mounted
  * in turn at `/work` are: its file number and when it was made. A folder that
  * cannot be read gets an id no folder has.

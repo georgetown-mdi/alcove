@@ -88,8 +88,58 @@ describe("a start", () => {
   test("deletes one that was never saved, and what an interrupted write left", () => {
     const credential = materializeSftpCredential(scratch, "pasted-secret");
     fs.writeFileSync(`${credential}.tmp.12`, "pasted-sec");
+    // As macOS and Windows leave it, for a credential and for a record.
+    for (const folder of [`${credential}.tmp.13`, `${credential}.1-2.tmp.13`]) {
+      fs.mkdirSync(folder);
+      fs.writeFileSync(path.join(folder, "alcove.tmp"), "pasted-sec");
+    }
     start();
     expect(fs.readdirSync(scratch)).toEqual([]);
+  });
+
+  test("goes on past an interrupted write's folder that holds another file, and logs it", () => {
+    const warnings = loggedWarnings();
+    const credential = materializeSftpCredential(scratch, "pasted-secret");
+    const folder = `${credential}.tmp.13`;
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, "alcove.tmp"), "pasted-sec");
+    fs.writeFileSync(path.join(folder, ".DS_Store"), "another program's");
+
+    start();
+
+    expect(fs.readdirSync(scratch)).toEqual([path.basename(folder)]);
+    expect(fs.readdirSync(folder)).toEqual([".DS_Store"]);
+    expect(fs.readFileSync(path.join(folder, ".DS_Store"), "utf8")).toBe(
+      "another program's",
+    );
+    sweepPastedCredentials(scratch, work);
+    const line =
+      `Could not check or delete ${path.basename(folder)} in the console's ` +
+      "credential folder (ENOTEMPTY). The console tries again later; to " +
+      "remove it now, delete it yourself.";
+    expect(warnings()).toEqual([line, line]);
+  });
+
+  test("refuses the start where an interrupted write's folder cannot be removed", () => {
+    const folder = `${materializeSftpCredential(scratch, "pasted-secret")}.tmp.13`;
+    fs.mkdirSync(folder);
+    const rmdirSync = fs.rmdirSync;
+    vi.spyOn(fs, "rmdirSync").mockImplementation((target) => {
+      if (target === folder)
+        throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+      rmdirSync(target);
+    });
+    expect(() => start()).toThrow("swept (EPERM)");
+  });
+
+  test("keeps a folder of any other name", () => {
+    const others = ["lost+found", "mine.tmp.13"];
+    for (const name of others) {
+      fs.mkdirSync(path.join(scratch, name));
+      fs.writeFileSync(path.join(scratch, name, "alcove.tmp"), "x");
+    }
+    start();
+    expect(fs.readdirSync(scratch).sort()).toEqual(others);
   });
 
   test.each([

@@ -314,7 +314,7 @@ Tokens may be backed up to a secrets manager or encrypted store (for example Has
 If a token is believed compromised (observed in a log, a process listing, a shared filesystem, or in transit on an unencrypted channel), treat it as invalid immediately:
 
 1. Notify the partner out of band before any further exchanges; their copy may also be exposed.
-2. Both parties delete their key files (`.alcove.key`, or `alcove.key` from the web application's export), and any `<key file>.tmp.<number>` beside them, which a killed run can leave and which holds the shared secret too.
+2. Both parties delete their key files (`.alcove.key`, or `alcove.key` from the web application's export), and any `<key file>.tmp.<number>` beside them, which a killed run can leave and which holds the shared secret too. On macOS and Windows each is a folder with the file inside; delete the folder.
 3. Re-invite over a channel known to be uncompromised. An observed token stays valid until the next successful exchange rotates it out, so close the window between observation and deletion as quickly as possible.
 
 ### Shared secret rotation and inactivity limit

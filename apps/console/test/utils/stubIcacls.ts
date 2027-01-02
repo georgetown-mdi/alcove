@@ -7,9 +7,10 @@ import { windowsProgramPath } from "@alcove/party-files/windowsPrograms";
 
 /** One run of the stubbed `icacls`. */
 export interface IcaclsRun {
-  /** The size of the file it was given, in bytes, as it ran. */
-  bytes: number;
-  file: string;
+  /** What was in `target` as it ran: a file's bytes or a folder's entries. */
+  held: number;
+  kind: "file" | "folder";
+  target: string;
   options: Array<string>;
 }
 
@@ -33,8 +34,10 @@ export function stubIcacls(
   );
   fs.writeFileSync(
     path.join(directory, windowsProgramPath("icacls")),
-    '#!/bin/sh\nprintf "%s\\n" "$(wc -c <"$1" | tr -d " ")" "$@" "" >>' +
-      `'${log}'\nexit ${exitCode}\n`,
+    "#!/bin/sh\n" +
+      'if [ -d "$1" ]; then kind=folder; held=$(ls -A "$1" | wc -l)\n' +
+      'else kind=file; held=$(wc -c <"$1"); fi\n' +
+      `printf "%s\\n" "$kind" "$held" "$@" "" >>'${log}'\nexit ${exitCode}\n`,
     { mode: 0o755 },
   );
   return () => {
@@ -44,8 +47,13 @@ export function stubIcacls(
       .split("\n\n")
       .filter((run) => run !== "")
       .map((run) => {
-        const [bytes, file, ...options] = run.split("\n");
-        return { bytes: Number(bytes), file, options };
+        const [kind, held, target, ...options] = run.split("\n");
+        return {
+          kind: kind === "folder" ? "folder" : "file",
+          held: Number(held),
+          target,
+          options,
+        };
       });
   };
 }

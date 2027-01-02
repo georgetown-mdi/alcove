@@ -46,7 +46,8 @@ const INPUT_CSV =
     .join("\n") + "\n";
 const COMPLETED = "The exchange completed, but ";
 const AGREE_FIRST = "Do not run it again before you agree that with your";
-const LEFTOVER = "A temporary file may still be in the output folder";
+const LEFTOVER =
+  "What this run had written of its result may still be in the output folder";
 
 type Party = "stopped" | "partner";
 type Destination = "folder" | "pipe";

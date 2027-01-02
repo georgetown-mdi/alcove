@@ -6,6 +6,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { removeOwnerOnlyTemp } from "@alcove/party-files/fileUtils";
 import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
 
 import {
@@ -15,6 +16,7 @@ import {
 } from "./jobEnv";
 import { WORKDIR_MODE, createOwnerOnlyFile } from "./workdir";
 import {
+  isInterruptedWriteFolder,
   isKeptCredentialEntry,
   recordIfNamed,
   warnCredentialEntryLeft,
@@ -326,12 +328,13 @@ function recordRunningConsoleDir(folder: string, dataRoot: string): void {
  * Remove from the scratch directory every pasted credential that no
  * `alcove.yaml` may still name ({@link isKeptCredentialEntry}) and that is not
  * one of `held`, the files this console uses now, with the subdirectories this
- * empties. A directory no console made there, such as a volume's `lost+found`,
- * is left alone, and in another running console's nothing is deleted
- * ({@link consoleDirOwner}). It runs at the server's start, at its stop, and
- * wherever the console lets go of a credential. A missing or unreadable
- * directory is a no-op. It never throws: an entry it cannot handle is logged
- * and left for the next sweep.
+ * empties, and the folder an interrupted write left
+ * ({@link isInterruptedWriteFolder}). Any other directory no console made, such
+ * as a volume's `lost+found`, is left alone, and in another running console's
+ * nothing is deleted ({@link consoleDirOwner}). It runs at the server's start,
+ * at its stop, and wherever the console lets go of a credential. A missing or
+ * unreadable directory is a no-op. It never throws: an entry it cannot handle
+ * is logged and left for the next sweep.
  */
 export function sweepPastedCredentials(
   scratchDir: string,
@@ -343,7 +346,7 @@ export function sweepPastedCredentials(
 
 /** {@link sweepPastedCredentials} of `folder`, giving `unhandled` each entry
  * that threw. `ownsDirectories` is false below the scratch directory, where a
- * console makes none. */
+ * console has none of its own. */
 function sweepFolder(
   folder: string,
   dataRoot: string,
@@ -357,6 +360,8 @@ function sweepFolder(
       if (!entry.isDirectory()) {
         if (!isKeptCredentialEntry(entryPath, dataRoot, held))
           fs.rmSync(entryPath, { force: true });
+      } else if (isInterruptedWriteFolder(entry.name)) {
+        removeInterruptedWriteFolder(entryPath);
       } else if (ownsDirectories) {
         const owner = consoleDirOwner(entry.name);
         if (owner === "running") recordRunningConsoleDir(entryPath, dataRoot);
@@ -367,6 +372,20 @@ function sweepFolder(
     } catch (error) {
       unhandled(entry.name, error);
     }
+  }
+}
+
+/** Remove the folder an interrupted write left at `folder`. One that holds
+ * another file too stays with that file, logged as an entry left: it refuses
+ * no start, unlike a file that cannot be deleted. */
+function removeInterruptedWriteFolder(folder: string): void {
+  try {
+    removeOwnerOnlyTemp(folder);
+  } catch (error) {
+    // POSIX allows either code for a folder that is not empty.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+    warnCredentialEntryLeft(path.basename(folder), error);
   }
 }
 
