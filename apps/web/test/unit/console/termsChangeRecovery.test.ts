@@ -8,9 +8,11 @@ import { alcoveVersion } from "@utils/clientConfig";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 import { failureFor } from "@exchange/runFailure";
+import { quickExchangeStep } from "@alcove/failure-causes/termsDifference";
 import { termsApplyOutcomeMessage } from "@console/termsChangeRecoveryModel";
 import { termsChangeView } from "@psi/termsChangeView";
 
+import type { QuickExchangeDifference } from "@alcove/failure-causes/termsDifference";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RelayedTermsChange } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure } from "@exchange/runFailure";
@@ -132,7 +134,7 @@ describe("a relayed terms change", () => {
     expect(failure.category).toBe("config");
     expect(failure.title).toBe("Your partner's linkage terms and yours differ");
     expect(failure.message).toBe(
-      `${DIFFER} ${PLAN} Start over, move alcove.yaml and .alcove.key out ` +
+      `${STOPPED} ${PLAN} Start over, move alcove.yaml and .alcove.key out ` +
         "of your working folder, create a new invitation, and send it to " +
         "your partner.",
     );
@@ -141,9 +143,8 @@ describe("a relayed terms change", () => {
   });
 });
 
-const DIFFER =
-  "Your partner's linkage terms and yours differ, so the exchange stopped " +
-  "before any linkage key or payload was sent.";
+const STOPPED =
+  "The exchange stopped before any linkage key or payload was sent.";
 const PLAN =
   "One of you applies the other's terms, or you both agree on new ones, then " +
   "you both run the exchange again.";
@@ -163,10 +164,11 @@ function alertFor(
   termsChange: RelayedTermsChange,
   context: Parameters<typeof failureFor>[2],
   failureCause?: RelayedTerminalError["failureCause"],
+  nextStep = "Run alcove invite or pass --linkage-strategy.",
 ): RunFailure {
   const error = new RelayedTerminalError("the CLI's report");
   error.exitCode = 76;
-  error.nextStep = "Run alcove invite or pass --linkage-strategy.";
+  error.nextStep = nextStep;
   error.termsChange = termsChange;
   error.failureCause = failureCause;
   return failureFor("exchange", error, context);
@@ -175,7 +177,7 @@ function alertFor(
 describe("the console's alert for terms that differ", () => {
   const difference = {
     proposalWritten: false,
-    delta: { ...NO_DIFFERENCE, otherTerms: ["mismatch in how keys are tried"] },
+    delta: { ...NO_DIFFERENCE, otherTerms: ["you chose one key at a time"] },
   };
 
   test.each([
@@ -185,21 +187,23 @@ describe("the console's alert for terms that differ", () => {
       context: OPENED,
       step:
         "To apply theirs, choose Apply to alcove.yaml below. To have your " +
-        "partner apply yours, start over, then choose Make a terms update on " +
-        "the review step and send it to them.",
+        "partner apply yours, start over, choose Make a terms update on the " +
+        "review step, and send it to them. If you already made one, send " +
+        "them that one.",
     },
     {
       run: "an opened configuration the partner refused",
       termsChange: difference,
       context: OPENED,
       step:
-        "Start over. To have your partner apply yours, choose Make a terms " +
-        "update on the review step and send it to them. To apply theirs, ask " +
-        'them for a terms update and put it under "Terms update from your ' +
-        'partner" there.',
+        "To have your partner apply yours, start over, choose Make a terms " +
+        "update on the review step, and send it to them. If you already made " +
+        "one, send them that one. To apply theirs, ask them for a terms " +
+        'update, start over, and put it under "Terms update from your ' +
+        'partner" on the review step.',
     },
     {
-      run: "a quick exchange",
+      run: "a quick exchange another version of Alcove stopped",
       termsChange: difference,
       context: { quickExchange: true as const },
       step:
@@ -249,15 +253,80 @@ describe("the console's alert for terms that differ", () => {
         expect(failure).toMatchObject({
           category: "config",
           title: "Your partner's linkage terms and yours differ",
-          message: `${DIFFER} ${PLAN} ${step}`,
+          message: `${STOPPED} ${PLAN} ${step}`,
           retry: "withheld",
         });
+        expect(failure.message).not.toContain(failure.title);
+        expect(failure.message).not.toMatch(/(^|\. )Start over\./);
         expect(failure.message).not.toMatch(
           /alcove (invite|accept|terms)|--linkage-strategy|\bchanged\b/,
         );
       }
     },
   );
+
+  const STRATEGY_STEP =
+    'Agree with your partner on one option, and both choose it under "How ' +
+    'keys are tried".';
+  const REMOVE_OWN =
+    "Alcove found no phone number column in your partner's file. Remove the " +
+    'column "phone" from your file.';
+  const ASK_TO_REMOVE =
+    "Alcove found a phone number column in your partner's file and none in " +
+    "yours. Ask your partner to remove it from their file.";
+  const RUN_AGAIN =
+    "Then choose Start over, and you both run the exchange again.";
+  const OTHER_STEP =
+    `${PLAN} A quick exchange takes its terms from each party's input file. ` +
+    "If you run different versions of Alcove, update both. Or choose Create " +
+    "an invitation on the start page, and agree on the terms through it.";
+  const NOTHING: QuickExchangeDifference = {
+    strategy: false,
+    ownColumns: [],
+    partnerColumns: [],
+    other: false,
+  };
+  const phone = { label: "phone number", header: "phone" };
+
+  test.each([
+    { differs: "the strategy", over: { strategy: true }, steps: STRATEGY_STEP },
+    {
+      differs: "a column only this party's file has",
+      over: { ownColumns: [phone] },
+      steps: REMOVE_OWN,
+    },
+    {
+      differs: "a column only the partner's file has",
+      over: { partnerColumns: ["phone number"] },
+      steps: ASK_TO_REMOVE,
+    },
+    {
+      differs: "the strategy and a column",
+      over: { strategy: true, ownColumns: [phone] },
+      steps: `${STRATEGY_STEP} ${REMOVE_OWN}`,
+    },
+  ])(
+    "a quick exchange's step follows what differs: $differs",
+    ({ over, steps }) => {
+      const nextStep = quickExchangeStep({ ...NOTHING, ...over });
+      const message = alertFor(
+        difference,
+        { quickExchange: true },
+        undefined,
+        nextStep,
+      ).message;
+      expect(message).toBe(`${STOPPED} ${steps} ${RUN_AGAIN}`);
+      expect(message).not.toMatch(/--linkage-strategy|rename/);
+    },
+  );
+
+  test("a quick exchange differing in something else keeps the plan", () => {
+    const nextStep = quickExchangeStep({ ...NOTHING, other: true });
+    expect(
+      alertFor(difference, { quickExchange: true }, undefined, nextStep)
+        .message,
+    ).toBe(`${STOPPED} ${OTHER_STEP}`);
+  });
 
   const unsent = {
     proposalWritten: false,
@@ -332,7 +401,7 @@ describe("the console's alert for terms that differ", () => {
     "your partner on the columns step.";
 
   test.each([
-    { also: "other terms", delta: { otherTerms: ["algorithm mismatch"] } },
+    { also: "other terms", delta: { otherTerms: ["you chose count only"] } },
     {
       also: "received columns",
       delta: { received: { added: ["notes"], removed: [] } },
@@ -350,7 +419,7 @@ describe("the console's alert for terms that differ", () => {
         expect(failure.title).toBe(
           "Your partner's linkage terms and yours differ",
         );
-        expect(failure.message.startsWith(`${DIFFER} ${PLAN} `)).toBe(true);
+        expect(failure.message.startsWith(`${STOPPED} ${PLAN} `)).toBe(true);
         expect(failure.message.endsWith(COLUMNS_STEP)).toBe(true);
         expect(failure.message).not.toContain("your partner stopped");
       }
@@ -364,7 +433,7 @@ describe("the terms change as the web app shows it", () => {
     received: { added: ["a\u202eb"], removed: [] },
     sent: { added: ["zip"], removed: [] },
     partnerDeduplicate: { expected: false, presented: true },
-    otherTerms: ["algorithm mismatch"],
+    otherTerms: ["you chose count only"],
   };
 
   test("uses the command line's sections and labels, escaping a raw name", () => {
@@ -382,7 +451,7 @@ describe("the terms change as the web app shows it", () => {
         label: "Your partner's deduplicate",
         entries: ["true (you expect false)"],
       },
-      { label: "Other terms that differ", entries: ["algorithm mismatch"] },
+      { label: "Other terms that differ", entries: ["You chose count only."] },
     ]);
   });
 

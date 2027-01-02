@@ -21,6 +21,7 @@ import {
   safeParseLinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { TermsWording } from "@alcove/linkage-terms/termsDifferenceWords";
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import { assertPresentedDeduplicateMatchesInvitation } from "../src/internal/termsRefusals.ts";
 import { resolveLinkageCardinality } from "../src/exchange.ts";
@@ -344,17 +345,27 @@ test("algorithm mismatch is an error", () => {
     ...termsB,
     algorithm: "psi-c",
   });
-  expect(errors.some((e) => e.includes("algorithm mismatch"))).toBe(true);
+  expect(errors).toEqual([
+    "you chose to reveal the matched identifiers, and your partner chose count only",
+  ]);
 });
 
-test("mismatch in how keys are tried is an error", () => {
-  const { errors } = validateCompatibility(
-    { ...termsA, linkageStrategy: "single-pass" },
-    { ...termsB, linkageStrategy: "cascade" },
-  );
-  expect(errors.some((e) => e.includes("mismatch in how keys are tried"))).toBe(
-    true,
-  );
+test("a different linkage strategy is an error, worded alike on both sides", () => {
+  const allAtOnce = { ...termsA, linkageStrategy: "single-pass" } as const;
+  expect(validateCompatibility(allAtOnce, termsB).errors).toEqual([
+    "you chose all keys at once, and your partner chose one key at a time",
+  ]);
+  expect(validateCompatibility(termsB, allAtOnce).errors).toEqual([
+    "you chose one key at a time, and your partner chose all keys at once",
+  ]);
+  const worded = (wording: TermsWording) =>
+    compareTerms(allAtOnce, termsB, { wording }).delta.otherTerms;
+  expect(worded("names-and-values")).toEqual([
+    "you chose all keys at once (single-pass), and your partner chose one key at a time (cascade)",
+  ]);
+  expect(worded("quick-exchange")).toEqual([
+    "your run uses all keys at once (single-pass), and your partner's uses one key at a time (cascade)",
+  ]);
 });
 
 test("matching single-pass strategies are compatible", () => {
@@ -383,7 +394,9 @@ test("output cross-check: I will share but partner does not expect is an error",
     { ...termsA, output: { expectsOutput: false, shareWithPartner: true } },
     { ...termsB, output: { expectsOutput: false, shareWithPartner: false } },
   );
-  expect(errors.some((e) => e.includes("output mismatch"))).toBe(true);
+  expect(errors).toContain(
+    "you give your partner the results, and your partner does not expect them",
+  );
 });
 
 test("output cross-check: I expect but partner will not share is an error", () => {
@@ -391,7 +404,9 @@ test("output cross-check: I expect but partner will not share is an error", () =
     { ...termsA, output: { expectsOutput: true, shareWithPartner: false } },
     { ...termsB, output: { expectsOutput: false, shareWithPartner: false } },
   );
-  expect(errors.some((e) => e.includes("output mismatch"))).toBe(true);
+  expect(errors).toContain(
+    "you expect the results, and your partner does not give them to you",
+  );
 });
 
 test("linkage fields mismatch is an error", () => {
@@ -549,7 +564,7 @@ test("mismatched legal agreement reference is an error", () => {
     },
   );
   expect(
-    errors.some((e) => e.includes("legal agreement reference mismatch")),
+    errors.some((e) => e.includes("your legal agreement reference is")),
   ).toBe(true);
 });
 
@@ -573,7 +588,7 @@ test("mismatched legal agreement purpose is an error", () => {
     },
   );
   expect(
-    errors.some((e) => e.includes("legal agreement purpose mismatch")),
+    errors.some((e) => e.includes("your legal agreement purpose is")),
   ).toBe(true);
 });
 
@@ -606,7 +621,7 @@ test("legal agreement purpose differing only by Unicode normalization is a misma
     },
   );
   expect(
-    errors.some((e) => e.includes("legal agreement purpose mismatch")),
+    errors.some((e) => e.includes("your legal agreement purpose is")),
   ).toBe(true);
 });
 
@@ -630,7 +645,7 @@ test("mismatched legal agreement expiration date is an error", () => {
     },
   );
   expect(
-    errors.some((e) => e.includes("legal agreement expiration date mismatch")),
+    errors.some((e) => e.includes("your legal agreement expiration date is")),
   ).toBe(true);
 });
 
@@ -677,17 +692,17 @@ test.each([
     field: "purpose",
     omitted: { reference: "MOU-001", expirationDate: "2030-01-01" },
     omittedLocally:
-      'legal agreement purpose mismatch: yours is not stated, your partner\'s is "Care coordination"',
+      'your legal agreement purpose is not stated, and your partner\'s is "Care coordination"',
     omittedByPartner:
-      'legal agreement purpose mismatch: yours is "Care coordination", your partner\'s is not stated',
+      'your legal agreement purpose is "Care coordination", and your partner\'s is not stated',
   },
   {
     field: "expiration date",
     omitted: { reference: "MOU-001", purpose: "Care coordination" },
     omittedLocally:
-      "legal agreement expiration date mismatch: yours is not stated, your partner's is 2030-01-01",
+      "your legal agreement expiration date is not stated, and your partner's is 2030-01-01",
     omittedByPartner:
-      "legal agreement expiration date mismatch: yours is 2030-01-01, your partner's is not stated",
+      "your legal agreement expiration date is 2030-01-01, and your partner's is not stated",
   },
 ])(
   "a legal agreement $field one side omits and the other states is a mismatch, either way round",
@@ -733,7 +748,9 @@ test("payload send/receive mismatch is an error", () => {
       },
     },
   );
-  expect(errors.some((e) => e.includes("payload mismatch"))).toBe(true);
+  expect(errors).toEqual([
+    'you do not send the column "wrong_column", and your partner expects it; you send the column "enrollment_date", and your partner does not expect it',
+  ]);
 });
 
 test("matching payload send/receive columns are compatible", () => {
@@ -807,11 +824,9 @@ test("a declared receive still aborts when the partner's send does not satisfy i
     ...termsB,
     payload: { send: [{ name: "something_else" }] },
   };
-  expect(
-    validateCompatibility(local, partner).errors.some((e) =>
-      e.includes("payload mismatch"),
-    ),
-  ).toBe(true);
+  expect(validateCompatibility(local, partner).errors).toEqual([
+    'you expect the column "needed_col", and your partner does not send it; you do not expect the column "something_else", and your partner sends it',
+  ]);
 });
 
 test("an explicit empty receive: [] is strict and aborts a partner that sends columns (local side)", () => {
@@ -827,13 +842,11 @@ test("an explicit empty receive: [] is strict and aborts a partner that sends co
     ...termsB,
     payload: { send: [{ name: "disclosed_col" }] },
   };
-  // The diagnostic names the empty-declaration meaning rather than printing an
-  // empty bracket pair, and points the operator at the unset alternative.
+  // The diagnostic points the operator at the unset alternative.
   expect(
     validateCompatibility(local, partner).errors.some(
       (e) =>
-        e.includes("payload mismatch") &&
-        e.includes("you declared an empty payload.receive") &&
+        e.includes('you do not expect the column "disclosed_col"') &&
         e.includes("remove payload.receive"),
     ),
   ).toBe(true);
@@ -848,13 +861,9 @@ test("an explicit empty receive: [] is strict and aborts a partner that sends co
     payload: { send: [{ name: "disclosed_col" }] },
   };
   const partner = { ...termsB, payload: { receive: [] } };
-  expect(
-    validateCompatibility(local, partner).errors.some(
-      (e) =>
-        e.includes("payload mismatch") &&
-        e.includes("your partner declared an empty payload.receive"),
-    ),
-  ).toBe(true);
+  expect(validateCompatibility(local, partner).errors).toEqual([
+    'you send the column "disclosed_col", and your partner does not expect it',
+  ]);
 });
 
 test("an explicit empty receive: [] is satisfied when the partner sends nothing", () => {
@@ -904,11 +913,9 @@ test("payload comparison is element-wise: a comma in a column name does not alia
     ...termsB,
     payload: { send: [{ name: "z" }], receive: [{ name: "a" }, { name: "b" }] },
   };
-  expect(
-    validateCompatibility(local, partner).errors.some((e) =>
-      e.includes("payload mismatch"),
-    ),
-  ).toBe(true);
+  expect(validateCompatibility(local, partner).errors).toEqual([
+    'you do not send the columns "a", "b", and your partner expects them; you send the column "a,b", and your partner does not expect it',
+  ]);
 });
 
 // --- validateCompatibility: partner-string sanitization ----------------------
@@ -940,7 +947,7 @@ test("a partner reference with an ANSI/control sequence is neutralized", () => {
     withAgreement(termsB, "MOU-\x1b[31m002\x1b[0m", "Care coordination"),
   );
   const msg = errors.find((e) =>
-    e.includes("legal agreement reference mismatch"),
+    e.includes("your legal agreement reference is"),
   );
   expect(msg).toBeDefined();
   // The raw ESC is gone (no terminal injection); it survives as the display
@@ -958,9 +965,7 @@ test("a partner value with bidi-override / zero-width characters is neutralized"
     withAgreement(termsA, "MOU-001", "Care coordination"),
     withAgreement(termsB, "MOU-001", "Care\u200b coordination\u202eEVIL"),
   );
-  const msg = errors.find((e) =>
-    e.includes("legal agreement purpose mismatch"),
-  );
+  const msg = errors.find((e) => e.includes("your legal agreement purpose is"));
   expect(msg).toBeDefined();
   expect(rendered(msg!)).not.toContain("\u200b");
   expect(rendered(msg!)).not.toContain("\u202e");
@@ -978,7 +983,7 @@ test("an over-long partner value is truncated with the marker", () => {
     withAgreement(termsB, hostile, "Care coordination"),
   );
   const msg = errors.find((e) =>
-    e.includes("legal agreement reference mismatch"),
+    e.includes("your legal agreement reference is"),
   );
   expect(msg).toBeDefined();
   expect(rendered(msg!)).not.toContain(hostile);
@@ -991,7 +996,7 @@ test("an ordinary partner value passes through the error unchanged", () => {
     withAgreement(termsB, "MOU-9999", "Care coordination"),
   );
   const msg = errors.find((e) =>
-    e.includes("legal agreement reference mismatch"),
+    e.includes("your legal agreement reference is"),
   );
   expect(msg).toBeDefined();
   expect(msg).toContain('"MOU-9999"');
@@ -1011,7 +1016,7 @@ test("a partner payload column name with a control sequence is neutralized", () 
       },
     },
   );
-  const msg = errors.find((e) => e.includes("payload mismatch"));
+  const msg = errors.find((e) => e.includes("you do not send the column"));
   expect(msg).toBeDefined();
   expect(rendered(msg!)).not.toContain("\x1b");
   expect(rendered(msg!)).not.toContain("\\x1b");
@@ -1029,9 +1034,8 @@ test("the empty-receive diagnostic neutralizes a partner-supplied send column na
     { ...termsA, payload: { receive: [] } },
     { ...termsB, payload: { send: [{ name: "case_id\x1b[31m" }] } },
   );
-  const msg = errors.find((e) => e.includes("payload mismatch"));
+  const msg = errors.find((e) => e.includes("you do not expect the column"));
   expect(msg).toBeDefined();
-  expect(msg).toContain("you declared an empty payload.receive");
   expect(rendered(msg!)).not.toContain("\x1b");
   expect(rendered(msg!)).not.toContain("\\x1b");
   expect(rendered(msg!)).toContain(controlCharacterMarker(0x1b));

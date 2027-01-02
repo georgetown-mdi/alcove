@@ -153,6 +153,7 @@ import type {
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { TermsWording } from "@alcove/linkage-terms/termsDifferenceWords";
 import type { StandardizedDataset } from "@alcove/standardization/standardization";
 import type { ColumnSettings } from "@alcove/standardization/columnSettings";
 import type { ColumnSettingsUsed } from "@alcove/standardization/columnSettingsToSave";
@@ -1533,6 +1534,9 @@ export interface RunExchangeOptions {
    * `TermsChangeRefusedError` naming it.
    */
   onTermsChange?: (change: TermsChange) => Promise<void>;
+  /** How a refusal over the terms writes a setting the two parties differ on,
+   * by name where omitted. */
+  termsWording?: TermsWording;
   /**
    * Called once, when this side's terms exchange has completed: both parties
    * proceeded, and this side's {@link rotation} store, where one was passed,
@@ -1837,6 +1841,9 @@ export async function runExchange(
         onTermsChange === undefined
           ? undefined
           : prepared.expectedPartnerDeduplicate,
+      ...(options.termsWording !== undefined && {
+        wording: options.termsWording,
+      }),
       onTermsChange:
         onTermsChange === undefined
           ? undefined

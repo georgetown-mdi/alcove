@@ -14,13 +14,20 @@ import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { PART_NOT_SHOWN } from "@alcove/consent/termsChangeSummary";
 import { termsChangeRows } from "@alcove/consent/termsChangeRows";
-import { TERMS_CHANGE_CASES } from "@alcove/consent/testing/termsChangeCases";
+import {
+  TERMS_CHANGE_CASES,
+  inCommandLineWords,
+} from "@alcove/consent/testing/termsChangeCases";
 import type { TermsChangeCase } from "@alcove/consent/testing/termsChangeCases";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import {
+  DISPLAY_TRUNCATION_MARKER,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 vi.mock("../../src/util/prompt", async () => {
@@ -70,7 +77,10 @@ afterEach(() => {
 
 const inEveryPart = (sentences: TermsChangeCase["sentences"]) =>
   Object.fromEntries(
-    TERMS_SUMMARY_PARTS.map((part) => [part, sentences[part] ?? []]),
+    TERMS_SUMMARY_PARTS.map((part) => [
+      part,
+      (sentences[part] ?? []).map(inCommandLineWords),
+    ]),
   ) as TermsSummaryOutput;
 
 /** The lines a terminal shows `sentences` on, below the heading. */
@@ -182,20 +192,100 @@ describe.each(TERMS_CHANGE_CASES)(
       expect(termsSummaryFromUntrusted(summary)).toEqual(summary);
     });
 
-    test("a run stopped by the change shows them, and its error event states them", async () => {
+    test("a run stopped by the change shows only what differs, and its error event states them whole", async () => {
       const { stderr, refusal } = await stoppedRun(configured, partnerTerms);
-      expect(
-        linesUnder(
-          stderr,
-          "Your partner's linkage terms differ from those in ",
-        ),
-      ).toEqual(terminalLines(sentences));
+      const lines = linesUnder(stderr, STOPPED_HEADING);
+      expect(lines).not.toHaveLength(0);
+      const listed = lines.join("\n");
+      expect(listed).not.toContain("No change");
+      expect(listed).not.toMatch(/You already send them|You send these/);
+      for (const part of ["added", "removed", "changed"] as const)
+        for (const sentence of sentences[part] ?? [])
+          expect(lines).toContain(`    ${sentence}`);
       expect(buildErrorEvent(refusal, "prepare").termsChange?.summary).toEqual(
         inEveryPart(sentences),
       );
     });
   },
 );
+
+const STOPPED_HEADING = "Your partner's linkage terms differ from those in ";
+
+describe("what a run stopped by a change, which asks nothing, lists", () => {
+  const { configured } = TERMS_CHANGE_CASES[0]!;
+  const own = configured.linkageTerms;
+  const partner = {
+    ...own,
+    identity: "Agency A",
+    payload: { send: own.payload?.receive, receive: own.payload?.send },
+  };
+
+  test.each([
+    {
+      term: "the strategy",
+      partnerTerms: { ...partner, linkageStrategy: "single-pass" as const },
+      lines: [
+        "  Other terms:",
+        "    You chose one key at a time (cascade), and your partner chose all keys at once (single-pass).",
+      ],
+    },
+    {
+      term: "who receives the results",
+      partnerTerms: {
+        ...partner,
+        output: { expectsOutput: true, shareWithPartner: false },
+        payload: { receive: own.payload?.send },
+      },
+      lines: [
+        "  What you receive:",
+        '    You expect the column "notes", and your partner does not send it.',
+        "  Who gets the results:",
+        "    You expect the results, and your partner does not give them to you.",
+      ],
+    },
+    {
+      term: "the columns sent",
+      partnerTerms: {
+        ...partner,
+        payload: { ...partner.payload, receive: [{ name: "county" }] },
+      },
+      lines: [
+        "  What you send:",
+        '    You do not send the column "county", and your partner expects it; you send the column "program", and your partner does not expect it.',
+      ],
+    },
+    {
+      term: "the legal agreement",
+      partnerTerms: { ...partner, legalAgreement: { reference: "MOU-7" } },
+      lines: [
+        "  Other terms:",
+        "    Your partner has a legal agreement but you do not.",
+      ],
+    },
+  ])(
+    "$term, in the words the partner's run says it in",
+    async ({ partnerTerms, lines }) => {
+      const { stderr } = await stoppedRun(configured, partnerTerms);
+      expect(linesUnder(stderr, STOPPED_HEADING)).toEqual(lines);
+    },
+  );
+
+  test("the partner's text, escaped and cut", async () => {
+    const receive = Array.from({ length: 200 }, (_, at) => ({
+      name: `\u00e9"${at}_${"x".repeat(50)}`,
+    }));
+    const { stderr } = await stoppedRun(configured, {
+      ...partner,
+      payload: { ...partner.payload, receive },
+    });
+    const [, line] = linesUnder(stderr, STOPPED_HEADING);
+    expect(line).toMatch(
+      /^ {4}You do not send the columns "\\xe9""0_x{50}", "\\xe9""100_/,
+    );
+    expect(line!.length).toBeLessThan(WARNING_MESSAGE_MAX_DISPLAY_LENGTH + 50);
+    expect(line!.endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
+  });
+});
 
 test("a run stopped by the change says what applying does to the configuration's cleaning, as the apply does", async () => {
   const { configured, partnerTerms } = TERMS_CHANGE_CASES[0]!;

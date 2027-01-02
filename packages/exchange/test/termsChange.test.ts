@@ -215,7 +215,7 @@ test("the delta names a change to a term other than the payload apart from the c
   expect(delta.sent).toBeUndefined();
   expect(delta.otherTerms).toEqual(errors);
   expect(delta.otherTerms).toHaveLength(1);
-  expect(delta.otherTerms[0]).toMatch(/legal agreement reference mismatch/);
+  expect(delta.otherTerms[0]).toMatch(/your legal agreement reference is/);
 });
 
 // --- The party whose columns changed ----------------------------------------
@@ -365,7 +365,7 @@ test("a changed legal agreement is taken on by the responder and the run continu
   expect(changes).toHaveLength(1);
   expect(changes[0]!.continuable).toBe(true);
   expect(changes[0]!.delta.otherTerms[0]).toMatch(
-    /legal agreement reference mismatch/,
+    /your legal agreement reference is/,
   );
   const partner = fulfilled(partnerResult);
   const changer = fulfilled(changerResult);

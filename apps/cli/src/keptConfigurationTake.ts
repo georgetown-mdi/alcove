@@ -233,11 +233,10 @@ export function termsDifferencesTheRunRefuses(
   partnerTerms: LinkageTerms,
   partnerDeduplicate: boolean | undefined,
 ): string[] {
-  const comparison = compareTerms(
-    ownTerms,
-    partnerTerms,
-    partnerDeduplicate !== undefined ? { partnerDeduplicate } : {},
-  );
+  const comparison = compareTerms(ownTerms, partnerTerms, {
+    partnerDeduplicate,
+    wording: "names-and-values",
+  });
   return [
     ...comparison.otherTermDifferences.map(({ message }) => message),
     ...[

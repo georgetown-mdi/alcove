@@ -1410,6 +1410,10 @@ function relayedTerminalContent(
         opened: openedConfiguration !== undefined,
         quickExchange: quickExchange === true,
         onStartPage,
+        nextStep:
+          error.nextStep === undefined
+            ? undefined
+            : shownNextStep(error.nextStep),
       }),
       termsChange: error.termsChange,
     };

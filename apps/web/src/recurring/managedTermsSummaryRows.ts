@@ -45,6 +45,8 @@ export function managedTermsChangeSummary(
         after: exchangeFile.expectedPartnerDeduplicate,
       },
       sending: managedSendingChange(decision),
+      // A summary of this party's own change says the order in its own words.
+      ...(orderText === undefined ? { partnerChoice: "names" } : {}),
     },
     orderText,
   );

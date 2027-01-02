@@ -427,7 +427,9 @@ test("terms the run would refuse are refused before connecting, and nothing is w
   expect(reported).toContain(
     "this invitation's terms differ from the configuration at",
   );
-  expect(reported).toContain("algorithm mismatch");
+  expect(reported).toContain(
+    "you chose to reveal the matched identifiers (psi), and your partner ",
+  );
   expect(pinOnFile()).toBeUndefined();
 });
 
@@ -481,7 +483,7 @@ describe("the payload.send a run states from the configuration's metadata", () =
       await seedSignedConfig(ACCEPTOR_TERMS);
       sendNotes(stated);
       expect(await refusedRun(argvWith(await asking(asked)))).toContain(
-        "payload mismatch: ",
+        'you send the column "notes", and your partner does not expect it',
       );
     },
   );
@@ -495,7 +497,7 @@ test("the accepting side compares the terms as accept does: its own terms read a
   const reported = await refusedRun(
     argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
   );
-  expect(reported).toContain("output mismatch");
+  expect(reported).toMatch(/you (?:do not )?expect the results/);
 });
 
 test.each([
@@ -522,7 +524,7 @@ test.each([
     const reported = await refusedRun(
       argvWith(await invitationFor(INVITER_TERMS)),
     );
-    expect(reported).toContain("output mismatch");
+    expect(reported).toMatch(/you (?:do not )?expect the results/);
     expect(reported).toContain(remedy);
   },
 );
@@ -555,7 +557,7 @@ test.each(["certificate", "none"] as const)(
     const reported = await refusedRun(
       argvWith(await invitationFor(INVITER_TERMS, STATED_FINGERPRINT)),
     );
-    expect(reported).toContain("output mismatch");
+    expect(reported).toMatch(/you (?:do not )?expect the results/);
     expect(pinOnFile()).toBeUndefined();
 
     vi.mocked(runProtocol).mockClear();

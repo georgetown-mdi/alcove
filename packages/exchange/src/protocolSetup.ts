@@ -17,6 +17,7 @@ import {
   compareTerms,
   differencesPartnerDidNotName,
   localLinkageKeysDifferingFrom,
+  oneSidedLinkageFields,
   partnerRefusalDifferences,
   partnerRefusedTermKinds,
   refusedTermKinds,
@@ -27,6 +28,7 @@ import {
   termsReceivingPartnerSend,
 } from "./linkageTermsNegotiation.ts";
 import type {
+  OneSidedLinkageFields,
   TermsBaselines,
   TermsComparison,
   TermsDelta,
@@ -70,6 +72,8 @@ import {
 } from "@alcove/errors/errors";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import { TERMS_DIFFER } from "@alcove/failure-causes/termsDifference";
+import { termsDifferenceSentences } from "@alcove/linkage-terms/termsDifferenceWords";
+import type { TermsWording } from "@alcove/linkage-terms/termsDifferenceWords";
 import {
   annotate,
   annotationKey,
@@ -399,14 +403,17 @@ const partnerAbortError = (
   const alsoDiffer =
     notNamed.length === 0
       ? ""
-      : `. These differ too, though your partner's refusal did not name them: ${notNamed.join("; ")}`;
+      : ` These differ too, though your partner's refusal did not name them. ${termsDifferenceSentences(notNamed)}`;
   const message =
     differingTerms.length > 0
-      ? `${PARTNER_TERMS_REFUSAL_MESSAGE}: ${partnerRefusalDifferences(
-          differingTerms,
-          presented,
-          partnerTerms,
-        ).join("; ")}${alsoDiffer}`
+      ? `${PARTNER_TERMS_REFUSAL_MESSAGE}. ${termsDifferenceSentences(
+          partnerRefusalDifferences(
+            differingTerms,
+            presented,
+            partnerTerms,
+            baselines.wording,
+          ),
+        )}${alsoDiffer}`
       : overTerms
         ? PARTNER_TERMS_REFUSAL_MESSAGE
         : PARTNER_ABORT_MESSAGE;
@@ -423,7 +430,12 @@ const partnerAbortError = (
   if (!overTerms) return error;
   markTermsDifferenceRefusal(error, "partner");
   if (partnerTerms === undefined || comparison === undefined) return error;
-  markDifferingLocalKeys(error, presented, partnerTerms);
+  markTermsDifference(
+    error,
+    [...differingTerms, ...refusedTermKinds(comparison)],
+    presented,
+    partnerTerms,
+  );
   const delta: TermsDelta = {
     ...comparison.delta,
     otherTerms: partnerRefusalDifferences(
@@ -435,6 +447,7 @@ const partnerAbortError = (
       ],
       presented,
       partnerTerms,
+      baselines.wording,
     ),
   };
   if (!termsDeltaIsEmpty(delta))
@@ -512,33 +525,45 @@ export function termsDifferenceRefusedBy(
   return annotationOf(error, TERMS_DIFFERENCE_REFUSED_BY);
 }
 
-const TERMS_DIFFERENCE_LOCAL_KEYS = annotationKey<ReadonlyArray<string>>(
-  "terms difference local keys",
+/**
+ * What two parties' terms differ in, without a value of either: `kinds` are the
+ * terms that differ, `localKeys` the names of this party's own linkage keys its
+ * partner does not declare alike, and `fields` the types of field only one
+ * party has. No text the partner chose is among them.
+ */
+export interface TermsDifferenceFacts {
+  readonly kinds: ReadonlyArray<TermsDifferenceKind>;
+  readonly localKeys: ReadonlyArray<string>;
+  readonly fields: OneSidedLinkageFields;
+}
+
+const TERMS_DIFFERENCE_FACTS = annotationKey<TermsDifferenceFacts>(
+  "terms difference facts",
 );
 
-function markDifferingLocalKeys<E extends object>(
+function markTermsDifference<E extends object>(
   error: E,
+  kinds: ReadonlyArray<TermsDifferenceKind>,
   local: LinkageTerms,
   partner: LinkageTerms,
 ): E {
-  return annotate(
-    error,
-    TERMS_DIFFERENCE_LOCAL_KEYS,
-    localLinkageKeysDifferingFrom(local, partner),
-  );
+  return annotate(error, TERMS_DIFFERENCE_FACTS, {
+    kinds: [...new Set(kinds)],
+    localKeys: localLinkageKeysDifferingFrom(local, partner),
+    fields: oneSidedLinkageFields(local, partner),
+  });
 }
 
 /**
- * The names of this party's own linkage keys its partner does not declare
- * alike, recorded on a refusal over a difference in the linkage terms where
- * this party held both terms documents, or `undefined` where it did not or
- * `error` is no such refusal. Only this party's names are recorded, so an app
- * can tie a refusal to its own columns without quoting the partner's terms.
+ * The {@link TermsDifferenceFacts} recorded on a refusal over a difference in
+ * the linkage terms where this party held both terms documents, or `undefined`
+ * where it did not or `error` is no such refusal, so an app can choose its next
+ * step by what differs without quoting the partner's terms.
  */
-export function termsDifferenceLocalKeys(
+export function termsDifferenceFacts(
   error: unknown,
-): ReadonlyArray<string> | undefined {
-  return annotationOf(error, TERMS_DIFFERENCE_LOCAL_KEYS);
+): TermsDifferenceFacts | undefined {
+  return annotationOf(error, TERMS_DIFFERENCE_FACTS);
 }
 
 /**
@@ -757,6 +782,9 @@ export interface TermsChangeOptions {
    * ({@link TermsChange.continuable}). Undefined holds the partner to none.
    */
   expectedPartnerDeduplicate?: boolean;
+  /** How a refusal writes a setting the two parties' terms differ on, by name
+   * where undefined. */
+  wording?: TermsWording;
   /**
    * Called when the partner's terms differ from this party's in a way taking
    * on the partner's terms resolves, before this party's decision is sent and
@@ -994,7 +1022,10 @@ function refusalsOf(comparison: TermsComparison): string[] {
 
 /** The baselines {@link compareTerms} holds the partner to for `options`. */
 function baselinesOf(options: TermsChangeOptions | undefined): TermsBaselines {
-  return { partnerDeduplicate: options?.expectedPartnerDeduplicate };
+  return {
+    partnerDeduplicate: options?.expectedPartnerDeduplicate,
+    wording: options?.wording,
+  };
 }
 
 /**
@@ -1023,14 +1054,15 @@ async function settleTermsChange(params: {
       refusedTermKinds(comparison).map(termsDifferenceReason),
       abortTerms,
     );
-    throw markDifferingLocalKeys(
+    throw markTermsDifference(
       markTermsDifferenceRefusal(
         new TermsChangeRefusedError(
-          `${TERMS_DIFFER}: ${refusalsOf(comparison).join("; ")}`,
+          `${TERMS_DIFFER}. ${termsDifferenceSentences(refusalsOf(comparison))}`,
           comparison.delta,
         ),
         "this-party",
       ),
+      refusedTermKinds(comparison),
       localTerms,
       partnerTerms,
     );

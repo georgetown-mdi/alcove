@@ -127,7 +127,7 @@ describe("TermsChangeRecovery: what the change is", () => {
       const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
       await expect.element(apply).toBeVisible();
       expect(rowsShown()).toEqual(
-        termsChangeRows(summary).map(({ label, values, muted }) => [
+        termsChangeRows(summary, "last").map(({ label, values, muted }) => [
           label,
           values?.join("") ?? muted,
         ]),

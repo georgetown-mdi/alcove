@@ -3,7 +3,10 @@
 // terms already parsed by the schema in @alcove/linkage-terms/linkageTermsSchema -- and it
 // is driven by the exchange rather than by a document load.
 
-import { LinkageTermsSchema } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  linkageKeyFieldNames,
+  LinkageTermsSchema,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   canonicalString,
   CanonicalEncodingError,
@@ -15,6 +18,12 @@ import {
   quoteTermsValue,
   quoteTermsValueList,
 } from "@alcove/linkage-terms/compatibilityMessage";
+import {
+  algorithmDifference,
+  columnsDifference,
+  linkageStrategyDifference,
+  resultsDifferences,
+} from "@alcove/linkage-terms/termsDifferenceWords";
 import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
 import type {
   LinkageField,
@@ -22,6 +31,7 @@ import type {
   Payload,
   PayloadColumn,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { TermsWording } from "@alcove/linkage-terms/termsDifferenceWords";
 
 // --- Compatibility -----------------------------------------------------------
 
@@ -112,6 +122,57 @@ export function localLinkageKeysDifferingFrom(
     partner.linkageKeys,
   );
   return [...onlyLocal, ...differing];
+}
+
+/** The fields only one party's terms declare, by what each holds. */
+export interface OneSidedLinkageFields {
+  /** The types only this party's terms have a field of, each once. */
+  onlyLocal: Array<LinkageField["type"]>;
+  /** The types only the partner's terms have a field of, each once. */
+  onlyPartner: Array<LinkageField["type"]>;
+  /** Whether the two parties' fields and keys are the same without the fields
+   * of those types and the keys that read one. */
+  explainFieldsAndKeys: boolean;
+}
+
+/** The {@link OneSidedLinkageFields} of two parties' terms. */
+export function oneSidedLinkageFields(
+  local: Pick<LinkageTerms, "linkageFields" | "linkageKeys">,
+  partner: Pick<LinkageTerms, "linkageFields" | "linkageKeys">,
+): OneSidedLinkageFields {
+  type Terms = typeof local;
+  const only = (one: Terms, other: Terms): Array<LinkageField["type"]> => {
+    const known = new Set(other.linkageFields.map(({ type }) => type));
+    return [...new Set(one.linkageFields.map(({ type }) => type))].filter(
+      (type) => !known.has(type),
+    );
+  };
+  const onlyLocal = only(local, partner);
+  const onlyPartner = only(partner, local);
+  const oneSided = new Set([...onlyLocal, ...onlyPartner]);
+  const shared = ({ linkageFields, linkageKeys }: Terms): string => {
+    const leftOut = new Set(
+      linkageFields
+        .filter(({ type }) => oneSided.has(type))
+        .map(({ name }) => name),
+    );
+    return canonicalString({
+      linkageFields: linkageFields
+        .filter(({ name }) => !leftOut.has(name))
+        .sort(linkageFieldsByName),
+      linkageKeys: linkageKeys.filter(
+        (key) => !linkageKeyFieldNames(key).some((name) => leftOut.has(name)),
+      ),
+    });
+  };
+  let explainFieldsAndKeys: boolean;
+  try {
+    explainFieldsAndKeys = shared(local) === shared(partner);
+  } catch (err) {
+    if (!(err instanceof CanonicalEncodingError)) throw err;
+    explainFieldsAndKeys = false;
+  }
+  return { onlyLocal, onlyPartner, explainFieldsAndKeys };
 }
 
 /**
@@ -431,23 +492,27 @@ export function partnerRefusedTermKinds(
  * `partner` finds for it, the partner's received columns being this party's
  * sent ones. A kind the comparison does not reach -- `partner` undefined, or a
  * difference only the partner can see -- is named without values. `local` is
- * the terms this party presented to the partner.
+ * the terms this party presented to the partner, and `wording` as for
+ * {@link TermsBaselines.wording}.
  */
 export function partnerRefusalDifferences(
   kinds: ReadonlyArray<TermsDifferenceKind>,
   local: LinkageTerms,
   partner: LinkageTerms | undefined,
+  wording?: TermsWording,
 ): string[] {
   const comparison =
-    partner === undefined ? undefined : compareTerms(local, partner);
+    partner === undefined
+      ? undefined
+      : compareTerms(local, partner, { wording });
   const ownSide = (kind: TermsDifferenceKind): string[] => {
     // The partner refuses a boolean that differs from the one it expects, so
     // it expects the other value.
     if (kind === "deduplicate")
       return [
         local.deduplicate
-          ? compatibilityMessage`deduplicate mismatch: your partner expects yours to be false, yours is true`
-          : compatibilityMessage`deduplicate mismatch: your partner expects yours to be true, yours is false`,
+          ? compatibilityMessage`your partner expects your deduplicate to be false, and it is true`
+          : compatibilityMessage`your partner expects your deduplicate to be true, and it is false`,
       ];
     if (comparison === undefined) return [];
     if (kind === "payload")
@@ -460,9 +525,7 @@ export function partnerRefusalDifferences(
   };
   return kinds.flatMap((kind) => {
     const found = ownSide(kind);
-    return found.length > 0
-      ? found
-      : [compatibilityMessage`${TERMS_DIFFERENCE_NAMES[kind]} mismatch`];
+    return found.length > 0 ? found : [termsDifferenceReason(kind)];
   });
 }
 
@@ -490,9 +553,11 @@ export function differencesPartnerDidNotName(
  * What {@link compareTerms} holds the partner to beside the two documents:
  * `partnerDeduplicate` is the `deduplicate` this party holds the partner to;
  * undefined compares no `deduplicate`, since the term is each party's own.
+ * `wording` is how its diagnostics write a setting, by name where undefined.
  */
 export interface TermsBaselines {
-  partnerDeduplicate?: boolean;
+  partnerDeduplicate?: boolean | undefined;
+  wording?: TermsWording | undefined;
 }
 
 function columnsChange(
@@ -564,6 +629,7 @@ export function compareTerms(
     errors.push({ kind, message });
   };
   const warnings: CompatibilityMessageFragment[] = [];
+  const wording = baselines.wording ?? "names";
 
   // Every value either list names is delimited here
   // (@alcove/linkage-terms/compatibilityMessage); `errors` is escaped once where it is
@@ -575,7 +641,7 @@ export function compareTerms(
   if (local.algorithm !== partner.algorithm) {
     differ(
       "algorithm",
-      compatibilityMessage`algorithm mismatch: yours is ${bareTermsValue(local.algorithm)}, your partner's is ${bareTermsValue(partner.algorithm)}`,
+      algorithmDifference(local.algorithm, partner.algorithm, wording),
     );
   }
 
@@ -585,31 +651,16 @@ export function compareTerms(
   if (local.linkageStrategy !== partner.linkageStrategy) {
     differ(
       "linkage-strategy",
-      compatibilityMessage`mismatch in how keys are tried: yours is ${bareTermsValue(local.linkageStrategy)}, your partner's is ${bareTermsValue(partner.linkageStrategy)}`,
+      linkageStrategyDifference(
+        local.linkageStrategy,
+        partner.linkageStrategy,
+        wording,
+      ),
     );
   }
 
-  // Each branch spells its whole sentence rather than interpolating a phrase
-  // chosen by a ternary: the four readings are fixed first-party copy, and
-  // writing them out is what lets the tagged template above hold for every
-  // message in this function without a `string` step for a first-party fragment
-  // to slip through.
-  if (local.output.shareWithPartner !== partner.output.expectsOutput) {
-    differ(
-      "output",
-      local.output.shareWithPartner
-        ? compatibilityMessage`output mismatch: you will share output with your partner, but your partner does not expect output`
-        : compatibilityMessage`output mismatch: you will not share output with your partner, but your partner expects output`,
-    );
-  }
-  if (local.output.expectsOutput !== partner.output.shareWithPartner) {
-    differ(
-      "output",
-      local.output.expectsOutput
-        ? compatibilityMessage`output mismatch: you expect output, but your partner will not share it`
-        : compatibilityMessage`output mismatch: you do not expect output, but your partner will share it`,
-    );
-  }
+  for (const message of resultsDifferences(local.output, partner.output))
+    differ("output", message);
   if (!local.output.expectsOutput && !partner.output.expectsOutput) {
     differ(
       "output",
@@ -718,7 +769,7 @@ export function compareTerms(
       if (local.legalAgreement.reference !== partner.legalAgreement.reference) {
         differ(
           "legal-agreement",
-          compatibilityMessage`legal agreement reference mismatch: yours is ${quoteTermsValue(local.legalAgreement.reference)}, your partner's is ${quoteTermsValue(partner.legalAgreement.reference)}`,
+          compatibilityMessage`your legal agreement reference is ${quoteTermsValue(local.legalAgreement.reference)}, and your partner's is ${quoteTermsValue(partner.legalAgreement.reference)}`,
         );
       }
       // An absent purpose or expiry matches only an absent one, so neither
@@ -734,7 +785,7 @@ export function compareTerms(
       if (local.legalAgreement.purpose !== partner.legalAgreement.purpose) {
         differ(
           "legal-agreement",
-          compatibilityMessage`legal agreement purpose mismatch: yours is ${statedPurpose(local.legalAgreement.purpose)}, your partner's is ${statedPurpose(partner.legalAgreement.purpose)}`,
+          compatibilityMessage`your legal agreement purpose is ${statedPurpose(local.legalAgreement.purpose)}, and your partner's is ${statedPurpose(partner.legalAgreement.purpose)}`,
         );
       }
       if (
@@ -743,7 +794,7 @@ export function compareTerms(
       ) {
         differ(
           "legal-agreement",
-          compatibilityMessage`legal agreement expiration date mismatch: yours is ${statedExpiry(local.legalAgreement.expirationDate)}, your partner's is ${statedExpiry(partner.legalAgreement.expirationDate)}`,
+          compatibilityMessage`your legal agreement expiration date is ${statedExpiry(local.legalAgreement.expirationDate)}, and your partner's is ${statedExpiry(partner.legalAgreement.expirationDate)}`,
         );
       }
       const today = new Date().toISOString().slice(0, 10);
@@ -767,35 +818,16 @@ export function compareTerms(
     a.length === b.length && a.every((name, i) => name === b[i]);
 
   // One direction of the payload mirror: the receiver's declared `receive` must
-  // match the sender's `send`, byte-exact and element-wise. Both directions share
-  // the sort/compare/delimit-join logic; only the two messages vary, so they are
-  // supplied by the caller (emptyReceiveMessage for the strict empty `receive: []`
-  // case, mismatchMessage otherwise).
-  const checkPayloadDirection = (
+  // match the sender's `send`, byte-exact and element-wise.
+  const payloadDirectionChange = (
     receiverReceive: ReadonlyArray<string>,
     senderSend: ReadonlyArray<PayloadColumn>,
-    messages: {
-      emptyReceiveMessage: (
-        senderShown: CompatibilityMessageFragment,
-      ) => CompatibilityMessageFragment;
-      mismatchMessage: (
-        receiverShown: CompatibilityMessageFragment,
-        senderShown: CompatibilityMessageFragment,
-      ) => CompatibilityMessageFragment;
-    },
-  ): { change: PayloadColumnsChange; message: string } | undefined => {
+  ): PayloadColumnsChange | undefined => {
     const receiverNames = [...receiverReceive].sort();
     const senderNames = senderSend.map((c) => c.name).sort();
-    if (sameColumnSet(senderNames, receiverNames)) return undefined;
-    const receiverShown = quoteTermsValueList(receiverNames);
-    const senderShown = quoteTermsValueList(senderNames);
-    return {
-      change: columnsChange(receiverNames, senderNames),
-      message:
-        receiverNames.length === 0
-          ? messages.emptyReceiveMessage(senderShown)
-          : messages.mismatchMessage(receiverShown, senderShown),
-    };
+    return sameColumnSet(senderNames, receiverNames)
+      ? undefined
+      : columnsChange(receiverNames, senderNames);
   };
   const namesOf = (columns: ReadonlyArray<PayloadColumn>): string[] =>
     columns.map((column) => column.name);
@@ -803,19 +835,9 @@ export function compareTerms(
   const sent =
     partner.payload?.receive === undefined
       ? undefined
-      : checkPayloadDirection(
+      : payloadDirectionChange(
           namesOf(partner.payload.receive),
           local.payload?.send ?? [],
-          {
-            // An empty partner receive is the strict "partner expects no
-            // payload" declaration (see the gate comment above); spell that
-            // out rather than printing an empty bracket pair that reads like
-            // a rendering glitch.
-            emptyReceiveMessage: (localShown) =>
-              compatibilityMessage`payload mismatch: your partner declared an empty payload.receive (asserting you send no payload columns), but you send [${localShown}]`,
-            mismatchMessage: (partnerShown, localShown) =>
-              compatibilityMessage`payload mismatch: your send columns [${localShown}] do not match your partner's receive columns [${partnerShown}]`,
-          },
         );
 
   const localReceive =
@@ -825,16 +847,16 @@ export function compareTerms(
   const received =
     localReceive === undefined
       ? undefined
-      : checkPayloadDirection(localReceive, partner.payload?.send ?? [], {
-          // An empty local receive is the strict "I expect no payload"
-          // declaration; name it and point the operator at the unset
-          // alternative, since a hand-authored `receive: []` is the most
-          // likely way to land here.
-          emptyReceiveMessage: (partnerShown) =>
-            compatibilityMessage`payload mismatch: you declared an empty payload.receive (asserting your partner sends no payload columns), but your partner sends [${partnerShown}]. To receive your partner's columns, remove payload.receive: a recurring exchange sets it from your partner's declared columns on its next run and holds your partner to them after that.`,
-          mismatchMessage: (localShown, partnerShown) =>
-            compatibilityMessage`payload mismatch: your receive columns [${localShown}] do not match your partner's send columns [${partnerShown}]`,
-        });
+      : payloadDirectionChange(localReceive, partner.payload?.send ?? []);
+  // An empty local receive is the strict "I expect no payload" declaration;
+  // point the operator at the unset alternative, since a hand-authored
+  // `receive: []` is the most likely way to land here.
+  const receivedMessage =
+    received === undefined
+      ? undefined
+      : localReceive?.length === 0
+        ? compatibilityMessage`${columnsDifference("received", received)}. To receive your partner's columns, remove payload.receive: a recurring exchange sets it from your partner's declared columns on its next run and holds your partner to them after that.`
+        : columnsDifference("received", received);
 
   const expectedDeduplicate = baselines.partnerDeduplicate;
   const partnerDeduplicate =
@@ -845,8 +867,8 @@ export function compareTerms(
 
   return {
     delta: {
-      received: received?.change,
-      sent: sent?.change,
+      received,
+      sent,
       partnerDeduplicate,
       ...(expectedDeduplicate === undefined && partner.deduplicate
         ? { partnerDeduplicateOn: true }
@@ -854,14 +876,15 @@ export function compareTerms(
       otherTerms: errors.map(({ message }) => message),
     },
     warnings,
-    receivedMessage: received?.message,
-    sentMessage: sent?.message,
+    receivedMessage,
+    sentMessage:
+      sent === undefined ? undefined : columnsDifference("sent", sent),
     partnerDeduplicateMessage:
       partnerDeduplicate === undefined
         ? undefined
         : partnerDeduplicate.expected
-          ? compatibilityMessage`deduplicate mismatch: you expect your partner's to be true, your partner's is false`
-          : compatibilityMessage`deduplicate mismatch: you expect your partner's to be false, your partner's is true`,
+          ? compatibilityMessage`you expect your partner's deduplicate to be true, and it is false`
+          : compatibilityMessage`you expect your partner's deduplicate to be false, and it is true`,
     otherTermDifferences: errors,
   };
 }

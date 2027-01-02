@@ -979,7 +979,7 @@ test("filedrop: a terms refusal on an online invite and accept names a fresh inv
     expect(outcome.status).toBe("rejected");
     if (outcome.status !== "rejected") continue;
     const rendered = renderFailureForOperator(outcome.reason);
-    expect(rendered).toContain("mismatch in how keys are tried");
+    expect(rendered).toContain("your partner chose ");
     expect(rendered.endsWith(`\n${step}`)).toBe(true);
     expect(rendered).not.toContain("configuration");
   }

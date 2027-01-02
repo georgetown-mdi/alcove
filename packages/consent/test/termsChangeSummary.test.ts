@@ -21,7 +21,10 @@ import type {
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { TermsChangeSummary } from "../src/termsChangeSummary.ts";
+import type {
+  TermsChangeSummary,
+  TermsToCompare,
+} from "../src/termsChangeSummary.ts";
 
 const BASE: LinkageTerms = {
   ...getDefaultLinkageTerms(
@@ -36,6 +39,7 @@ const summaryOf = (
   after: LinkageTerms,
   metadata?: Metadata,
   partnerDeduplicate: [boolean?, boolean?] = [],
+  rest: Pick<TermsToCompare, "partnerChoice" | "told"> = {},
 ) => {
   return termsChangeSummary({
     before,
@@ -48,6 +52,7 @@ const summaryOf = (
       sentUnder(before, metadata),
       sentUnder(after, metadata),
     ),
+    ...rest,
   });
 };
 
@@ -580,6 +585,102 @@ describe("what a terms change says", () => {
         "over all records. After: Keys run in order; a record matched by an " +
         "earlier key is settled and never re-exposed to later, broader keys.",
     );
+  });
+
+  test("what each party chose is said of a partner's terms, where a run would use the strategy", () => {
+    const other = (
+      before: LinkageTerms["algorithm"],
+      after: LinkageTerms["algorithm"],
+      partnerChoice: TermsToCompare["partnerChoice"],
+    ) =>
+      summaryOf(
+        {
+          ...BASE,
+          algorithm: before,
+          linkageStrategy: "single-pass",
+          payload: undefined,
+        },
+        {
+          ...BASE,
+          algorithm: after,
+          linkageStrategy: "cascade",
+          payload: undefined,
+        },
+        undefined,
+        undefined,
+        { partnerChoice },
+      ).other.at(-1);
+    const values =
+      " Before: All keys run over all records at once. After: Keys run in " +
+      "order; a record matched by an earlier key is settled and never " +
+      "re-exposed to later, broader keys.";
+    expect(other("psi", "psi", "names")).toBe(
+      "You chose all keys at once, and your partner chose one key at a time." +
+        values,
+    );
+    expect(other("psi", "psi", "names-and-values")).toBe(
+      "You chose all keys at once (single-pass), and your partner chose one " +
+        `key at a time (cascade).${values}`,
+    );
+    for (const [before, after] of [
+      ["psi", "psi-c"],
+      ["psi-c", "psi"],
+      ["psi-c", "psi-c"],
+    ] as const)
+      expect(other(before, after, "names")).not.toContain("chose");
+  });
+
+  test("what a party asked nothing is told stands in place of what taking the terms on would change", () => {
+    const before: LinkageTerms = {
+      ...BASE,
+      payload: {
+        send: [{ name: "program" }],
+        receive: [{ name: "notes" }],
+      },
+    };
+    const after: LinkageTerms = {
+      ...before,
+      linkageStrategy: "single-pass",
+      date: "2031-01-01",
+      output: { expectsOutput: true, shareWithPartner: false },
+      payload: { receive: [{ name: "county" }] },
+    };
+    const sends: Metadata = [
+      { name: "program", type: "other", role: "payload", isPayload: true },
+    ];
+    const told = {
+      sent: [],
+      received: ["Received \u202e."],
+      results: ["Results."],
+      other: ["Other."],
+    };
+    const { differs, ...summary } = summaryOf(before, after, sends, [], {
+      told,
+    });
+    expect(differs).toBe(true);
+    expect(summary).toMatchObject({
+      received: ["Received \\u202e."],
+      results: ["Results."],
+    });
+    expect(summary.other[0]).toBe("Other.");
+    expect(summary.other[1]).toMatch(/^The date of the terms changes\./);
+    expect(summary.other).toHaveLength(2);
+    expect(summary.sent).toEqual([
+      "The new terms do not say which columns your partner expects from you.",
+      'With these terms, your partner will not receive these columns from you: "program".',
+    ]);
+
+    // A column sent before as after is left out only there.
+    const unstated = { ...BASE, payload: undefined };
+    const asking = { ...BASE, payload: { send: [{ name: "program" }] } };
+    expect(summaryOf(unstated, asking, sends).sent).toEqual([
+      'The new terms ask you for these columns: "program". You already send them.',
+    ]);
+    expect(
+      summaryOf(unstated, asking, sends, [], {
+        told: { sent: [], received: [], results: [], other: [] },
+      }).sent,
+    ).toEqual([]);
   });
 
   test("a partner's duplicate setting the exchange has not stored is said, which is no difference", () => {

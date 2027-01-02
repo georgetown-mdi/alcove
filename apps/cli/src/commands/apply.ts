@@ -353,6 +353,7 @@ function updateChanges(
     otherTermDifferences,
   } = compareTerms(existing.linkageTerms, update.linkageTerms, {
     partnerDeduplicate: existing.expectedPartnerDeduplicate,
+    wording: "names-and-values",
   });
   const changedTerms = changedPartnerBoundTerms(
     existing.linkageTerms,

@@ -6,6 +6,7 @@
  * now or no longer.
  */
 
+import { termsDifferenceSentence } from "@alcove/linkage-terms/termsDifferenceWords";
 import type {
   PayloadColumnsChange,
   TermsDelta,
@@ -13,8 +14,9 @@ import type {
 
 /**
  * One part of how a partner's terms differ from this party's. `label` is
- * fixed text. `columns` and `differences` are the partner's column names and
- * the diagnostics naming its values, raw: the display sink escapes them.
+ * fixed text. `columns` are the partner's column names and `differences` the
+ * diagnostics naming its values, a sentence each, as `delta` holds them: the
+ * display sink escapes raw ones.
  */
 export type TermsDeltaSection =
   | { kind: "columns"; label: string; columns: string[] }
@@ -97,7 +99,7 @@ export function termsDeltaSections(delta: TermsDelta): TermsDeltaSection[] {
     sections.push({
       kind: "otherTerms",
       label: "other terms that differ",
-      differences: delta.otherTerms,
+      differences: delta.otherTerms.map(termsDifferenceSentence),
     });
   return sections;
 }

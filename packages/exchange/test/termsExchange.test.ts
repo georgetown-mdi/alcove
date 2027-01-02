@@ -8,7 +8,7 @@ import {
   PROTOCOL_VERSION_MISMATCH_MESSAGE,
   TERMS_CHANGE_NOT_ACCEPTED_REASON,
   TERMS_ENVELOPE_FIELDS,
-  termsDifferenceLocalKeys,
+  termsDifferenceFacts,
   partnerStoppedAtTerms,
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
@@ -535,7 +535,9 @@ test("the responder's abort frame holds the protocol version", async () => {
   // skew. Read off the rendered chain rather than `.message`: a partner-stated
   // reason is a labelled cause link, never text inside the message.
   const initiatorRendered = sanitizeErrorForDisplay(a.reason);
-  expect(initiatorRendered).toContain("algorithm mismatch");
+  expect(initiatorRendered).toContain(
+    "You chose to reveal the matched identifiers, and your partner chose count only.",
+  );
   expect(initiatorRendered).not.toContain(PROTOCOL_VERSION_MISMATCH_MESSAGE);
 });
 
@@ -1165,7 +1167,7 @@ test("an incompatibility rejects both parties with a message identifying the cau
     .map((r) => (r as PromiseRejectedResult).reason.message as string);
   expect(
     messages.some(
-      (m) => m.includes("algorithm mismatch") || m.includes("abort"),
+      (m) => m.includes("your partner chose") || m.includes("abort"),
     ),
   ).toBe(true);
   // One party refuses the terms and the other reads its abort: both are
@@ -1378,14 +1380,14 @@ test("a field one party declares and the other does not is named on both sides",
     sanitizeErrorForDisplay((settled as PromiseRejectedResult).reason);
 
   expect(rendered(b)).toBe(
-    "Your partner's linkage terms and yours differ: " +
-      'linkage fields do not match: only your partner declares "ssn"; ' +
-      'linkage keys do not match: only your partner declares "SSN"',
+    "Your partner's linkage terms and yours differ. " +
+      'Linkage fields do not match: only your partner declares "ssn". ' +
+      'Linkage keys do not match: only your partner declares "SSN".',
   );
   expect(rendered(a)).toBe(
-    "Your partner stopped the exchange because the linkage terms differ: " +
-      'linkage fields do not match: only you declare "ssn"; ' +
-      'linkage keys do not match: only you declare "SSN"',
+    "Your partner stopped the exchange because the linkage terms differ. " +
+      'Linkage fields do not match: only you declare "ssn". ' +
+      'Linkage keys do not match: only you declare "SSN".',
   );
   expect(rendered(a)).not.toContain("\\x0a");
 });
@@ -1418,34 +1420,33 @@ async function columnMismatchRenders(
 test("a marker in a partner column name leaves the diagnostic it names", async () => {
   const { initiator, responder } = await columnMismatchRenders(BEGIN_MARKER);
   expect(responder).toBe(
-    "Your partner's linkage terms and yours differ: payload mismatch: your receive columns " +
-      `["${REDACTION}"] do not match your partner's send columns []`,
+    "Your partner's linkage terms and yours differ. You expect the column " +
+      `"${REDACTION}", and your partner does not send it.`,
   );
   expect(initiator).toBe(
-    "Your partner stopped the exchange because the linkage terms differ: " +
-      "payload mismatch: your send columns [] do not match your partner's " +
-      `receive columns ["${REDACTION}"]`,
+    "Your partner stopped the exchange because the linkage terms differ. " +
+      `You do not send the column "${REDACTION}", and your partner expects it.`,
   );
 });
 
 test("a plain partner column name displays as its own text", async () => {
   const { initiator, responder } = await columnMismatchRenders("email");
   expect(responder).toBe(
-    `Your partner's linkage terms and yours differ: payload mismatch: your receive columns ["email"] do not match your partner's send columns []`,
+    `Your partner's linkage terms and yours differ. You expect the column "email", and your partner does not send it.`,
   );
   expect(initiator).toBe(
-    "Your partner stopped the exchange because the linkage terms differ: " +
-      `payload mismatch: your send columns [] do not match your partner's receive columns ["email"]`,
+    "Your partner stopped the exchange because the linkage terms differ. " +
+      'You do not send the column "email", and your partner expects it.',
   );
 });
 
 // --- Each party words a terms refusal from its own side -----------------------
 
 const PARTNER_REFUSED =
-  "Your partner stopped the exchange because the linkage terms differ: ";
-const REFUSED = "Your partner's linkage terms and yours differ: ";
+  "Your partner stopped the exchange because the linkage terms differ. ";
+const REFUSED = "Your partner's linkage terms and yours differ. ";
 const NOT_NAMED =
-  ". These differ too, though your partner's refusal did not name them: ";
+  " These differ too, though your partner's refusal did not name them. ";
 
 /** Each party's rendered failure: the initiator's first. */
 function bothRenders(settled: PromiseSettledResult<unknown>[]): string[] {
@@ -1473,14 +1474,18 @@ const RESPONDER_REFUSALS: ReadonlyArray<{
   {
     kind: "algorithm",
     responderTerms: { ...termsB, algorithm: "psi-c" },
-    initiator: `algorithm mismatch: yours is "psi", your partner's is "psi-c"`,
-    responder: `algorithm mismatch: yours is "psi-c", your partner's is "psi"`,
+    initiator:
+      "You chose to reveal the matched identifiers, and your partner chose count only.",
+    responder:
+      "You chose count only, and your partner chose to reveal the matched identifiers.",
   },
   {
     kind: "linkage strategy",
     responderTerms: { ...termsB, linkageStrategy: "single-pass" },
-    initiator: `mismatch in how keys are tried: yours is "cascade", your partner's is "single-pass"`,
-    responder: `mismatch in how keys are tried: yours is "single-pass", your partner's is "cascade"`,
+    initiator:
+      "You chose one key at a time, and your partner chose all keys at once.",
+    responder:
+      "You chose all keys at once, and your partner chose one key at a time.",
   },
   {
     kind: "output",
@@ -1489,9 +1494,9 @@ const RESPONDER_REFUSALS: ReadonlyArray<{
       output: { expectsOutput: false, shareWithPartner: true },
     },
     initiator:
-      "output mismatch: you will share output with your partner, but your partner does not expect output",
+      "You give your partner the results, and your partner does not expect them.",
     responder:
-      "output mismatch: you do not expect output, but your partner will share it",
+      "You do not expect the results, and your partner gives them to you.",
   },
   {
     kind: "linkage fields",
@@ -1500,9 +1505,9 @@ const RESPONDER_REFUSALS: ReadonlyArray<{
       linkageFields: [{ name: "ssn", type: "ssn4" }],
     },
     initiator:
-      'linkage fields do not match: you and your partner declare "ssn" differently',
+      'Linkage fields do not match: you and your partner declare "ssn" differently.',
     responder:
-      'linkage fields do not match: you and your partner declare "ssn" differently',
+      'Linkage fields do not match: you and your partner declare "ssn" differently.',
   },
   {
     kind: "linkage keys",
@@ -1511,21 +1516,23 @@ const RESPONDER_REFUSALS: ReadonlyArray<{
       linkageKeys: [{ name: "SSN-only", elements: [{ field: "ssn" }] }],
     },
     initiator:
-      'linkage keys do not match: only you declare "SSN"; only your partner declares "SSN-only"',
+      'Linkage keys do not match: only you declare "SSN"; only your partner declares "SSN-only".',
     responder:
-      'linkage keys do not match: only you declare "SSN-only"; only your partner declares "SSN"',
+      'Linkage keys do not match: only you declare "SSN-only"; only your partner declares "SSN".',
   },
   {
     kind: "legal agreement",
     responderTerms: { ...termsB, legalAgreement: agreement },
-    initiator: "your partner has a legal agreement but you do not",
-    responder: "you have a legal agreement but your partner does not",
+    initiator: "Your partner has a legal agreement but you do not.",
+    responder: "You have a legal agreement but your partner does not.",
   },
   {
     kind: "payload columns",
     responderTerms: { ...termsB, payload: { receive: [{ name: "email" }] } },
-    initiator: `payload mismatch: your send columns [] do not match your partner's receive columns ["email"]`,
-    responder: `payload mismatch: your receive columns ["email"] do not match your partner's send columns []`,
+    initiator:
+      'You do not send the column "email", and your partner expects it.',
+    responder:
+      'You expect the column "email", and your partner does not send it.',
   },
 ];
 
@@ -1561,11 +1568,11 @@ test("a refusal by the initiator is worded from each party's own side", async ()
   );
   expect(initiatorRender).toBe(
     REFUSED +
-      `payload mismatch: your receive columns ["email"] do not match your partner's send columns []`,
+      'You expect the column "email", and your partner does not send it.',
   );
   expect(responderRender).toBe(
     PARTNER_REFUSED +
-      `payload mismatch: your send columns [] do not match your partner's receive columns ["email"]`,
+      'You do not send the column "email", and your partner expects it.',
   );
 });
 
@@ -1605,7 +1612,7 @@ test("each party's terms refusal states which party refused", async () => {
   ).toBe("this-party");
 });
 
-test("each party's terms refusal names its own keys the partner does not declare alike", async () => {
+test("each party's terms refusal says what differs, naming its own keys alone", async () => {
   const reasons = (settled: PromiseSettledResult<unknown>[]): unknown[] =>
     settled.map((outcome) =>
       outcome.status === "rejected" ? outcome.reason : undefined,
@@ -1625,15 +1632,50 @@ test("each party's terms refusal names its own keys the partner does not declare
     await runExchange(termsA, withZip),
   );
   expect(termsDifferenceRefusedBy(atResponder)).toBe("this-party");
-  expect(termsDifferenceLocalKeys(atResponder)).toEqual(["SSN + ZIP5"]);
+  expect(termsDifferenceFacts(atResponder)).toEqual({
+    kinds: ["linkage-fields", "linkage-keys"],
+    localKeys: ["SSN + ZIP5"],
+    fields: {
+      onlyLocal: ["zip_code"],
+      onlyPartner: [],
+      explainFieldsAndKeys: true,
+    },
+  });
   expect(termsDifferenceRefusedBy(atInitiator)).toBe("partner");
-  expect(termsDifferenceLocalKeys(atInitiator)).toEqual([]);
+  expect(termsDifferenceFacts(atInitiator)).toEqual({
+    kinds: ["linkage-fields", "linkage-keys"],
+    localKeys: [],
+    fields: {
+      onlyLocal: [],
+      onlyPartner: ["zip_code"],
+      explainFieldsAndKeys: true,
+    },
+  });
 
-  const [strategyAtInitiator, strategyAtResponder] = reasons(
+  for (const strategyRefusal of reasons(
     await runExchange(termsA, { ...termsB, linkageStrategy: "single-pass" }),
-  );
-  expect(termsDifferenceLocalKeys(strategyAtResponder)).toEqual([]);
-  expect(termsDifferenceLocalKeys(strategyAtInitiator)).toEqual([]);
+  ))
+    expect(termsDifferenceFacts(strategyRefusal)).toEqual({
+      kinds: ["linkage-strategy"],
+      localKeys: [],
+      fields: { onlyLocal: [], onlyPartner: [], explainFieldsAndKeys: true },
+    });
+});
+
+test("a refusal over more than a field one party has says that the field does not explain it", async () => {
+  const settled = await runExchange(termsA, {
+    ...termsB,
+    linkageFields: [...sharedFields, { name: "zip_code", type: "zip_code" }],
+    linkageKeys: [
+      { name: "renamed", elements: [{ field: "ssn" }] },
+      { name: "ZIP", elements: [{ field: "zip_code" }] },
+    ],
+  });
+  for (const outcome of settled)
+    expect(
+      termsDifferenceFacts((outcome as PromiseRejectedResult).reason)?.fields
+        .explainFieldsAndKeys,
+    ).toBe(false);
 });
 
 test("an abort naming no differing term is not a terms difference refusal", async () => {
@@ -1772,8 +1814,8 @@ test("a partner that did not take this party's terms refuses over the terms that
   expect(refusal).toBeInstanceOf(ProtocolRefusalError);
   expect(termsDifferenceRefusedBy(refusal)).toBe("partner");
   expect(sanitizeErrorForDisplay(refusal)).toBe(
-    "Your partner stopped the exchange because the linkage terms differ: " +
-      'mismatch in how keys are tried: yours is "cascade", your partner\'s is "single-pass"\n' +
+    "Your partner stopped the exchange because the linkage terms differ. " +
+      "You chose one key at a time, and your partner chose all keys at once.\n" +
       "caused by: 1. reason your partner gave: the operator declined the terms",
   );
   expect(partnerRefusedTermsDelta(refusal)).toEqual({
@@ -1781,7 +1823,7 @@ test("a partner that did not take this party's terms refuses over the terms that
     sent: undefined,
     partnerDeduplicate: undefined,
     otherTerms: [
-      'mismatch in how keys are tried: yours is "cascade", your partner\'s is "single-pass"',
+      "you chose one key at a time, and your partner chose all keys at once",
     ],
   });
 });
@@ -1791,9 +1833,9 @@ test("a partner that did not take terms this party's comparison finds alike refu
     TERMS_CHANGE_NOT_ACCEPTED_REASON,
   ]);
   const difference =
-    "deduplicate mismatch: your partner expects yours to be true, yours is false";
+    "your partner expects your deduplicate to be true, and it is false";
   expect(sanitizeErrorForDisplay(refusal)).toBe(
-    `Your partner stopped the exchange because the linkage terms differ: ${difference}`,
+    `${PARTNER_REFUSED}Y${difference.slice(1)}.`,
   );
   expect(partnerRefusedTermsDelta(refusal)).toMatchObject({
     otherTerms: [difference],
@@ -1838,7 +1880,7 @@ test("a partner that did not take terms leaving out a column it asks for is refu
   });
   const shown = sanitizeErrorForDisplay(refusal);
   expect(shown).toMatch(
-    /^Your partner stopped the exchange because the linkage terms differ: payload mismatch: your send columns \[\] do not match your partner's receive columns \["email"\]/,
+    /^Your partner stopped the exchange because the linkage terms differ\. You do not send the column "email", and your partner expects it\./,
   );
   expect(shown).toContain("the operator declined the terms");
   expect(shown).not.toContain(TERMS_CHANGE_NOT_ACCEPTED_REASON);
@@ -1863,7 +1905,9 @@ test("a refusal over an unsent column and another term names both", async () => 
     sendsUnaskedColumns: false,
   });
   expect((refusal as Error).message).toContain("legal agreement");
-  expect((refusal as Error).message).toContain("payload mismatch");
+  expect((refusal as Error).message).toContain(
+    'You do not send the column "email"',
+  );
 });
 
 test("an unsent column is not the only difference where the received columns differ too", async () => {
@@ -1879,9 +1923,9 @@ test("an unsent column is not the only difference where the received columns dif
   });
   expect(sanitizeErrorForDisplay(refusal)).toBe(
     PARTNER_REFUSED +
-      `payload mismatch: your send columns [] do not match your partner's receive columns ["email"]` +
+      'You do not send the column "email", and your partner expects it.' +
       NOT_NAMED +
-      `payload mismatch: your receive columns ["notes"] do not match your partner's send columns []`,
+      'You expect the column "notes", and your partner does not send it.',
   );
 });
 
@@ -1896,12 +1940,14 @@ test("a partner's refusal over a term lists the received columns and the other t
     },
     { ...termsA, payload: { receive: [{ name: "notes" }] } },
   );
-  const strategy = `mismatch in how keys are tried: yours is "cascade", your partner's is "single-pass"`;
+  const strategy =
+    "you chose one key at a time, and your partner chose all keys at once";
   expect(sanitizeErrorForDisplay(refusal)).toBe(
     PARTNER_REFUSED +
-      strategy +
+      "You chose one key at a time, and your partner chose all keys at once." +
       NOT_NAMED +
-      `your partner has a legal agreement but you do not; payload mismatch: your receive columns ["notes"] do not match your partner's send columns ["a"]`,
+      "Your partner has a legal agreement but you do not. " +
+      'You expect the column "notes", and your partner does not send it; you do not expect the column "a", and your partner sends it.',
   );
   expect(partnerRefusedTermsDelta(refusal)).toMatchObject({
     otherTerms: [strategy, "your partner has a legal agreement but you do not"],
@@ -1924,7 +1970,7 @@ test("an unsent column is not the only difference where the partner's deduplicat
     partnerDeduplicate: { expected: false, presented: true },
   });
   expect((refusal as Error).message).toContain(
-    `${NOT_NAMED}deduplicate mismatch: you expect your partner's to be false, your partner's is true`,
+    `${NOT_NAMED}You expect your partner's deduplicate to be false, and it is true.`,
   );
 });
 
@@ -1988,11 +2034,11 @@ test("a deduplicate refusal is worded from each party's own side", async () => {
   );
   expect(initiatorRender).toBe(
     PARTNER_REFUSED +
-      "deduplicate mismatch: your partner expects yours to be true, yours is false",
+      "Your partner expects your deduplicate to be true, and it is false.",
   );
   expect(responderRender).toBe(
     REFUSED +
-      "deduplicate mismatch: you expect your partner's to be true, your partner's is false",
+      "You expect your partner's deduplicate to be true, and it is false.",
   );
 });
 
@@ -2012,7 +2058,7 @@ test("a refusal naming a term is stated without values where the partner's terms
   expect(
     sanitizeErrorForDisplay(await initiator.catch((err: unknown) => err)),
   ).toBe(
-    `${PARTNER_REFUSED}algorithm mismatch${REASON_LINK}the operator declined the terms`,
+    `${PARTNER_REFUSED}The linkage terms differ in algorithm.${REASON_LINK}the operator declined the terms`,
   );
 });
 

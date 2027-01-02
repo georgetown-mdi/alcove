@@ -21,6 +21,10 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { builtInAllowedCharacters } from "@alcove/standardization/builtInLinkageTerms";
 import { keyAsRun } from "@alcove/standardization/linkageKeyEffect";
+import {
+  linkageStrategyDifference,
+  termsDifferenceSentence,
+} from "@alcove/linkage-terms/termsDifferenceWords";
 import type {
   LinkageField,
   LinkageKey,
@@ -29,6 +33,7 @@ import type {
   PayloadColumn,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { TermsWording } from "@alcove/linkage-terms/termsDifferenceWords";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   FUZZY_COMPARISON_LABELS,
@@ -80,7 +85,34 @@ export interface TermsToCompare {
     after: boolean | undefined;
   };
   sending: ColumnSending;
+  /** Where `after` is the partner's terms as this party would hold them, how
+   * what each party chose is written. */
+  partnerChoice?: TermsWording;
+  /** Given where nothing is asked of this party: what it is told. */
+  told?: ToldDifferences;
 }
+
+/**
+ * What a party that is asked nothing is told of its partner's terms, a raw
+ * sentence each (`compareTerms`), in place of what taking them on would change.
+ * A column it sends already is then left out.
+ */
+export interface ToldDifferences {
+  /** In place of the part, where it is not empty. */
+  sent: ReadonlyArray<string>;
+  received: ReadonlyArray<string>;
+  /** In place of the part, empty or not. */
+  results: ReadonlyArray<string>;
+  /** On {@link TOLD_TERMS}, in place of what the part says of them. */
+  other: ReadonlyArray<string>;
+}
+
+/** The terms {@link ToldDifferences.other} speaks for. */
+const TOLD_TERMS: ReadonlyArray<keyof LinkageTerms> = [
+  "algorithm",
+  "linkageStrategy",
+  "legalAgreement",
+];
 
 /** The differences between two sets of terms, a sentence each. */
 export interface TermsChangeSummary {
@@ -898,11 +930,13 @@ function sentColumnSentence({
 }
 
 /** What this party sends, and what the partner's terms ask of it. `standing`
- * is whether all that is said was so before. */
+ * is whether all that is said was so before. `leaveOutSent` says nothing of a
+ * column that is sent before as after. */
 function sentChanges(
   listBefore: ReadonlyArray<PayloadColumn> | undefined,
   listAfter: ReadonlyArray<PayloadColumn> | undefined,
   { starts, stops, stays }: ColumnSending,
+  leaveOutSent: boolean,
 ): { sentences: ColumnSentences; standing: boolean } {
   const columnIn = (
     list: ReadonlyArray<PayloadColumn> | undefined,
@@ -913,11 +947,12 @@ function sentChanges(
   for (const name of new Set([
     ...starts,
     ...stops,
-    ...stays,
+    ...(leaveOutSent ? [] : stays),
     ...[...(listAfter ?? []), ...(listBefore ?? [])].map(
       (column) => column.name,
     ),
   ])) {
+    if (leaveOutSent && stays.includes(name)) continue;
     const [was, is] = [columnIn(listBefore, name), columnIn(listAfter, name)];
     const state: SentColumnState = {
       sentBefore: stops.includes(name) || stays.includes(name),
@@ -1071,6 +1106,7 @@ const OTHER_TERMS: {
   [Member in keyof Required<LinkageTerms>]: (
     before: LinkageTerms,
     after: LinkageTerms,
+    partnerChoice: TermsWording | undefined,
   ) => Array<Displayable>;
 } = {
   linkageKeys: () => [],
@@ -1093,15 +1129,33 @@ const OTHER_TERMS: {
       shownWhole(MATCHING_METHOD_LABELS[after.algorithm]),
     ),
   ],
-  linkageStrategy: (before, after) => [
-    before.algorithm === "psi-c" && after.algorithm === "psi-c"
-      ? displayText`${shownWhole(LINKAGE_STRATEGY_LABEL).words} is written differently, with no effect while only the count is revealed.`
-      : changes(
-          shown`${shownWhole(LINKAGE_STRATEGY_LABEL)} changes`,
-          strategyText(before),
-          strategyText(after),
-        ),
-  ],
+  linkageStrategy: (before, after, partnerChoice) => {
+    const counts = [before, after].filter(
+      ({ algorithm }) => algorithm === "psi-c",
+    );
+    if (counts.length === 2)
+      return [
+        displayText`${shownWhole(LINKAGE_STRATEGY_LABEL).words} is written differently, with no effect while only the count is revealed.`,
+      ];
+    return [
+      changes(
+        // Count-only terms run the keys one way, whichever they declare.
+        partnerChoice === undefined || counts.length > 0
+          ? shown`${shownWhole(LINKAGE_STRATEGY_LABEL)} changes`
+          : shownWhole(
+              termsDifferenceSentence(
+                linkageStrategyDifference(
+                  before.linkageStrategy,
+                  after.linkageStrategy,
+                  partnerChoice,
+                ),
+              ).replace(/\.$/, ""),
+            ),
+        strategyText(before),
+        strategyText(after),
+      ),
+    ];
+  },
   deduplicate: (before, after) => {
     const own = {
       allowed: shownWhole(OWN_DUPLICATE_MATCHES.allowed),
@@ -1173,16 +1227,28 @@ function optionalText(text: string | undefined): Shown {
     : quoted(text, WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
 }
 
-function otherChanges(
-  before: LinkageTerms,
-  after: LinkageTerms,
-): Array<Displayable> {
-  return (Object.keys(OTHER_TERMS) as Array<keyof LinkageTerms>).flatMap(
-    (member) =>
-      same(before[member], after[member])
-        ? []
-        : OTHER_TERMS[member](before, after),
-  );
+/** A raw sentence of {@link ToldDifferences}, ready to show. */
+const toldSentence = (sentence: string): Displayable =>
+  redactAndSanitizeForDisplay(sentence, {
+    maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  });
+
+function otherChanges({
+  before,
+  after,
+  partnerChoice,
+  told,
+}: TermsToCompare): Array<Displayable> {
+  return [
+    ...(told?.other ?? []).map(toldSentence),
+    ...(Object.keys(OTHER_TERMS) as Array<keyof LinkageTerms>).flatMap(
+      (member) =>
+        same(before[member], after[member]) ||
+        (told !== undefined && TOLD_TERMS.includes(member))
+          ? []
+          : OTHER_TERMS[member](before, after, partnerChoice),
+    ),
+  ];
 }
 
 const WHOLE: ColumnRoom = { descriptions: true, names: Infinity };
@@ -1231,14 +1297,23 @@ export function termsChangeSummaryWithin(
   };
 }
 
+const toldOr = (
+  told: ReadonlyArray<string> | undefined,
+  otherwise: () => Array<Displayable>,
+): Array<Displayable> =>
+  told === undefined || told.length === 0
+    ? otherwise()
+    : told.map(toldSentence);
+
 function composedSummary(
-  { before, after, partnerDeduplicate, sending }: TermsToCompare,
+  terms: TermsToCompare,
   orderText?: KeyOrderText,
 ): {
   whole: TermsChangeSummary;
   sent: ColumnSentences;
   received: ColumnSentences;
 } {
+  const { before, after, partnerDeduplicate, sending, told } = terms;
   const compared: Compared = {
     before,
     after,
@@ -1247,9 +1322,14 @@ function composedSummary(
   };
   const fields = fieldChanges(compared);
   const keys = keyChanges(compared, orderText);
-  const sent = sentChanges(before.payload?.send, after.payload?.send, sending);
+  const sent = sentChanges(
+    before.payload?.send,
+    after.payload?.send,
+    sending,
+    told !== undefined,
+  );
   const received = receivedChanges(before, after);
-  const other = otherChanges(before, after);
+  const other = otherChanges(terms);
   // A list that differs has a sentence of its own, so this is a `payload`
   // stated empty on one side and absent on the other.
   if (
@@ -1272,14 +1352,17 @@ function composedSummary(
     added: [...fields.added, ...keys.added],
     removed: [...fields.removed, ...keys.removed],
     changed: [...fields.changed, ...keys.changed],
-    sent: sent.sentences(WHOLE),
-    received: received(WHOLE),
-    results: same(before.output, after.output)
-      ? []
-      : [
-          // The row's own label says what this is.
-          displayText`Before: ${resultsText(before).words}. After: ${resultsText(after).words}.`,
-        ],
+    sent: toldOr(told?.sent, () => sent.sentences(WHOLE)),
+    received: toldOr(told?.received, () => received(WHOLE)),
+    results:
+      told !== undefined
+        ? told.results.map(toldSentence)
+        : same(before.output, after.output)
+          ? []
+          : [
+              // The row's own label says what this is.
+              displayText`Before: ${resultsText(before).words}. After: ${resultsText(after).words}.`,
+            ],
     other,
   };
   const { sent: _sent, ...rest } = summary;

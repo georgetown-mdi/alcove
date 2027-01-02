@@ -114,15 +114,17 @@ describe("quoteTermsValueList", () => {
 
 // --- The vocabulary a bare value must not be able to spell --------------------
 
-const DIAGNOSTIC_MODULE_PATH = fileURLToPath(
-  new URL("../src/linkageTermsNegotiation.ts", import.meta.url),
-);
-const DIAGNOSTIC_MODULE_SOURCE = readFileSync(DIAGNOSTIC_MODULE_PATH, "utf8");
+/** `validateCompatibility`'s own module, and the one it takes the words for a
+ * difference from. */
+const DIAGNOSTIC_MODULE_PATHS = [
+  "../src/linkageTermsNegotiation.ts",
+  "../../linkage-terms/src/termsDifferenceWords.ts",
+].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
 /**
  * The fixed first-party spans of every `compatibilityMessage` template in
- * `validateCompatibility`'s own module, one string per template with each
- * interpolation replaced by a space.
+ * the module at `path`, one string per template with each interpolation
+ * replaced by a space.
  *
  * Parsed with the compiler API rather than matched with a regex over the source
  * text: a template's fixed spans are what the compiler hands the tag, so a
@@ -131,10 +133,11 @@ const DIAGNOSTIC_MODULE_SOURCE = readFileSync(DIAGNOSTIC_MODULE_PATH, "utf8");
  * backtick, which would drop the copy behind it from the vocabulary below without
  * failing anything.
  */
-const diagnosticTemplates = (): string[] => {
+const diagnosticTemplates = (path: string): string[] => {
+  const source = readFileSync(path, "utf8");
   const parsed = ts.createSourceFile(
-    DIAGNOSTIC_MODULE_PATH,
-    DIAGNOSTIC_MODULE_SOURCE,
+    path,
+    source,
     ts.ScriptTarget.Latest,
     true,
   );
@@ -160,7 +163,7 @@ const diagnosticTemplates = (): string[] => {
   // failing anything, so the count is tied back to the call sites as the source
   // text spells them -- an independent count of the same thing.
   expect(templates).toHaveLength(
-    DIAGNOSTIC_MODULE_SOURCE.split("compatibilityMessage`").length - 1,
+    source.split("compatibilityMessage`").length - 1,
   );
   return templates;
 };
@@ -176,7 +179,9 @@ const diagnosticTemplates = (): string[] => {
 const firstPartyTokens = (): string[] =>
   [
     ...new Set(
-      diagnosticTemplates().flatMap((template) => template.split(/\s+/)),
+      DIAGNOSTIC_MODULE_PATHS.flatMap(diagnosticTemplates).flatMap((template) =>
+        template.split(/\s+/),
+      ),
     ),
   ].filter((token) => token.length > 0);
 
@@ -191,12 +196,13 @@ test("no connective or label the diagnostics are built from is bare-shaped", () 
   const tokens = firstPartyTokens();
   expect(tokens).toEqual(
     expect.arrayContaining([
-      "yours",
+      "partner's",
       "is",
+      "chose",
       "do",
       "not",
       "match",
-      "payload.receive",
+      "payload.receive:",
     ]),
   );
   for (const token of tokens)
@@ -305,7 +311,7 @@ const warningStartingWith = (
 const renderForRoute = ({ route, message }: RoutedDiagnostic): string =>
   route === "errors"
     ? sanitizeErrorForDisplay(
-        new Error(`Your partner's linkage terms and yours differ: ${message}`),
+        new Error(`Your partner's linkage terms and yours differ. ${message}`),
       )
     : redactAndSanitizeForDisplay(message, {
         maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -403,7 +409,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withAgreement(base, value, "Care coordination"),
         withAgreement(base, "MOU-999", "Care coordination"),
-        "legal agreement reference mismatch",
+        "your legal agreement reference is",
         "legal agreement reference mismatch, local side",
       ),
   },
@@ -414,7 +420,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withAgreement(base, "MOU-999", "Care coordination"),
         withAgreement(base, value, "Care coordination"),
-        "legal agreement reference mismatch",
+        "your legal agreement reference is",
         "legal agreement reference mismatch, partner side",
       ),
   },
@@ -425,7 +431,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withAgreement(base, "MOU-001", value),
         withAgreement(base, "MOU-001", "Program audit"),
-        "legal agreement purpose mismatch",
+        "your legal agreement purpose is",
         "legal agreement purpose mismatch, local side",
       ),
   },
@@ -436,7 +442,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withAgreement(base, "MOU-001", "Program audit"),
         withAgreement(base, "MOU-001", value),
-        "legal agreement purpose mismatch",
+        "your legal agreement purpose is",
         "legal agreement purpose mismatch, partner side",
       ),
   },
@@ -447,7 +453,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withAgreement(base, "MOU-001", "Care coordination", value),
         withAgreement(base, "MOU-001", "Care coordination", "2030-01-01"),
-        "legal agreement expiration date mismatch",
+        "your legal agreement expiration date is",
         "legal agreement expiration date mismatch, local side",
       ),
   },
@@ -458,7 +464,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withAgreement(base, "MOU-001", "Care coordination", "2030-01-01"),
         withAgreement(base, "MOU-001", "Care coordination", value),
-        "legal agreement expiration date mismatch",
+        "your legal agreement expiration date is",
         "legal agreement expiration date mismatch, partner side",
       ),
   },
@@ -476,29 +482,29 @@ const SWEPT: readonly SweptDiagnostic[] = [
   },
   {
     id: "algorithm mismatch, local side",
-    benign: "psi-c",
+    benign: "unknown-method",
     compose: (value) =>
       errorStartingWith(
         { ...base, algorithm: value as LinkageTerms["algorithm"] },
         base,
-        "algorithm mismatch",
+        "you chose",
         "algorithm mismatch, local side",
       ),
   },
   {
     id: "algorithm mismatch, partner side",
-    benign: "psi-c",
+    benign: "unknown-method",
     compose: (value) =>
       errorStartingWith(
         base,
         { ...base, algorithm: value as LinkageTerms["algorithm"] },
-        "algorithm mismatch",
+        "you chose",
         "algorithm mismatch, partner side",
       ),
   },
   {
     id: "mismatch in how keys are tried, local side",
-    benign: "single-pass",
+    benign: "unknown-strategy",
     compose: (value) =>
       errorStartingWith(
         {
@@ -506,13 +512,13 @@ const SWEPT: readonly SweptDiagnostic[] = [
           linkageStrategy: value as LinkageTerms["linkageStrategy"],
         },
         base,
-        "mismatch in how keys are tried",
+        "you chose",
         "mismatch in how keys are tried, local side",
       ),
   },
   {
     id: "mismatch in how keys are tried, partner side",
-    benign: "single-pass",
+    benign: "unknown-strategy",
     compose: (value) =>
       errorStartingWith(
         base,
@@ -520,7 +526,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
           ...base,
           linkageStrategy: value as LinkageTerms["linkageStrategy"],
         },
-        "mismatch in how keys are tried",
+        "you chose",
         "mismatch in how keys are tried, partner side",
       ),
   },
@@ -553,7 +559,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withPayload(base, { send: columns(value) }),
         withPayload(base, { receive: columns("expected_col") }),
-        "payload mismatch",
+        "you do not send the column",
         "payload mismatch, local send against partner receive",
       ),
   },
@@ -564,7 +570,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withPayload(base, { send: columns("sent_col") }),
         withPayload(base, { receive: columns(value) }),
-        "payload mismatch",
+        "you do not send the column",
         "payload mismatch, partner receive against local send",
       ),
   },
@@ -575,7 +581,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withPayload(base, { send: columns(value) }),
         withPayload(base, { receive: [] }),
-        "payload mismatch",
+        "you send the column",
         "payload mismatch, partner declared an empty receive",
       ),
   },
@@ -586,7 +592,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withPayload(base, { receive: columns(value) }),
         withPayload(base, { send: columns("sent_col") }),
-        "payload mismatch",
+        "you expect the column",
         "payload mismatch, local receive against partner send",
       ),
   },
@@ -597,7 +603,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withPayload(base, { receive: columns("expected_col") }),
         withPayload(base, { send: columns(value) }),
-        "payload mismatch",
+        "you expect the column",
         "payload mismatch, partner send against local receive",
       ),
   },
@@ -608,7 +614,7 @@ const SWEPT: readonly SweptDiagnostic[] = [
       errorStartingWith(
         withPayload(base, { receive: [] }),
         withPayload(base, { send: columns(value) }),
-        "payload mismatch",
+        "you do not expect the column",
         "payload mismatch, local declared an empty receive",
       ),
   },
@@ -984,7 +990,7 @@ test("a name at the length ceiling holding a quote and a backslash is quoted as 
   expect(message).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
 });
 
-test("each output-mismatch branch displays as a whole sentence", () => {
+test("each output difference displays as a whole sentence", () => {
   // The four readings are spelled out rather than assembled from interpolated
   // phrases, which is what keeps a first-party fragment out of the brand's way.
   const outputErrors = (
@@ -994,7 +1000,7 @@ test("each output-mismatch branch displays as a whole sentence", () => {
     validateCompatibility(
       { ...base, output: local },
       { ...base, output: partner },
-    ).errors.filter((message) => message.startsWith("output mismatch"));
+    ).errors;
 
   expect(
     outputErrors(
@@ -1002,7 +1008,7 @@ test("each output-mismatch branch displays as a whole sentence", () => {
       { expectsOutput: false, shareWithPartner: true },
     ),
   ).toEqual([
-    "output mismatch: you will share output with your partner, but your partner does not expect output",
+    "you give your partner the results, and your partner does not expect them",
   ]);
   expect(
     outputErrors(
@@ -1010,7 +1016,7 @@ test("each output-mismatch branch displays as a whole sentence", () => {
       { expectsOutput: true, shareWithPartner: true },
     ),
   ).toEqual([
-    "output mismatch: you will not share output with your partner, but your partner expects output",
+    "you do not give your partner the results, and your partner expects them",
   ]);
   expect(
     outputErrors(
@@ -1018,7 +1024,7 @@ test("each output-mismatch branch displays as a whole sentence", () => {
       { expectsOutput: true, shareWithPartner: false },
     ),
   ).toEqual([
-    "output mismatch: you expect output, but your partner will not share it",
+    "you expect the results, and your partner does not give them to you",
   ]);
   expect(
     outputErrors(
@@ -1026,6 +1032,6 @@ test("each output-mismatch branch displays as a whole sentence", () => {
       { expectsOutput: true, shareWithPartner: true },
     ),
   ).toEqual([
-    "output mismatch: you do not expect output, but your partner will share it",
+    "you do not expect the results, and your partner gives them to you",
   ]);
 });

@@ -56,6 +56,7 @@ import {
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/session/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
+import { quickExchangeStep } from "@alcove/failure-causes/termsDifference";
 
 import {
   CONNECTION_TUNING_HEADING,
@@ -839,6 +840,37 @@ describe("a console run that failed on a catalog cause", () => {
       expect(failure.termsChange).toBe(error.termsChange);
     },
   );
+
+  test("a quick exchange's step on what differs reaches the page line by line", () => {
+    const error = relayedFromCli({
+      report: "the CLI's text",
+      nextStep: quickExchangeStep({
+        strategy: true,
+        ownColumns: [{ label: "phone number", header: "Cell" }],
+        partnerColumns: ["email address"],
+        other: false,
+      }),
+      exitCode: 76,
+    });
+    error.termsChange = {
+      proposalWritten: false,
+      delta: {
+        received: undefined,
+        sent: undefined,
+        partnerDeduplicate: undefined,
+        otherTerms: ["the terms"],
+      },
+    };
+    expect(failureFor("exchange", error, { quickExchange: true }).message).toBe(
+      "The exchange stopped before any linkage key or payload was sent. Agree " +
+        "with your partner on one option, and both choose it under " +
+        '"How keys are tried". Alcove found no phone number column in your ' +
+        'partner\'s file. Remove the column "Cell" from your file. Alcove ' +
+        "found an email address column in your partner's file and none in " +
+        "yours. Ask your partner to remove it from their file. Then choose " +
+        "Start over, and you both run the exchange again.",
+    );
+  });
 
   test("declined payload columns take no console remedy", () => {
     for (const cause of SAMPLES["payload-columns-declined"])
