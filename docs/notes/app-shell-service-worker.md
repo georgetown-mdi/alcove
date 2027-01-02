@@ -151,7 +151,12 @@ The table is Chromium alone. What Firefox and Safari did with the header is belo
 
 #### The file names and the header together
 
-Measured on 2027-01-01 in the headless shell of Playwright's Chromium build 1260, with a real emergency build. Firefox and Safari are not measured.
+Measured on 2027-01-01 in the headless shell of Playwright's Chromium build 1260, with a real emergency build.
+
+Firefox 162.0.2 and Safari 27.2 on macOS 27.2.1, measured the same day outside the suite with the same build over `http://localhost`:
+
+- Firefox: the script did not run again in any run that finished, also after the return. One run with a tab left open did not finish.
+- Safari: in 11 runs the emergency worker was served every time, the script did not run again, and the saved exchanges were kept. In 2 of them the page stopped loading, and opened once its own tab was closed. In 1 the two stored caches were still there under the emergency build. A tab left open behind another was not measured.
 
 | The script | What happened |
 | ---------- | ------------- |
