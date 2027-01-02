@@ -143,17 +143,17 @@ test("a quick exchange sends every column whose name is not recognized", async (
   }
 
   // dob is a second date-of-birth column, so it is not sent, and the keys read
-  // the first; the id columns, the whole name, the address, and the guardian's
-  // phone are not sent either. Each party's display names its own.
+  // the first; the id columns, the whole name, the address, and the SSID are
+  // not sent either. Each party's display names its own.
   const shown = stdio.stderrWrites.join("");
   expect(shown).toContain(
     "\n  held back (enforced): dob, case_id, household_id, CaseID, " +
-      "Full Name, Home Address, Guardian Phone, SSID\n",
+      "Full Name, Home Address, SSID\n",
   );
   expect(shown).toContain("\n  held back (enforced): CaseID\n");
   expect(shown.match(/held back/g)).toHaveLength(2);
 
-  const sent = ["program_code", "provider_name"];
+  const sent = ["program_code", "Guardian Phone", "provider_name"];
   expect(recordPayloadNames(senderOut, "payloadSent")).toEqual(sent);
   expect(recordPayloadNames(receiverOut, "payloadReceived")).toEqual(sent);
   expect(recordPayloadNames(receiverOut, "payloadSent")).toEqual([]);
@@ -166,7 +166,6 @@ test("a quick exchange sends every column whose name is not recognized", async (
     "household_id",
     "Full Name",
     "Home Address",
-    "Guardian Phone",
     "SSID",
   ])
     expect(header).not.toContain(column);

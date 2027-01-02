@@ -340,13 +340,12 @@ test.each([
   },
 );
 
-test("top-level help names examples that are never sent, and states no rule", async () => {
+test("top-level help names examples that are never sent and one that is, and states no rule", async () => {
   const usage =
     "A quick exchange never sends a column whose name Alcove recognizes, " +
-    "such as client_name, home_address, guardian_phone, ssn, id, or " +
-    "case_number. It sends " +
-    "your partner every other column for each matched record. The display " +
-    "before the run lists the columns sent and the ones held back. To send " +
+    "such as client_name, home_address, phone, ssn, id, or case_number. " +
+    "It sends your partner every other column, such as guardian_phone, for " +
+    "each matched record. The display before the run lists the columns sent and the ones held back. To send " +
     "one held back, rename it to a name Alcove does not recognize, or set " +
     "the exchange up from a configuration ('alcove init')";
   const { stdout } = await parse(["--help"]);
@@ -357,10 +356,11 @@ test("top-level help names examples that are never sent, and states no rule", as
     [
       "client_name",
       "home_address",
-      "guardian_phone",
+      "phone",
       "ssn",
       "id",
       "case_number",
+      "guardian_phone",
       "caseworker_name",
       "school_address",
       "provider_phone",
@@ -369,6 +369,7 @@ test("top-level help names examples that are never sent, and states no rule", as
     { mode: "direct" },
   );
   expect(disclosedColumnNames(metadata)).toEqual([
+    "guardian_phone",
     "caseworker_name",
     "school_address",
     "provider_phone",
