@@ -22,7 +22,7 @@ A failure before that point produces no record, and owes none: nothing earlier i
 - **Over WebRTC from the command line, and over the WebSocket relay**, a message goes out a piece at a time ([WEBRTC_TRANSPORT.md, Outbound pacing](WEBRTC_TRANSPORT.md#outbound-pacing)) and counts once one piece was handed to the channel. One still queued with no piece handed over does not count, unless the connection is still sending what is queued as it closes.
 - **Over WebRTC in a browser**, a message is handed to the channel whole, and a send that fails counts.
 
-So a run owes a record whether its own send fails or something else ends it during the send: a folder check that stalls or is cut off, a connection that cannot be made again, the partner's stop message, the partner's connection closing, the time limit on a send, or a person stopping the run.
+So a run owes a record whether its own send fails or something else ends it during the send: a folder check that stalls or is cut off, a connection that cannot be made again, the partner's stop message, the partner's connection closing, the time limit on a send, or a person stopping the run ([A run that is stopped](#a-run-that-is-stopped)).
 
 The file-sync transport behind the SFTP and synced-folder channels reports a write it can neither confirm nor retract (`TransportWriteIndeterminateError`, raised when the rename into the partner's directory fails indeterminately, or, for a party [writing without renaming](FILE_SYNC_RUN.md#writing-without-renaming), when the write of a message fails), and that payload file may already be in the partner's directory. A rename that was neither answered nor confirmed, such as one the transport gave up on as stalled or one whose session was lost, counts too, and the send rejects with that failure's own error. The send rejects and the run fails -- this is not a resolution -- but the region opens on it, so the run produces its record and hands it back on the failure. What that record attests is the hand-off, exactly as a resolved send's does: this party gave its payload, or a piece of it, to the transport, which could neither confirm nor retract what became of it. It is never a proven disclosure, and a reader must not take it for one. A send rejected on a later part is owed a record whatever the rejection, since the parts before it were taken. Only a first part of which nothing was handed over produces no record and owes none. On the leg that sends first, such a record commits to an empty received payload under the rule below; on the responder leg the partner's payload has already arrived, and the record commits it.
 
@@ -78,9 +78,22 @@ Three properties fix how it is read, beyond the five the `outcome` takes.
 
 Where a terminated record is written is not distinguished: it takes the same destination, filename, and owner-only permissions a completed run's takes ([Record and verification-keys files](#record-and-verification-keys-files)). The distinction belongs in the document, which travels with it wherever it is copied, rather than in a filename, which does not.
 
+### A run that is stopped
+
+`SIGINT` (Ctrl-C) or `SIGTERM` makes the command line close its connection and then exit.
+The close ends a send in progress and every wait on the partner.
+A run that had begun to send then waits for its record, and exits once the record is written, is known not to be needed, or could not be built or written.
+Its exit code is the signal's, as without the wait.
+
+- **A run that had not begun to send, and one that writes no record** (`--no-record`), do not wait.
+- **How long it takes.** The record of a large payload takes time to build: a run stopped during a send over SFTP exited after 0.9 s with 120 MB and after 2.0 s with 200 MB, on one machine. After 2 s of waiting, an `info` line says what the run waits for and how to end the wait.
+- **No time limit.** What is left is this party's own work. A run stopped after its exchange completed writes its result before its record, so a slow reader of a piped result, or a folder that does not respond, holds it too.
+- **A second signal** ends the process at once. A record not yet written by then is not written.
+- **Limit: a supervisor that signals twice.** The console sends `SIGTERM` 5 s after the `SIGINT` of a cancel, and on Windows the second signal comes after 9 s ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#cancellation-escalation)). A console server that shuts down sends `SIGKILL` 5 s after its `SIGTERM`. A run whose close and record take longer than that leaves no record, only the log line below.
+
 ### A run that is killed
 
-A process ended from outside takes no path out of the exchange, so it writes no record: a `SIGKILL`, an abort, a memory limit, or a loss of power ends it where it is.
+A process ended from outside takes no path out of the exchange, so it writes no record: a `SIGKILL`, an abort, a memory limit, a loss of power, or a second signal to a run that is stopping ends it where it is.
 So that such a run leaves something, the command line logs a line before it sends its payload, and a second line answers it.
 The first states that the run is about to send, never that it sent: the process can end between the two.
 A party that keeps an account of what it discloses therefore keeps its runs' log, with `--log-file` or by keeping standard error. A run whose log is not kept leaves nothing.
@@ -90,7 +103,7 @@ A party that keeps an account of what it discloses therefore keeps its runs' log
   - `about to send data to the partner at <time> (exchange <id>)`
   - `exchange record written for the run that was about to send at <time> (exchange <id>)`, once the run's record is written, on a completed run and on a terminated one.
   - `no exchange record is needed for the run that was about to send at <time> (exchange <id>)`, where the run ends with no record owed.
-- **What has no answer.** A run that was killed, and one that owed a record that could not be built or written.
+- **What has no answer.** A run that was killed, one that a second signal ended before its record was written, and one that owed a record that could not be built or written.
 - **A run that writes no record** (`--no-record`) logs `about to send data to the partner at <time>, with no exchange record (--no-record)`, which names no exchange, so no later run reports it.
 - **The `<id>`.** The first 12 hexadecimal characters of a SHA-256 over where the exchange keeps its key, if it has one, and where the parties meet: the channel, the server's host and port where there is one, and the shared folders. No party name, account name, or credential is in it. Limit: two exchanges with all of these the same, as in two containers that mount different folders at the same paths, share an `<id>`, so give each its own log. An exchange whose key or connection moved has a new one.
 - **Who reports it.** The next run of the exchange that writes a record and is given the same `--log-file` reads the last 8 MiB of it, as for the [disclosure digest](CLI_EVENTS.md#disclosure-digest), before it contacts the partner. Where the last line of the first form with its `<id>` has no answer with the same time after it, the run warns, on the operator log at every `--log-level` but `silent` and at every level as an `unfinishedRun` [warning event](CLI_EVENTS.md#warning-sources), giving that time and allowing for a run that is still going. The warning blocks no run, and once a run gets as far as sending, its own line is the last. A log that is not a regular file, cannot be read, or was rotated since gives no warning. Without `--log-file` no run reports it, and neither does `alcove check` or the console, which gives each run a log of its own.

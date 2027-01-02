@@ -217,7 +217,12 @@ import {
   transportTeardownCeilingMs,
   type TeardownOutcome,
 } from "./transportTeardown";
-import { exchangeLogId, sendLog, type SendLog } from "./unfinishedRun";
+import {
+  exchangeLogId,
+  sendLog,
+  waitForRecord,
+  type SendLog,
+} from "./unfinishedRun";
 import {
   exitCodeForError,
   fixedNextStep,
@@ -2650,6 +2655,10 @@ export async function runProtocol(
     warnOfUntoldPartner?.();
     endProcess(exitCode);
   }
+  const sends = sendLog(
+    writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
+    (line) => logToDisk(log, loggerName, line),
+  );
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
     exitAtOnce: (signal) =>
@@ -2684,6 +2693,7 @@ export async function runProtocol(
     exitCode: number,
     cleanup: () => Promise<void>,
   ): Promise<void> {
+    const repeated = run.signalReceived !== undefined;
     // Must be set synchronously, before the first await, so the runProtocol
     // catch block sees it as soon as the cleanup-induced failure propagates.
     run.signalReceived = signal;
@@ -2715,6 +2725,14 @@ export async function runProtocol(
       // Exiting while the PSI worker is inside a native masking call aborts
       // the process instead of exiting at exitCode.
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
+      // The cleanup ended the run's sends and its waits on the partner, so a
+      // run that began to send is now building its record or writing it.
+      const record = repeated ? undefined : sends.recordPending();
+      if (record !== undefined)
+        await waitForRecord(record, {
+          ...psiWorkerExitWait,
+          noticeDelayMs: TEARDOWN_WAIT_NOTICE_DELAY_MS,
+        });
       endStoppedProcess(exitCode);
     }
   }
@@ -2740,10 +2758,6 @@ export async function runProtocol(
   process.on("SIGTERM", onSigterm);
 
   const nextRunHeals = !beganWithEmptyKeyStore(auth);
-  const sends = sendLog(
-    writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
-    (line) => logToDisk(log, loggerName, line),
-  );
   try {
     const role = await openRunTransport({
       build,
@@ -2888,7 +2902,8 @@ export async function runProtocol(
       loggerName,
       log,
       eventStream,
-      onRecordWritten: () => sends.recordWritten(),
+      onRecordSettled: (written) =>
+        written ? sends.recordWritten() : sends.recordSettled(),
       onOutputComplete: fileSyncRuntime.onOutputComplete,
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });
@@ -3150,6 +3165,7 @@ export async function runProtocol(
         );
       } else if (!run.exchangeComplete) sends.notSent();
     }
+    sends.recordSettled();
 
     run.rotation?.release();
     // Tell a waiting partner at once, so it does not wait out its full
@@ -3427,6 +3443,7 @@ export async function runProtocol(
     // supervisor that reads fd 3, covering the whole stage either way.
     throw terminal;
   } finally {
+    sends.recordSettled();
     await doCleanup();
   }
 }

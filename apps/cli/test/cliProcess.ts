@@ -23,6 +23,15 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cliEntry = path.join(here, "../src/index.ts");
 
+/** The environment of a run whose exchange record takes `delayMs` to build. */
+export function slowRecordBuild(delayMs: number): Record<string, string> {
+  const preload = pathToFileURL(path.join(here, "slowRecordBuild.mjs")).href;
+  return {
+    NODE_OPTIONS: `--import ${preload}`,
+    ALCOVE_TEST_RECORD_DELAY_MS: String(delayMs),
+  };
+}
+
 /** How a run ended, with everything it wrote. */
 export interface FinishedCli {
   exitCode: number | null;

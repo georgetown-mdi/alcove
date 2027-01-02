@@ -9,7 +9,8 @@ import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";
-import { describeCliRun, startCli } from "../../cliProcess";
+import { RECORD_WAIT_NOTICE } from "../../../src/unfinishedRun";
+import { describeCliRun, slowRecordBuild, startCli } from "../../cliProcess";
 import { startInProcessSftpServer } from "../../sftpServer";
 import { waitFor } from "../../support";
 import type { RunningCli } from "../../cliProcess";
@@ -24,6 +25,8 @@ import type { InProcessSftpServer } from "../../sftpServer";
 
 const RUN_BUDGET_MS = 100_000;
 const CASE_TIMEOUT_MS = 120_000;
+// Past the close and the 2 s before the notice.
+const SLOW_RECORD_MS = 5_000;
 const PERMISSION_DENIED = 3;
 const FOLDER = "shared";
 const SECRET = "A".repeat(43);
@@ -60,7 +63,7 @@ afterEach(async () => {
 const partnerOf = (party: Party): Party =>
   party === "usera" ? "userb" : "usera";
 
-function start(party: Party): RunningCli {
+function start(party: Party, env?: Record<string, string>): RunningCli {
   const cwd = path.join(work, party);
   fs.mkdirSync(cwd);
   fs.writeFileSync(path.join(cwd, "in.csv"), INPUT_CSV);
@@ -98,6 +101,7 @@ function start(party: Party): RunningCli {
   const run = startCli({
     args: ["exchange", "in.csv", "out", "--event-stream"],
     cwd,
+    env,
     timeoutMs: RUN_BUDGET_MS,
     // The spawned process is then the CLI itself, which the signals reach.
     eventStream: true,
@@ -183,6 +187,37 @@ test.each([
     const ended = sender === "usera" ? a : b;
     expect(ended.exitCode, said).toBe(exitCode);
     expectRecordOfTheNote(sender!, ended.stderr, said);
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "a run a person stops waits for a record that takes longer than its close",
+  async () => {
+    const slow = slowRecordBuild(SLOW_RECORD_MS);
+    const runs = { usera: start("usera", slow), userb: start("userb", slow) };
+    let sender: Party | undefined;
+    server.inject.beforeRename = async ({ username, destination }) => {
+      if (sender !== undefined || !isMessage(destination)) return "answered";
+      await nextLoopTurn();
+      await nextLoopTurn();
+      const party = username as Party;
+      if (!runs[party].stderrSoFar().includes("about to send data"))
+        return "answered";
+      sender = party;
+      setTimeout(() => runs[party].signal("SIGINT"), 200);
+      return "unanswered";
+    };
+
+    await waitFor(() => sender !== undefined, {
+      timeoutMs: RUN_BUDGET_MS,
+      what: "the rename that is not answered",
+    });
+    const ended = await runs[sender!].finished;
+    const said = describeCliRun(sender!, ended);
+    expect(ended.exitCode, said).toBe(130);
+    expectRecordOfTheNote(sender!, ended.stderr, said);
+    expect(ended.stderr, said).toContain(RECORD_WAIT_NOTICE);
   },
   CASE_TIMEOUT_MS,
 );
