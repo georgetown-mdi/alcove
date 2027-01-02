@@ -20,6 +20,10 @@ import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  KEYS_DOWNLOAD_LABEL,
+  RECORD_DOWNLOAD_LABEL,
+} from "@exchange/RunSurface";
+import {
   readSftpRelaySetting,
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
@@ -29,6 +33,8 @@ import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
+
+import { builtDisclosure } from "../utils/disclosureFixtures";
 
 import {
   TEST_RUN_COMPLETION,
@@ -46,6 +52,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
 } from "@alcove/exchange-file/invitation";
+import type { ExchangeFailure } from "@psi/exchangeLifecycle";
 import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 
 vi.mock("@tanstack/react-router", async () =>
@@ -635,24 +642,42 @@ describe("a hosted SFTP accept run in this tab", () => {
     });
   });
 
+  /** End the captured run as a lost connection, on the failure screen. */
+  async function loseConnection(
+    { onError }: { onError: (failure: ExchangeFailure) => void },
+    record?: ExchangeFailure["record"],
+  ) {
+    onError({
+      category: "exchange",
+      error: new Error("The SFTP session closed."),
+      ...(record !== undefined && { record }),
+    });
+    await failureArea();
+  }
+
   const typedFingerprint = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
-  test.each([
+  const edits: Array<{
+    change: string;
+    before?: () => Promise<void>;
+    edit: () => Promise<void>;
+    relayUrl?: string;
+    server?: object;
+  }> = [
     {
       change: "a relay of their own saved",
       edit: useOwnRelay,
-      opens: { relayUrl: OWN_RELAY },
+      relayUrl: OWN_RELAY,
     },
     {
       change: "their own relay removed",
       before: useOwnRelay,
       edit: () =>
         page.getByRole("button", { name: "Remove SFTP relay" }).click(),
-      opens: { relayUrl: INVITATION_RELAY },
     },
     {
       change: "another username",
       edit: () => userEvent.fill(page.getByLabelText("Username"), "alex"),
-      opens: { connection: { server: { username: "alex" } } },
+      server: { username: "alex" },
     },
     {
       change: "a typed fingerprint",
@@ -661,64 +686,177 @@ describe("a hosted SFTP accept run in this tab", () => {
           page.getByLabelText("Server fingerprint"),
           typedFingerprint,
         ),
-      opens: {
-        connection: { server: { hostKeyFingerprint: [typedFingerprint] } },
+      server: { hostKeyFingerprint: [typedFingerprint] },
+    },
+  ];
+  for (const when of ["after the run failed", "while it was under way"])
+    test.each(edits)(
+      `Try again dials $change, made ${when}`,
+      async ({
+        before,
+        edit,
+        relayUrl = INVITATION_RELAY,
+        server = { username: "sam" },
+      }) => {
+        expectConsole("error", /^Error: The SFTP session closed\.$/);
+        await reachColumns();
+        await before?.();
+        const first = await typeAccountAndStart();
+        if (when === "after the run failed") await loseConnection(first);
+
+        await backToColumns();
+        await edit();
+        expect(await travel("forward")).toBe("launched");
+        expect(lifecycleCalls).toHaveLength(1);
+        if (when === "while it was under way") await loseConnection(first);
+
+        await failureArea();
+        await typePassword(RETYPED);
+        await tryAgain().click();
+        await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+        expect(first.signal.aborted).toBe(true);
+        // A typed fingerprint is compared at sign-in, with no question asked.
+        await acquire(
+          1,
+          "hostKeyFingerprint" in server ? undefined : "Trust this fingerprint",
+          relayUrl === OWN_RELAY,
+        );
+        expect(sftpRunHarness.openedWith).toHaveLength(1);
+        expect(sftpRunHarness.openedWith[0]).toMatchObject({
+          relayUrl,
+          password: RETYPED,
+          connection: { server },
+        });
       },
-    },
-    {
-      change: "a password typed again",
-      edit: () => typePassword(RETYPED),
-      opens: { password: RETYPED },
-    },
-  ])(
-    "after a failed run, Back and $change, Forward offers no retry and Start dials it",
-    async ({ before, edit, opens }) => {
-      expectConsole("error", /^Error: The SFTP session closed\.$/);
-      await reachColumns();
-      await before?.();
-      (await typeAccountAndStart()).onError({
-        category: "exchange",
-        error: new Error("The SFTP session closed."),
-      });
-      await failureArea();
+    );
 
-      await backToColumns();
-      await edit();
-      expect(await travel("forward")).toBe("columns");
-      expect(tryAgain().query()).toBeNull();
+  test("a failed retry names the relay that the retry dialed", async () => {
+    expectConsole("error", /^Error: The SFTP session closed\.$/);
+    expectConsole("error", /^AuthenticationError: /);
+    await reachColumns();
+    await loseConnection(await typeAccountAndStart());
+    await backToColumns();
+    await useOwnRelay();
+    await typePassword(RETYPED);
+    expect(await travel("forward")).toBe("launched");
+    await tryAgain().click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    lifecycleCall(1).onError({
+      category: "security",
+      error: markStatesItsOwnNextStep(
+        markFailureCause(
+          new AuthenticationError("The host key matches no pinned key."),
+          {
+            kind: "sftp-host-key-changed",
+            presented: PRESENTED_KEY.fingerprint,
+          },
+        ),
+      ),
+    });
+    await expect
+      .element(await failureArea())
+      .toMatchTextContent(PRESENTED_KEY.fingerprint);
+    await expect.element(await failureArea()).toMatchTextContent(RELAY_CHECK);
+  });
 
-      await typePassword(RETYPED);
-      await start().click();
-      await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
-      // A typed fingerprint is compared at sign-in, with no question asked.
-      const typed = "hostKeyFingerprint" in (opens.connection?.server ?? {});
-      await acquire(
-        1,
-        typed ? undefined : "Trust this fingerprint",
-        "relayUrl" in opens && opens.relayUrl === OWN_RELAY,
-      );
-      expect(sftpRunHarness.openedWith).toHaveLength(1);
-      expect(sftpRunHarness.openedWith[0]).toMatchObject(opens);
-    },
-  );
-
-  test("a change made while the run is under way leaves it running", async () => {
+  test("a password typed again on the card after a failure keeps the run, and Try again signs in with it", async () => {
     expectConsole("error", /^Error: The SFTP session closed\.$/);
     await reachColumns();
-    const first = await typeAccountAndStart();
+    await loseConnection(await typeAccountAndStart());
+
+    await backToColumns();
+    await typePassword(RETYPED);
+    expect(await travel("forward")).toBe("launched");
+    await tryAgain().click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    await acquire(1, "Trust this fingerprint");
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      relayUrl: INVITATION_RELAY,
+      password: RETYPED,
+      connection: { server: { username: "sam" } },
+    });
+  });
+
+  test("a change after a failure keeps the record the run left and its downloads", async () => {
+    expectConsole("error", /^Error: The SFTP session closed\.$/);
+    await reachColumns();
+    await loseConnection(
+      await typeAccountAndStart(),
+      await builtDisclosure({ outcome: "receipt-swap-terminated" }),
+    );
+    const downloads = () =>
+      [RECORD_DOWNLOAD_LABEL, KEYS_DOWNLOAD_LABEL].map((name) =>
+        page.getByRole("link", { name }).element().getAttribute("href"),
+      );
+    const offered = downloads();
 
     await backToColumns();
     await userEvent.fill(page.getByLabelText("Username"), "alex");
     await useOwnRelay();
+    await typePassword(RETYPED);
     expect(await travel("forward")).toBe("launched");
-    expect(lifecycleCalls).toHaveLength(1);
-
-    first.onError({
-      category: "exchange",
-      error: new Error("The SFTP session closed."),
-    });
     await failureArea();
-    await expect.element(tryAgain()).toBeInTheDocument();
+    expect(downloads()).toEqual(offered);
+    for (const url of offered)
+      expect((await (await fetch(url ?? "")).text()).length).toBeGreaterThan(0);
+  });
+
+  test.each([
+    {
+      missing: "a blank username",
+      edit: () => userEvent.fill(page.getByLabelText("Username"), " "),
+      says: "Enter the username above to start the exchange.",
+    },
+    {
+      missing: "a fingerprint that does not read",
+      edit: () =>
+        userEvent.fill(page.getByLabelText("Server fingerprint"), "SHA256:no"),
+      says: "Correct the server fingerprint above to start the exchange.",
+    },
+  ])(
+    "after a failure, Try again over $missing goes back to the card and dials nothing",
+    async ({ edit, says }) => {
+      expectConsole("error", /^Error: The SFTP session closed\.$/);
+      await reachColumns();
+      await loseConnection(await typeAccountAndStart());
+
+      await backToColumns();
+      await edit();
+      expect(await travel("forward")).toBe("launched");
+      await typePassword(RETYPED);
+      await tryAgain().click();
+      await expect
+        .element(page.getByTestId("launch-blocked-reason"))
+        .toHaveTextContent(says);
+      await expect.element(start()).toBeDisabled();
+      expect(lifecycleCalls).toHaveLength(1);
+      expect(sftpRunHarness.probedWith).toHaveLength(0);
+    },
+  );
+
+  test("Try again over an unchanged card dials the same values and asks nothing of the server's key", async () => {
+    expectConsole("error", /^Error: The SFTP session closed\.$/);
+    await reachColumns();
+    const first = await typeAccountAndStart();
+    await acquire(0, "Trust this fingerprint");
+    await loseConnection(first);
+
+    await backToColumns();
+    expect(await travel("forward")).toBe("launched");
+    await typePassword();
+    await tryAgain().click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    await acquire(1);
+    expect(page.getByRole("dialog").query()).toBeNull();
+    expect(sftpRunHarness.probedWith).toHaveLength(1);
+    const [opened, retried] = sftpRunHarness.openedWith.map(
+      ({ relayUrl, password, connection }) => ({
+        relayUrl,
+        password,
+        server: (connection as { server: object }).server,
+      }),
+    );
+    expect(retried).toEqual(opened);
   });
 
   test("a change made after a finished run keeps its results", async () => {

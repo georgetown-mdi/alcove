@@ -180,9 +180,6 @@ export function AcceptorScreen({
   columnsStep: (
     step: AcceptorColumnsStepProps,
     invitation: AcceptableInvitation,
-    /** Discards the launch and stays on this step, as a failed run's route
-     * back to it does. */
-    leaveRun: () => void,
   ) => ReactNode;
   /** Whether the columns step offers "May be blank" beside a blank column and
    * holds the start over one that is not allowed. */
@@ -776,9 +773,7 @@ export function AcceptorScreen({
           step === "columns" &&
           columnsSection === "columns" &&
           columnsStepProps !== undefined &&
-          columnsStep(columnsStepProps, decode.invitation, () =>
-            leaveRunFor("columns"),
-          )}
+          columnsStep(columnsStepProps, decode.invitation)}
         {decode.status === "ready" &&
           step === "columns" &&
           columnsSection === "cleaning" &&

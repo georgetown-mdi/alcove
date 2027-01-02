@@ -398,31 +398,53 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       exchange.failure === undefined,
   );
 
-  // A hosted SFTP accept's connection and relay are fixed here for the run, and
-  // hold it where either is not ready.
-  function prepareStart() {
-    let hostedRun: CommittedHostedSftp | undefined;
-    if (hostedSftpValues !== undefined && decode.status === "ready") {
-      const connection = acceptedHostedSftpConnection(
-        hostedSftpValues,
-        decode.invitation.terms,
-      );
-      if (
-        hostedSftpHeld !== undefined ||
-        connection === undefined ||
-        sftpRelayUrl === undefined
-      )
-        return undefined;
-      hostedRun = {
+  // The connection and relay the SFTP card gives a run; undefined while the
+  // card is not ready, and where the invitation is not over SFTP.
+  function readHostedSftpCard(): CommittedHostedSftp | undefined {
+    if (
+      hostedSftpValues === undefined ||
+      hostedSftpHeld !== undefined ||
+      sftpRelayUrl === undefined ||
+      decode.status !== "ready"
+    )
+      return undefined;
+    const connection = acceptedHostedSftpConnection(
+      hostedSftpValues,
+      decode.invitation.terms,
+    );
+    return (
+      connection && {
         connection,
         relayUrl: sftpRelayUrl,
         relayEntered: hostedSftpAccount.relayUrl !== undefined,
-      };
-    }
+      }
+    );
+  }
+
+  // A hosted SFTP accept's connection and relay are fixed here for the run, and
+  // hold it where either is not ready.
+  function prepareStart() {
+    const hostedRun = readHostedSftpCard();
+    if (hostedSftpEndpoint !== undefined && hostedRun === undefined)
+      return undefined;
     return (payload: AcceptorLaunchPayload) => {
       hostedSftp.commit(hostedRun);
       dispatch({ type: "exchange-launched", ...payload });
     };
+  }
+
+  // The browser's Back leads from a run to the SFTP card, so a retry reads the
+  // card again, and returns to it where it is not ready.
+  function tryAgain(onFixColumns: () => void) {
+    if (hostedSftpEndpoint !== undefined) {
+      const hostedRun = readHostedSftpCard();
+      if (hostedRun === undefined) {
+        onFixColumns();
+        return;
+      }
+      hostedSftp.commit(hostedRun);
+    }
+    exchange.tryAgain();
   }
 
   return (
@@ -511,48 +533,36 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       }}
       onAccepted={(passed) => void readAcceptedFile(passed, csvDelimiter)}
       offersBlankColumns
-      columnsStep={(shared, _invitation, leaveRun) => {
-        // A retry dials what its run was started on, so a change to the card
-        // after a failure discards that run.
-        const discardFailedRun = () => {
-          if (exchange.failure !== undefined) leaveRun();
-        };
-        return (
-          <WebAcceptorColumnsStep
-            {...shared}
-            hostedSftp={
-              hostedSftpEndpoint === undefined
-                ? undefined
-                : {
-                    card: {
-                      endpoint: hostedSftpEndpoint,
-                      account: hostedSftpAccount,
-                      signIn: hostedSftp.signIn,
-                      onAccountChange: (change) => {
-                        discardFailedRun();
-                        setHostedSftpAccount((account) => ({
-                          ...account,
-                          ...change,
-                        }));
-                      },
-                      onSignInChange: (signIn) => {
-                        discardFailedRun();
-                        hostedSftp.setSignIn(signIn);
-                      },
-                    },
-                    held: hostedSftpHeld,
-                  }
-            }
-            browserSigning={browserSigning}
-            committedName={committedName}
-            partnerSigns={partnerSigns}
-            keysNamedOnReview={heldKeys.kind !== "none"}
-            signingProblem={signingProblem}
-            onMakingSigningKey={setMakingSigningKey}
-            onBrowserSigning={chooseSigning}
-          />
-        );
-      }}
+      columnsStep={(shared) => (
+        <WebAcceptorColumnsStep
+          {...shared}
+          hostedSftp={
+            hostedSftpEndpoint === undefined
+              ? undefined
+              : {
+                  card: {
+                    endpoint: hostedSftpEndpoint,
+                    account: hostedSftpAccount,
+                    signIn: hostedSftp.signIn,
+                    onAccountChange: (change) =>
+                      setHostedSftpAccount((account) => ({
+                        ...account,
+                        ...change,
+                      })),
+                    onSignInChange: hostedSftp.setSignIn,
+                  },
+                  held: hostedSftpHeld,
+                }
+          }
+          browserSigning={browserSigning}
+          committedName={committedName}
+          partnerSigns={partnerSigns}
+          keysNamedOnReview={heldKeys.kind !== "none"}
+          signingProblem={signingProblem}
+          onMakingSigningKey={setMakingSigningKey}
+          onBrowserSigning={chooseSigning}
+        />
+      )}
       signingHeld={signingProblem !== undefined}
       prepareStart={prepareStart}
       tokenCleared={
@@ -564,6 +574,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       runStep={(shared, onChangeConnectionSettings) => (
         <WebAcceptorExchangeSection
           {...shared}
+          onTryAgain={() => tryAgain(shared.onFixColumns)}
           runRecord={exchange.runRecord}
           onChangeConnectionSettings={() => {
             setChangingConnection(true);
