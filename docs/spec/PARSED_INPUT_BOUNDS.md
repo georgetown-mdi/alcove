@@ -221,7 +221,7 @@ Every CSV read in `packages/csv/src/file.ts` ends a row at the same places, what
 - **A CR alone ends a row in a file of bare CRs**: one with no LF outside quotes in its first 1,048,576 characters (`ROW_END_SEARCH_CHARACTERS`, `packages/csv/src/internal/csvTextSource.ts`), the length PapaParse looks at for its own guess. An LF is text in such a file, one past that length included.
 
 PapaParse reads by one line ending for a whole file, so a file that is not of bare CRs is read by LF, and the CR of each CRLF is taken off the end of its row afterwards.
-PapaParse decides what is inside quotes.
+PapaParse decides what is inside quotes in every row it reads; the search for a file's first LF outside quotes, which comes before the parse, finds the end of a quoted value itself (`quotedCellEnd`).
 The tests compare the rows with the cells generated files were written from, and with PapaParse's own rows where a file has one line ending, with each file cut in two at every byte (`packages/csv/test/rowEnds.test.ts`).
 
 ## CSV header sanitation at ingestion
