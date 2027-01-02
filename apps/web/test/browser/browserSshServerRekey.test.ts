@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
+import { Buffer } from "@psi/transport/browserSsh/sshLibrary";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 
 import { keyExchangesIn, logSshSessions } from "../utils/sshPacketLog";
@@ -71,8 +72,8 @@ async function connectedTransport(
   return { transport, root: target.remoteRoot };
 }
 
-function randomBytes(length: number): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(length);
+function randomBytes(length: number): Buffer<ArrayBuffer> {
+  const bytes = Buffer.alloc(length);
   for (let offset = 0; offset < length; offset += 65_536)
     crypto.getRandomValues(bytes.subarray(offset, offset + 65_536));
   return bytes;

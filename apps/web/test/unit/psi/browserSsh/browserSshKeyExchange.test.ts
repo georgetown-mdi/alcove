@@ -264,7 +264,9 @@ test("continues where both sides start an exchange at once", async () => {
   connection.towardServer.hold();
   // Any packet takes the client past this limit, so its next one starts an
   // exchange.
-  const { config } = client.session;
+  const config = client.session.config as unknown as {
+    keyRotationThreshold: number;
+  };
   const limit = config.keyRotationThreshold;
   config.keyRotationThreshold = 1;
   const replies = [replyTo(session, "one")];
