@@ -691,9 +691,7 @@ describe("a hosted SFTP accept run in this tab", () => {
       await start().click();
       await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
       // A typed fingerprint is compared at sign-in, with no question asked.
-      const typed =
-        "connection" in opens &&
-        "hostKeyFingerprint" in opens.connection.server;
+      const typed = "hostKeyFingerprint" in (opens.connection?.server ?? {});
       await acquire(
         1,
         typed ? undefined : "Trust this fingerprint",
