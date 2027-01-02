@@ -168,6 +168,8 @@ const RELAY_CLOSE_SETTLE_MS = 2_000;
 
 /** SSH_MSG_DISCONNECT (RFC 4253, section 11.1). */
 const DISCONNECT_MESSAGE_TYPE = 1;
+/** SSH_MSG_KEXINIT (RFC 4253, section 7.1). */
+const KEXINIT_MESSAGE_TYPE = 20;
 /** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
 const USERAUTH_REQUEST_MESSAGE_TYPE = 50;
 /** SSH_MSG_USERAUTH_FAILURE (RFC 4252, section 5.1). */
@@ -177,12 +179,27 @@ const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
  * A client session that keeps what an error cannot say: the sign-in methods the
  * server's last authentication failure named, which tell a refused password
  * from a server that takes none; whether the server disconnected; and whether
- * a sign-in request was sent.
+ * a sign-in request was sent. It also joins a later key exchange that the
+ * server starts (RFC 4253, section 9).
  */
 class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
   serverDisconnected = false;
   signInSent = false;
+  #hostKeyAnswered!: () => void;
+  readonly #hostKeyAnswer = new Promise<void>((resolve) => {
+    this.#hostKeyAnswered = resolve;
+  });
+
+  override async authenticateServer(
+    ...args: Parameters<SshClientSession["authenticateServer"]>
+  ): Promise<boolean> {
+    try {
+      return await super.authenticateServer(...args);
+    } finally {
+      this.#hostKeyAnswered();
+    }
+  }
 
   override sendMessage(
     ...args: Parameters<SshClientSession["sendMessage"]>
@@ -203,7 +220,24 @@ class BrowserSshClientSession extends SshClientSession {
       this.methodsServerOffered = (
         message as { methodNames?: ReadonlyArray<string> }
       ).methodNames;
+    // The session has algorithms once its first key exchange is done.
+    if (message.messageType === KEXINIT_MESSAGE_TYPE && this.algorithms)
+      return this.#joinKeyExchange().then(() => super.handleMessage(...args));
     return super.handleMessage(...args);
+  }
+
+  /**
+   * Start this side of a later key exchange unless it is under way, since the
+   * library handles the server's KEXINIT only then. It waits for the caller's
+   * answer on the host key, which a second exchange would replace. The KEXINIT
+   * goes through `sendMessage`, behind the messages it already took; the
+   * library keeps later ones until the exchange ends.
+   */
+  async #joinKeyExchange(): Promise<void> {
+    await this.#hostKeyAnswer;
+    if (this.kexService === null || this.kexService.exchanging) return;
+    const [kexInit] = await this.kexService.startKeyExchange(false);
+    await this.sendMessage(kexInit);
   }
 }
 

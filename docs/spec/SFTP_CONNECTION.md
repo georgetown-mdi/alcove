@@ -479,6 +479,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
 
 - **The check.**
   The browser SSH client (`apps/web/src/psi/transport/browserSsh/browserSshClient.ts`) passes the server's host key to its `onHostKey` hook after the key exchange has verified that the server has the key, and before it signs anything; a `false` answer ends the session there, so no credential is presented.
+  It asks when it connects and at every reconnect; the server's key is not checked again at a later key exchange on an open connection, where the CLI checks it.
   `onHostKeyFromVerifier` answers that hook with `@alcove/file-sync`'s verifier, the one `FileSyncConnection` installs as `hostVerifier`, so the browser path runs the enforcing, fail-closed, and capture verifiers above unchanged.
   The fingerprint comparison, the multiple pins for rotation, the mismatch refusal naming the presented fingerprint with the pinned ones on a cause link of their own, and the recorded `observedHostKey` are therefore the CLI's.
   A verifier that throws, or returns a promise that rejects, refuses the key.
