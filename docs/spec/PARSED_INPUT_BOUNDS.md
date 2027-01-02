@@ -4,7 +4,7 @@ title: "Parsed-Input Bounds"
 
 # Parsed-input bounds
 
-This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV-read spreadsheet refusal, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
+This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV-read spreadsheet refusal, the CSV row ends, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover the memory bounds on what a transport reads (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)), the regular-expression dialect a transform pattern runs under (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md)), the bounds on transform-parameter values (see [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md)), or the display sanitization escape format (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format)).
 Intended readers are security auditors and implementors.
@@ -211,6 +211,19 @@ A web app data-file dropzone that refuses a drop as an unsupported type says "a 
 
 This is a message for the operator about their own file, not a control against an adversary.
 
+## CSV row ends
+
+Every CSV read in `packages/csv/src/file.ts` ends a row at the same places, whatever the sizes of the chunks the file arrives in:
+
+- **An LF and a CRLF each end a row, in any mix and in either order.** No value keeps the CR or the LF that ends its row.
+- **A line break inside quotes stays in its value**, a CRLF as a CRLF.
+- **A CR alone is text in such a file** and stays in its value.
+- **A CR alone ends a row in a file of bare CRs**: one with no LF outside quotes in its first 1,048,576 characters (`ROW_END_SEARCH_CHARACTERS`, `packages/csv/src/internal/csvTextSource.ts`), the length PapaParse looks at for its own guess. An LF is text in such a file, one past that length included.
+
+PapaParse reads by one line ending for a whole file, so a file that is not of bare CRs is read by LF, and the CR of each CRLF is taken off the end of its row afterwards.
+PapaParse decides what is inside quotes.
+The tests compare the rows with the cells generated files were written from, and with PapaParse's own rows where a file has one line ending, with each file cut in two at every byte (`packages/csv/test/rowEnds.test.ts`).
+
 ## CSV header sanitation at ingestion
 
 Every CSV read in `packages/csv/src/file.ts` applies one header transform: each column name loses every character `NAME_CONTROL_CHAR_PATTERN` (`packages/untrusted-text/src/nameControls.ts`) holds, and the 1-based positions of the names that lost one are reported on the parse metadata (`CSVParseMeta.sanitizedColumnPositions`).
@@ -230,7 +243,7 @@ Nothing legitimate in a name needs either: a right-to-left or mixed-direction la
 Two properties are what the spec fixes rather than the mechanics.
 It is at the **parse boundary**, so every name a consumer derives from the header is the sanitized one: metadata inference, the linkage terms derived from it, the disclosed payload column list those produce, and the invitation the partner receives.
 A name a document declares rather than derives -- an explicit `metadata` block, a linkage field, a standardization output -- is outside the boundary, since no read of the CSV produces it; refusing the first two belongs to the [name-class rule](#linkage-terms-name-class-character-rule) below.
-PapaParse keys each row object by the header string the transform returns, so no re-keying pass follows and no column's values are lost.
+Each row is keyed by the names the transform returns, so no re-keying pass follows and no column's values are lost.
 And it is in **the library**, the one boundary the browser read, the console server's profiling pass, and the CLI's own read all cross, so both parties describe a column the same way whichever seat read the file.
 
 It removes rather than refuses.

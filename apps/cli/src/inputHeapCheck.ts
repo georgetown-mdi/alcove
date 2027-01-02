@@ -80,42 +80,31 @@ export function mainThreadHeapNeedBytes(
 
 /**
  * The most records the CSV file at `path` can hold: its line count less the
- * header, counted without parsing. The parser takes one line ending from the
- * start of the file -- LF, CRLF, or CR -- and reads the others as text, so the
- * line count is the larger of the lines ended by an LF or a lone CR and the
- * lines ended by a CR. A line break in a quoted field and a blank line each add
- * a line, so the count can be over the parser's and is never below it.
+ * header, counted without parsing. The parser ends a row at each LF, alone or
+ * after a CR, or in a file of bare CRs at each CR, and reads the other as text,
+ * so the line count is the larger of the lines ended by an LF and the lines
+ * ended by a CR. A line break in a quoted field and a blank line each add a
+ * line, so the count can be over the parser's and is never below it.
  */
 export async function maxCsvRecords(path: string): Promise<number> {
   let lfs = 0;
   let crs = 0;
-  let loneCrs = 0;
-  let previousEndedInCr = false;
   let lastByte: number | undefined;
   for await (const chunk of fs.createReadStream(path)) {
     const bytes = chunk as Buffer;
     if (bytes.length === 0) continue;
-    if (previousEndedInCr && bytes[0] !== LF) loneCrs++;
     for (let at = bytes.indexOf(LF); at !== -1; at = bytes.indexOf(LF, at + 1))
       lfs++;
-    for (
-      let at = bytes.indexOf(CR);
-      at !== -1;
-      at = bytes.indexOf(CR, at + 1)
-    ) {
+    for (let at = bytes.indexOf(CR); at !== -1; at = bytes.indexOf(CR, at + 1))
       crs++;
-      if (at + 1 < bytes.length && bytes[at + 1] !== LF) loneCrs++;
-    }
     lastByte = bytes[bytes.length - 1];
-    previousEndedInCr = lastByte === CR;
   }
   if (lastByte === undefined) return 0;
-  if (previousEndedInCr) loneCrs++;
   const lines = Math.max(
-    lfs + loneCrs + (lastByte === LF || lastByte === CR ? 0 : 1),
+    lfs + (lastByte === LF ? 0 : 1),
     crs + (lastByte === CR ? 0 : 1),
   );
-  return Math.max(0, lines - 1);
+  return lines - 1;
 }
 
 /**

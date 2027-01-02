@@ -53,6 +53,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - In the web app, a recurring exchange's scheduled window that passes while a setting or an SFTP server's fingerprint holds its runs is never counted as missed. Before, it was counted if you corrected the setting or trusted the fingerprint before the app next checked the schedule. See `docs/MANAGED_EXCHANGE.md`.
 - Answering yes to your partner's changed linkage terms no longer saves a name given with `--identity` for one run into `alcove.yaml`. The name the file had stays. See `docs/CLI.md`.
 - When one partner changes from one shared folder to two, or back, and the other does not, the failed run's message says that one of you may use one folder and the other two, and how to change it, instead of blaming the connection or suggesting that you delete your partner's current file or files an earlier exchange kept. See `docs/WHEN_A_RUN_FAILS.md`.
+- A CSV file whose lines end in both ways, CRLF and LF, such as one made by joining two exports, is read whole. Before, a file with one column could lose most of its records without a message, and one with more was refused. A large file with quoted values and CRLF line ends is no longer refused as malformed. See `docs/spec/PARSED_INPUT_BOUNDS.md`.
 
 ## [0.9.0-beta.3] - 2026-12-28
 

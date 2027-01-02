@@ -18,6 +18,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { loadCSVFile } from "@alcove/csv/file";
 import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
+import { generatedCSV } from "@alcove/csv/testing/generatedCSV";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
@@ -111,21 +112,39 @@ describe("counting records", () => {
   );
 
   it("never counts fewer records than the parser when its first chunk ends inside a CRLF", async () => {
-    // Both reads take 64 KiB chunks. The parser then takes CR as the line
-    // ending and reads each LF as text, so the last LF is a record of its own.
+    // Both reads take 64 KiB chunks.
     const header = "id\r\n";
     const pad = "x".repeat(64 * 1024 - header.length - 1);
     const file = writeCsv(`${header}${pad}\r\ny\r\n`);
     const parsed = await loadCSVFile(openInputSource(file));
-    expect(parsed.data).toHaveLength(3);
-    expect(await maxCsvRecords(file)).toBe(3);
+    expect(parsed.data).toEqual([{ id: pad }, { id: "y" }]);
+    expect(await maxCsvRecords(file)).toBeGreaterThanOrEqual(2);
   });
+
+  it.each(["mixed", "\n", "\r\n", "\r"] as const)(
+    "never counts fewer records than the parser over generated files with rows ended by %j",
+    async (rowEnds) => {
+      for (let seed = 0; seed < 100; seed++) {
+        const { text, rows: written } = generatedCSV(
+          seed,
+          rowEnds,
+          (seed % 3) + 1,
+        );
+        const file = writeCsv(text);
+        const parsed = await countCsvRecords(file);
+        expect(parsed).toBe(written.length);
+        expect(await maxCsvRecords(file)).toBeGreaterThanOrEqual(parsed);
+      }
+    },
+  );
 
   // Each form, with how far the line count runs over the records the parser
   // reads.
   it.each([
     ["a line break inside a quoted field", 'id,note\n1,"a\nb"\n2,c\n', 2, 1],
     ["a trailing blank line", "id,note\n1,a\n2,b\n\n", 2, 1],
+    ["rows ended by LF after rows ended by CRLF", "id\r\n1\r\n2\n3\n", 3, 0],
+    ["a CR alone in a value", "id,note\n1,a\rb\n", 1, 0],
     ["a byte-order mark", "\ufeffid,note\n1,a\n2,b\n", 2, 0],
   ])(
     "counts %s at or over the records the parser reads, and then exactly",
