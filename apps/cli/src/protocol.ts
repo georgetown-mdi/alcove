@@ -436,7 +436,8 @@ export interface FileSyncRuntimeOptions {
    * same fully-completed path and before the terminal events. It reports its
    * own failures; the frame never reports it as a local persistence loss, and
    * a run whose result failed leaves it to the caller. A run stopped by a
-   * signal before this step leaves it out.
+   * signal before this step leaves it out, and one stopped during it goes on
+   * without waiting for it.
    */
   onRemoteFollowUp?: () => void | Promise<void>;
   /**
@@ -2681,14 +2682,14 @@ export async function runProtocol(
   // may not know that this run ended, which may still wait on a write when the
   // run ends.
   let warnOfUntoldPartner: (() => void) | undefined;
-  // Every way a signal ends the process: whatever it does is synchronous, so
-  // no write this run has open can go on between it and the exit.
+  // Every way a signal ends the process. All of it is synchronous, so no write
+  // this run has open can place its file between the message and the exit. The
+  // message comes first: the result's folder may not respond.
   function endStoppedProcess(exitCode: number): void {
-    removeOpenTempFiles();
-    warnOfUntoldPartner?.();
     if (run.undeliveredResult !== undefined)
       log.error(undeliveredResultNotice(run.undeliveredResult));
-    endProcess(exitCode);
+    warnOfUntoldPartner?.();
+    endProcess(exitCode, removeOpenTempFiles());
   }
   const sends = sendLog(
     writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
@@ -2983,10 +2984,17 @@ export async function runProtocol(
       },
       onOutputComplete: fileSyncRuntime.onOutputComplete,
       onSaved: savesSettled,
-      // A stopped run does not wait for it, so it does not start it.
+      // A stopped run does not start it, or wait for one it has begun.
       onRemoteFollowUp: () =>
         run.signalReceived === undefined
-          ? fileSyncRuntime.onRemoteFollowUp?.()
+          ? Promise.race([
+              new Promise<void>((resolve) => {
+                interrupted.signal.addEventListener("abort", () => resolve(), {
+                  once: true,
+                });
+              }),
+              fileSyncRuntime.onRemoteFollowUp?.(),
+            ])
           : undefined,
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;

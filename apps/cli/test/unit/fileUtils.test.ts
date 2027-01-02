@@ -898,7 +898,7 @@ describe("createOwnerOnlyWriteStream", () => {
     expect(fs.readdirSync(dir)).toEqual(["result.csv"]);
   });
 
-  test("removeOpenTempFiles removes an open stream's temp file and nothing else", async () => {
+  test("removeOpenTempFiles removes an open stream's temp file and nothing else, and tells whether one was open", async () => {
     const finished = path.join(dir, "finished.csv");
     const open = path.join(dir, "open.csv");
     fs.writeFileSync(open, "previous,result\n");
@@ -912,7 +912,8 @@ describe("createOwnerOnlyWriteStream", () => {
     });
     expect(fs.existsSync(`${open}.tmp.${process.pid}`)).toBe(true);
 
-    removeOpenTempFiles();
+    expect(removeOpenTempFiles()).toBe(true);
+    expect(removeOpenTempFiles()).toBe(false);
 
     expect(fs.readdirSync(dir).sort()).toEqual(
       ["finished.csv", path.basename(bystander), "open.csv"].sort(),

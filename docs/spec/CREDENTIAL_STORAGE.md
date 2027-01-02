@@ -57,7 +57,8 @@ path cannot redirect the write to another file.
 A process killed between the temp file's creation and the last step leaves it,
 owner-only, as `<name>.tmp.<process id>` beside the key file or signing identity
 it was for. A later run removes it only where its process id is the same, as in
-a plain `docker run`.
+a plain `docker run`. A create-if-absent write (below) into a folder that allows
+creating a file but not deleting one leaves it too, without a message.
 
 **Create-if-absent is a second final step, not a second write path.** The writer
 takes one option, and under it the temp file is `link`ed to the destination
@@ -841,8 +842,19 @@ run that ends during this write has them.
   only the parent directory's flush failed (below).
 - **`SIGINT` or `SIGTERM`.** The result, where its write completes within 3
   seconds of the signal or before the connection has closed. Otherwise no temp
-  file, and the output path as it was: the run removes the temp file just before
-  it exits, on a second signal too, and with a PSI worker still busy.
+  file, and the output path as it was: the run says that the result was not
+  saved, removes the temp file, and ends, on a second signal too. It waits at
+  most 1 second for the removal; in a folder that does not respond by then, the
+  temp file stays, as after a kill. `process.exit` would wait for a write inside
+  a system call, so the run replaces its process image, as with [a busy PSI
+  worker](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon); on Windows it
+  kills its own process, which ends with code 1. Measured 2027-01-02 on Linux,
+  with the write blocked on a full FIFO: the process ended 3.05 s after one
+  signal and 0.05 s after a second. With a removal that never returned, it ended
+  1.03 s after the message. **Limit:** the run creates the temp file, renames it,
+  and flushes the folder on its main thread, and no signal is handled while such
+  a call does not return. With the main thread blocked on that FIFO, the process
+  was still there 13 s after the first of two signals, until `SIGKILL`.
 - **The process is killed, or the power fails.** `<result>.csv.tmp.<process id>`
   stays in the output folder, owner-only, with the rows written so far. No later
   run removes it, because the result's name differs each run.

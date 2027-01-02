@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { expandHomePrefix } from "@alcove/cli-contract/config-paths";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -872,15 +873,45 @@ function linkIntoPlace(tmp: string, destPath: string): void {
 // which no signal handler can run inside.
 const openTempPaths = new Set<string>();
 
+/** How long {@link removeOpenTempFiles} waits: an arbitrary working value. */
+const OPEN_TEMP_REMOVAL_LIMIT_MS = 1_000;
+
+const REMOVE_AND_NOTIFY = `
+const { paths, done } = require("node:worker_threads").workerData;
+for (const path of paths)
+  try { require("node:fs").unlinkSync(path); } catch {}
+Atomics.store(done, 0, 1);
+Atomics.notify(done, 0);
+`;
+
 /**
  * Remove every temp file a streamed write of this process has open, for a
  * process about to end: {@link createOwnerOnlyWriteStream} removes its own only
- * once its stream closes. Synchronous and best-effort; a write still going then
- * fails rather than placing its file.
+ * once its stream closes. Returns whether a write was open, which may be inside
+ * a system call that `process.exit` would wait for.
+ *
+ * Best-effort, for at most {@link OPEN_TEMP_REMOVAL_LIMIT_MS}: the removal has
+ * a thread of its own, since in a folder that does not respond it may never
+ * return. This thread blocks for it, so that no write that finishes meanwhile
+ * can place its file; the caller must end the process without yielding.
  */
-export function removeOpenTempFiles(): void {
-  for (const tmp of openTempPaths) removeBestEffort(tmp);
+export function removeOpenTempFiles(): boolean {
+  if (openTempPaths.size === 0) return false;
+  const done = new Int32Array(new SharedArrayBuffer(4));
+  try {
+    new Worker(REMOVE_AND_NOTIFY, {
+      eval: true,
+      workerData: { paths: [...openTempPaths], done },
+      // Without this process's preloads, which could hold the thread up.
+      env: {},
+      execArgv: [],
+    }).on("error", () => {});
+    Atomics.wait(done, 0, 0, OPEN_TEMP_REMOVAL_LIMIT_MS);
+  } catch {
+    /* best-effort: where no thread can start, the files stay */
+  }
   openTempPaths.clear();
+  return true;
 }
 
 // Remove a stale temp file a crashed run left, so the exclusive create makes

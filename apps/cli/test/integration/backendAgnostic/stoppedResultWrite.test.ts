@@ -1,10 +1,11 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
@@ -103,7 +104,10 @@ const quick = (party: Party): string[] => [
 async function stopPoint(
   args: (party: Party) => string[],
   destination: Destination,
+  blockedCall?: "write" | "removal",
 ): Promise<RunningCli> {
+  const fifo = path.join(work, "full");
+  if (blockedCall !== undefined) execFileSync("mkfifo", [fifo]);
   const start = (party: Party): RunningCli => {
     const toFolder = party === "partner" || destination === "folder";
     const run = startCli({
@@ -119,7 +123,13 @@ async function stopPoint(
       eventStream: true,
       ...(party === "stopped" &&
         (toFolder
-          ? { env: heldResultWrite(50_000, path.join(work, "release")) }
+          ? {
+              env: heldResultWrite(
+                50_000,
+                path.join(work, "release"),
+                blockedCall && { call: blockedCall, fifo },
+              ),
+            }
           : { stopReadingStdout: true })),
     });
     running.push(run);
@@ -187,7 +197,10 @@ const inputs = (): void => {
 
 async function recurringStopPoint(
   destination: Destination,
-  ...flags: string[]
+  {
+    flags = [],
+    blockedCall,
+  }: { flags?: string[]; blockedCall?: "write" | "removal" } = {},
 ): Promise<RunningCli> {
   inputs();
   await saveRecurring("stopped");
@@ -195,6 +208,7 @@ async function recurringStopPoint(
   return stopPoint(
     (party) => [...RECURRING, ...(party === "stopped" ? flags : [])],
     destination,
+    blockedCall,
   );
 }
 
@@ -301,10 +315,80 @@ test.each(["folder", "pipe"] as const)(
   CASE_TIMEOUT_MS,
 );
 
+// The rows wait in a system call, as on a network folder that stops answering.
+// `process.exit` would wait for that call.
+describe.skipIf(process.platform === "win32")(
+  "with a call to the output folder that never returns",
+  { timeout: CASE_TIMEOUT_MS },
+  () => {
+    test.each([
+      ["SIGINT", /^130$/],
+      ["SIGTERM", /^143$/],
+    ] as const)(
+      "a run stopped by %s ends at the limit, with no rows left",
+      async (signal, code) => {
+        const run = await recurringStopPoint("folder", {
+          blockedCall: "write",
+        });
+        const signalledAt = performance.now();
+        run.signal(signal);
+        const ended = await endOf(run, code);
+        const tookMs = performance.now() - signalledAt;
+        expect(tookMs).toBeGreaterThan(SAVE_LIMIT_MS - 100);
+        expect(tookMs).toBeLessThan(SAVE_LIMIT_MS + 1_500);
+        expect(filesIn("out")).toHaveLength(WITH_RECEIPT.length);
+        expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
+      },
+    );
+
+    test.each([
+      ["SIGINT", /^130$/],
+      ["SIGTERM", /^143$/],
+    ] as const)(
+      "a second signal, %s, a second after the first ends it at once",
+      async (signal, code) => {
+        const run = await recurringStopPoint("folder", {
+          blockedCall: "write",
+        });
+        run.signal("SIGINT");
+        await delay(1_000);
+        const secondAt = performance.now();
+        run.signal(signal);
+        const ended = await endOf(run, code);
+        expect(performance.now() - secondAt).toBeLessThan(1_500);
+        expect(filesIn("out")).toHaveLength(WITH_RECEIPT.length);
+        expect(ended.stderr.split(COMPLETED)).toHaveLength(2);
+      },
+    );
+
+    test("a removal of the temp file that never returns holds the end for a second, and the rows let go in it are not saved", async () => {
+      const run = await recurringStopPoint("folder", {
+        blockedCall: "removal",
+      });
+      run.signal("SIGINT");
+      await waitFor(() => run.stderrSoFar().includes(COMPLETED), {
+        timeoutMs: SAVE_LIMIT_MS + 5_000,
+        what: "the message that the result was not saved",
+      });
+      const saidAt = performance.now();
+      letGo(run, "folder");
+      await endOf(run, /^130$/);
+      const tookMs = performance.now() - saidAt;
+      expect(tookMs).toBeGreaterThan(500);
+      expect(tookMs).toBeLessThan(2_500);
+      expect(filesIn("out").filter((name) => name.endsWith(".csv"))).toEqual(
+        [],
+      );
+    });
+  },
+);
+
 test(
   "a stopped run that writes no record leaves its receipt and no rows",
   async () => {
-    const run = await recurringStopPoint("folder", "--no-record");
+    const run = await recurringStopPoint("folder", {
+      flags: ["--no-record"],
+    });
     run.signal("SIGINT");
     await endOf(run, /^130$/);
     expect(filesIn("out")).toHaveLength(1);

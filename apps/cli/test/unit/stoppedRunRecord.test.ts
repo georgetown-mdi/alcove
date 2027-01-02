@@ -119,9 +119,10 @@ import { messageWithOperatorText } from "@alcove/untrusted-text/operatorSupplied
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { runProtocol } from "../../src/protocol";
+import type { RunProtocolOptions } from "../../src/protocol";
 import { RECORD_WAIT_NOTICE } from "../../src/unfinishedRun";
-import { noteWorkerThreads } from "../../src/util/exitGate";
 import { configureLogging } from "../../src/util/logging";
+import { captureFd3 } from "../eventStreamTestSupport";
 import { recordProcessExit } from "../exitCapture";
 
 const BUDGET_MS = 15_000;
@@ -191,6 +192,7 @@ afterEach(() => {
  */
 async function runBoth(
   writeRecord = true,
+  optionsOfA: Partial<RunProtocolOptions> = {},
 ): Promise<{ settled: Promise<unknown> }> {
   const { close } = configureLogging({
     logLevel: logLibrary.levels.INFO,
@@ -223,6 +225,7 @@ async function runBoth(
       writeRecord: identity === "A" && writeRecord,
       verbosity: -1,
       loggerName: `test-${identity.toLowerCase()}`,
+      ...(identity === "A" && optionsOfA),
     });
   const waiting = run("B");
   await vi.waitFor(
@@ -323,9 +326,41 @@ test(
   TEST_MS,
 );
 
-test.each([false, true])(
-  "a stop removes an open temp file before the process ends (worker busy: %s)",
-  async (busy) => {
+test(
+  "a run stopped as its last step waits on a server states its outcome, its result event last, before it exits",
+  async () => {
+    const stated: string[] = [];
+    const ends: { code: unknown; stated: number }[] = [];
+    exitSpy.mockImplementation(((code: unknown) => {
+      ends.push({ code, stated: stated.length });
+    }) as never);
+    const { lines } = await captureFd3(async () => {
+      const { settled } = await runBoth(true, {
+        writeOutcomeLine: (line) => stated.push(line),
+        fileSyncRuntime: {
+          eventStream: true,
+          onRemoteFollowUp: () => {
+            process.emit("SIGINT");
+            return new Promise(() => {});
+          },
+        },
+      });
+      await vi.waitFor(
+        () => expect(ends).toContainEqual({ code: 130, stated: 1 }),
+        { timeout: BUDGET_MS },
+      );
+      await settled;
+    });
+    expect(stated[0]).toContain("exchange complete: 1 record matched");
+    expect(lines.at(-1)).toMatchObject({ type: "result" });
+    expect(listeners()).toEqual(listenersBefore);
+  },
+  TEST_MS,
+);
+
+test(
+  "a stop with a result file open removes its temp file, then replaces the process",
+  async () => {
     fs.mkdirSync(outA);
     const open = createOwnerOnlyWriteStream(path.join(outA, "rows.csv"));
     open.on("error", () => {});
@@ -337,25 +372,22 @@ test.each([false, true])(
       ends.push({ by, left });
     };
     exitSpy.mockImplementation(end("exit") as never);
-    // With a busy worker the process image is replaced or the process killed.
     const replace = vi
       .spyOn(process as unknown as { execve: () => void }, "execve")
       .mockImplementation(end("replaced"));
     const kill = vi
       .spyOn(process, "kill")
       .mockImplementation(end("killed") as never);
-    noteWorkerThreads({ busy: () => busy, stalled: () => false });
     seams.atStart = () => void process.emit("SIGINT");
     try {
       const { settled } = await runBoth(false);
       await vi.waitFor(() => expect(ends.length).toBeGreaterThan(0), {
         timeout: BUDGET_MS,
       });
-      expect(ends[0]).toEqual({ by: busy ? "replaced" : "exit", left: [] });
+      expect(ends[0]).toEqual({ by: "replaced", left: [] });
       release();
       await settled;
     } finally {
-      noteWorkerThreads({ busy: () => false, stalled: () => false });
       replace.mockRestore();
       kill.mockRestore();
       open.destroy();
