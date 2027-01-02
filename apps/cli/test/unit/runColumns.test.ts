@@ -985,7 +985,8 @@ describe("a column found by its name, in the configuration a run leaves", () => 
     {
       what: "no longer YAML",
       during: () => fs.writeFileSync(configPath, `${PLAIN}broken: [\n`),
-      reason: /no longer loads \(.+ at line \d+, column \d+\); it was left/,
+      reason:
+        /no longer loads \(.+ at line \d+, column \d+\); it was left unchanged\. Correct it before the next run\.$/,
     },
     {
       what: "no longer a configuration",
@@ -994,12 +995,14 @@ describe("a column found by its name, in the configuration a run leaves", () => 
           configPath,
           PLAIN.replace(/^( +algorithm): psi$/m, "$1: other"),
         ),
-      reason: /no longer loads \(.*algorithm.*\); it was left unchanged\./,
+      reason:
+        /no longer loads \(.*algorithm.*\); it was left unchanged\. Correct it before the next run\.$/,
     },
     {
       what: "gone",
       during: () => fs.rmSync(configPath),
-      reason: /could not be read \(ENOENT\); it was left unchanged\./,
+      reason:
+        /could not be read \(ENOENT\)\. Make sure it is there and can be read before the next run\.$/,
     },
   ])(
     "is not added to a file that is $what, and the warning gives no lines",
@@ -1014,7 +1017,6 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       expect(left()).toBe(edited);
       expect(printed).toEqual([]);
       expect(warnings).toEqual([expect.stringMatching(reason)]);
-      expect(warnings[0]).toMatch(/The next run tries again\.$/);
       expect(fs.existsSync(PROPOSED())).toBe(false);
     },
   );

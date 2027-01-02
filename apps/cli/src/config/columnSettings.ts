@@ -107,7 +107,8 @@ function unchangedSource(
     const { code } = err as NodeJS.ErrnoException;
     throw changedRefusal(
       configPath,
-      `could not be read${errnoClause(code)}; it was left unchanged.`,
+      `could not be read${errnoClause(code)}. Make sure it is there and can ` +
+        "be read before the next run.",
     );
   }
   let current: ExchangeSpec;
@@ -120,7 +121,8 @@ function unchangedSource(
         : describeConfigSchemaError(err);
     throw changedRefusal(
       configPath,
-      `no longer loads (${why}); it was left unchanged.`,
+      `no longer loads (${why}); it was left unchanged. Correct it before ` +
+        "the next run.",
     );
   }
   if (
@@ -135,7 +137,7 @@ function unchangedSource(
     throw changedRefusal(
       configPath,
       "has other terms, columns, or cleaning than when this run read it; it " +
-        "was left unchanged.",
+        "was left unchanged. The next run tries again.",
     );
   return source;
 }

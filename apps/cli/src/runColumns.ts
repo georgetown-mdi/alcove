@@ -65,9 +65,9 @@ type RunColumns = Pick<
  * written there and on `eventStream` ({@link reportCleaningNotSaved}), for a
  * column found by name with the lines that add it. `statedTerms` are the
  * `linkage_terms` the run read from that file: nothing is saved where the file
- * no longer states their linkage fields and keys. Where the file has changed
- * since the run read it ({@link ConfigChangedError}), no lines are given, since
- * they were chosen for the file as it was.
+ * no longer states their linkage fields and keys. Where that stopped a
+ * save ({@link ConfigChangedError}), no lines are given, since they were chosen
+ * for the file as it was. A run with nothing to save does not read it again.
  *
  * Nothing is saved or written where the configuration leaves nothing to add.
  * Where `result` says that nothing matched, which a wrong column can cause,
@@ -434,9 +434,6 @@ function savedText(
   );
 }
 
-/** Ends a warning that gives no lines, since the file has changed. */
-const NEXT_RUN_TRIES_AGAIN = " The next run tries again.";
-
 /** What a run that could not save the columns it found by name says: why, and,
  * unless the file has changed, the lines that add what it would have saved. */
 function unsavedFoundText(
@@ -451,8 +448,7 @@ function unsavedFoundText(
   const risk = "so a later run may choose other columns";
   const withReason =
     `${unsaved}, ${risk}: ` + sanitizeErrorForDisplay(withOwnPathMarked(err));
-  if (err instanceof ConfigChangedError)
-    return withReason + NEXT_RUN_TRIES_AGAIN;
+  if (err instanceof ConfigChangedError) return withReason;
   const unwritable = err instanceof ConfigWriteError;
   const { edit, lines } = addLinesEdit(
     added,
@@ -483,8 +479,7 @@ function unsavedText(add: StatedColumnSettings, err: unknown): string {
   if (!(err instanceof ConfigWriteError))
     return (
       `This exchange is complete, but ${what} could not be saved, so a later ` +
-      `run may ${later}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}` +
-      (err instanceof ConfigChangedError ? NEXT_RUN_TRIES_AGAIN : "")
+      `run may ${later}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`
     );
   return (
     `This exchange is complete, but ${what} could not be saved in ` +
