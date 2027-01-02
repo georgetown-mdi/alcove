@@ -18,8 +18,9 @@ describe("the ledger's heading explanations", () => {
         "records you have in common.",
     );
     expect(LEDGER_HEADING_INFO["You received"]).toBe(
-      "What arrived when the exchange finished: the records you both hold " +
-        "and any columns your partner sent.",
+      "What arrived when the exchange finished, if anything: the records " +
+        "you both hold and any columns your partner sent, or only how many " +
+        "records you have in common.",
     );
   });
 

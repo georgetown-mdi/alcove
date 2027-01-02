@@ -21,8 +21,9 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "you both hold and any columns your partner sends, or only how many " +
       "records you have in common.",
     "You received":
-      "What arrived when the exchange finished: the records you both hold " +
-      "and any columns your partner sent.",
+      "What arrived when the exchange finished, if anything: the records " +
+      "you both hold and any columns your partner sent, or only how many " +
+      "records you have in common.",
     "Matched on":
       "The names of the matching keys used to decide whether your record and " +
       "your partner's record are the same, tried in order. Only " +
@@ -33,7 +34,8 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "Who receives the result when the exchange finishes: the matched " +
       "records, or only the count.",
     "Results went to":
-      "Who received the list of matched records when the exchange finished.",
+      "Who received the result when the exchange finished: the matched " +
+      "records, or only the count.",
     Agreement:
       "The data sharing agreement referenced for this exchange, if any. Both " +
       "parties see the reference before the exchange runs.",
