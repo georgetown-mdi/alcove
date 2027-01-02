@@ -38,8 +38,8 @@ const inputs: ExchangeRecordInputs = {
 };
 
 const ENDED_EARLY =
-  "The run sent the data of the party that wrote this record, and ended " +
-  "before it finished, so it has no result file.";
+  "The run ended before it finished, during or after sending the data of " +
+  "the party that wrote this record, so it has no result file.";
 const NOT_PINNED =
   "The partner presented a certificate other than the one pinned for them, " +
   "so this run did not confirm who they are, or who received the data.";

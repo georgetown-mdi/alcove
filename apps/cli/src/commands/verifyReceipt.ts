@@ -236,6 +236,7 @@ const OTHER_VERSION_REMEDY =
 
 function unrecognizedVersionRemedy(version: unknown): string {
   return typeof version === "string" &&
+    !recordedVersionReadable({ version }, SIGNED_RECEIPT_MIGRATIONS) &&
     version.startsWith(RECEIPT_VERSION_FAMILY)
     ? OTHER_RECEIPT_FORMAT_REMEDY
     : OTHER_VERSION_REMEDY;
@@ -459,6 +460,9 @@ export interface SuppliedVerificationInputs {
   /** Whether the signed receipt carried partner terms this version could not
    * read and set aside, so that "not checked" names the cause. */
   carriedTermsSetAside?: boolean;
+  /** Whether the signed receipt holds a copy of one party's terms that this
+   * version read. */
+  receiptHoldsTerms?: boolean;
   /** Whether the signed receipt's copy of the terms is this party's own half,
    * as in the partner's copy of the receipt. */
   receiptStatesLocalTerms?: boolean;
@@ -540,33 +544,45 @@ function recordTermsRemediation(
   );
 }
 
-// What supplies the halves an exchange record states and this version cannot
-// read. A signed receipt in hand that supplied no partner's half leaves none to
-// name, unless it is the partner's copy.
 function setAsideTermsRemediation(
   supplied: SuppliedVerificationInputs,
   signedRecordSupplied: boolean,
 ): string {
   refuseCompleteTerms(supplied);
-  const remedies = [
-    ...(supplied.localTerms
-      ? []
-      : [`pass your terms with ${localTermsFlag(supplied)}`]),
-    ...(supplied.partnerTerms
-      ? []
-      : supplied.receiptStatesLocalTerms === true
-        ? ["pass your own copy of the signed receipt with --signed-record"]
-        : signedRecordSupplied
-          ? []
-          : [
-              "if the exchange signed a receipt, pass your own copy of it " +
-                "with --signed-record",
-            ]),
-  ];
-  return [
-    "this version cannot read all the terms in the exchange record",
-    ...(remedies.length > 0 ? [remedies.join(", and ")] : []),
-  ].join("; ");
+  const remedy = setAsideTermsRemedy(supplied, signedRecordSupplied);
+  return (
+    "this version cannot read all the terms in the exchange record" +
+    (remedy === undefined ? "" : `; ${remedy}`)
+  );
+}
+
+// What can still supply the halves an exchange record states and this version
+// cannot read. A signed receipt in hand that supplied no partner's half leaves
+// nothing to name, unless it is the partner's copy.
+function setAsideTermsRemedy(
+  supplied: SuppliedVerificationInputs,
+  signedRecordSupplied: boolean,
+): string | undefined {
+  const yourTerms = `pass your terms with ${localTermsFlag(supplied)}`;
+  if (supplied.partnerTerms) {
+    // The receipt repeats the one half the record gave, so which party's terms
+    // are missing depends on whose copy it is.
+    const receiptRepeatsTheRecord =
+      supplied.receiptHoldsTerms === true &&
+      supplied.recordTermsSetAside?.length === 1;
+    return receiptRepeatsTheRecord
+      ? `${yourTerms}, or, if the signed receipt is your partner's copy, ` +
+          "pass your own copy instead"
+      : yourTerms;
+  }
+  if (supplied.receiptStatesLocalTerms === true)
+    return "pass your own copy of the signed receipt with --signed-record";
+  if (signedRecordSupplied) return undefined;
+  return supplied.localTerms
+    ? "if the exchange signed a receipt, pass your own copy of it with " +
+        "--signed-record"
+    : `if the exchange signed a receipt, ${yourTerms} and your own copy of ` +
+        "the receipt with --signed-record";
 }
 
 // What supplies the terms a signed receipt verified alone is still waiting on.
@@ -669,13 +685,15 @@ export const RESULT_FROM_ANOTHER_RUN_HEADLINE =
   "each run's result there as alcove-results-<time>.csv, under the same " +
   "timestamp as its record.";
 
-/** The headline where files were supplied for a run that ended early: such a
- * run wrote no result file, so the one supplied is from another run. */
+/** The headline where files were supplied for a run the record says ended
+ * early: such a run wrote no result file, so the one supplied is from another
+ * run or the record was altered. */
 const ENDED_EARLY_FILES_HEADLINE =
-  "VERIFICATION FAILED: the result file is not from this exchange record's " +
-  "run, which ended early and has no result file. The agreed terms match the " +
-  "record; only the checks against your input and result files failed. Check " +
-  "the record again without those files.";
+  "VERIFICATION FAILED: the exchange record says its run ended early, so it " +
+  "has no result file. Either the result file is from another run, or the " +
+  "record was altered. The agreed terms match the record; only the checks " +
+  "against your input and result files failed. If the result file is from " +
+  "another run, check the record again without those files.";
 
 /** The headline where the record contradicts itself
  * ({@link recordTermsContradictions}). */
@@ -1599,6 +1617,7 @@ export async function handler(argv: Arguments): Promise<void> {
         localTerms: localTerms !== undefined,
         partnerTerms: partnerTerms !== undefined,
         carriedTermsSetAside: signedRead?.carriedTermsSetAside === true,
+        receiptHoldsTerms: signedRecord?.partnerTerms !== undefined,
         receiptStatesLocalTerms: terms.receiptStatesLocalTerms === true,
         recordHoldsTerms: exchangeRecord?.agreedTerms !== undefined,
         ...(waitsOnTermsFile

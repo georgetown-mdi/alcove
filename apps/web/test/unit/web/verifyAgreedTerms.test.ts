@@ -23,6 +23,7 @@ import {
   agreedTermsCopySource,
   pageSignedVerdict,
   parseAgreedTermsDocument,
+  receiptTermsCauses,
   verdictViewModel,
 } from "@web/verifyReceiptModel";
 
@@ -341,14 +342,98 @@ describe("a record with terms this version cannot read", () => {
     expect(verdict.termsHash.explanation).toContain(
       "This version cannot read all the terms in the exchange record.",
     );
-    // Each remedy is named for the half it supplies, and no other.
-    expect(verdict.termsHash.explanation?.includes("--config-file")).toBe(
-      halves.includes("localTerms"),
-    );
-    expect(verdict.termsHash.explanation?.includes("--signed-record")).toBe(
-      halves.includes("partnerTerms"),
-    );
   });
+
+  const CANNOT_READ =
+    "This version cannot read all the terms in the exchange record.";
+  const NO_COPY =
+    "The signed receipt you loaded holds no copy of either party's linkage " +
+    "terms.";
+  const COPY_NOT_READ =
+    "The copy of one party's terms in the signed receipt you loaded could " +
+    "not be read, so it was not used.";
+  const WITH_CONFIGURATION =
+    " alcove record verify can check the agreed-terms hash with your " +
+    "configuration (--config-file).";
+  const EITHER_COPY =
+    " The signed receipt you loaded holds one party's linkage terms, but not " +
+    "the ones that could not be read. If it is your partner's copy, load your " +
+    "own copy instead. If it is your own copy, alcove record verify can check " +
+    "the agreed-terms hash with it (--signed-record) and your configuration " +
+    "(--config-file).";
+
+  test.each<
+    [
+      ReadonlyArray<AgreedTermsHalf>,
+      "no" | "a partner's" | "an own" | "an empty" | "an unread",
+      string,
+    ]
+  >([
+    [
+      ["partnerTerms"],
+      "no",
+      " If the exchange signed a receipt, load your own copy of it to check " +
+        "the agreed-terms hash.",
+    ],
+    [["localTerms"], "no", WITH_CONFIGURATION],
+    [
+      ["localTerms", "partnerTerms"],
+      "no",
+      " If the exchange signed a receipt, alcove record verify can check the " +
+        "agreed-terms hash with your own copy of it (--signed-record) and " +
+        "your configuration (--config-file).",
+    ],
+    [["partnerTerms"], "a partner's", EITHER_COPY],
+    [["localTerms"], "an own", EITHER_COPY],
+    [
+      ["localTerms", "partnerTerms"],
+      "an own",
+      " The signed receipt you loaded holds one party's linkage terms, not " +
+        "both. alcove record verify can check the agreed-terms hash with your " +
+        "own copy of the receipt (--signed-record) and your configuration " +
+        "(--config-file).",
+    ],
+    [["partnerTerms"], "an empty", ` ${NO_COPY}`],
+    [["partnerTerms"], "an unread", ` ${COPY_NOT_READ}`],
+    [["localTerms"], "an empty", ` ${NO_COPY}${WITH_CONFIGURATION}`],
+    [["localTerms"], "an unread", ` ${COPY_NOT_READ}${WITH_CONFIGURATION}`],
+    [["localTerms", "partnerTerms"], "an empty", ` ${NO_COPY}`],
+    [["localTerms", "partnerTerms"], "an unread", ` ${COPY_NOT_READ}`],
+  ])(
+    "%j unread beside %s receipt: the hash row names what can still supply them",
+    async (halves, loaded, next) => {
+      const { record: built, keys } = await buildExchangeRecord(inputs);
+      const record = withUnreadHalves(built, halves);
+      const { partnerTerms: _terms, ...withoutTerms } =
+        receiptHolding(PARTNER_TERMS);
+      const receipt = {
+        no: undefined,
+        "a partner's": receiptHolding(LOCAL_TERMS),
+        "an own": receiptHolding(PARTNER_TERMS),
+        "an empty": withoutTerms,
+        "an unread": withoutTerms,
+      }[loaded];
+      const causes = receiptTermsCauses(
+        receipt && {
+          record: receipt,
+          carriedTermsSetAside: loaded === "an unread",
+        },
+      );
+      const verdict = verdictViewModel(
+        await verifyExchangeRecord(
+          record,
+          keys,
+          await verificationTerms({ record, receipt }),
+        ),
+        [],
+        receipt !== undefined,
+        causes.receiptHoldsNoPartnerTerms,
+        causes.receiptTermsSetAside,
+        agreedTermsCopySource(record),
+      );
+      expect(verdict.termsHash.explanation).toBe(`${CANNOT_READ}${next}`);
+    },
+  );
 
   test("the receipt's copy checks the hash and the verdict stays incomplete", async () => {
     const { record: built, keys } = await buildExchangeRecord(inputs);

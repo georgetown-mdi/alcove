@@ -199,52 +199,153 @@ describe("a record with a half this build cannot read", () => {
   // The run that fills a receive list records its terms as sent, with the list
   // unset; each later run states the list. The configuration checked with
   // either record may be from before or after the fill.
-  test.each<[string, string, LinkageTerms, boolean]>([
+  const CONFIGURATIONS: Array<[string, string, LinkageTerms, boolean]> = [
     ["a first run", "not filled in", localTerms, false],
     ["a first run", "filled in", filledLocalTerms, false],
     ["a later run", "not filled in", localTerms, true],
     ["a later run", "filled in", filledLocalTerms, true],
-  ])(
-    "no unchanged record of %s fails, whichever party's record and receipt are in hand, beside a configuration whose receive list is %s",
+  ];
+
+  /** Each case of the table: a record with `halves` unread, as either party
+   * holds it, beside each set of sources. */
+  async function reportEachCase(
+    namedLocalTerms: LinkageTerms,
+    listStated: boolean,
+  ) {
+    const run = listStated ? laterRun : { record: written, keys };
+    const sent = listStated
+      ? { local: filledLocalTerms, partner: filledPartnerTerms }
+      : { local: localTerms, partner: partnerTerms };
+    const config = { namedLocalTerms };
+    const own = { receipt: receiptHolding(sent.partner) };
+    const partners = { receipt: receiptHolding(sent.local) };
+    const cases = [];
+    for (const halves of HALVES)
+      for (const [holder, record] of [
+        ["own", read(halves, undefined, run.record)],
+        ["partner's", exchanged(read(halves, undefined, run.record))],
+      ] as const)
+        for (const [name, sources] of Object.entries({
+          nothing: {},
+          config,
+          "own receipt": own,
+          "partner's receipt": partners,
+          "config and own receipt": { ...config, ...own },
+          "config and partner's receipt": { ...config, ...partners },
+        })) {
+          const terms = await verificationTerms({ ...sources, record });
+          cases.push({
+            name: `${holder} record, ${halves.join("+")} unread, ${name}`,
+            halves,
+            hasConfig: name.startsWith("config"),
+            hasReceipt: name.endsWith("receipt"),
+            terms,
+            report: await verifyExchangeRecord(record, run.keys, terms),
+          });
+        }
+    return cases;
+  }
+
+  test.each(CONFIGURATIONS)(
+    "no unchanged record of %s fails or differs, whichever party's record and receipt are in hand, beside a configuration whose receive list is %s",
     async (_run, _list, namedLocalTerms, listStated) => {
-      const run = listStated ? laterRun : { record: written, keys };
-      const sent = listStated
-        ? { local: filledLocalTerms, partner: filledPartnerTerms }
-        : { local: localTerms, partner: partnerTerms };
-      const config = { namedLocalTerms };
-      const own = { receipt: receiptHolding(sent.partner) };
-      const partners = { receipt: receiptHolding(sent.local) };
-      const failed: string[] = [];
-      for (const halves of HALVES)
-        for (const [holder, record] of [
-          ["own", read(halves, undefined, run.record)],
-          ["partner's", exchanged(read(halves, undefined, run.record))],
-        ] as const)
-          for (const [name, sources] of Object.entries({
-            nothing: {},
-            config,
-            "own receipt": own,
-            "partner's receipt": partners,
-            "config and own receipt": { ...config, ...own },
-            "config and partner's receipt": { ...config, ...partners },
-          })) {
-            const terms = await verificationTerms({ ...sources, record });
-            const report = await verifyExchangeRecord(record, run.keys, terms);
-            const expected =
-              terms.localTerms !== undefined && terms.partnerTerms !== undefined
-                ? "verified"
-                : "not-checked";
-            if (
-              report.outcome !== "incomplete" ||
-              report.termsHash !== expected
-            )
-              failed.push(
-                `${holder} record, ${halves.join("+")} unread, ${name}: ${report.termsHash}, ${report.outcome}`,
-              );
-          }
-      expect(failed).toEqual([]);
+      const cases = await reportEachCase(namedLocalTerms, listStated);
+      expect(cases).toHaveLength(36);
+      for (const { name, terms, report } of cases)
+        expect({ name, ...report }).toMatchObject({
+          name,
+          outcome: "incomplete",
+          termsHash:
+            terms.localTerms !== undefined && terms.partnerTerms !== undefined
+              ? "verified"
+              : "not-checked",
+        });
+      expect(
+        cases.filter(({ report }) => report.agreedTermsDifferences),
+      ).toEqual([]);
     },
   );
+
+  // The sources as above, with the configuration changed since the run: it is
+  // named wherever the record gives this party's half, and no half is ever
+  // compared with the other party's terms.
+  test.each(CONFIGURATIONS)(
+    "a configuration changed since %s, its receive list %s, is named wherever this party's half was read",
+    async (_run, _list, unchanged, listStated) => {
+      const cases = await reportEachCase(
+        { ...unchanged, date: "2020-02-02" },
+        listStated,
+      );
+      for (const { name, halves, hasConfig, hasReceipt, report } of cases) {
+        const ownHalfRead = !halves.includes("localTerms");
+        const nothingToCompareWith = halves.length === 2 && !hasReceipt;
+        expect({
+          name,
+          outcome: report.outcome,
+          differences: report.agreedTermsDifferences,
+        }).toEqual({
+          name,
+          outcome: hasConfig && !nothingToCompareWith ? "failed" : "incomplete",
+          differences:
+            hasConfig && ownHalfRead
+              ? [{ half: "localTerms", source: "named" }]
+              : undefined,
+        });
+      }
+    },
+  );
+
+  test("a changed receipt's copy is named as what differs, and a changed half beside it", async () => {
+    const changed = (terms: LinkageTerms) => ({ ...terms, date: "2020-02-02" });
+    const receiptDiffers = [{ half: "partnerTerms", source: "receipt" }];
+    for (const hold of [(record: ReadExchangeRecord) => record, exchanged]) {
+      const ownRead = hold(read(["partnerTerms"]));
+      const partnerRead = hold(read(["localTerms"]));
+      for (const [record, sources, differences] of [
+        [partnerRead, { receipt: receiptHolding(changed(partnerTerms)) }, 1],
+        [ownRead, { receipt: receiptHolding(changed(localTerms)) }, 1],
+        [
+          ownRead,
+          { ...named, receipt: receiptHolding(changed(localTerms)) },
+          1,
+        ],
+        [
+          ownRead,
+          { ...named, receipt: receiptHolding(changed(partnerTerms)) },
+          0,
+        ],
+      ] as Array<
+        [ReadExchangeRecord, Omit<VerificationTermsSources, "record">, number]
+      >) {
+        const report = await verify(record, sources);
+        expect(report.outcome).toBe("failed");
+        expect(report.agreedTermsDifferences).toEqual(
+          differences === 1 ? receiptDiffers : undefined,
+        );
+      }
+    }
+  });
+
+  test("two parties of one name are not told apart, and the record that gives its hash does not fail", async () => {
+    const sameName = { ...partnerTerms, identity: localTerms.identity };
+    const run = await buildRun({ localTerms, partnerTerms: sameName });
+    for (const halves of [["localTerms"], ["partnerTerms"]] as const) {
+      const record = read(halves, undefined, run.record);
+      for (const held of [record, exchanged(record)]) {
+        const report = await verifyExchangeRecord(held, run.keys, {
+          ...(await verificationTerms({ ...named, record: held })),
+          data,
+        });
+        expect(report.outcome).toBe("incomplete");
+        const otherHash = { ...held, termsHash: "b3RoZXItaGFzaA" };
+        const changed = await verificationTerms({
+          ...named,
+          record: otherHash,
+        });
+        expect(changed.agreedTermsDifferences).toEqual([]);
+      }
+    }
+  });
 });
 
 describe("a change to a record with a half set aside", () => {

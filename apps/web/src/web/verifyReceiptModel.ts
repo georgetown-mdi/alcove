@@ -678,36 +678,81 @@ function recordAgainstTermsRows(
   }));
 }
 
+const RECEIPT_WITHOUT_TERMS =
+  "The signed receipt you loaded holds no copy of either party's linkage " +
+  "terms.";
+
+const RECEIPT_TERMS_NOT_READ =
+  "The copy of one party's terms in the signed receipt you loaded could " +
+  "not be read, so it was not used.";
+
+/** What the page has of a signed receipt beside the record: none, one whose
+ * terms it read, or why one supplied no terms. */
+type LoadedReceiptTerms = "no-receipt" | "read" | "none-held" | "not-read";
+
+const CHECK_WITH_CONFIGURATION =
+  "alcove record verify can check the agreed-terms hash with your " +
+  "configuration (--config-file).";
+
 /** Why the hash is not checked where `halves` of the record's own terms could
- * not be read, and what supplies each of them. */
+ * not be read, and what can still supply them. A receipt that supplied no
+ * terms leaves no source of the partner's half to name, and a receipt whose
+ * terms were read left the hash unchecked because it states the party whose
+ * half the record already gave, or because neither half was read. */
 function termsNotCheckedRecordTermsNotRead(
   halves: ReadonlyArray<AgreedTermsHalf>,
+  receipt: LoadedReceiptTerms,
 ): string {
+  const neitherRead = halves.length === 2;
+  const partnerNotRead = halves.includes("partnerTerms");
+  const next: Record<LoadedReceiptTerms, Array<string>> = {
+    "no-receipt": neitherRead
+      ? [
+          "If the exchange signed a receipt, alcove record verify can check " +
+            "the agreed-terms hash with your own copy of it (--signed-record) " +
+            "and your configuration (--config-file).",
+        ]
+      : partnerNotRead
+        ? [
+            "If the exchange signed a receipt, load your own copy of it to " +
+              "check the agreed-terms hash.",
+          ]
+        : [CHECK_WITH_CONFIGURATION],
+    read: neitherRead
+      ? [
+          "The signed receipt you loaded holds one party's linkage terms, not " +
+            "both. alcove record verify can check the agreed-terms hash with " +
+            "your own copy of the receipt (--signed-record) and your " +
+            "configuration (--config-file).",
+        ]
+      : [
+          "The signed receipt you loaded holds one party's linkage terms, but " +
+            "not the ones that could not be read. If it is your partner's " +
+            "copy, load your own copy instead. If it is your own copy, alcove " +
+            "record verify can check the agreed-terms hash with it " +
+            "(--signed-record) and your configuration (--config-file).",
+        ],
+    "none-held": [
+      RECEIPT_WITHOUT_TERMS,
+      ...(partnerNotRead ? [] : [CHECK_WITH_CONFIGURATION]),
+    ],
+    "not-read": [
+      RECEIPT_TERMS_NOT_READ,
+      ...(partnerNotRead ? [] : [CHECK_WITH_CONFIGURATION]),
+    ],
+  };
   return [
     "This version cannot read all the terms in the exchange record.",
-    ...(halves.includes("partnerTerms")
-      ? [
-          "If the exchange signed a receipt, your own copy of it can supply " +
-            "your partner's terms, here or with alcove record verify " +
-            "(--signed-record).",
-        ]
-      : []),
-    ...(halves.includes("localTerms")
-      ? [
-          "Your own terms can come only from your configuration, with alcove " +
-            "record verify (--config-file).",
-        ]
-      : []),
+    ...next[receipt],
   ].join(" ");
 }
 
 const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
-  "The signed receipt you loaded holds no copy of either party's linkage " +
-  `terms. ${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash.`;
+  `${RECEIPT_WITHOUT_TERMS} ${LOAD_AGREED_TERMS_FILE}, to check the ` +
+  "agreed-terms hash.";
 
 const TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE =
-  "The copy of one party's terms in the signed receipt you loaded could " +
-  `not be read, so it was not used. ${LOAD_AGREED_TERMS_FILE}, to check the ` +
+  `${RECEIPT_TERMS_NOT_READ} ${LOAD_AGREED_TERMS_FILE}, to check the ` +
   "agreed-terms hash.";
 
 // The readable name of each commitment, in the record's committed order. Fixed
@@ -806,7 +851,16 @@ export function verdictViewModel(
     report.termsHash !== "not-checked"
       ? undefined
       : report.recordTermsSetAside !== undefined
-        ? termsNotCheckedRecordTermsNotRead(report.recordTermsSetAside)
+        ? termsNotCheckedRecordTermsNotRead(
+            report.recordTermsSetAside,
+            receiptTermsSetAside
+              ? "not-read"
+              : receiptHoldsNoPartnerTerms
+                ? "none-held"
+                : signedRecordVerified
+                  ? "read"
+                  : "no-receipt",
+          )
         : receiptTermsSetAside
           ? TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE
           : receiptHoldsNoPartnerTerms
@@ -1220,10 +1274,8 @@ function signedTermsNotCheckedExplanation(
     );
   const cause =
     supplied.carriedTermsSetAside === true
-      ? "The copy of one party's terms in the signed receipt you loaded " +
-        "could not be read, so it was not used."
-      : "The signed receipt you loaded holds no copy of either party's " +
-        "linkage terms.";
+      ? RECEIPT_TERMS_NOT_READ
+      : RECEIPT_WITHOUT_TERMS;
   return `${cause} ${load}`;
 }
 

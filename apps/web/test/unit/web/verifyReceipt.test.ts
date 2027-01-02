@@ -352,8 +352,8 @@ describe("verdictViewModel: a run that ended early", () => {
       );
       expect(view.headline.title).toBe("Incomplete");
       expect(view.howTheExchangeEnded).toEqual([
-        "The run sent the data of the party that wrote this record, and " +
-          "ended before it finished, so it has no result file.",
+        "The run ended before it finished, during or after sending the data " +
+          "of the party that wrote this record, so it has no result file.",
         ...(certificateMismatchObserved
           ? [
               "The partner presented a certificate other than the one pinned " +

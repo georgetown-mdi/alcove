@@ -1531,6 +1531,27 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
+  test("an agreed-terms file beside a record with terms this version cannot read is not said to be checked from there", async () => {
+    const { record } = await buildFixture();
+    const raw = JSON.parse(serializeExchangeRecord(record)) as {
+      agreedTerms: { partnerTerms: Record<string, unknown> };
+    };
+    raw.agreedTerms.partnerTerms.laterMember = "x";
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", JSON.stringify(raw)));
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+    const unused =
+      "This file is not used: such a file is used only with an exchange " +
+      "record that holds no terms, and the one you loaded holds terms this " +
+      "version cannot read.";
+    await expect.element(page.getByText(unused)).toBeInTheDocument();
+    await expect
+      .poll(() => listening.heard())
+      .toContain(`You chose x.terms.json. ${unused}`);
+  });
+
   test("a record whose terms were changed fails", async () => {
     const { record, keys } = await buildFixture();
     if (record.agreedTerms === undefined)

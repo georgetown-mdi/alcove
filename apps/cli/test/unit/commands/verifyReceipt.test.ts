@@ -1255,6 +1255,13 @@ describe("readExchangeRecordFile / readVerificationKeysFile", () => {
   );
 });
 
+test("a readable signed receipt passed as the keys file is not called one of another format", async () => {
+  const path = await writeSignedRecord(tmp());
+  const refused = refusalOf(() => readVerificationKeysFile(path));
+  expect(refused).toContain("Check that it is the file you meant");
+  expect(refused).not.toContain("signed receipt of another format");
+});
+
 describe("handler", () => {
   // Drive the command as yargs would: process.exit is stubbed so a usage error
   // does not end the worker, the verdict is read off console.log, and the error
@@ -1976,8 +1983,9 @@ describe("handler", () => {
 
   describe("the record of a run that ended early", () => {
     const ENDED_EARLY =
-      "  how the exchange ended: The run sent the data of the party that wrote " +
-      "this record, and ended before it finished, so it has no result file.";
+      "  how the exchange ended: The run ended before it finished, during or " +
+      "after sending the data of the party that wrote this record, so it has " +
+      "no result file.";
     const NOT_PINNED =
       "  how the exchange ended: The partner presented a certificate other " +
       "than the one pinned for them, so this run did not confirm who they " +
@@ -2028,7 +2036,7 @@ describe("handler", () => {
       expect(stdout).toContain("pass the input and result files");
     });
 
-    test("files supplied for it are from another run, and it fails as any does", async () => {
+    test("files supplied for it fail, naming another run and an altered record", async () => {
       const { recordPath } = await exchangeArtifacts(endedEarly);
       const inputPath = join(tmp(), "input.csv");
       writeFileSync(inputPath, "pid,dose\nP0,10mg\nP1,20mg\n");
@@ -2040,10 +2048,12 @@ describe("handler", () => {
         "result-file": resultPath,
       });
       expect(stdout.split("\n")[0]).toBe(
-        "VERIFICATION FAILED: the result file is not from this exchange " +
-          "record's run, which ended early and has no result file. The agreed " +
-          "terms match the record; only the checks against your input and " +
-          "result files failed. Check the record again without those files.",
+        "VERIFICATION FAILED: the exchange record says its run ended early, " +
+          "so it has no result file. Either the result file is from another " +
+          "run, or the record was altered. The agreed terms match the record; " +
+          "only the checks against your input and result files failed. If the " +
+          "result file is from another run, check the record again without " +
+          "those files.",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
@@ -2248,10 +2258,87 @@ describe("handler", () => {
       ]);
       const { stdout } = await runVerify({ record: recordPath });
       expect(stdout).toContain(
-        "terms in the exchange record; pass your terms with --config-file, " +
-          "and if the exchange signed a receipt, pass your own copy of it " +
-          "with --signed-record)",
+        "terms in the exchange record; if the exchange signed a receipt, " +
+          "pass your terms with --config-file and your own copy of the " +
+          "receipt with --signed-record)",
       );
+    });
+
+    test.each<[string, readonly Half[], "own" | "partner's" | "empty", string]>(
+      [
+        [
+          "the partner's copy of the receipt",
+          ["partnerTerms"],
+          "partner's",
+          "; pass your terms with --config-file, or, if the signed receipt is " +
+            "your partner's copy, pass your own copy instead",
+        ],
+        [
+          "this party's copy of the receipt",
+          ["localTerms"],
+          "own",
+          "; pass your terms with --config-file, or, if the signed receipt is " +
+            "your partner's copy, pass your own copy instead",
+        ],
+        [
+          "this party's copy of the receipt",
+          ["localTerms", "partnerTerms"],
+          "own",
+          "; pass your terms with --config-file",
+        ],
+        [
+          "a receipt holding no terms",
+          ["localTerms"],
+          "empty",
+          "; pass your terms with --config-file",
+        ],
+        ["a receipt holding no terms", ["partnerTerms"], "empty", ""],
+        [
+          "a receipt holding no terms",
+          ["localTerms", "partnerTerms"],
+          "empty",
+          "",
+        ],
+      ],
+    )(
+      "beside %s, %j unread: only a remedy that can still help is named",
+      async (_receipt, halves, holds, remedy) => {
+        const { recordPath, signedPath } = await unreadArtifacts(halves);
+        const { partnerTerms: _terms, ...receipt } = JSON.parse(
+          readFileSync(signedPath, "utf8"),
+        );
+        const partnerTerms = {
+          own: baseInputs.partnerTerms,
+          "partner's": baseInputs.localTerms,
+          empty: undefined,
+        }[holds];
+        writeFileSync(signedPath, JSON.stringify({ ...receipt, partnerTerms }));
+        const { stdout } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+        });
+        expect(stdout).toContain(
+          "agreed-terms hash: not checked (this version cannot read all the " +
+            `terms in the exchange record${remedy})`,
+        );
+      },
+    );
+
+    test("a changed configuration is named as what the readable half differs from", async () => {
+      const { recordPath } = await unreadArtifacts(["partnerTerms"]);
+      const { stdout, exitCode } = await runVerify({
+        record: recordPath,
+        "config-file": writeYaml(
+          YAML.stringify({
+            linkage_terms: { ...baseInputs.localTerms, date: "2020-02-02" },
+          }),
+        ),
+      });
+      expect(stdout).toContain(
+        "  exchange record: its copy of your terms DOES NOT MATCH the terms in " +
+          "--config-file",
+      );
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
 
     test("a changed hash fails beside the sources of the terms, with the two-cause headline", async () => {

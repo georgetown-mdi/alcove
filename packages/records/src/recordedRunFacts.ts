@@ -9,8 +9,8 @@ import type { ExchangeRecord } from "./exchangeRecord.ts";
 
 /** The facts of its run a reader of a record has to be told. */
 export interface RecordedRunFacts {
-  /** The run sent its party's data and ended before it finished, so it wrote no
-   * result file. */
+  /** The run ended before it finished, during or after sending its party's
+   * data, so it wrote no result file. */
   endedEarly?: true;
   /** The run found that the partner's certificate was not the pinned one. */
   partnerCertificateNotPinned?: true;
@@ -35,7 +35,7 @@ export function recordedRunFacts(
  * partner". */
 export const CERTIFICATE_NOT_PINNED_CLAUSE = displayText`presented a certificate other than the one pinned for them, so this run did not confirm who they are`;
 
-const ENDED_EARLY_SENTENCE = displayText`The run sent the data of the party that wrote this record, and ended before it finished, so it has no result file.`;
+const ENDED_EARLY_SENTENCE = displayText`The run ended before it finished, during or after sending the data of the party that wrote this record, so it has no result file.`;
 
 const CERTIFICATE_NOT_PINNED_SENTENCE = displayText`The partner ${CERTIFICATE_NOT_PINNED_CLAUSE}, or who received the data.`;
 
