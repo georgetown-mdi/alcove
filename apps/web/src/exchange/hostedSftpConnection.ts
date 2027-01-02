@@ -241,17 +241,25 @@ export function hostedSftpStartHeld(
   values: HostedSftpConnectionValues,
   signIn: SftpSignIn,
   relaySet: boolean,
-): string | undefined {
-  if (!relaySet) return "Set the SFTP relay above to start the exchange.";
+): HeldReason | undefined {
+  const toFillIn = (step: string): HeldReason => ({
+    line: `${step} above to start the exchange.`,
+    kind: "waiting",
+  });
+  if (!relaySet) return toFillIn("Set the SFTP relay");
   const errors = hostedSftpConnectionErrors(values);
-  if (errors.username !== undefined)
-    return "Enter the username above to start the exchange.";
+  if (errors.username !== undefined) return toFillIn("Enter the username");
   const signInStep = sftpSignInStep(signIn);
-  if (signInStep !== undefined)
-    return `${signInStep} above to start the exchange.`;
+  if (signInStep !== undefined) return toFillIn(signInStep);
   if (errors.hostKeyFingerprint !== undefined)
-    return "Correct the server fingerprint above to start the exchange.";
+    return {
+      line: "Correct the server fingerprint above to start the exchange.",
+      kind: "refused",
+    };
   if (Object.keys(errors).length > 0)
-    return "This invitation's SFTP server cannot be used. Ask your partner to send a new invitation.";
+    return {
+      line: "This invitation's SFTP server cannot be used. Ask your partner to send a new invitation.",
+      kind: "refused",
+    };
   return undefined;
 }

@@ -36,6 +36,7 @@ import { useOnlineStatus } from "@components/useOnlineStatus";
 import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
 import { setColumnDisclosure, setColumnType } from "@psi/metadataEditing";
+import { demotionNotice } from "@psi/inviterEditor";
 import { overlongColumnsAlert } from "@psi/columnNames";
 
 import styles from "@styles/app.module.css";
@@ -73,6 +74,7 @@ import type {
 import type { ComponentProps, ReactNode } from "react";
 import type { BlankColumnsControl } from "@psi/blankColumns";
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
+import type { HeldReason } from "@psi/heldReason";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
@@ -188,9 +190,9 @@ export function AcceptorColumnsStep({
    * with no connection authored yet). ORs into the column-verdict gate so
    * "Start exchange" cannot mint a run with nowhere to connect. */
   connectionBlocked?: boolean;
-  /** The blocked-launch sentence for {@link connectionBlocked}, where the
-   * connection card names the one field still to fill in. */
-  connectionHeld?: string;
+  /** The blocked-launch reason for {@link connectionBlocked}, where the
+   * connection card names the one field to fill in or correct. */
+  connectionHeld?: HeldReason;
   /** The file-handling card for a run the console conducts (retain mode and the
    * toggles that travel with it). Absent on a browser accept, which has no
    * shared directory to tune. */
@@ -264,21 +266,14 @@ export function AcceptorColumnsStep({
     verdict.kind === "allClear"
       ? undefined
       : acceptorPartnerNote(columns, linkageTerms, editorState);
-  const [demotionNotice, setDemotionNotice] = useState("");
-  // Landing a column on the identifier role displaces any prior identifier to
-  // `ignored`, which assistive tech would otherwise miss.
+  // What the last edit here changed beside its own column; every other edit on
+  // this step clears it.
+  const [editNotice, setEditNotice] = useState("");
   const applyColumnEdit = ({
     metadata,
     demotedIdentifiers,
   }: ReturnType<typeof setColumnType>) => {
-    setDemotionNotice(
-      demotedIdentifiers.length === 0
-        ? ""
-        : `${demotedIdentifiers.map(isolatedColumnName).join(", ")} ${
-            demotedIdentifiers.length === 1 ? "is" : "are"
-          } no longer the record identifier and will not be sent; only one ` +
-            "column can be the record identifier.",
-    );
+    setEditNotice(demotionNotice(demotedIdentifiers));
     onMetadataChange(metadata);
   };
   const disclosed = acceptorDisclosedColumns(editorState.metadata);
@@ -341,8 +336,8 @@ export function AcceptorColumnsStep({
   // do. The reason IS the gate: the button is disabled exactly while there is a
   // sentence to describe it with, so no state can disable it silently.
   const launchBlockedReasonId = useId();
-  const heldLine = (line = "") => ({
-    reason: { line, kind: "waiting" as const },
+  const heldLine = (reason: HeldReason | undefined) => ({
+    reason: reason ?? { line: "", kind: "waiting" as const },
     id: launchBlockedReasonId,
     testId: "launch-blocked-reason",
   });
@@ -386,10 +381,10 @@ export function AcceptorColumnsStep({
   // reason waits while a field is typed in, as a connection's account is.
   const spokenReason = useSettledAfterTyping(
     keptConfiguration !== undefined
-      ? (keptLaunchBlockedReason ?? "")
-      : launchBlockedReason === blankVerdict?.message
+      ? (keptLaunchBlockedReason?.line ?? "")
+      : launchBlockedReason?.line === blankVerdict?.message
         ? ""
-        : (launchBlockedReason ?? ""),
+        : (launchBlockedReason?.line ?? ""),
   );
   const announcement = useSpokenAfterOthers(
     [
@@ -592,7 +587,9 @@ export function AcceptorColumnsStep({
                   ]}
                   onChange={(event) => {
                     const columnName = event.currentTarget.value;
-                    if (columnName !== "") onRemap(entry, columnName);
+                    if (columnName === "") return;
+                    setEditNotice("");
+                    onRemap(entry, columnName);
                   }}
                 />
               ))}
@@ -716,14 +713,20 @@ export function AcceptorColumnsStep({
               ? columnsSentSummary(disclosed)
               : OUTBOUND_SEND_NO_PAYLOAD_SENTENCE
           }
-          editNotice={
-            <VisuallyHidden component="span">{demotionNotice}</VisuallyHidden>
-          }
+          editNotice={editNotice}
           rowLabelColumn={
             labelingMetadata.find((column) => column.role === "identifier")
               ?.name
           }
-          blankColumns={blankColumns}
+          blankColumns={
+            blankColumns && {
+              ...blankColumns,
+              onAllowed: (column, allowed) => {
+                setEditNotice("");
+                blankColumns.onAllowed(column, allowed);
+              },
+            }
+          }
         />
 
         {!fieldsMissing && (
@@ -791,7 +794,13 @@ export function AcceptorColumnsStep({
 
       {startWarning}
       <StepFoot
-        reset={{ resets: ACCEPTOR_RESET_STATEMENT, onReset }}
+        reset={{
+          resets: ACCEPTOR_RESET_STATEMENT,
+          onReset: () => {
+            setEditNotice("");
+            onReset();
+          },
+        }}
         held={heldLine(launchBlockedReason)}
       >
         <Button

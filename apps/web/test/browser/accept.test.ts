@@ -91,6 +91,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 import { MetadataGrid } from "@components/MetadataGrid";
 
 import { applyDisclosure, setColumnType } from "@psi/metadataEditing";
+import { demotionNotice } from "@psi/inviterEditor";
 
 import { acceptorTerms, encodeAcceptToken } from "./acceptFixtures";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -2675,6 +2676,139 @@ describe("acceptor columns step: the single record identifier hint", () => {
       .toBeEnabled();
     expect(page.getByTestId("identifier-conflict").query()).toBeNull();
     expect(app.container.textContent).not.toContain(hint);
+  });
+});
+
+describe("acceptor columns step: the notice for a replaced record identifier", () => {
+  const columns = ["id", "identifier", "notes", "last_name"];
+  const rows = [Object.fromEntries(columns.map((c) => [c, "x"]))];
+  const notice = demotionNotice(["id"]);
+  const initial: AcceptorScreenState = {
+    ...ACCEPTOR_SCREEN_INITIAL,
+    acquired: {
+      fileName: "people.csv",
+      sizeBytes: 64,
+      columns,
+      rawRows: rows,
+      rowCount: rows.length,
+    },
+    columnsState: acceptorInitialColumnsState(columns),
+  };
+
+  function LiveStep() {
+    const [state, dispatch] = useReducer(acceptorScreenReducer, initial);
+    const [allowed, setAllowed] = useState<Array<string>>([]);
+    const columnsState =
+      state.columnsState ?? acceptorInitialColumnsState(columns);
+    const editorState = acceptorColumnsEditorState(
+      columnsState,
+      acceptorTerms,
+      rows,
+    );
+    const noop = () => undefined;
+    return createElement(AcceptorColumnsStep, {
+      linkageTerms: acceptorTerms,
+      columns,
+      sanitizedColumnPositions: [],
+      columnsState,
+      editorState,
+      verdict: acceptorVerdict(columns, acceptorTerms, editorState),
+      blankColumns: {
+        blank: [{ name: "notes", type: "ssn" }],
+        allowed,
+        onAllowed: (column, allow) => setAllowed(allow ? [column] : []),
+      },
+      onMetadataChange: (metadata) =>
+        dispatch({ type: "metadata-changed", metadata }),
+      onRemap: ({ type, field }, column) =>
+        dispatch({
+          type: "column-remapped",
+          semanticType: type,
+          ...(field !== undefined ? { field } : {}),
+          column,
+        }),
+      onReset: () => dispatch({ type: "columns-reset" }),
+      onLaunch: noop,
+      onBack: noop,
+    });
+  }
+
+  const use = (column: string) =>
+    page.getByRole("combobox", {
+      name: `How it is used: ${isolatedColumnName(column)}`,
+      exact: true,
+    });
+
+  const liveRegionsSayingIt = () =>
+    [
+      ...document.querySelectorAll(
+        '[aria-live], [role="status"], [role="alert"]',
+      ),
+    ].filter((region) => region.textContent.includes(notice));
+
+  async function replaceTheRecordIdentifier() {
+    await userEvent.selectOptions(use("identifier"), "identifier");
+    await expect.element(page.getByText(notice)).toBeInTheDocument();
+  }
+
+  test("is shown under the table and announced once", async () => {
+    app.render(createElement(LiveStep));
+    await expect.element(use("id")).toHaveValue("identifier");
+    const politeUnderTable = app.container.querySelector(
+      'p[aria-live="polite"]',
+    );
+    expect(politeUnderTable?.textContent).toBe("");
+
+    await replaceTheRecordIdentifier();
+
+    await expect.element(use("id")).toHaveValue("ignored");
+    const line = page.getByText(notice).element();
+    expect(line).toBe(politeUnderTable);
+    expect(line.getBoundingClientRect().height).toBeGreaterThan(1);
+    expect(line.getBoundingClientRect().width).toBeGreaterThan(1);
+    await new Promise((resolve) =>
+      setTimeout(resolve, AFTER_OTHER_LINES_MS * 2),
+    );
+    expect(liveRegionsSayingIt()).toEqual([line]);
+  });
+
+  test.each([
+    [
+      "another column's use is changed",
+      () => userEvent.selectOptions(use("notes"), "payload"),
+    ],
+    [
+      "a column is chosen for a missing field",
+      () =>
+        userEvent.selectOptions(
+          page.getByRole("combobox", { name: "First name", exact: true }),
+          "notes",
+        ),
+    ],
+    [
+      "a column is allowed to be blank",
+      () => userEvent.click(page.getByRole("checkbox")),
+    ],
+    [
+      "the columns are reset",
+      async () => {
+        await userEvent.click(
+          page.getByRole("button", { name: "Reset to defaults" }),
+        );
+        await userEvent.click(
+          page
+            .getByRole("dialog", { name: "Reset to defaults?" })
+            .getByRole("button", { name: "Reset to defaults" }),
+        );
+      },
+    ],
+  ])("is cleared when %s", async (_, edit) => {
+    app.render(createElement(LiveStep));
+    await replaceTheRecordIdentifier();
+
+    await edit();
+
+    await expect.element(page.getByText(notice)).not.toBeInTheDocument();
   });
 });
 

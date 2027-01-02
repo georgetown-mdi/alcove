@@ -45,6 +45,7 @@ import { sanitizedColumnsAlert } from "@psi/columnNames";
 import { fieldCleaningCard } from "@psi/authoring/advancedInviteValidation";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
+import { problemsKind } from "@psi/inviterModel";
 
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type {
@@ -69,6 +70,7 @@ import type { AlertContent } from "@components/csvIntake";
 import type { BlankFieldState } from "@psi/blankColumns";
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
+import type { HeldReason } from "@psi/heldReason";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
 
 /**
@@ -662,9 +664,9 @@ interface AcceptorLaunchStepBlocks {
   deduplicateChangedAfterConsent: boolean;
   /** An SFTP accept whose transport connection is not authored yet. */
   connectionBlocked: boolean;
-  /** What the connection still needs, where its card names one field to
-   * fill in; the general sentence is used otherwise. */
-  connectionHeld?: string;
+  /** Why the connection holds the launch, where its card names one field to
+   * fill in or correct; the general sentence is used otherwise. */
+  connectionHeld?: HeldReason;
   /** What the file-handling card holds that a run refuses. */
   exchangeFilesProblems: ReadonlyArray<string>;
   /** What the connection-tuning card holds that a run refuses. Separate from
@@ -720,10 +722,20 @@ export function deadKeyNotice(deadKeyCount: number): AlertContent {
   };
 }
 
+/** A hold on something not done or filled in yet. */
+function waiting(line: string): HeldReason {
+  return { line, kind: "waiting" };
+}
+
+/** A hold on a value, setting, or file that was given and cannot be used. */
+function refused(line: string): HeldReason {
+  return { line, kind: "refused" };
+}
+
 /**
- * The launch gate's sentence, exactly as the step renders it beside the disabled
- * button and points its `aria-describedby` at -- `undefined` exactly when nothing
- * blocks, which is what the step disables on. Widened to the verdict's own
+ * The launch gate's reason, its line exactly as the step renders it beside the
+ * disabled button and points its `aria-describedby` at -- `undefined` exactly
+ * when nothing blocks, which is what the step disables on. Widened to the verdict's own
  * grading: the file cannot be run under the adopted terms
  * (`verdict.fullySatisfied` is false), a count-only invitation meets a marked
  * column ({@link countOnlyTransmitsColumn}), a marked column's name is too long
@@ -753,20 +765,20 @@ export function acceptorLaunchBlockedReason(
   editorState: { metadata: Metadata; standardization: Standardization },
   invitationTerms: LinkageTerms,
   stepBlocks: AcceptorLaunchStepBlocks = NO_STEP_BLOCKS,
-): string | undefined {
+): HeldReason | undefined {
   return (
     leadingStepBlockedReason(stepBlocks) ??
     columnsBlockedReason(verdict, editorState, invitationTerms) ??
     (stepBlocks.blankColumns === undefined ||
     stepBlocks.blankColumns.length === 0
       ? undefined
-      : blankColumnsProblem(stepBlocks.blankColumns)) ??
+      : refused(blankColumnsProblem(stepBlocks.blankColumns))) ??
     trailingStepBlockedReason(stepBlocks)
   );
 }
 
 /**
- * The launch gate's sentence over an `alcove.yaml` kept in the console's
+ * The launch gate's reason over an `alcove.yaml` kept in the console's
  * working folder, whose own columns, cleaning, file handling and receipts
  * govern the run: only the step's own blocks hold, in
  * {@link acceptorLaunchBlockedReason}'s order, and the caller passes none for
@@ -774,7 +786,7 @@ export function acceptorLaunchBlockedReason(
  */
 export function acceptorKeptLaunchBlockedReason(
   stepBlocks: AcceptorLaunchStepBlocks,
-): string | undefined {
+): HeldReason | undefined {
   return (
     leadingStepBlockedReason(stepBlocks) ??
     trailingStepBlockedReason(stepBlocks)
@@ -784,18 +796,18 @@ export function acceptorKeptLaunchBlockedReason(
 /** The step blocks nothing on this screen clears. */
 function leadingStepBlockedReason(
   stepBlocks: AcceptorLaunchStepBlocks,
-): string | undefined {
-  if (stepBlocks.offline) return OFFLINE_EXCHANGE_REASON;
+): HeldReason | undefined {
+  if (stepBlocks.offline) return waiting(OFFLINE_EXCHANGE_REASON);
   if (stepBlocks.deduplicatePairRefused)
-    return (
+    return refused(
       "Go back to the terms and resolve the duplicate-matching settings " +
-      "before you can start."
+        "before you can start.",
     );
   if (stepBlocks.deduplicateChangedAfterConsent)
-    return (
+    return waiting(
       "This exchange runs with the duplicate-matching setting you accepted, " +
-      "which is not the one now on the terms step. Accept again to apply the " +
-      "change, or set the control back."
+        "which is not the one now on the terms step. Accept again to apply the " +
+        "change, or set the control back.",
     );
   return undefined;
 }
@@ -804,20 +816,22 @@ function columnsBlockedReason(
   verdict: AcceptorVerdictViewModel,
   editorState: { metadata: Metadata; standardization: Standardization },
   invitationTerms: LinkageTerms,
-): string | undefined {
+): HeldReason | undefined {
   if (!verdict.fullySatisfied) {
     if (verdict.satisfiableKeyCount === 0)
-      return "Set your columns to the missing field types above before you can start.";
-    if (verdict.satisfiableKeyCount < verdict.totalKeys)
-      return (
-        "Cover the remaining agreed linkage keys above before you can start, " +
-        "or agree on terms with your partner over the keys both files can supply."
+      return waiting(
+        "Set your columns to the missing field types above before you can start.",
       );
-    return (
+    if (verdict.satisfiableKeyCount < verdict.totalKeys)
+      return waiting(
+        "Cover the remaining agreed linkage keys above before you can start, " +
+          "or agree on terms with your partner over the keys both files can supply.",
+      );
+    return refused(
       "Ask your partner for a corrected invitation before you can start: " +
-      (verdict.deadKeyCount > 1
-        ? `${verdict.deadKeyCount} linkage keys have a rule that drops every record.`
-        : "a linkage key's rule drops every record.")
+        (verdict.deadKeyCount > 1
+          ? `${verdict.deadKeyCount} linkage keys have a rule that drops every record.`
+          : "a linkage key's rule drops every record."),
     );
   }
   // A count-only exchange holds no data column in either direction whichever
@@ -825,19 +839,27 @@ function columnsBlockedReason(
   // whatever the invitation's expected list says. The library's own refusal at
   // accept enforces the same fact (`assertCountOnlyTransmitsNoColumn`).
   if (countOnlyTransmitsColumn(invitationTerms.algorithm, editorState.metadata))
-    return "Unmark the columns you send above before you can start: a count-only exchange sends none.";
+    return refused(
+      "Unmark the columns you send above before you can start: a count-only exchange sends none.",
+    );
   const overlong = acceptorOverlongDisclosedColumns(
     invitationTerms,
     editorState.metadata,
   );
   if (overlong.length > 0)
-    return overlong.length === 1
-      ? "Resolve the column name that is too long to send above before you can start."
-      : "Resolve the column names that are too long to send above before you can start.";
+    return refused(
+      overlong.length === 1
+        ? "Resolve the column name that is too long to send above before you can start."
+        : "Resolve the column names that are too long to send above before you can start.",
+    );
   if (hasMultipleIdentifiers(editorState.metadata))
-    return "Choose a single record identifier column above before you can start.";
+    return refused(
+      "Choose a single record identifier column above before you can start.",
+    );
   if (!acceptorStandardizationValid(editorState.standardization))
-    return "Finish, fix, or remove the highlighted cleaning steps above before you can start.";
+    return refused(
+      "Finish, fix, or remove the highlighted cleaning steps above before you can start.",
+    );
   const overLimit = editorState.standardization.find(
     (transformation) =>
       !isMaxPeoplePerValueValid(transformation.maxPeoplePerValue),
@@ -846,9 +868,9 @@ function columnsBlockedReason(
     const fieldType = invitationTerms.linkageFields.find(
       (field) => field.name === overLimit.output,
     )?.type;
-    return (
+    return refused(
       "Fix or clear the highlighted limit on people sharing one value in " +
-      `${fieldCleaningCard(fieldType)} above before you can start.`
+        `${fieldCleaningCard(fieldType)} above before you can start.`,
     );
   }
   const refusedFanOut = refusedCleaningFanOut(
@@ -857,43 +879,59 @@ function columnsBlockedReason(
   );
   if (refusedFanOut !== undefined) {
     const step = `${functionDisplay(refusedFanOut.functionName).label} step`;
-    return invitationTerms.algorithm === "psi-c"
-      ? `Your partner chose a count-only exchange, which cannot run the ${step} ` +
-          "in your cleaning, because the invitation does not state how many " +
-          "parts it adds to each record. Remove that step before you can start."
-      : "The way your partner's invitation tries keys matches one value per " +
-          `record, so remove the ${step} from your cleaning before you can start.`;
+    return refused(
+      invitationTerms.algorithm === "psi-c"
+        ? `Your partner chose a count-only exchange, which cannot run the ${step} ` +
+            "in your cleaning, because the invitation does not state how many " +
+            "parts it adds to each record. Remove that step before you can start."
+        : "The way your partner's invitation tries keys matches one value per " +
+            `record, so remove the ${step} from your cleaning before you can start.`,
+    );
   }
   return undefined;
+}
+
+/** The hold of a card below the columns, of the kind its problems are. */
+function cardBlockedReason(
+  problems: ReadonlyArray<string>,
+  resolve: string,
+): HeldReason | undefined {
+  const line = heldByCard(problems, resolve);
+  return line === undefined
+    ? undefined
+    : { line, kind: problemsKind(problems) };
 }
 
 /** The step blocks of the cards below the columns, in reading order. */
 function trailingStepBlockedReason(
   stepBlocks: AcceptorLaunchStepBlocks,
-): string | undefined {
+): HeldReason | undefined {
   if (stepBlocks.connectionBlocked)
     return (
       stepBlocks.connectionHeld ??
-      "Set up the SFTP connection above before you can start."
+      waiting("Set up the SFTP connection above before you can start.")
     );
+  const divergence = stepBlocks.signingIdentityDivergence;
   return (
-    heldByCard(
+    cardBlockedReason(
       stepBlocks.exchangeFilesProblems,
       "Resolve the file-handling settings above before you can start.",
     ) ??
-    heldByCard(
+    cardBlockedReason(
       stepBlocks.connectionTuningProblems,
       "Resolve the connection-tuning settings above before you can start.",
     ) ??
-    heldByCard(
+    cardBlockedReason(
       stepBlocks.runDiagnosticsProblems,
       "Resolve the diagnostics-and-recovery settings above before you can start.",
     ) ??
-    heldByCard(
+    cardBlockedReason(
       stepBlocks.receiptsProblems,
       "Resolve the receipts-and-record-keeping settings above before you can start.",
     ) ??
-    stepBlocks.signingIdentityDivergence
+    (divergence === undefined
+      ? undefined
+      : { line: divergence, kind: problemsKind([divergence]) })
   );
 }
 

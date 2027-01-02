@@ -757,7 +757,11 @@ const PROBLEMS_NOT_FILLED_IN: ReadonlySet<string> = new Set([
   UNNAMED_PARTY_PROBLEM,
 ]);
 
-function problemsKind(problems: ReadonlyArray<string>): HeldReason["kind"] {
+/** The kind of a hold on settings-card or signing `problems`: waiting where
+ * each is a step not taken yet. */
+export function problemsKind(
+  problems: ReadonlyArray<string>,
+): HeldReason["kind"] {
   return problems.every((problem) => PROBLEMS_NOT_FILLED_IN.has(problem))
     ? "waiting"
     : "refused";

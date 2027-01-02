@@ -367,7 +367,7 @@ describe("column-name isolation: what the wrapper does not contain", () => {
   // override this measures survives to any sink. What remains for the sinks
   // that were left undriven -- the check-your-answers "Columns shared" row, the
   // acceptor ledger's send row, the visually-hidden live regions, and the
-  // accessible-name compositions in MatchingSharingSection and MetadataGrid --
+  // accessible-name compositions in MetadataGrid --
   // is a name entering by some route other than a CSV header. Nothing bounds
   // that today: the terms schema's name-class fields are length-bounded
   // strings, and adding the bound is the next change's work rather than this
