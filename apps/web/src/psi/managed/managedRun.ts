@@ -110,6 +110,7 @@ import type {
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
+import type { StoredRotation } from "./managedRunRotate";
 
 /** The platform operations a re-run injects, each the wiring the pure
  * orchestration cannot own. Split so the run's decisions and ordering are
@@ -144,17 +145,17 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
   ) => Promise<THandshake>;
   /** Run the data exchange. Receives the handshake's output value, the
    * durable rotation write, which it hands the library's terms exchange as the
-   * store of the next secret with the secrets the key exchange used, the
-   * report the library's terms exchange makes of whether the partner may hold a
-   * next secret this side has not stored
-   * (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal of
-   * the previous secret (`TermsRotation.partnerStored`). */
+   * store of the next secret with the secrets the key exchange used and which
+   * resolves with what it stored, the report the library's terms exchange
+   * makes of whether the partner may hold a next secret this side has not
+   * stored (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal
+   * of the previous secret (`TermsRotation.partnerStored`). */
   dataExchange: (
     handshake: THandshake,
     persistNextSecret: (
       nextSecret: string,
       secretUsed?: ManagedRunSecretUsed,
-    ) => Promise<void>,
+    ) => Promise<StoredRotation>,
     partnerMayHoldNextSecret: (mayHold: boolean) => void,
     partnerStored: () => Promise<void>,
   ) => Promise<TExchange>;
@@ -328,10 +329,11 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
         seams.dataExchange(
           handshake,
           async (nextSecret, secretUsed) => {
-            await persistNextSecret(nextSecret, secretUsed);
+            const stored = await persistNextSecret(nextSecret, secretUsed);
             storedSecret = nextSecret;
             options.onStoredSecret?.(nextSecret);
             rotation.stored = true;
+            return stored;
           },
           partnerMayHoldNextSecret,
           partnerStored,

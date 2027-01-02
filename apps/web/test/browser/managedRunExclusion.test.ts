@@ -100,7 +100,7 @@ function scheduleTickSeams(
     handshake: () => Promise<string>;
     dataExchange: (
       carried: string,
-      persistNextSecret: (nextSecret: string) => Promise<void>,
+      persistNextSecret: (nextSecret: string) => Promise<unknown>,
     ) => Promise<string>;
   },
   delay: () => Promise<void> = () => Promise.resolve(),

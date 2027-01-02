@@ -16,7 +16,9 @@ import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedMatchedRecords,
+  RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ManagedExchangeRunRotation } from "./managedRecordRotation";
 
 /**
  * The fields a run's rotation advances on the stored record, and nothing
@@ -133,11 +135,18 @@ export class RotationPersistError extends Error {
 /** The durable persist, injected by the platform half. The lock is the
  * caller's and spans the whole run. */
 export interface ManagedRotationPersist {
-  /** Durably persist the write-back and await the write. A throw means the
-   * secret did not persist. */
-  persist: (writeBack: RotationWriteBack) => Promise<void>;
-  /** The record's max-age policy, or `undefined` for no bound. */
-  tokenMaxAgeDays: number | undefined;
+  /** Durably persist the rotation `rotationOf` derives from the record as read
+   * inside the write's transaction, await the write, and return the record
+   * written. A throw means the secret did not persist. */
+  persist: (
+    rotationOf: (
+      stored: RunnableManagedExchangeRecord,
+    ) => ManagedExchangeRunRotation,
+  ) => Promise<RunnableManagedExchangeRecord>;
+  /** What the rotation stores besides the secret and its bound. */
+  besideSecret: (
+    stored: RunnableManagedExchangeRecord,
+  ) => Omit<ManagedExchangeRunRotation, keyof RotationWriteBack>;
   /** The clock the stamps read. */
   now: () => number;
   /** Whether a failed persist leaves the next run able to meet the partner
@@ -147,30 +156,56 @@ export interface ManagedRotationPersist {
   nextRunHeals?: boolean;
 }
 
+/** What a rotation stored: the next secret, and the max-age policy its bound
+ * was stamped from. */
+export type StoredRotation = Pick<
+  RunnableManagedExchangeRecord,
+  "sharedSecret" | "tokenMaxAgeDays"
+>;
+
 /**
- * Persist the rotation write-back for the next secret the terms exchange
- * derived, and await it: the write the terms exchange awaits at this side's
- * point in the store order. Returns the secret it stored.
+ * Persist the rotation for the next secret the terms exchange derived, and
+ * await it: the write the terms exchange awaits at this side's point in the
+ * store order. The secret's `expires` is worked out inside the write's
+ * transaction, from the max-age policy of the record read there. Returns what
+ * it stored.
  *
- * @throws {RotationPersistError} if the rotation write-back fails to persist.
+ * @throws {RotationPersistError} if the rotation fails to persist.
+ * @throws what working out the rotation throws, unwrapped: a
+ *   {@link RangeError} from {@link rotationWriteBack} is no storage failure.
  */
 export async function storeRotatedSecret(
   section: ManagedRotationPersist,
   nextSecret: string,
-): Promise<string> {
-  const writeBack = rotationWriteBack(
-    nextSecret,
-    section.tokenMaxAgeDays,
-    section.now(),
-  );
+): Promise<StoredRotation> {
+  // Set where the rotation could not be worked out, so that failure is not
+  // raised as a failed write.
+  const notWorkedOut: { failure?: { error: unknown } } = {};
   try {
-    await section.persist(writeBack);
+    const { sharedSecret, tokenMaxAgeDays } = await section.persist(
+      (stored) => {
+        try {
+          return {
+            ...section.besideSecret(stored),
+            ...rotationWriteBack(
+              nextSecret,
+              stored.tokenMaxAgeDays,
+              section.now(),
+            ),
+          };
+        } catch (error) {
+          notWorkedOut.failure = { error };
+          throw error;
+        }
+      },
+    );
+    return { sharedSecret, tokenMaxAgeDays };
   } catch (error) {
+    if (notWorkedOut.failure !== undefined) throw notWorkedOut.failure.error;
     throw new RotationPersistError(
       section.now(),
       error,
       section.nextRunHeals === true,
     );
   }
-  return writeBack.sharedSecret;
 }

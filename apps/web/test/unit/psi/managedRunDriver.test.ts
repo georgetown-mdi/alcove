@@ -198,7 +198,13 @@ const beginKeyExchange = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 /** The durable rotation write the mocked orchestration hands the data
  * exchange, which the run passes the library's terms exchange as its store. */
 const persistNextSecret = vi.hoisted(() =>
-  vi.fn((_nextSecret: string, _secretUsed?: unknown) => Promise.resolve()),
+  vi.fn(
+    (
+      nextSecret: string,
+      _secretUsed?: unknown,
+    ): Promise<{ sharedSecret: string; tokenMaxAgeDays?: number }> =>
+      Promise.resolve({ sharedSecret: nextSecret }),
+  ),
 );
 /** The drop of the previous secret the mocked orchestration hands the data
  * exchange, which an initiator's run passes the library's terms exchange. */
@@ -235,7 +241,7 @@ vi.mock("../../../src/psi/managed/managedRun.js", async (importOriginal) => ({
           persistNextSecret: (
             nextSecret: string,
             secretUsed?: unknown,
-          ) => Promise<void>,
+          ) => Promise<unknown>,
           partnerMayHoldNextSecret: (mayHold: boolean) => void,
           partnerStored: () => Promise<void>,
         ) => Promise<unknown>;
@@ -992,9 +998,9 @@ describe("runManagedExchangeInBrowser", () => {
           secretUsed,
         });
         const steps: Array<string> = [];
-        persistNextSecret.mockImplementationOnce(() => {
+        persistNextSecret.mockImplementationOnce((sharedSecret) => {
           steps.push("stored");
-          return Promise.resolve();
+          return Promise.resolve({ sharedSecret });
         });
         partnerStored.mockImplementationOnce(() => {
           steps.push("partner stored");
@@ -3868,6 +3874,40 @@ describe("the relay registrations of a run whose allowed relays leave its own re
       ownRelay: { turn: [OWN_URL], stun: [] },
     } as unknown as RunnableManagedExchangeRecord;
   }
+
+  test.each([
+    ["the age limit stored with the new secret", 7, 7],
+    ["no limit, where none was stored with it", undefined, null],
+  ])(
+    "the rotated key's registration states %s, not the one the run began under",
+    async (_name, tokenMaxAgeDays, maxAgeDays) => {
+      vi.mocked(retryPendingManagedRelayRegistration).mockResolvedValueOnce();
+      vi.mocked(registerRotatedManagedRelayKey).mockResolvedValueOnce({
+        kind: "registered",
+      });
+      persistNextSecret.mockImplementationOnce((sharedSecret) =>
+        Promise.resolve({ sharedSecret, tokenMaxAgeDays }),
+      );
+      mockedOpen.mockResolvedValue(makeParkedCloseMc().mc);
+      acquireResources();
+
+      await runDriver(new AbortController().signal, undefined, {
+        ...enrolled(["own.example.org"]),
+        tokenMaxAgeDays: 365,
+      });
+
+      expect(registerRotatedManagedRelayKey).toHaveBeenCalledWith(
+        {
+          id: RECORD.id,
+          registrar: REGISTRAR,
+          preRotationSecret: RECORD.sharedSecret,
+          rotatedSecret: MOCKED_NEXT_SECRET,
+          maxAgeDays,
+        },
+        expect.anything(),
+      );
+    },
+  );
 
   test("an own relay the record's allowed relays leave out still gets the pending retry and the rotated key's registration", async () => {
     const ENROLLED = enrolled(["elsewhere.example.org"]);

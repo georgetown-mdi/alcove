@@ -144,10 +144,16 @@ export interface ManagedExchangeRunRotation extends ManagedExchangeRotation {
   usedPrevious?: true;
 }
 
+/** A run's rotation, or what derives it from the record it is applied to: the
+ * run's own, whose `expires` follows the age limit that record holds. */
+export type ManagedExchangeRunRotationSource =
+  | ManagedExchangeRunRotation
+  | ((stored: RunnableManagedExchangeRecord) => ManagedExchangeRunRotation);
+
 /**
  * What a run's rotation write stores about the previous secret, given the
- * record the run read and which of its secrets this side's key exchange used:
- * on the initiator, the secret used and its own `expires` as the previous
+ * record it is applied to and which of its secrets this side's key exchange
+ * used: on the initiator, the secret used and its own `expires` as the previous
  * secret; on the responder, none (docs/spec/SHARED_SECRET_ROTATION.md,
  * "The previous secret").
  *

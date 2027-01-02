@@ -77,8 +77,10 @@ import {
 import { PRESENTED_FINGERPRINT } from "../../utils/managedFailureTierEvidence";
 import { changedHostKeyError } from "../../utils/changedHostKey";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { rotatedFrom } from "../../utils/rotatedFrom";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeRunRotationSource } from "@psi/managed/managedRecordRotation";
 
 // The pure orchestration of a re-run, tested in Node for the parts that do NOT
 // touch the platform (the benign-outcome classification); the full launch-from-record path
@@ -105,7 +107,13 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => ({
   ),
   isManagedExchangeStored: vi.fn(() => Promise.resolve(!storedRecord.deleted)),
   markManagedExchangeRotationInFlight: vi.fn(() => Promise.resolve()),
-  persistManagedExchangeRotation: vi.fn(() => Promise.resolve()),
+  persistManagedExchangeRotation: vi.fn(
+    (
+      _id: string,
+      _expected: string,
+      rotation: ManagedExchangeRunRotationSource,
+    ) => Promise.resolve(rotatedFrom(storedRecord.value ?? record(), rotation)),
+  ),
   recordManagedExchangeLastRun: vi.fn(() => Promise.resolve()),
 }));
 
@@ -150,7 +158,7 @@ function rotatingExchange<T>(
   nextSecret: string = generateSharedSecret(),
 ): (
   carried: string,
-  persistNextSecret: (nextSecret: string) => Promise<void>,
+  persistNextSecret: (nextSecret: string) => Promise<unknown>,
 ) => Promise<T> {
   return async (_carried, persistNextSecret) => {
     await persistNextSecret(nextSecret);
@@ -888,10 +896,7 @@ describe("runManagedRerun: the record a run uses", () => {
     const rotatedSecret = generateSharedSecret();
     vi.mocked(persistManagedExchangeRotation).mockImplementationOnce(
       (_id, _expected, rotation) => {
-        const rotated = runnableManagedExchangeOrRefuse({
-          ...heldCopy,
-          sharedSecret: rotation.sharedSecret,
-        });
+        const rotated = rotatedFrom(heldCopy, rotation);
         storedRecord.value = rotated;
         return Promise.resolve(rotated);
       },

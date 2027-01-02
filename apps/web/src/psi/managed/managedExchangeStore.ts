@@ -135,7 +135,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type {
-  ManagedExchangeRunRotation,
+  ManagedExchangeRunRotationSource,
   RetiredSecret,
 } from "./managedRecordRotation";
 import type { ManagedExchangeLocalEditsSource } from "./managedRecordLocalEdits";
@@ -1343,6 +1343,12 @@ export async function updateManagedExchangeLocalFields(
  * another. A safety check: the re-invite and the import replace take the same
  * lock, so neither lands while the run holds it.
  *
+ * `rotation` given as a function reads the record inside the transaction,
+ * after that check, so the `expires` it works out follows the age limit an
+ * edit has just saved. The record returned is the one written.
+ *
+ * @throws what `rotation` given as a function throws; the transaction aborts
+ *   and nothing is written.
  * @throws {Error} if no record with `id` exists, or if the stored record holds a
  *   configuration only ({@link runnableManagedExchangeOrRefuse}): the `id` carries
  *   no shape, so the record read inside the transaction is what the rotation is
@@ -1355,14 +1361,18 @@ export async function updateManagedExchangeLocalFields(
 export async function persistManagedExchangeRotation(
   id: string,
   expectedSharedSecret: string,
-  rotation: ManagedExchangeRunRotation,
+  rotation: ManagedExchangeRunRotationSource,
 ): Promise<RunnableManagedExchangeRecord> {
   const retired = await retiredSecret(expectedSharedSecret);
   return modifyStoredRecord(
     id,
     (existing) => {
       refuseChangedSecret(existing, expectedSharedSecret);
-      return applyManagedExchangeRotation(existing, rotation, retired);
+      return applyManagedExchangeRotation(
+        existing,
+        typeof rotation === "function" ? rotation(existing) : rotation,
+        retired,
+      );
     },
     { runnable: true, rotation: true },
   );

@@ -42,7 +42,9 @@
  *   secret a run authenticates with and rotates is the one the store holds
  *   while no other write can change it. The rotation write still refuses
  *   where the stored secret is not that one
- *   ({@link ManagedExchangeSecretChangedError}): a safety check.
+ *   ({@link ManagedExchangeSecretChangedError}): a safety check. The max-age
+ *   policy takes no lock to edit, so the new secret's `expires` follows the
+ *   policy of the record the rotation write reads.
  *
  * - **Persist-before-success.** On the responder only, a rotation-in-flight
  *   marker is written durably before the key exchange starts. The next secret
@@ -100,7 +102,7 @@ import type {
 } from "./managedExchangeRecord";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
 import type { ManagedRunHold } from "./managedRunHold";
-import type { RotationWriteBack } from "./managedRunRotate";
+import type { StoredRotation } from "./managedRunRotate";
 
 const log = getLogger("managedExchangeRun");
 
@@ -194,18 +196,18 @@ interface ManagedExchangeRunPhases<TInput, THandshake, TExchange> {
   /** Begin and complete the data exchange. Receives the value the handshake
    * produced; the durable rotation write, which the data exchange hands
    * the library's terms exchange as its store with the secrets the key exchange
-   * used (both sides' current where omitted), and which resolves only once
-   * the next secret is committed; the callback it hands the library's terms
-   * exchange as `TermsRotation.partnerMayHoldNextSecret`, which decides
-   * whether a failed responder run removes its rotation-in-flight marker; and
-   * the durable removal of the previous secret it hands the library as
+   * used (both sides' current where omitted), and which resolves with what it
+   * stored, only once the next secret is committed; the callback it hands the
+   * library's terms exchange as `TermsRotation.partnerMayHoldNextSecret`,
+   * which decides whether a failed responder run removes its
+   * rotation-in-flight marker; and the durable removal of the previous secret it hands the library as
    * `TermsRotation.partnerStored` on the initiator. */
   dataExchange: (
     handshake: THandshake,
     persistNextSecret: (
       nextSecret: string,
       secretUsed?: ManagedRunSecretUsed,
-    ) => Promise<void>,
+    ) => Promise<StoredRotation>,
     partnerMayHoldNextSecret: (mayHold: boolean) => void,
     partnerStored: () => Promise<void>,
   ) => Promise<TExchange>;
@@ -381,30 +383,32 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
     const persistNextSecret = async (
       nextSecret: string,
       secretUsed: ManagedRunSecretUsed = BOTH_CURRENT,
-    ): Promise<void> => {
+    ): Promise<StoredRotation> => {
       storeOrder.storeBegan = true;
-      const previous = runRotationPrevious(current, role, secretUsed.local);
-      rotatedSecret = await storeRotatedSecret(
+      const stored = await storeRotatedSecret(
         {
-          persist: (writeBack: RotationWriteBack) =>
-            persistRotation(
+          persist: (rotationOf) =>
+            persistManagedExchangeRotation(
               record.id,
               current.sharedSecret,
-              writeBack,
-              previous,
-              current.relayRegistrar !== undefined
-                ? new Date(now()).toISOString()
-                : undefined,
+              rotationOf,
             ),
-          tokenMaxAgeDays: current.tokenMaxAgeDays,
+          besideSecret: (read) => ({
+            ...runRotationPrevious(read, role, secretUsed.local),
+            ...(current.relayRegistrar !== undefined && {
+              relayRegistrationPendingSince: new Date(now()).toISOString(),
+            }),
+          }),
           now,
           nextRunHeals:
             role === "responder" && secretUsed.partner === "previous",
         },
         nextSecret,
       );
+      rotatedSecret = stored.sharedSecret;
       healedCutRotation =
         secretUsed.local === "previous" || secretUsed.partner === "previous";
+      return stored;
     };
     // On the initiator, the partner's first frame after the terms exchange
     // shows it stored the next secret, so the previous secret is removed.
@@ -537,26 +541,6 @@ async function readRecordToRun(
   const held = managedRunHold(current);
   if (held !== undefined) throw new ManagedExchangeHeldError(id, held.setting);
   return current;
-}
-
-/** The durable, field-scoped rotation write the ordering awaits before the data
- * exchange, over the secret the run read. Split out so the write target is one
- * call site. */
-async function persistRotation(
-  id: string,
-  expectedSharedSecret: string,
-  writeBack: RotationWriteBack,
-  previous: ReturnType<typeof runRotationPrevious>,
-  relayRegistrationPendingSince: string | undefined,
-): Promise<void> {
-  await persistManagedExchangeRotation(id, expectedSharedSecret, {
-    sharedSecret: writeBack.sharedSecret,
-    expires: writeBack.expires,
-    ...previous,
-    ...(relayRegistrationPendingSince !== undefined && {
-      relayRegistrationPendingSince,
-    }),
-  });
 }
 
 /** Remove a responder run's rotation-in-flight marker. Best-effort: a failed
