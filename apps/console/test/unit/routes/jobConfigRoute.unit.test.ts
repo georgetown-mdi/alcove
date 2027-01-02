@@ -2,16 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+
+import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { JobManager } from "@jobs/jobManager";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as ConfigRoute } from "../../../src/server/routes/config";
+import { route as CreateRoute } from "../../../src/server/routes/index";
 import { route as SlotRoute } from "../../../src/server/routes/slot";
 
 import {
@@ -375,6 +378,31 @@ describe("PUT /api/jobs/config", () => {
     });
   });
 
+  test("admits a signed save that states no terms, and so no name", async () => {
+    enable();
+    const save = vi
+      .spyOn(JobManager.prototype, "handBackOpenedConfiguration")
+      .mockResolvedValue({ kind: "saved", warnings: [] });
+    const body = { csvDelimiter: ";", signing: { mode: "certificate" } };
+    expect((await handBack(body)).status).toBe(200);
+    expect(save).toHaveBeenCalledWith(body);
+  });
+
+  test("refuses a signed save whose terms name no party, running nothing", async () => {
+    enable();
+    const save = vi.spyOn(JobManager.prototype, "handBackOpenedConfiguration");
+    const { identity: _identity, ...unnamed } =
+      getDefaultLinkageTerms("County Health");
+    for (const linkageTerms of [unnamed, { ...unnamed, identity: "   " }]) {
+      const response = await handBack({
+        linkageTerms,
+        signing: { mode: "certificate" },
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(save).not.toHaveBeenCalled();
+  });
+
   test("refuses metadata or cleaning without terms, running nothing", async () => {
     enable();
     const save = vi.spyOn(JobManager.prototype, "handBackOpenedConfiguration");
@@ -473,6 +501,118 @@ describe("PUT /api/jobs/config", () => {
       written: true,
       reopenRefusal: "Check the file, then open it again.",
     });
+  });
+});
+
+/** A webrtc document, signing receipts where `signing` is given, whose terms
+ * name `identity` or no party. */
+function receiptsDocument(
+  identity: string | undefined,
+  signing?: Record<string, string>,
+): unknown {
+  const { identity: _identity, ...terms } =
+    getDefaultLinkageTerms("County Health");
+  return {
+    connection: {
+      channel: "webrtc",
+      role: "inviter",
+      server: { host: "broker.example" },
+    },
+    linkage_terms: snakeizeKeys(
+      identity === undefined ? terms : { ...terms, identity },
+    ),
+    ...(signing !== undefined ? { signing } : {}),
+  };
+}
+
+const SIGNING = {
+  mode: "certificate",
+  identity_file: "/run/secrets/signing-identity.json",
+  partner_fingerprint: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA",
+};
+
+/** Write `document` into a new data root and open it. */
+async function openDocument(document: unknown): Promise<() => unknown> {
+  const dataRoot = enable();
+  writeConfiguration(dataRoot, document);
+  expect((await load()).status).toBe(200);
+  return () =>
+    parseYaml(fs.readFileSync(path.join(dataRoot, "alcove.yaml"), "utf8"));
+}
+
+describe("saving an opened configuration that signs receipts", () => {
+  test("keeps the file's terms, name and signing settings", async () => {
+    const document = receiptsDocument("County Health", SIGNING);
+    const read = await openDocument(document);
+    const response = await handBack({
+      csvDelimiter: ";",
+      signing: { mode: "certificate" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ written: true });
+    expect(read()).toEqual({
+      ...(document as Record<string, unknown>),
+      csv_delimiter: ";",
+    });
+  });
+
+  test("turns receipts on, off and on again, leaving the terms", async () => {
+    const document = receiptsDocument("County Health") as {
+      linkage_terms: unknown;
+    };
+    const read = await openDocument(document);
+    for (const mode of ["certificate", "none", "certificate"]) {
+      expect((await handBack({ signing: { mode } })).status).toBe(200);
+      expect(read()).toMatchObject({ signing: { mode } });
+      expect((read() as typeof document).linkage_terms).toEqual(
+        document.linkage_terms,
+      );
+    }
+  });
+
+  test("saves a file naming no party, whose run is refused before it starts", async () => {
+    const document = receiptsDocument(undefined, SIGNING);
+    const read = await openDocument(document);
+    expect(
+      (
+        await handBack({
+          csvDelimiter: ";",
+          signing: { mode: "certificate" },
+        })
+      ).status,
+    ).toBe(200);
+    expect(read()).toEqual({
+      ...(document as Record<string, unknown>),
+      csv_delimiter: ";",
+    });
+
+    const { identity: _identity, ...unnamed } =
+      getDefaultLinkageTerms("County Health");
+    const run = {
+      channel: "webrtc",
+      side: "inviter",
+      mountedConfigurationOpened: true,
+      linkageTerms: unnamed,
+      signing: { mode: "certificate" },
+      inputFile: { name: "clients.csv" },
+    };
+    const create = vi.spyOn(JobManager.prototype, "createJobWithFilesKept");
+    const response = (await handlersOf(CreateRoute).POST({
+      request: new Request("http://localhost/api/jobs", {
+        method: "POST",
+        headers: { host: "localhost", "content-type": "application/json" },
+        body: JSON.stringify(run),
+      }),
+      params: {},
+    })) as Response;
+    expect(response.status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+    expect(
+      jobCreateIntentSchema.safeParse({
+        ...run,
+        linkageTerms: getDefaultLinkageTerms("County Health"),
+      }).success,
+    ).toBe(true);
   });
 });
 

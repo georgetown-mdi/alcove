@@ -1458,7 +1458,12 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
       otherSettings: otherSettingValuesSchema.optional(),
       relay: jobOpenedRelayEditSchema.optional(),
     })
-    .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE)
+    // A save stating no terms writes no name: the file's own stands.
+    .refine(
+      (save) =>
+        save.linkageTerms === undefined || certificateModeNamesThisParty(save),
+      UNNAMED_CERTIFICATE_PARTY_ISSUE,
+    )
     .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);
 
 /**
