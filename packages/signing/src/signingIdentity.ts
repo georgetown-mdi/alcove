@@ -486,10 +486,10 @@ export const boundedWireCertificateSchema: z.ZodType<SigningCertificate> =
   ]);
 
 /**
- * The certificate {@link boundedWireCertificateSchema} admits that takes the
- * most bytes as JSON: a dual v2 certificate with every field at its bound, and
- * an identity of control characters, each a six-byte `\uXXXX` escape. Its
- * fields hold no real key or signature.
+ * The certificate with only the members {@link boundedWireCertificateSchema}
+ * names that takes the most bytes as JSON: a dual v2 certificate with every
+ * field at its bound, and an identity of control characters, each a six-byte
+ * `\uXXXX` escape. Its fields hold no real key or signature.
  */
 export const LARGEST_WIRE_CERTIFICATE: Required<DualSigningCertificate> = {
   version: SIGNING_CERTIFICATE_V2_VERSION,

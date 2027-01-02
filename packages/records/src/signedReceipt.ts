@@ -751,8 +751,9 @@ const receiptWireSchema = SignedReceiptPartySchema;
 type ReceiptWireMessage = SignedReceiptParty;
 
 /**
- * The receipt message {@link exchangeSignedReceipt} admits that takes the most
- * bytes as JSON: every field at its bound. It holds no real key or signature.
+ * The receipt message with only the members the receipt schema names that takes
+ * the most bytes as JSON: every field at its bound. It holds no real key or
+ * signature.
  */
 export const LARGEST_RECEIPT_MESSAGE: Required<SignedReceiptParty> = {
   certificate: LARGEST_WIRE_CERTIFICATE,
