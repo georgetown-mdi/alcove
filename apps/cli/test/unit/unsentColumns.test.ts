@@ -732,7 +732,7 @@ test.each([
     await run();
     const written = fs.readFileSync(proposal, "utf8");
     expect(written).toContain("- name: notes\n");
-    expect(written).not.toContain("xx");
+    expect(written).not.toContain(long.slice(0, 20));
   },
 );
 
