@@ -15,7 +15,6 @@ import { dateTimeLabel } from "./formatting";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
@@ -155,24 +154,17 @@ export function finalMessageUnconfirmedRunNotice(
 }
 
 /**
- * The sentences a pin notice appends where `certificate` had only its
- * ECDSA self-signature checked, and nothing otherwise
- * (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ * The warning beside a first contact's notice where only the ECDSA
+ * self-signature of the certificate it took was checked
+ * (docs/spec/SIGNED_RECEIPT.md, "Limits"). Fixed text.
  */
-function mlDsa87NotCheckedQualifier(
-  certificate: string,
-  selfSignature: PinnedCertificateSelfSignature,
-): string {
-  return selfSignature === "ml-dsa-87-not-checked"
-    ? ` This run checked ${certificate}'s ECDSA signature only, since ` +
-        "this browser cannot verify ML-DSA-87. To check its ML-DSA-87 " +
-        "signature, open this run's receipt on the " +
-        "Verify an exchange record page in Chromium, or run alcove record " +
-        "verify on it from the standard Alcove image, not the -fips " +
-        "one. If this run writes no receipt, check the first receipt from " +
-        "this partner that way before you rely on them."
-    : "";
-}
+export const PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
+  "This run checked only the ECDSA signature of your partner's signing " +
+  "certificate, since this browser cannot verify ML-DSA-87. To check its " +
+  "ML-DSA-87 signature, open this run's receipt on the Verify an exchange " +
+  "record page in Chromium, or run alcove record verify on it from the " +
+  "standard Alcove image, not the -fips one. If this run writes no receipt, " +
+  "check the first receipt from this partner that way before you rely on them.";
 
 /**
  * The run notice for a first contact in a one-off run of this app, which
@@ -182,14 +174,12 @@ function mlDsa87NotCheckedQualifier(
  */
 export function partnerCertificateFirstContactRunNotice(
   fingerprint: string,
-  selfSignature: PinnedCertificateSelfSignature = "verified",
 ): string {
   return (
     "This run had no fingerprint for your partner, so it took the signing " +
     `certificate your partner presented: fingerprint ${fingerprint}. If you ` +
     "save this exchange to run again, it pins that fingerprint, and every " +
-    "later run refuses a certificate that does not match it." +
-    mlDsa87NotCheckedQualifier("that certificate", selfSignature)
+    "later run refuses a certificate that does not match it."
   );
 }
 
@@ -198,16 +188,12 @@ export function partnerCertificateFirstContactRunNotice(
  * the fingerprint it pinned. Composed as
  * {@link partnerCertificateFirstContactRunNotice} is.
  */
-export function partnerCertificatePinnedRunNotice(
-  fingerprint: string,
-  selfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
+export function partnerCertificatePinnedRunNotice(fingerprint: string): string {
   return (
     "This exchange had no fingerprint on file for your partner, so it " +
     "pinned the signing certificate your partner presented: fingerprint " +
     `${fingerprint}. Every later run of this exchange refuses a certificate ` +
-    "that does not match it." +
-    mlDsa87NotCheckedQualifier("the pinned certificate", selfSignature)
+    "that does not match it."
   );
 }
 

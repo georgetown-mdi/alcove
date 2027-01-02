@@ -18,6 +18,7 @@ import { runExchange } from "@alcove/exchange/exchange";
 import { settledPartnerWait } from "@alcove/exchange/stepTimeLeft";
 
 import {
+  PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   finalMessageUnconfirmedRunNotice,
   partnerCertificateFirstContactRunNotice,
@@ -444,7 +445,9 @@ interface RunExchangeLifecycleOptions<
    * longer describes the run, such as a wait it has come out of. Optional. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange, or that the page is connecting again to an SFTP server.
+   * the exchange, that the page is connecting again to an SFTP server, or that
+   * a first signed run took the partner's certificate
+   * ({@link partnerCertificateFirstContactRunNotice}).
    * Optional: an owner that omits it gets the line through {@link onWarning},
    * so it is never dropped. */
   onNotice?: (message: string) => void;
@@ -568,7 +571,8 @@ export async function runExchangeLifecycle<
   const withdrawRunNotice = ifLive((message: string) =>
     onWarningWithdrawn?.(message),
   );
-  const emitExchangePath = ifLive((message: string) =>
+  // What the run states that asks nothing of the operator.
+  const emitRunInformation = ifLive((message: string) =>
     (onNotice ?? onWarning)?.(message),
   );
   const emitResolvedMatching = ifLive((matching: ResolvedMatching) =>
@@ -598,7 +602,7 @@ export async function runExchangeLifecycle<
       onPsiProgress: emitPsiProgress,
       onRunNotice: emitRunNotice,
       onRunNoticeWithdrawn: withdrawRunNotice,
-      onExchangePath: emitExchangePath,
+      onExchangePath: emitRunInformation,
       onPartnerReached: ifLive(() => onPartnerReached?.()),
     });
   } catch (error) {
@@ -746,10 +750,13 @@ export async function runExchangeLifecycle<
         onPartnerCertificatePinned: (
           fingerprint: string,
           selfSignature: PinnedCertificateSelfSignature,
-        ) =>
-          emitRunNotice(
-            partnerCertificateFirstContactRunNotice(fingerprint, selfSignature),
-          ),
+        ) => {
+          emitRunInformation(
+            partnerCertificateFirstContactRunNotice(fingerprint),
+          );
+          if (selfSignature === "ml-dsa-87-not-checked")
+            emitRunNotice(PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE);
+        },
         onPartnerMlDsa87NotChecked: () =>
           emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),
       }),

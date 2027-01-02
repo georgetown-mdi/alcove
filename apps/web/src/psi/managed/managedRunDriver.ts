@@ -57,6 +57,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 
 import {
   HELD_ID_RUN_NOTICE,
+  PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
@@ -260,12 +261,11 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from ten sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
-   * resolved to ({@link describeResolvedRunShape}); the receive list the run
-   * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
+   * resolved to ({@link describeResolvedRunShape}); a file
    * of the partner's an SFTP run ignored for its age
    * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a changed host key an SFTP run
    * met as it closed ({@link raiseHostKeyRefusedAtClose}); the clean
@@ -284,7 +284,10 @@ export interface ManagedRunDriverConfig {
    * caller with no notice surface omits it. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange, or that the run is connecting again to an SFTP server.
+   * the exchange, that the run is connecting again to an SFTP server, the
+   * receive list the run filled from the partner's declared columns
+   * ({@link payloadReceiveFilledNotice}), or the partner's certificate a first
+   * signed run pinned ({@link partnerCertificatePinnedRunNotice}).
    * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
   /** The partner is online over WebRTC and no connection to it has opened
@@ -424,7 +427,8 @@ export function runManagedExchangeInBrowser(
   const withdrawRunNotice = (message: string) => {
     if (!signal.aborted) onWarningWithdrawn?.(message);
   };
-  const emitExchangePath = (message: string) => {
+  // What the run states that asks nothing of the operator.
+  const emitRunInformation = (message: string) => {
     if (signal.aborted) return;
     (onNotice ?? onWarning)?.(message);
   };
@@ -523,7 +527,7 @@ export function runManagedExchangeInBrowser(
           ? await openManagedSftpRunConnection(current, {
               signal,
               onRunNotice: emitRunNotice,
-              onRunInformation: emitExchangePath,
+              onRunInformation: emitRunInformation,
               onRunNoticeWithdrawn: withdrawRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
               ...(sftpSignIn !== undefined && { given: sftpSignIn }),
@@ -725,12 +729,13 @@ export function runManagedExchangeInBrowser(
                     record.id,
                     fingerprint,
                   );
-                  onWarning?.(
-                    partnerCertificatePinnedRunNotice(
-                      fingerprint,
-                      selfSignature,
-                    ),
+                  (onNotice ?? onWarning)?.(
+                    partnerCertificatePinnedRunNotice(fingerprint),
                   );
+                  if (selfSignature === "ml-dsa-87-not-checked")
+                    onWarning?.(
+                      PARTNER_CERTIFICATE_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+                    );
                 },
                 onPartnerMlDsa87NotChecked: () =>
                   emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),
@@ -777,7 +782,7 @@ export function runManagedExchangeInBrowser(
                 );
                 if (written === undefined) return;
                 expected.linkageTerms = written.exchangeFile.linkageTerms;
-                emitRunNotice(payloadReceiveFilledNotice(columns));
+                emitRunInformation(payloadReceiveFilledNotice(columns));
               },
               // The partner's changed terms, met before any key or payload
               // moves: taken on or refused here, never left to the generic
@@ -972,7 +977,7 @@ export function runManagedExchangeInBrowser(
         pairingTimeoutMs: peerWaitTimeoutMs,
       }),
       onCloseOutcome: emitCloseWarning,
-      onExchangePath: emitExchangePath,
+      onExchangePath: emitRunInformation,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
         let heldSince: number | undefined;
         const acquisition = await beginManagedRendezvous(current, {

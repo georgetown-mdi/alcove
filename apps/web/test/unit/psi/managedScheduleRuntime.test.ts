@@ -1836,10 +1836,11 @@ describe("the notices an unattended run can raise", () => {
     info.mockRestore();
   });
 
-  test("the receive-list fill notice reaches the diagnostic log with the partner's column names escaped once", async () => {
+  test("the receive-list fill notice reaches the diagnostic log as information, with the partner's column names escaped once", async () => {
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const info = vi.spyOn(log, "info").mockImplementation(() => undefined);
     mockedRun.mockImplementation((config) => {
-      config.onWarning?.(
+      config.onNotice?.(
         payloadReceiveFilledNotice(["back\\slash", "bell\u0007", "zip\u202e"]),
       );
       return Promise.resolve(completedRun());
@@ -1849,12 +1850,15 @@ describe("the notices an unattended run can raise", () => {
       attempt(),
     );
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    const logged = String(warn.mock.calls[0][1]);
+    expect(warn).not.toHaveBeenCalled();
+    const told = info.mock.calls.filter(([, notice]) => notice !== undefined);
+    expect(told).toHaveLength(1);
+    const logged = String(told[0][1]);
     expect(logged).toContain('"back\\\\slash", "bell\\x07", "zip\\u202e"');
     expect(logged).not.toContain("back\\\\\\slash");
     for (const raw of ["\u0007", "\u202e"]) expect(logged).not.toContain(raw);
     warn.mockRestore();
+    info.mockRestore();
   });
 });
 

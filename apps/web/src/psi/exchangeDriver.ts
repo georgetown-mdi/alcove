@@ -73,8 +73,9 @@ export interface ExchangeDriverEvents<
   /** A line about the run that asks nothing of the operator, passed here
    * instead of {@link onWarning}: from the server-job driver, a relayed CLI
    * line the CLI logs at information level (`isRelayedInformationSource`), and
-   * from the in-browser driver, which path carries the exchange, or that the
-   * page is connecting again to an SFTP server. Optional: a consumer that omits
+   * from the in-browser driver, which path carries the exchange, that the
+   * page is connecting again to an SFTP server, or that a first signed run
+   * took the partner's certificate. Optional: a consumer that omits
    * it gets the line through `onWarning`, so it is never dropped. */
   onNotice?: (message: string | MessageWithOperatorText) => void;
   /** A notice whose words wait for the run's end, handed over as it arrives in
