@@ -435,12 +435,12 @@ describe("the signed receipt of an attended run holding a folder grant", () => {
 
     await expect
       .element(
-        page.getByText(
-          `signed receipt was also written to ${receiptFile} in that folder.`,
-          { exact: false },
-        ),
+        page.getByText("This run's other files were written to that folder.", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(receiptFile);
     expect(await entryNames(folder)).toEqual([
       receiptFile,
       runResultsFileName(LABEL, RUN_AT),
@@ -512,7 +512,7 @@ describe("the exchange record of an attended run holding a folder grant", () => 
 
     await expect
       .element(
-        page.getByText("record and its keys were written to that folder", {
+        page.getByText("This run's other files were written to that folder.", {
           exact: false,
         }),
       )
@@ -534,7 +534,7 @@ describe("the exchange record of an attended run holding a folder grant", () => 
     await expect
       .element(
         page.getByText(
-          "record and its keys were written to the folder you chose (attended-record-count-only)",
+          "This run's files were written to the folder you chose (attended-record-count-only)",
           { exact: false },
         ),
       )

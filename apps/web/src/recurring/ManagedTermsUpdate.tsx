@@ -51,6 +51,7 @@ import {
   CHANGE_TERMS_TITLE,
   CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
+  MATCHING_COLUMN_NOTE,
   NEW_COLUMNS_FILE_UNREADABLE_TEXT,
   NEW_COLUMN_NOTE,
   NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
@@ -266,6 +267,9 @@ function SentColumnsEditor({
     <fieldset className={styles.fieldset}>
       <legend>{SENT_COLUMNS_LABEL}</legend>
       <p className={styles.small}>{SENT_COLUMNS_TEXT}</p>
+      {storedColumns.some(({ role }) => role === "linkage") && (
+        <p className={styles.small}>{MATCHING_COLUMN_NOTE}</p>
+      )}
       <Stack gap="xs" mt="xs">
         {columns.map((column) =>
           choiceOffered(column) ? (

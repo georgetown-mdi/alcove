@@ -13,6 +13,7 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -45,6 +46,7 @@ import {
   CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   IDENTIFIER_COLUMN_NOTE,
+  MATCHING_COLUMN_MARK,
   MATCHING_COLUMN_NOTE,
   NEW_COLUMNS_FILE_UNREADABLE_TEXT,
   NEW_COLUMN_NOTE,
@@ -54,6 +56,7 @@ import {
   OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
+  SEND_TERMS_UPDATE_TEXT,
   SENT_COLUMNS_CHECK_TEXT,
   SENT_COLUMNS_FAILURE_TEXT,
   SENT_COLUMNS_REFUSED_TEXT,
@@ -213,8 +216,15 @@ describe("changing a saved exchange's terms", () => {
   test("gives a made terms update as a file beside its copy text", async () => {
     const record = savedRecord();
     renderSection(record);
+    const applyCommands = partnerTermsApplyCommands("@<file>");
+    expect(applyCommands).toHaveLength(2);
     const downloads = captureDownloads();
     try {
+      await expect
+        .element(page.getByText(SEND_TERMS_UPDATE_TEXT))
+        .toBeInTheDocument();
+      for (const { command } of applyCommands)
+        expect(app.container.textContent).not.toContain(command);
       await userEvent.click(
         page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }),
       );
@@ -224,6 +234,8 @@ describe("changing a saved exchange's terms", () => {
       await expect
         .element(download)
         .toHaveAccessibleDescription(TERMS_UPDATE_FILE_NOTE);
+      for (const { command } of applyCommands)
+        expect(app.container.textContent).toContain(command);
       await expect
         .element(page.getByRole("button", { name: "Show full update" }))
         .toBeInTheDocument();
@@ -710,8 +722,13 @@ describe("the record identifier's send choice", () => {
         .element(page.getByText(IDENTIFIER_COLUMN_NOTE))
         .toBeInTheDocument();
       await expect
-        .element(page.getByText(MATCHING_COLUMN_NOTE).first())
+        .element(page.getByText(MATCHING_COLUMN_NOTE))
         .toBeInTheDocument();
+      const matched = METADATA.filter(({ role }) => role === "linkage");
+      for (const { name } of matched)
+        await expect
+          .element(page.getByRole("checkbox", { name, exact: true }))
+          .toHaveAccessibleDescription(MATCHING_COLUMN_MARK);
 
       await userEvent.click(identifier);
       await userEvent.click(
