@@ -14,7 +14,7 @@ import { mergeUntouchedLines } from "./internal/mergeUntouchedLines.ts";
 import { orderedMapTag } from "./internal/yamlOrderedMapTag.ts";
 import { repeatedKeyCheck } from "./internal/repeatedYamlKeys.ts";
 import {
-  RefusedKeyError,
+  RefusedNodeError,
   walkYamlDocument,
   type YamlDocumentWalk,
 } from "./internal/yamlDocumentWalk.ts";
@@ -120,7 +120,7 @@ function yamlSyntaxPositionOf(error: unknown): YamlSyntaxPosition | undefined {
     line: start.line,
     column: start.col,
     kind:
-      error instanceof RefusedKeyError
+      error instanceof RefusedNodeError
         ? error.kind
         : (YAML_SYNTAX_ERROR_KINDS.get(error.code) ??
           GENERIC_YAML_SYNTAX_ERROR_KIND),
@@ -187,7 +187,7 @@ function yamlParseFailure(
  */
 function parseYamlDocument(
   source: string,
-  { plainKeysOnly = false }: SensitiveYamlOptions = {},
+  { jsonValuesOnly = false }: SensitiveYamlOptions = {},
 ): {
   doc: Document.Parsed;
   bindAliases: YamlDocumentWalk["bindAliases"];
@@ -204,8 +204,8 @@ function parseYamlDocument(
   });
   dropUnused(doc);
   doc.errors = realErrors(doc.errors);
-  const { refusedKey, bindAliases } = walkYamlDocument(doc, plainKeysOnly);
-  if (refusedKey !== undefined) doc.errors.push(refusedKey);
+  const { refusedNode, bindAliases } = walkYamlDocument(doc, jsonValuesOnly);
+  if (refusedNode !== undefined) doc.errors.push(refusedNode);
   const first = doc.errors.at(0);
   if (first !== undefined) first.linePos = [lineCounter.linePos(first.pos[0])];
   return { doc, bindAliases };
@@ -214,12 +214,12 @@ function parseYamlDocument(
 /** How {@link parseSensitiveYaml} reads a document. */
 export interface SensitiveYamlOptions {
   /**
-   * Refuse a merge key (`<<`) the library would apply, and a key it reads as no
-   * string, number, boolean or null, such as a date. Set it for a document a
-   * partner may have written. Off by default: an operator's own configuration
-   * may merge.
+   * Refuse a merge key (`<<`) the library would apply, and a key or value it
+   * reads as one JSON does not have, such as a date, a set or an ordered map.
+   * Set it for a document a partner may have written. Off by default: an
+   * operator's own configuration may hold them.
    */
-  readonly plainKeysOnly?: boolean;
+  readonly jsonValuesOnly?: boolean;
 }
 
 /**

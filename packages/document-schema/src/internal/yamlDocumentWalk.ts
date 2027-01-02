@@ -6,14 +6,17 @@ import {
   isMap,
   isPair,
   isScalar,
+  isSeq,
   type ParsedNode,
+  YAMLMap,
   YAMLParseError,
+  YAMLSeq,
 } from "yaml";
 
 type AliasTarget = NonNullable<ReturnType<Alias["resolve"]>>;
 
-/** A key the library reads and Alcove refuses, with its `kind` in plain words. */
-export class RefusedKeyError extends YAMLParseError {
+/** A node the library reads and Alcove refuses, with its `kind` in plain words. */
+export class RefusedNodeError extends YAMLParseError {
   readonly kind: string;
 
   constructor(start: number, kind: string) {
@@ -25,8 +28,8 @@ export class RefusedKeyError extends YAMLParseError {
 /** What one walk of a parsed document finds. */
 export interface YamlDocumentWalk {
   /** The first key that is a list or a map, or an alias of one, or, with
-   * `plainKeysOnly`, a merge key or a key of a special value such as a date. */
-  readonly refusedKey: RefusedKeyError | undefined;
+   * `jsonValuesOnly`, a merge key or a value JSON does not have. */
+  readonly refusedNode: RefusedNodeError | undefined;
   /**
    * Give every alias the node it names, so resolving it does not search the
    * document. The library's own `resolve` still counts the references and
@@ -35,18 +38,22 @@ export interface YamlDocumentWalk {
   readonly bindAliases: () => void;
 }
 
-/** Whether `key` is a scalar read as no string, number, boolean or null. */
-function isSpecial(key: unknown): boolean {
+/** Whether the library reads `node` as a value JSON has: not as a date or
+ * binary data, nor as the `Map` of an ordered map or the `Set` of a set, whose
+ * nodes are subclasses. */
+function isJsonValue(node: unknown): boolean {
+  if (isMap(node)) return node.constructor === YAMLMap;
+  if (isSeq(node)) return node.constructor === YAMLSeq;
   return (
-    isScalar(key) &&
-    key.value !== null &&
-    !["string", "number", "boolean"].includes(typeof key.value)
+    !isScalar(node) ||
+    node.value === null ||
+    ["string", "number", "boolean"].includes(typeof node.value)
   );
 }
 
-/** The start of `key`, as the library starts a block map at its first colon. */
-function startOf(key: ParsedNode): number {
-  let node = key;
+/** The start of `from`, as the library starts a block map at its first colon. */
+function startOf(from: ParsedNode): number {
+  let node = from;
   let start = node.range[0];
   while (isMap(node) && node.items.length > 0) {
     node = node.items[0].key;
@@ -62,14 +69,14 @@ function startOf(key: ParsedNode): number {
  */
 export function walkYamlDocument(
   doc: Document.Parsed,
-  plainKeysOnly: boolean,
+  jsonValuesOnly: boolean,
 ): YamlDocumentWalk {
   const anchored = new Map<string, AliasTarget>();
   // Under `undefined`, the aliases that name no anchor before them.
   const aliasesOf = new Map<AliasTarget | undefined, Array<Alias>>([
     [undefined, []],
   ]);
-  let refusedKey: RefusedKeyError | undefined;
+  let refusedNode: RefusedNodeError | undefined;
   const plainMerges = doc.schema.tags.some(
     (tag) => tag.tag === "tag:yaml.org,2002:merge" && tag.default,
   );
@@ -102,25 +109,26 @@ export function walkYamlDocument(
       aliasesOf.set(node as AliasTarget, []);
     }
     let children: ReadonlyArray<unknown> = [];
+    let refused: unknown = node;
+    let kind: string | undefined;
+    if (jsonValuesOnly && !isJsonValue(node))
+      kind = "a date, set, ordered map or other value that JSON does not have";
     if (isCollection(node)) children = node.items;
     else if (isPair(node)) {
       children = [node.key, node.value];
       const key = isAlias(node.key) ? anchored.get(node.key.source) : node.key;
-      let kind: string | undefined;
+      refused = node.key;
       if (isCollection(key))
         kind = "a key that is a list or map instead of plain text";
-      else if (plainKeysOnly && isMerge(node.key))
+      else if (jsonValuesOnly && isMerge(node.key))
         kind =
           "an unsupported merge key (<<) instead of settings written out in full";
-      else if (plainKeysOnly && isSpecial(key))
-        kind =
-          "a key that reads as a date or other special value instead of plain text";
-      if (kind !== undefined)
-        refusedKey ??= new RefusedKeyError(
-          startOf(node.key as ParsedNode),
-          kind,
-        );
     } else markWeighted(node);
+    if (kind !== undefined)
+      refusedNode ??= new RefusedNodeError(
+        startOf(refused as ParsedNode),
+        kind,
+      );
     for (let i = children.length - 1; i >= 0; i--) {
       if (children[i] === null) markWeighted(node);
       else parents.set(children[i], node);
@@ -144,7 +152,7 @@ export function walkYamlDocument(
       return resolved;
     };
   return {
-    refusedKey,
+    refusedNode,
     bindAliases: () => {
       for (const [target, aliases] of aliasesOf) {
         const resolve = resolverOf(target);

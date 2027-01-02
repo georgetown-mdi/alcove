@@ -272,6 +272,58 @@ test("a YAML 1.1 document is imported, and refused where it merges", () => {
   expect(merging.success).toBe(false);
 });
 
+describe("importLinkageTerms on a step's own settings", () => {
+  const withSetting = (setting: string): string =>
+    [
+      "version: 1.0.0",
+      "identity: County Records Office",
+      "date: 2026-01-15",
+      "algorithm: psi",
+      "output: {expects_output: true, share_with_partner: true}",
+      "deduplicate: false",
+      "linkage_fields: [{name: ssn, type: ssn}]",
+      "linkage_keys:",
+      "  - name: SSN only",
+      "    elements:",
+      "      - field: ssn",
+      "        transform:",
+      "          - function: noop",
+      `            params: {provider_options: {a: ${setting}}}`,
+      "",
+    ].join("\n");
+
+  test.each(["text", "1.5", "[1, {b: true}]", "!!pairs [b: 1]"])(
+    "%s is imported",
+    (setting) => {
+      expect(importLinkageTerms(withSetting(setting))).toMatchObject({
+        success: true,
+      });
+    },
+  );
+
+  test.each([
+    "!!omap [b: 1]",
+    "!!set {b}",
+    "!!timestamp 2026-01-15",
+    "!!binary c2Vj",
+  ])("%s is refused by the parse", (setting) => {
+    expect(importLinkageTerms(withSetting(setting))).toMatchObject({
+      success: false,
+      error: expect.stringContaining("not valid JSON or YAML"),
+    });
+  });
+
+  test.each([".inf", "-.inf", ".nan", "9007199254740993", "-1e300"])(
+    "%s is refused by the terms schema",
+    (setting) => {
+      expect(importLinkageTerms(withSetting(setting))).toMatchObject({
+        success: false,
+        error: expect.stringContaining("The imported terms are not valid"),
+      });
+    },
+  );
+});
+
 describe("importLinkageTerms on a pasted configuration's cleaning steps", () => {
   // A CLI configuration fanning out last names in its cleaning, the shape
   // docs/EXCHANGE_REFERENCE.md documents for split_on.
