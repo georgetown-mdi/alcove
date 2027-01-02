@@ -3,12 +3,18 @@ import { isDeepStrictEqual } from "node:util";
 import { isSeq } from "yaml";
 import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { UsageError } from "@alcove/errors/errors";
 import { describeConfigSchemaError } from "@alcove/party-files/configDocument";
 import {
   configFileRefusal,
   editConfigInPlace,
   writeConfigInPlace,
 } from "@alcove/party-files/configInPlaceEdit";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { withAdded } from "@alcove/standardization/columnSettingsToSave";
 import type { Document } from "yaml";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -25,6 +31,10 @@ const ANCHOR_REFUSAL =
   "alcove does not add it. Remove the anchor, alias, or merge key on that " +
   "line so each value is written out in full, and a later run tries again.";
 
+/** A configuration that is no longer the one the run read, so that what was
+ * chosen to be added to it may not apply. */
+export class ConfigChangedError extends UsageError {}
+
 /**
  * Add to an existing `alcove.yaml`, in one write, each block `added.add`
  * holds, `metadata` or `standardization`, after what the file states, and each
@@ -37,9 +47,11 @@ const ANCHOR_REFUSAL =
  * `statedTerms` its `linkage_terms` then: `added` was chosen for those columns,
  * that cleaning, and those linkage fields and keys.
  *
- * @throws {UsageError} where the file cannot be written, states other linkage
- *   fields or keys than `statedTerms` or other columns or cleaning than
- *   `stated`, or would not load with the additions; it is left unchanged.
+ * @throws {ConfigChangedError} where the file states a block to be added,
+ *   other linkage fields or keys than `statedTerms`, or other columns or
+ *   cleaning than `stated`; it is left unchanged.
+ * @throws {UsageError} where the file cannot be written or would not load with
+ *   the additions; it is left unchanged.
  */
 export function persistColumnSettings(
   configPath: string,
@@ -55,7 +67,7 @@ export function persistColumnSettings(
     (doc) => {
       for (const block of adds) {
         if (doc.has(block))
-          throw configFileRefusal(
+          throw changedRefusal(
             configPath,
             `already states ${block}; it was left unchanged.`,
           );
@@ -112,11 +124,20 @@ function appendEntries(
 }
 
 const changedSinceRead = (configPath: string) =>
-  configFileRefusal(
+  changedRefusal(
     configPath,
     "has other terms, columns, or cleaning than when this run read it; it was " +
       "left unchanged.",
   );
+
+/** {@link configFileRefusal} as a {@link ConfigChangedError}. */
+function changedRefusal(configPath: string, rest: string): ConfigChangedError {
+  const message = messageWithOperatorText`config file ${operatorSuppliedText(configPath)} ${rest}`;
+  return keepOperatorSuppliedText(
+    new ConfigChangedError(message.text),
+    message,
+  );
+}
 
 /** The linkage fields and keys of `terms`, the fields sorted by name since
  * their order means nothing ({@link partnerBoundTerms}). A run writes other

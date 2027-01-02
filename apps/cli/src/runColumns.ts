@@ -25,7 +25,11 @@ import type {
   UnsettledDates,
 } from "@alcove/standardization/columnSettingsToSave";
 
-import { ConfigWriteError, persistColumnSettings } from "./config";
+import {
+  ConfigChangedError,
+  ConfigWriteError,
+  persistColumnSettings,
+} from "./config";
 import { FOUND_COLUMN_DOC_URL, SAVED_COLUMNS_DOC_URL } from "./docLinks";
 import type { EventStreamEmitter } from "./eventStream";
 import { knownToMatchNothing, type ResultDelivery } from "./exchangeOutcome";
@@ -61,7 +65,9 @@ type RunColumns = Pick<
  * written there and on `eventStream` ({@link reportCleaningNotSaved}), for a
  * column found by name with the lines that add it. `statedTerms` are the
  * `linkage_terms` the run read from that file: nothing is saved where the file
- * no longer states their linkage fields and keys.
+ * no longer states their linkage fields and keys. Where the file has changed
+ * since the run read it ({@link ConfigChangedError}), no lines are given, since
+ * they were chosen for the file as it was.
  *
  * Nothing is saved or written where the configuration leaves nothing to add.
  * Where `result` says that nothing matched, which a wrong column can cause,
@@ -113,6 +119,7 @@ export function saveRunColumns(params: {
   const blocks = blockNames({ add, entries });
   const notSaved = unsettledDates.map(unsettledDatesNotice);
   let { foundNotAdded } = saves;
+  let fileChanged = false;
   if (!matchedNothing && blocks.length > 0)
     try {
       persistColumnSettings(
@@ -144,6 +151,7 @@ export function saveRunColumns(params: {
       )
         notSaved.push(uncleanedColumnsNotice(uncleanedColumns));
     } catch (err) {
+      fileChanged = err instanceof ConfigChangedError;
       const failure = { add, entries, err };
       log.warn(
         found.length > 0 && foundNotAdded === undefined
@@ -168,6 +176,7 @@ export function saveRunColumns(params: {
       fieldsWithColumns(foundFields(prepared.linkageTerms, found)),
       new Set(found.map(({ input }) => input)).size === 1,
       foundNotAdded,
+      !fileChanged,
       writeLine,
       eventStream,
     );
@@ -215,17 +224,20 @@ function withUnwrittenBlocks(
 
 /** Say that the columns found by name, which `fields` names with the field
  * each is read for, are not saved, why, which date layouts the lines that add
- * them state without the dates showing it, and how to add them, with those
- * lines where no file could take them. */
+ * them state without the dates showing it, and, where `toAdd`, how to add
+ * them, with those lines where no file could take them. */
 function reportFoundNotAdded(
   configPath: string,
   fields: string,
   isOne: boolean,
   { why, unsettledDates, ...added }: FoundNotAdded,
+  toAdd: boolean,
   writeLine: (line: string) => void,
   eventStream: WarningStream,
 ): void {
-  const { edit, lines } = addLinesEdit(added, configPath, writeFileOwnerOnly);
+  const proposed = toAdd
+    ? addLinesEdit(added, configPath, writeFileOwnerOnly)
+    : undefined;
   const [what, it] = isOne
     ? ["a column by its name", "it"]
     : ["columns by their names", "them"];
@@ -233,23 +245,26 @@ function reportFoundNotAdded(
     why.kind !== "unsettledDates" && unsettledDates.length > 0
       ? ` ${unsettledLayoutText("This run", unsettledDates)}`
       : "";
-  const notice = (how: string) =>
+  const notice = (how: string | undefined) =>
     markOwnValues(
       `this run found ${what} and did not save ${it}: ${fields}. ` +
         `${foundNotAddedReason(why, it)}${alsoDates} Each run looks for ` +
-        `${it} again until you list ${it}. To list ${it}, ${how}.` +
-        (unsettledDates.length > 0
-          ? " If a layout above is wrong, correct it in input_format there."
-          : ""),
+        `${it} again until you list ${it}.` +
+        (how === undefined
+          ? ""
+          : ` To list ${it}, ${how}.` +
+            (unsettledDates.length > 0
+              ? " If a layout above is wrong, correct it in input_format there."
+              : "")),
       [shownPath(configPath), shownPath(proposedColumnsPath(configPath))],
     );
-  writeLine(redactAndRenderWarning(notice(edit)));
-  for (const line of lines?.text.split("\n") ?? []) writeLine(line);
+  writeLine(redactAndRenderWarning(notice(proposed?.edit)));
+  for (const line of proposed?.lines?.text.split("\n") ?? []) writeLine(line);
   eventStream?.warning(
     "cleaningNotSaved",
     notice(
-      lines === undefined
-        ? edit
+      proposed?.lines === undefined
+        ? proposed?.edit
         : `add ${it} to ${shownPath(configPath)} as ${FOUND_COLUMN_DOC_URL} ` +
             "says",
     ),
@@ -419,14 +434,25 @@ function savedText(
   );
 }
 
-/** What a run that could not save the columns it found by name says: why, and
- * the lines that add what it would have saved. */
+/** Ends a warning that gives no lines, since the file has changed. */
+const NEXT_RUN_TRIES_AGAIN = " The next run tries again.";
+
+/** What a run that could not save the columns it found by name says: why, and,
+ * unless the file has changed, the lines that add what it would have saved. */
 function unsavedFoundText(
   configPath: string,
   { err, ...added }: ColumnSettingsAdded & { err: unknown },
   found: Standardization,
   fields: string,
 ): string {
+  const unsaved =
+    `This exchange is complete, but ${foundColumnsText(found, "it")}, ` +
+    `${redactAndRenderWarning(fields)}, could not be saved`;
+  const risk = "so a later run may choose other columns";
+  const withReason =
+    `${unsaved}, ${risk}: ` + sanitizeErrorForDisplay(withOwnPathMarked(err));
+  if (err instanceof ConfigChangedError)
+    return withReason + NEXT_RUN_TRIES_AGAIN;
   const unwritable = err instanceof ConfigWriteError;
   const { edit, lines } = addLinesEdit(
     added,
@@ -434,17 +460,12 @@ function unsavedFoundText(
     writeFileOwnerOnly,
     unwritable ? "it" : undefined,
   );
-  const unsaved =
-    `This exchange is complete, but ${foundColumnsText(found, "it")}, ` +
-    `${redactAndRenderWarning(fields)}, could not be saved`;
-  const risk = "so a later run may choose other columns";
   return (
     (unwritable
       ? `${unsaved} in ${redactAndRenderWarning(err.named)} (${err.code}), ` +
         `${risk}. To stop this warning, make the file and its folder ` +
         `writable, or, if you keep it read-only, ${edit}.`
-      : `${unsaved}, ${risk}: ` +
-        `${sanitizeErrorForDisplay(withOwnPathMarked(err))}\n` +
+      : `${withReason}\n` +
         `If what it would have saved is not there yet, ${edit}.`) +
     (lines === undefined ? "" : `\n${lines.text}`)
   );
@@ -462,7 +483,8 @@ function unsavedText(add: StatedColumnSettings, err: unknown): string {
   if (!(err instanceof ConfigWriteError))
     return (
       `This exchange is complete, but ${what} could not be saved, so a later ` +
-      `run may ${later}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`
+      `run may ${later}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}` +
+      (err instanceof ConfigChangedError ? NEXT_RUN_TRIES_AGAIN : "")
     );
   return (
     `This exchange is complete, but ${what} could not be saved in ` +

@@ -198,13 +198,16 @@ test.each([
   {
     stated: "columns and cleaning",
     blocks: { metadata: true, standardization: true },
-    after: { columns: STORED_COLUMNS, cleaned: ["ssn"] },
+    after: {
+      columns: [...STORED_COLUMNS, "email"],
+      cleaned: ["ssn", "email"],
+    },
   },
   {
     stated: "columns only",
     blocks: { metadata: true, standardization: false },
     // It lists names that no key reads, so no cleaning is saved beside it.
-    after: { columns: STORED_COLUMNS, cleaned: undefined },
+    after: { columns: [...STORED_COLUMNS, "email"], cleaned: undefined },
   },
   {
     stated: "neither",
@@ -212,11 +215,13 @@ test.each([
     after: { columns: [...STORED_COLUMNS, "email"], cleaned: undefined },
   },
 ])(
-  "a field the partner added is found, cleaned, and matched on, and written into no block already stated: $stated stated",
+  "a field the partner added is found, cleaned, and matched on, and the first run adds it to the configuration: $stated stated",
   async ({ blocks, after }) => {
     provision(blocks);
     await takePartnersTerms();
     const stated = columnBlocks();
+    const configuration = () => fs.readFileSync(at("ours.yaml"), "utf8");
+    let afterFirstRun: string | undefined;
 
     for (const run of ["first", "second"]) {
       for (const party of ["ours", "theirs"])
@@ -236,9 +241,14 @@ test.each([
       expect(standardization?.map(({ output }) => output)).toEqual(
         after.cleaned,
       );
-      if (blocks.metadata) expect(metadata).toEqual(stated.metadata);
-      if (blocks.standardization)
-        expect(standardization).toEqual(stated.standardization);
+      if (blocks.metadata)
+        expect(metadata?.slice(0, -1)).toEqual(stated.metadata);
+      if (blocks.standardization) {
+        expect(standardization?.slice(0, -1)).toEqual(stated.standardization);
+        expect(standardization?.at(-1)).toMatchObject({ input: "email" });
+      }
+      afterFirstRun ??= configuration();
+      expect(configuration(), run).toBe(afterFirstRun);
     }
   },
   90_000,

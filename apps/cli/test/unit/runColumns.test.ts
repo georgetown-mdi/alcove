@@ -847,6 +847,24 @@ describe("a column found by its name, in the configuration a run leaves", () => 
         ]);
       });
 
+      test("gives no lines where the block it lacked was written during the run", () => {
+        fs.writeFileSync(configPath, configOn({ metadata }));
+        const { finish } = save(SHARED);
+        const edited = configOn({ metadata, standardization });
+        fs.writeFileSync(configPath, edited);
+        const { printed, warnings, events } = finish();
+        expect(read()).toBe(edited);
+        expect(warnings).toEqual([
+          "This exchange is complete, but how it cleaned its columns could " +
+            "not be saved, so a later run may clean them another way: config " +
+            `file ${configPath} already states standardization; it was left ` +
+            "unchanged. The next run tries again.",
+        ]);
+        expect(printed).toEqual([`${NOTICE}you list it.`]);
+        expect(events).toEqual([`cleaningNotSaved: ${NOTICE}you list it.`]);
+        expect(fs.existsSync(PROPOSED())).toBe(false);
+      });
+
       test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         "gives the block it could not write with the lines (skipped as root)",
         () => {
@@ -881,45 +899,73 @@ describe("a column found by its name, in the configuration a run leaves", () => 
     });
   });
 
+  test("is not added over an anchored block, and the warning says where the lines are", () => {
+    fs.writeFileSync(
+      configPath,
+      PLAIN.replace(/^metadata:$/m, "metadata: &columns"),
+    );
+    const atFinish = read();
+    const exitCode = process.exitCode;
+    const { printed, warnings } = save().finish();
+    expect(process.exitCode).toBe(exitCode);
+    expect(read()).toBe(atFinish);
+    expect(printed).toEqual([]);
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        "uses a YAML anchor, alias, or merge key for metadata at line",
+      ),
+    ]);
+    expect(warnings[0]).toContain(
+      "If what it would have saved is not there yet, add the lines in " +
+        `${PROPOSED()} to ${configPath}, each part where its note says.`,
+    );
+    expect(fs.existsSync(PROPOSED())).toBe(true);
+  });
+
+  const CHANGED =
+    "has other terms, columns, or cleaning than when this run read it; it " +
+    "was left unchanged.";
+
   test.each([
-    {
-      why: "an anchored block",
-      source: PLAIN.replace(/^metadata:$/m, "metadata: &columns"),
-      edit: undefined,
-      reason: /uses a YAML anchor, alias, or merge key for metadata at line/,
-    },
     {
       why: "a block that changed while the exchange ran",
       source: PLAIN,
-      edit: (text: string) =>
-        text.replace(/^( +role): linkage$/m, "$1: ignored"),
-      reason:
-        /has other terms, columns, or cleaning than when this run read it/,
+      edited: PLAIN.replace(/^( +role): linkage$/m, "$1: ignored"),
+      unsaved: "the column it found by its name, date of birth (dob), ",
+      reason: CHANGED,
     },
     {
       why: "a block that lost its list while the exchange ran",
       source: PLAIN,
-      edit: () => TEMPLATE,
-      reason:
-        /has other terms, columns, or cleaning than when this run read it/,
+      edited: TEMPLATE,
+      unsaved: "the column it found by its name, date of birth (dob), ",
+      reason: CHANGED,
+    },
+    {
+      why: "a block written while the exchange ran",
+      source: TEMPLATE,
+      edited: stating({ metadata: STATED }),
+      unsaved: "the columns and the cleaning it used ",
+      reason: "already states metadata; it was left unchanged.",
     },
   ])(
-    "is not added over $why, and the warning says where the lines are",
-    ({ source, edit, reason }) => {
+    "is not added over $why, and the warning gives no lines",
+    ({ source, edited, unsaved, reason }) => {
       fs.writeFileSync(configPath, source);
       const { finish } = save();
-      if (edit !== undefined) fs.writeFileSync(configPath, edit(source));
-      const atFinish = read();
+      expect(edited).not.toBe(source);
+      fs.writeFileSync(configPath, edited);
       const exitCode = process.exitCode;
       const { printed, warnings } = finish();
       expect(process.exitCode).toBe(exitCode);
-      expect(read()).toBe(atFinish);
+      expect(read()).toBe(edited);
       expect(printed).toEqual([]);
-      expect(warnings).toEqual([expect.stringMatching(reason)]);
-      expect(warnings[0]).toContain(
-        "If what it would have saved is not there yet, add the lines in " +
-          `${PROPOSED()} to ${configPath}, each part where its note says.`,
-      );
+      expect(warnings).toEqual([
+        `This exchange is complete, but ${unsaved}could not be saved, so a ` +
+          "later run may choose other columns: config file " +
+          `${configPath} ${reason} The next run tries again.`,
+      ]);
+      expect(fs.existsSync(PROPOSED())).toBe(false);
     },
   );
 
@@ -954,11 +1000,12 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       const { printed, warnings } = finish();
       expect(read()).toBe(edited);
       expect(printed).toEqual([]);
-      expect(warnings).toEqual([expect.stringContaining(unsaved)]);
-      expect(warnings[0]).toContain(
-        "has other terms, columns, or cleaning than when this run read it; " +
-          "it was left unchanged.",
-      );
+      expect(warnings).toEqual([
+        `This exchange is complete, but ${unsaved}could not be saved, so a ` +
+          "later run may choose other columns: config file " +
+          `${configPath} ${CHANGED} The next run tries again.`,
+      ]);
+      expect(fs.existsSync(PROPOSED())).toBe(false);
     },
   );
 
