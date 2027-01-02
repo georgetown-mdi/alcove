@@ -182,6 +182,11 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       "A scheduled run needs it saved in this browser.",
     ],
     [
+      "file-handling-mismatch",
+      "Your partner handles the exchange files differently",
+      "one of you may use one folder and the other two",
+    ],
+    [
       "other-run-files",
       "The run could not be completed",
       "Files from another run were in the exchange folder on the server",
@@ -214,7 +219,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       await expect.element(runButton).toBeEnabled();
       await runButton.click();
       await expect
-        .element(page.getByText(/^Connecting to your partner/))
+        .element(page.getByText(/^Waiting for your partner/))
         .toBeInTheDocument();
       expect(app.container.textContent).not.toContain(title);
     },

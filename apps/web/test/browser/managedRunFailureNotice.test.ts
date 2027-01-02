@@ -11,6 +11,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  DISCLOSURE_NOT_FILED_WARNING,
+  STOPPED_DISCLOSURE_NOT_FILED_WARNING,
+} from "@psi/managed/managedRunDriver";
+import {
   HELD_ID_RUN_NOTICE,
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
 } from "@psi/runWarnings";
@@ -19,7 +23,6 @@ import {
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { STOPPED_DISCLOSURE_NOT_FILED_WARNING } from "@psi/managed/managedRunDriver";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -207,7 +210,7 @@ describe("a line that asks nothing of the operator", () => {
 
 describe("a warning a completed run reported", () => {
   test("is in the heading that takes the focus, and not spoken a second time", async () => {
-    raised.notice = STOPPED_DISCLOSURE_NOT_FILED_WARNING;
+    raised.notice = DISCLOSURE_NOT_FILED_WARNING;
     const end = holdRun();
 
     await startRun();
@@ -220,7 +223,7 @@ describe("a warning a completed run reported", () => {
         /^Exchange complete.*The exchange reported a warning\.$/,
       );
     await expect.element(heading).toHaveFocus();
-    expect(copiesOf(STOPPED_DISCLOSURE_NOT_FILED_WARNING)).toBe(1);
+    expect(copiesOf(DISCLOSURE_NOT_FILED_WARNING)).toBe(1);
     expect(
       page.getByTestId("run-warnings-announcement").element().textContent,
     ).toBe("");
@@ -306,7 +309,7 @@ describe("a notice raised while a run waits for the partner", () => {
     await expect
       .element(page.getByTestId("run-warnings-announcement"))
       .toHaveTextContent("The exchange reported a warning");
-    expect(app.container.textContent).toContain("Connecting to your partner");
+    expect(app.container.textContent).toContain("Waiting for your partner.");
     expect(app.container.textContent).not.toContain("The run could not be");
 
     moveOn("fail");
@@ -332,7 +335,7 @@ describe("a notice raised while a run waits for the partner", () => {
     await expect
       .element(page.getByText(HELD_ID_RUN_NOTICE))
       .not.toBeInTheDocument();
-    expect(app.container.textContent).toContain("Connecting to your partner");
+    expect(app.container.textContent).toContain("Waiting for your partner.");
 
     moveOn("fail");
     await expect

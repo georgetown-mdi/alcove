@@ -24,10 +24,10 @@ import { ManagedTermsProposalNotStoredError } from "./managedLocalStateShape";
 
 import type {
   ManagedTermsDecision,
+  ManagedTermsRunInput,
   ManagedTermsWeighed,
 } from "./managedTermsDecision";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
-import type { ManagedInputHeader } from "./managedTermsColumns";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
@@ -249,18 +249,14 @@ export function managedTermsChangeWrite(
  * `weighed` is given where the run stops for the change: whether to take the
  * terms on where it may be accepted ({@link managedTermsAcceptable}), and
  * otherwise only why the run stops. `kept` is whether the change is already
- * stored for the exchange's page, which only one that may not be accepted is. */
+ * stored for the exchange's page, which only one that may not be accepted is.
+ * `input` is what the run read, which the change is described against. */
 export type ManagedTermsChangeAsk = (
   change: TermsChange,
   weighed: ManagedTermsWeighed | undefined,
   kept: boolean,
+  input: ManagedTermsRunInput | undefined,
 ) => Promise<boolean>;
-
-/** The record a run in progress reads, and its input file's header. */
-export interface ManagedTermsRunInput {
-  record: ManagedExchangeRecord;
-  header: ManagedInputHeader;
-}
 
 /**
  * The `onTermsChange` a managed run hands the library. Attended, it asks
@@ -349,12 +345,17 @@ export function managedTermsChangeHandler(
       const keepFailure = await keep(change);
       let answered = false;
       if (decideTermsChange !== undefined) {
-        await decideTermsChange(change, weighed, keepFailure === undefined);
+        await decideTermsChange(
+          change,
+          weighed,
+          keepFailure === undefined,
+          input,
+        );
         answered = answeredBeforeStop();
       }
       throw refusal(change, reason, keepFailure, answered);
     }
-    const takeOn = await decideTermsChange(change, weighed, false);
+    const takeOn = await decideTermsChange(change, weighed, false, input);
     const answered = answeredBeforeStop();
     if (!takeOn)
       throw refusal(change, TERMS_CHANGE_DECLINED_REASON, undefined, answered);

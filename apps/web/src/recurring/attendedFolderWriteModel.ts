@@ -9,6 +9,7 @@
  */
 
 import { RUN_FILE_KINDS } from "@psi/parkedResults";
+import { STOPPED_DISCLOSURE_NOT_FILED } from "@psi/managed/managedFailureCopy";
 
 import type {
   ParkedResultsFallback,
@@ -148,6 +149,20 @@ export function runFilesNote(run: {
  * only of a run whose record the accounting took. */
 export const ACCOUNTING_SHOWS_DISCLOSURE =
   "The accounting of disclosures shows what the run disclosed.";
+
+/** What an attended run that stopped after it sent says where the accounting
+ * refused its record: which files to keep, in the folder that took them or on
+ * the page. */
+export function stoppedRunNotFiledWarning(
+  folderHolding: string | undefined,
+): string {
+  const files =
+    folderHolding === undefined
+      ? 'Download its record files under "Files from your runs" on this page, ' +
+        "and keep them"
+      : `Keep its record files, which are in ${folderPhrase(folderHolding)},`;
+  return `${STOPPED_DISCLOSURE_NOT_FILED} ${files} if you keep an account of disclosures.`;
+}
 
 /** What the surface says about the record files of an attended run that stopped
  * after it sent: a notice where they are in the folder, and a warning where they

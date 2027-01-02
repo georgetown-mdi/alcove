@@ -28,6 +28,7 @@ import {
   isTrustBoundaryFailure,
   olderVersionOf,
 } from "@alcove/connection/failureClass";
+import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
@@ -44,6 +45,7 @@ import {
 import {
   CHANGE_SAVED_SERVER_REMEDY,
   RAN_ELSEWHERE_IMPORT_REMEDY,
+  TERMS_MAY_BE_DISCLOSED,
   earlierAttemptFileCopy,
   otherRunFilesCopy,
   partnerFileTooOldCopy,
@@ -74,6 +76,7 @@ import {
 } from "@psi/transport/providerTurn";
 import {
   changedServerKeyText,
+  exchangeFoldersSentence,
   expiredText,
   fileHandlingMismatchText,
   managedFailureGroup,
@@ -81,6 +84,7 @@ import {
   managedFailureText,
   matchingColumnBlankText,
   noDirectConnectionText,
+  noShowFromARun,
   oversizedInputText,
   partnerDataUnusableText,
   partnerRefusedCertificateText,
@@ -342,14 +346,23 @@ const STOPPED_WHILE_EXCHANGING_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
+/** A run the operator stopped while it asked about the partner's changed terms:
+ * the question comes before any linkage key or payload. */
+const STOPPED_AT_TERMS_FAILURE: ManagedRunFailure = {
+  ...STOPPED_WHILE_EXCHANGING_FAILURE,
+  message: `Your partner's run ends too. ${TERMS_MAY_BE_DISCLOSED}`,
+};
+
 /** What a run its operator stopped once it had met the partner says, by whether
- * its data exchange had begun. */
+ * its data exchange had begun and what `error` shows it had reached. */
 export function stoppedRunFailure(
   dataExchangeStarted: boolean,
+  error: unknown,
 ): ManagedRunFailure {
-  return dataExchangeStarted
-    ? STOPPED_WHILE_EXCHANGING_FAILURE
-    : STOPPED_FAILURE;
+  if (!dataExchangeStarted) return STOPPED_FAILURE;
+  return error instanceof TermsChangeRefusedError
+    ? STOPPED_AT_TERMS_FAILURE
+    : STOPPED_WHILE_EXCHANGING_FAILURE;
 }
 
 const NOTHING_SENT_WHILE_WAITING =
@@ -371,7 +384,7 @@ const MISSED_AGAIN_REMEDY =
  * and the run control is not gated by a classified state, so the operator runs
  * it again once their partner is ready.
  *
- * This copy is a WebRTC run's; {@link SFTP_MISSED_FAILURE} is an SFTP run's.
+ * This copy is a WebRTC run's; {@link sftpMissedFailure} is an SFTP run's.
  * It names re-invite for a partner who was at their machine at an agreed time
  * and still never arrived (see docs/MANAGED_EXCHANGE.md, "A missed window is
  * neither desync nor attack"), but stays out of the recovery affordance. It
@@ -400,13 +413,18 @@ const RELAY_UNANSWERED_FAILURE: ManagedRunFailure = {
 
 /** {@link MISSED_FAILURE} for a run whose meeting point does not derive from
  * the secret ({@link meetingPointFromSecret}), so an import or a re-invite
- * would not bring the partner. */
-const SFTP_MISSED_FAILURE: ManagedRunFailure = {
-  ...MISSED_FAILURE,
-  message:
-    `${MISSED_MESSAGE} If your partner was running it too, ` +
-    `${ONE_FOLDER_AGAINST_TWO}: check Connection settings on this page.`,
-};
+ * would not bring the partner. It names the folders `record`'s run used. */
+function sftpMissedFailure(record: ManagedExchangeRecord): ManagedRunFailure {
+  const named = exchangeFoldersSentence(record);
+  return {
+    ...MISSED_FAILURE,
+    message: [
+      `${MISSED_MESSAGE} If your partner was running it too, ` +
+        `${ONE_FOLDER_AGAINST_TWO}: check Connection settings on this page.`,
+      ...(named === undefined ? [] : [named]),
+    ].join(" "),
+  };
+}
 
 /**
  * The input state's text for a launch error, `undefined` for one the tier's own
@@ -511,12 +529,12 @@ export function recordedPartnerCertificateRefusal(
  * open, a connection that did not open with this build's relay left off, or an
  * SFTP run's shared name, unconfirmed message write, refused connection,
  * failed sign-in, unusable sign-in key, lack of anything to sign in with,
- * changed server key, or
- * folder holding another run's files,
- * or a blank matching column. Unusable partner data has a warning of
- * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
- * run, and for all but the refusal once the secret expired, which has a state
- * of its own.
+ * changed server key, folder holding another run's files, or partner that
+ * handles the files differently, its no-show where {@link noShowFromARun},
+ * which one folder against two can look like, or a blank matching column.
+ * Unusable partner data has a warning of its own ({@link
+ * unusablePartnerDataWarning}). `undefined` for any other last run, and for all
+ * but the refusal once the secret expired, which has a state of its own.
  *
  * All but the refusal are also `undefined` while `runInProgress`; the refusal
  * stays, with its trust control.
@@ -541,6 +559,10 @@ export function recordedRunFailure(
     tier === "sftp-sign-in-key-unusable" ||
     tier === "sftp-sign-in-missing" ||
     tier === "sftp-server-key-changed" ||
+    tier === "file-handling-mismatch" ||
+    (tier === "missed" &&
+      !meetingPointFromSecret(record) &&
+      noShowFromARun(record)) ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -679,7 +701,7 @@ function missedFailure(
     )
   )
     return managedRunTierFailure(tier, atLaunch, local, now);
-  if (!meetingPointFromSecret(atLaunch)) return SFTP_MISSED_FAILURE;
+  if (!meetingPointFromSecret(atLaunch)) return sftpMissedFailure(atLaunch);
   if (importedSinceLastSuccess(local))
     return managedRunTierFailure("imported", atLaunch, local, now);
   if (rotationInFlightUnansweredAtLaunch(atLaunch))
@@ -1163,8 +1185,11 @@ function classifyLaunchState(
       cause: failureCauseSentence(cause),
       step: webRemedyForCause(cause) ?? "",
     });
-  if (liveTransport && cause?.kind === "file-handling-mismatch")
-    return failureState(cause.kind, fileHandlingMismatchText(cause));
+  if (
+    (liveTransport || shownTier === "file-handling-mismatch") &&
+    cause?.kind === "file-handling-mismatch"
+  )
+    return failureState(cause.kind, fileHandlingMismatchText(cause, afterRun));
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;
@@ -1198,7 +1223,11 @@ function classifyLaunchState(
       cause.kind,
       noDirectConnectionText(cause.relay, switchedOff),
     );
-  return shownTier === "missed" && !switchedOff
+  // Over SFTP the recorded no-show's text is the no-show's own, and this
+  // failure was not one.
+  return shownTier === "missed" &&
+    !switchedOff &&
+    meetingPointFromSecret(afterRun)
     ? recorded(shownTier)
     : failureState("transport", transportText(afterRun, switchedOff));
 }

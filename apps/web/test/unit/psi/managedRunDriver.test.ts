@@ -39,6 +39,7 @@ import {
   DISCLOSURE_RECORD_UNBUILT_WARNING,
   STOPPED_DISCLOSURE_NOT_FILED_WARNING,
   STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING,
+  matchedRecordsOf,
   runManagedExchangeInBrowser,
 } from "../../../src/psi/managed/managedRunDriver.js";
 import {
@@ -86,6 +87,10 @@ import {
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "../../../src/psi/unfiledDisclosureStore.js";
+import {
+  enterManagedWindowRun,
+  managedWindowRunStartedWith,
+} from "../../../src/psi/managed/managedWindowRuns.js";
 import {
   managedRelayRegistrarForRun,
   registerRotatedManagedRelayKey,
@@ -617,6 +622,23 @@ afterEach(() => {
 });
 
 describe("runManagedExchangeInBrowser", () => {
+  test("gives the run a controller of its own, known by the caller's signal", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const { signal } = new AbortController();
+
+    await runDriver(signal);
+
+    const stop = vi.mocked(runManagedRerun).mock.calls[0][2]?.stop;
+    const listed = enterManagedWindowRun(RECORD.id, stop!);
+    expect(managedWindowRunStartedWith(RECORD.id, signal)).toBe(true);
+    expect(
+      managedWindowRunStartedWith(RECORD.id, new AbortController().signal),
+    ).toBe(false);
+    listed.release();
+  });
+
   test.each(SIDE_VECTORS)(
     "authenticates a stored $side in the vector's $handshakeRole role",
     async ({ side, handshakeRole }) => {
@@ -2615,6 +2637,35 @@ describe("naming what the agreed terms resolved to", () => {
     expect(onResolvedMatching).not.toHaveBeenCalled();
     expect(onPairTableFactors).not.toHaveBeenCalled();
   });
+});
+
+test.each<[string, RunOutputs, ReturnType<typeof matchedRecordsOf>]>([
+  [
+    "a result table gives its rows",
+    { kind: "matched", resultsUrl: "blob:results", matchedRecordCount: 0 },
+    { count: 0 },
+  ],
+  [
+    "a count this browser computed",
+    { kind: "counted", intersectionCount: 41 } as RunOutputs,
+    { count: 41 },
+  ],
+  [
+    "a count the partner reported",
+    {
+      kind: "counted",
+      intersectionCount: 41,
+      countReportedByPartner: true,
+    },
+    { count: 41, reportedByPartner: true },
+  ],
+  [
+    "a result only the partner receives gives none",
+    { kind: "withheld" },
+    undefined,
+  ],
+])("the matched records kept of a run: %s", (_name, outputs, kept) => {
+  expect(matchedRecordsOf(outputs)).toEqual(kept);
 });
 
 describe("filing the run's disclosure", () => {

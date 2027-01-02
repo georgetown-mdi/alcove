@@ -95,6 +95,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 import type {
   ManagedExchangeLastRun,
+  ManagedMatchedRecords,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
@@ -208,6 +209,9 @@ interface ManagedExchangeRunPhases<TInput, THandshake, TExchange> {
     partnerMayHoldNextSecret: (mayHold: boolean) => void,
     partnerStored: () => Promise<void>,
   ) => Promise<TExchange>;
+  /** How many records the completed exchange matched, for the success stamp;
+   * `undefined` where its output gives this party no count. */
+  matchedRecords?: (exchange: TExchange) => ManagedMatchedRecords | undefined;
   /** Invoked once, synchronously, at the instant the data exchange begins
    * (immediately before {@link dataExchange}, with the lock still held).
    * Marks the phase boundary a failure classifier
@@ -463,7 +467,11 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
       throw new InternalConsistencyError(
         `managed exchange ${record.id}: the exchange completed without storing a next secret`,
       );
-    const lastRun = succeededRun(now(), healedCutRotation);
+    const lastRun = succeededRun(
+      now(),
+      healedCutRotation,
+      phases.matchedRecords?.(exchange),
+    );
     try {
       await recordLastRun(record.id, lastRun, runStartedAtMs);
     } catch (error) {

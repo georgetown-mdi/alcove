@@ -620,6 +620,33 @@ export interface TermsChange {
 }
 
 /**
+ * The terms `change` has the run take on, with the columns the partner asks for
+ * as the ones sent: where its terms state none, a run keeps its own list. A
+ * column the run would not list is named alone.
+ */
+export function termsTakenOnByRun({
+  partnerTerms,
+  adoptedTerms,
+}: Pick<TermsChange, "partnerTerms" | "adoptedTerms">): LinkageTerms {
+  const { payload } = adoptedTerms;
+  if (payload === undefined) return adoptedTerms;
+  const asked = partnerTerms.payload?.receive?.map(({ name }) => name);
+  const listed = payload.send ?? [];
+  return {
+    ...adoptedTerms,
+    payload: {
+      ...payload,
+      send: asked && [
+        ...listed.filter(({ name }) => asked.includes(name)),
+        ...asked
+          .filter((name) => !listed.some((column) => column.name === name))
+          .map((name) => ({ name })),
+      ],
+    },
+  };
+}
+
+/**
  * The abort reason a party sends when the current shared secret expired before
  * it stored the next one, at its last point before a store that would leave the
  * partner behind. A fixed literal: the frame is a disclosure to the partner.

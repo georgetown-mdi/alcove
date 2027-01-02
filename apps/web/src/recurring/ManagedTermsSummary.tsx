@@ -16,13 +16,16 @@ import {
 } from "./managedTermsReviewModel";
 import { managedTermsChangeSummary } from "./managedTermsSummaryRows";
 
-import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
+import type {
+  ManagedTermsChanged,
+  ManagedTermsDecision,
+} from "@psi/managed/managedTermsDecision";
 
 /** What a partner's changed terms change, a sentence for each difference. */
 export function ManagedTermsSummary({
   decision,
 }: {
-  decision: ManagedTermsDecision;
+  decision: ManagedTermsChanged;
 }) {
   return (
     <div className={styles.termsSummary}>

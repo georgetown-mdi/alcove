@@ -26,6 +26,7 @@ import { useManagedTermsReview } from "./useManagedTermsReview";
 
 import type {
   ManagedTermsApplyWrite,
+  ManagedTermsChanged,
   ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
@@ -38,7 +39,9 @@ import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 /**
  * The question an attended run asks at the terms exchange when the partner's
- * terms differ: the differences, and Accept or Decline. Escape and the Close
+ * terms differ: what they change, in the sentences the exchange's page reviews
+ * them in, and Accept or Decline. The run's own list of differences stands in
+ * where the exchange cannot take the terms. Escape and the Close
  * button decline. It shows over whichever page is open
  * (`askAboutTermsChange`), and `about` says which exchange it is for. Where
  * `weighed` may not be accepted it asks nothing: it says why the run stops. The
@@ -49,6 +52,7 @@ export function TermsChangeQuestion({
   about,
   change,
   weighed,
+  continuesAs,
   kept,
   matchingKeyTurnedOff,
   onAnswer,
@@ -57,6 +61,8 @@ export function TermsChangeQuestion({
   change: TermsChange;
   /** What accepting does, where the run stops for the change. */
   weighed: ManagedTermsWeighed | undefined;
+  /** What the change does to the exchange, where the run continues under it. */
+  continuesAs: ManagedTermsChanged | undefined;
   /** Whether the change is stored for this page, where the run only stops. */
   kept: boolean;
   /** Why accepting turns off the matched-key column, absent where it does
@@ -66,6 +72,7 @@ export function TermsChangeQuestion({
 }) {
   const offered = weighed === undefined || managedTermsAcceptable(weighed);
   const decision = weighed?.decision;
+  const changed = decision ?? continuesAs;
   const notes =
     decision === undefined ? [] : termsNoColumnNotes(decision, false);
   return (
@@ -95,11 +102,11 @@ export function TermsChangeQuestion({
               {note}
             </Text>
           ))}
-          {decision === undefined ? (
+          {changed === undefined ? (
             <TermsChangeDelta delta={change.delta} escaped={false} />
           ) : (
             <Text component="div" size="sm">
-              <ManagedTermsSummary decision={decision} />
+              <ManagedTermsSummary decision={changed} />
             </Text>
           )}
         </>

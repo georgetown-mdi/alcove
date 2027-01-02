@@ -67,6 +67,7 @@ words:
 | `"sftp-server-key-changed"` | Over SFTP, the server presented a host key that matches none of the record's pins (`HostKeyRefusedError` with its `changedKey`, `packages/errors/src/errors.ts`), at the run's first connection or at a later one. The entry holds `changedServerKey`. Every connection checks the key before it signs in | Nothing at the run's first connection. *Not known* where the entry holds `acceptedBefore` | Ask the server's administrator for its current fingerprint, and replace the saved one with it under Connection settings on the exchange's page. If the presented one is not the administrator's, the relay may lead to another server: ask whoever runs it. Once the record holds other pins than the entry's `saved`, run again | No, until the pins are changed: every run is refused while the server presents that key |
 | `"other-run-files"` | Over SFTP, the run was refused before it met the partner because the exchange folder held files of another run (`OtherRunFilesAtEntryError`, [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#bounded-error-enumeration)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the files | Yes |
 | `"shared-name"` | Over SFTP, the run found a file with this side's own name in the exchange folder, as it started or while it waited for the partner (the catalog's `shared-name-at-entry` failure cause, or the shared-name fact on its `partner-never-arrived`, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the file and the step | No: a run finds the file until the two names differ or the file is removed |
+| `"file-handling-mismatch"` | Over SFTP, the partner's first message stated a file handling setting other than this side's (the catalog's `file-handling-mismatch` failure cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). One folder against two can show as this on the side that reads the other's message, and as a no-show on the side that does not. Recorded only before the data exchange begins; the entry holds `fileHandling` | Nothing | Ask the partner to use the same file handling, or change the folders under Connection settings on the exchange's page. Once the record's folders or kept files differ from the entry's, run again | No: a run stops the same way until one side changes |
 | `"partner-channel-not-reliable"` | This browser refused the data channel its partner opened, which can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). It reads this once the channel is open, before it reads or sends a frame | Nothing | Ask the partner to connect with the Alcove web app or command-line application, then run again | No: this browser refuses the channel until the partner connects another way |
 | `"no-direct-connection"` | Over WebRTC, both parties were online and their networks let no data channel open (the catalog's `no-direct-connection` failure cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Change the relay setting `noDirectConnectionRelay` and `defaultRelayOff` point to, on the exchange's page, then run again; if that does not connect the two, ask the partner to turn on a relay too | Yes: a partner whose app reloaded as the channel opened ends a run the same way |
 | `"auth"` | The handshake failed closed, before the data exchange began | Nothing | Confirm with the partner before a re-invite, unless the record explains the failure ([Telling a desync from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)). It raises a [standing condition](#the-standing-condition) | No: the confirmation or the re-invite comes first |
@@ -86,7 +87,7 @@ words:
 | `"partner-protocol-refusal"` | This party refused what the partner sent as not following the exchange protocol, at any point from the version hello until the exchange completes. [What counts as one](#more-on-single-kinds) | Not known | The two parties check which version each runs, and the one running the older version updates | No: the partner's run sends the same nonconforming data |
 | `"message-write-unconfirmed"` | Over SFTP, the run could not confirm that a message it wrote reached the exchange folder (the catalog's `message-write-unconfirmed` failure cause), before or after a linkage key or payload was sent | Not known | Remove this exchange's files from the exchange folder on the server, then both parties start the exchange again | No: a run in a folder that may hold an unconfirmed message cannot go on from it |
 | `"sftp-sessions-cut-off"` | Over SFTP, the server ended the connection twice in a row at one step of the run (the catalog's `sftp-sessions-cut-off` failure cause, [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-switch-to-a-session-for-each-poll)), before or after a linkage key or payload was sent | Not known | Ask whoever runs the server whether it limits how long one connection may last and whether the limit can be raised, then run again | Yes |
-| `"cancelled"` | The operator stopped the run | Not known | Shown as `"transport"` is, except that the run history says the operator stopped the run | Yes |
+| `"cancelled"` | The operator stopped the run | *Terms* where the entry holds `stoppedAtTerms`, and otherwise not known | Shown as `"transport"` is, except that the run history says the operator stopped the run | Yes |
 | `"transport"` | A connection was made and broke, or the run failed for a cause no other row names | Not known | Run again. Where the entry holds `defaultRelayOff`, also turn on the site's relay. Where it keeps failing, re-invite the partner, or over SFTP check the server and relay under Connection settings | Yes |
 | `"partner-data-unusable"` | The exchange completed, and this party then refused the partner's data as it built the result, such as a payload with no row for a matched record (`ManagedPartnerDataUnusableError`, `apps/web/src/psi/managed/managedRun.ts`) | All | Contact the partner, since the usual cause is their software or settings. The next run, the next scheduled one where one follows (the `schedule` is on, the record holds a working folder, no setting holds the runs, and the secret does not expire first), sends this party's records again. The warning [stays until a run succeeds](#more-on-single-kinds) | No: a new run sends this party's records again, and the partner's data is the thing to correct |
 
@@ -101,8 +102,11 @@ relay.
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
   `turnKeyFailure`, a `"no-direct-connection"`, `"sftp-sign-in"`,
-  `"sftp-sign-in-key-unusable"`, or `"sftp-sign-in-missing"` entry, and a `"transport"` entry holding
-  `defaultRelayOff`.
+  `"sftp-sign-in-key-unusable"`, or `"sftp-sign-in-missing"` entry, a `"terms-shortfall"` entry holding
+  `singleColumnInput`, and a `"transport"` entry holding
+  `defaultRelayOff`. What a succeeded run sent is stated once above the list, for
+  each run in it that succeeded. Such a run's own line gives the number of records
+  it matched, where its entry holds `matchedRecords`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
   of its remedy. It states no remedy for `"transport"` without
   `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry with neither `oversizedInput` nor `missingInput`. A
@@ -115,10 +119,17 @@ relay.
   `"message-write-unconfirmed"`, `"sftp-connections-refused"`,
   `"sftp-sessions-cut-off"`,
   `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`,
-  `"sftp-sign-in-missing"`, `"sftp-server-key-changed"`, and
+  `"sftp-sign-in-missing"`, `"sftp-server-key-changed"`,
+  `"file-handling-mismatch"`, and
   `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
+  for a `"missed"` entry of an exchange that runs over SFTP without
+  `appNotRunning`, whose alert names the folders the exchange uses,
   and for a `"refused-partner-certificate"` entry where the document's pin is either
-  fingerprint of its `partnerCertificate`. The three kinds that raise a
+  fingerprint of its `partnerCertificate`. The `"missed"` alert is not shown
+  while the record holds a `schedule` and no working folder, which also leaves
+  out an attended run's no-show with a chosen file there, and a folder chosen,
+  or the schedule removed, after an unattempted window brings it up for that
+  window. The three kinds that raise a
   [standing condition](#the-standing-condition) are shown by that condition. The
   `"partner-data-unusable"` warning has an alert of its own, shown beside any of
   these, while a run is in progress, and once the secret has lapsed.
@@ -140,7 +151,7 @@ relay.
   A `"sftp-server-key-changed"` failure is notified again where the server
   presents a fingerprint other than the one notified of.
 - **Only a live launch** shows what no entry holds, since an entry holds no
-  count, no file name, and no free text but the names in `blankColumns`: the size of a set over a bound and why a count
+  count but `matchedRecords`, no file name, and no free text but the names in `blankColumns`: the size of a set over a bound and why a count
   failed, the terms that differ, what was refused as nonconforming or unusable,
   which party runs the older version where the partner's version is an integer,
   the fingerprint of a missing signing identity, and the names of another run's
@@ -276,8 +287,8 @@ written `false`.
 | --- | --- | --- | --- |
 | `oversizedInput` | `"input"` | `true` where the file was over `MAX_CSV_FILE_BYTES` | The list and the notification name that limit and the command-line tool, and the run history names the limit. Without it or `missingInput`, the list and the run history say the input file could not be used and ask to check that it is a CSV file and, if this exchange has a folder, that this app can open it; the notification says it could not be read and asks for a CSV file rather than a spreadsheet |
 | `missingInput` | `"input"` | `true` where the folder held no input file | The list and the run history say that there was no input file in the folder. An entry an earlier build wrote for a missing file does not hold it |
-| `appNotRunning` | `"missed"` | `true` on an entry the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) wrote for a window that passed unattempted, unless the record held no working folder at the wake | The list, the run history, and the notification say that this app was not running during the window. Without it the list and the run history say that the partner did not arrive. The notification says so only where a scheduled attempt found no partner, and otherwise says that the exchange missed a scheduled run window. A limit: the app does not know why it made no attempt, so a computer that slept through the window, and a copy imported after it, read the same |
-| `singleColumnInput` | `"terms-shortfall"` | `true` where the file the run-start input guard read came out as one column, the shape a file separated by something other than this record's `csvDelimiter` comes out as | The notification states the separator remedy, and without it the agreed-keys one |
+| `appNotRunning` | `"missed"` | `true` on an entry the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) wrote for a window that passed unattempted, unless the record held no working folder at the wake (that entry has [no alert](#where-a-failure-is-shown) until a folder is chosen or the schedule removed) | The list, the run history, and the notification say that this app was not running during the window. Without it the list and the run history say that the partner did not arrive. The notification says so only where a scheduled attempt found no partner, and otherwise says that the exchange missed a scheduled run window. A limit: the app does not know why it made no attempt, so a computer that slept through the window, and a copy imported after it, read the same |
+| `singleColumnInput` | `"terms-shortfall"` | `true` where the file the run-start input guard read came out as one column, the shape a file separated by something other than this record's `csvDelimiter` comes out as | The list, the run history, and the notification state the separator remedy, and without it the agreed-keys one |
 | `blankColumns` | `"matching-column-blank"` | One or more entries, each the `name` of a blank column of this party's input and the `type` of the linkage field it gives no value for, with `lastFourOnly`, `true` where an `ssn` column holds only the last four digits; the reader refuses it beside any other type. A column whose name is over `MAX_NAME_LENGTH` characters is left out, and the member is absent where that leaves none | The surfaces name each column and what it lacks, or that it holds only the last four digits, and the exchange's page offers the "May be blank" checkbox for it. Where the names run past 160 characters, the notification gives the number of columns, or for one column no name. Without the member the surfaces name no column, the page offers no checkbox for it, and the step is to correct the file |
 | `tooLargeBound` | `"too-large"` | `"partner-ceiling"`, the most values the partner stated it can receive, or `"webrtc-message"`, the bytes one WebRTC message holds, which only an earlier build wrote | The list, the run history, and the notification name that bound, and the notification gives the figure of the second. Without it they name no bound |
 | `setUncounted` | `"too-large"` | `true` where the first-round check could not count the set, so no bound was found crossed. A current build then writes no `tooLargeBound` | The surfaces say the set could not be counted and name no bound, even beside a `tooLargeBound` |
@@ -289,6 +300,9 @@ written `false`.
 | `noDirectConnectionRelay` | `"no-direct-connection"` | What the run had of a relay: `"turn"`, `"websocket"`, `"left-out"` (the allowed relays left it out), or `"none"` | The surfaces name the relay setting that value needs changed. Without it they read `"none"` |
 | `defaultRelayOff` | `"no-direct-connection"`, and `"transport"` where the connection did not open | `true` where the site offers its own relay server and the run left it off | The surfaces say to turn that relay on, whatever `noDirectConnectionRelay` holds. The notification says it for `"no-direct-connection"` alone, since it does not follow `"transport"` |
 | `nextRunHeals` | `"storage"` | `true` where the partner saved the next secret first and completed the key exchange under its [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret), which shows that it keeps one | The standing condition and the list say that the next run can still reach the partner, under the secret this run used, until a later entry records a failed-closed handshake, a failed save without it, or a success. Without it they say the next run may still reach the partner. Both give the re-invite for runs that keep failing |
+| `fileHandling` | `"file-handling-mismatch"` | `{setting, thisSideOn, separateFolders}`: the setting the two sides differ on, whether this side has it on, and `separateFolders`, `true` where this side's run used two folders. It names no folder | The surfaces say what differs. Where it may come down to one folder against two, the page names the folders the record holds and the setting to change. Where the record's folders or kept files have changed since, the surfaces say to run again |
+| `stoppedAtTerms` | `"cancelled"` | `true` where the operator stopped the run at the question about the partner's changed terms | The run history states *Terms* |
+| `matchedRecords` | `"succeeded"` | `{count, reportedByPartner}`: how many records the run matched, as its output gave it to this party: the rows of its result table, zero included, or the count of a count-only run. `reportedByPartner` is `true` where the partner computed the count. Absent where the agreed terms give this party no output | The run history gives the number, and says that the partner reported it where it did |
 | `healedCutRotation` | `"succeeded"` | `true` where either side's key exchange used its [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret): the run healed one cut before the partner saved the rotated secret | The run states the heal note, and the run history states it beside the entry, so that a heal cannot hide a copy of the exchange running elsewhere |
 
 The heal note is the ahead side's on an acceptor and the behind side's on an
@@ -303,7 +317,7 @@ failure, and is treated as the state of the kind it holds:
 
 | It holds | For what a current build records as |
 | --- | --- |
-| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"sftp-sessions-cut-off"`, `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, `"other-run-files"`, `"no-direct-connection"` |
+| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"sftp-sessions-cut-off"`, `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, `"other-run-files"`, `"file-handling-mismatch"`, `"no-direct-connection"` |
 | `"partner-protocol-refusal"` | `"partner-stop-at-matching-start"`, `"partner-data-unusable"` |
 | `"refused-partner-certificate"` | `"partner-stopped-signing"` |
 | `"input"` | `"terms-shortfall"` |
@@ -326,7 +340,8 @@ What follows for `schemaVersion` ([Versioning](MANAGED_EXCHANGE_RECORD.md#versio
 - **A member whose absence only gives worse advice** does not:
   `singleColumnInput`, `missingInput`, `appNotRunning`, `tooLargeBound`,
   `setUncounted`, `filesIgnoredPastAgeMs`,
-  `noDirectConnectionRelay`, `defaultRelayOff`, `blankColumns`, and
+  `noDirectConnectionRelay`, `defaultRelayOff`, `blankColumns`,
+  `fileHandling`, `stoppedAtTerms`, `matchedRecords`, and
   `nextRunHeals`. A build that does not know one states what every build
   states without it, or, for `nextRunHeals`, names the re-invite.
 - **`refusedInRound` is outside that reasoning.** A build that does not know it
@@ -526,7 +541,7 @@ The new terms are shown as an invitation's terms are, by the same component, clo
 
 That view leaves out the terms' `version`, `identity`, and `date`, the `description` of a payload column, the values of a field's `exclude` (it counts them), an `allowedCharacters` that is the built-in one, constraints that limit nothing, a `cascade` strategy, an element's own `name`, the name of a field that is not a `common_id`, and requested columns past the display bound, and it shows `payload.send` as the columns this party's run sends rather than as the partner's terms list them. The summary above it states every change to those, apart from the excluded values past the display bound, which it counts, and, for a field added or removed, a built-in `allowedCharacters` and a constraint that limits nothing.
 
-An attended run's question shows the same where it stops for the change. For a change the run continues under, and for terms the exchange cannot take, which give no document to compare, the display is the run's own (`termsDeltaSections`).
+An attended run's question shows the same, of the document the run stops for or continues under (`managedRunTermsChanged`). For terms the exchange cannot take, which give no document to compare, the display is the run's own (`termsDeltaSections`).
 
 **When it can be accepted.** Accept is offered only where a run under the resulting document would take the file by its columns, or where the change leaves the linkage fields and keys as they were. The first is decided by the functions the run decides it with: `decideLinkageTermsVerdict` for the columns matched on, `missingDeclaredPayloadColumns` for the columns `metadata` declares as sent, and then the run's own preparation over the file's columns and no row (`prepareManagedRerunExchange`). A change that leaves the fields and keys as they were reads no file. Otherwise the review names each field a linkage key reads that has no column, as its line names it, and each column declared as sent that the file lacks, or states that a key drops every record by a rule of its own. A date of birth that only a key's `condition` reads needs no column: every record of this party then counts as lacking the date ([Keys with a missing-field condition](PROTOCOL.md#keys-with-a-missing-field-condition)), and the review says that no column is in use for it, not that the file has none, naming the field as its line does where a key reads another date of birth. Terms no run accepts (`assertTermsRunnable`) are not offered, and the review shows the rule they break. The text above the change names Accept only while the control is shown (`termsLead`). For a field with no column the review says to choose one from the list or, where the document states neither `metadata` nor `standardization`, to check the file and rename the column to the name a run finds the field by. That name is given only where the run then reads the field from it and no other field a key reads has the field's type (`columnNamesFound`). In either case the review names asking the partner for terms without the field. A file with none of the columns the exchange matches on -- none of its declared ones or, without `metadata`, no recognized linkage column and no column its `standardization` reads -- is stated to be the wrong one instead.
 
@@ -751,14 +766,16 @@ stops it at no point. A store outside the pages
 (`apps/web/src/recurring/attendedRuns.ts`) holds its state in memory, and pages
 read it.
 
-- **What the pages show.** The exchange's page shows the run as it stands, and
+- **What the pages show.** The exchange's page shows the run as it stands, a wait
+  for the partner told apart from the exchange with it, and
   the saved-exchanges list says "Running now." How it ended is held until the
   exchange's page has shown it and is left. Once the save of the sign-in an SFTP
   run was given has ended, an open exchange page reads what is saved again. Why
   this browser did not save it is held until that page shows it.
 - **What ends it early.** [Stop this
   run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run) on the exchange's
-  page; the exchange's removal, while the run waits for the partner; and the end
+  page; the exchange's removal, while the run waits for the partner or where the
+  confirmation said that it stops the run; and the end
   of the window, which the browser asks about first.
 - **One at a time.** The window starts no second run of an exchange while one is
   in progress. The run+rotate lock keeps out another window's run and a scheduled
@@ -860,10 +877,10 @@ projects and what it keeps" below:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
-| Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt`, optional `recordFiles` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held. `recordFiles` is present where the folder did not take both of the run's record files and this browser stored them |
+| Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt`, optional `recordFiles`, optional `recordWritten` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held. `recordFiles` is present where the folder did not take both of the run's record files and this browser stored them. `recordWritten`, `{fileName, directoryName}`, is present where the folder took both, and names the record's file and the folder |
 | Written | `kind: "written"`, `fileName`, `directoryName` (the granted folder's own name, the leaf a handle reports -- no path is disclosed to the app), optional `matchedRecordCount`, optional `receipt`, optional `recordFiles` | The run's results are in the granted folder; this entry is the note saying where, and holds no rows. `recordFiles` is present where the folder did not take both of the run's record files and this browser stored them |
-| Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
-| Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
+| Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`), optional `recordWritten` | This browser would not store that run's results; the rows are gone and the run itself completed. `recordWritten` is as on the results shape. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
+| Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt`, optional `recordWritten`, as on the results shape | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
 | Receipt | `kind: "receipt"`, `receipt` | The run signed a receipt and produced no results file |
 | Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`), optional `attended` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the record's `outcome` says the run stopped after it sent, and absent where the exchange completed and a later step failed. `attended` is on entries an earlier version of the app wrote for a run the operator started and whose page was gone by then. `runAt` is the record's `createdAt` on a run that failed or was attended |
 | Files not kept | `kind: "files-not-kept"`, optional `resultsNotKept` (`true`), optional `receiptNotKept` (`true`), optional `fallback` (`"ungranted"` \| `"write-failed"`) | Read, and written by earlier versions of the app alone: a completed run the operator started and whose page was gone by then built the named files, and nothing kept them. `fallback` names why a granted folder did not take them, the results' cause where the two differ, and is absent where no grant was held. The entry holds no row, count, file name, or folder name. `runAt` is the record's `createdAt`, or the run's own stamp where it built no record |
@@ -1028,7 +1045,8 @@ value.
 **What the format literal does and does not decide.** An optional field added to
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
 the written and storage-refused shapes, `recordFiles` on the results and
-written shapes,
+written shapes, `recordWritten` on the results, too-large and storage-refused
+shapes,
 `receiptNotKept` on the storage-refused shape, `recordNotWritten` and
 `disclosureNotFiled` on every shape that holds them -- or a shape added beside
 them, as the receipt, record-not-written, files-not-kept, and
@@ -1079,10 +1097,11 @@ partner, that the removal stops it. While any other run holds the exchange's
 lock, in any context, it says that the run may still send data and that this
 browser will hold no record of it. The page reads the lock on opening the
 question and every 400 ms after, and says nothing where the
-browser does not answer that query. A limit: a partner who connects between the
-last reading and the removal can leave the run going after the question said
-that the removal stops it; that run may send data, and this browser holds no
-record of it.
+browser does not answer that query. Where the partner connects between the last
+reading and the removal, after the question said that the removal stops the run,
+the removal cuts the run, which ends the partner's run too, unless the run's
+exchange with the partner is over. A limit: a run cut after it began to send may
+have sent data, and this browser holds no record of it.
 
 ### What is cleared at app start
 

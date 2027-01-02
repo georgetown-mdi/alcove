@@ -36,6 +36,57 @@ export function managedRunHolder(
   return lockHeld ? "elsewhere" : undefined;
 }
 
+/**
+ * The run of the exchange its page did not start, which the top of that page
+ * states. Unlike {@link managedRunHolder}, `undefined` for a run the page
+ * started and where the lock is held by this window for something other than a
+ * run (`heldHere`), such as a re-invite. `readDuringOwnRun`: the reading was
+ * taken while the page's own run went on, so what it saw is that run.
+ */
+export function runNotStartedHere(
+  reading: {
+    lockHeld: boolean;
+    windowStage: ManagedWindowRunStage | undefined;
+    heldHere: boolean;
+    readDuringOwnRun: boolean;
+  },
+  runningHere: boolean,
+): ManagedRunHolder | undefined {
+  if (runningHere || reading.readDuringOwnRun) return undefined;
+  if (reading.windowStage === undefined && reading.heldHere) return undefined;
+  return managedRunHolder(reading.lockHeld, reading.windowStage, false);
+}
+
+/** What the top of the page says of {@link runNotStartedHere}, where
+ * **Run exchange** is held. In this window only the schedule starts such a run,
+ * and stopping its attempt alone would have the schedule start the next one. */
+export function runNotStartedHereText(
+  holder: ManagedRunHolder,
+  scheduleOn: boolean,
+): string {
+  switch (holder) {
+    case "here-waiting":
+      return (
+        "A scheduled run of this exchange is waiting for your partner in " +
+        "this window. " +
+        (scheduleOn
+          ? "You can stop it here: turn off the schedule under Local " +
+            "settings and save. It then ends within about 10 minutes."
+          : "Its schedule is off, so it ends within about 10 minutes.")
+      );
+    case "here-exchanging":
+      return (
+        "A scheduled run of this exchange has reached your partner and is " +
+        "going on in this window. It cannot be stopped here."
+      );
+    case "elsewhere":
+      return (
+        "This exchange is running in another window or tab of this app, or " +
+        "in the installed app."
+      );
+  }
+}
+
 /** Whether a control that waits on the lock offers to stop the holder beside
  * its note. */
 export function managedRunHolderCanBeStopped(

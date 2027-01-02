@@ -490,9 +490,10 @@ describe("the sign-in of a run whose page was left", () => {
       release = resolve;
     });
     const { id, accept } = await leaveBeforeItIsAccepted();
-    const runButton = page.getByRole("button", { name: "Run exchange" });
     app.render(createElement(ManagedRunSurface, { id }));
-    await expect.element(runButton).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Stop this run" }))
+      .toBeInTheDocument();
     expect(notSaved().query()).toBeNull();
 
     accept();

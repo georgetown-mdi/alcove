@@ -846,7 +846,7 @@ describe("writing a run's results into the granted folder", () => {
 
   test("writes the exchange record there from both runs, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RECORD_WRITER)).toEqual([
-      "psi/managed/managedScheduleRuntime.ts: writeUnattendedRecordToFolder",
+      "psi/managed/managedScheduleRuntime.ts: deliverUnattendedRecord",
       "recurring/attendedRunLauncher.ts: conduct.writeRecord",
     ]);
   });

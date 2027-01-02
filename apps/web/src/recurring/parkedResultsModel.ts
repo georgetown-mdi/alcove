@@ -43,6 +43,7 @@ import type {
   RunFilesNotKept,
   RunReceiptDelivery,
   RunRecordNotWritten,
+  RunRecordWritten,
   TooLargeRunResults,
   WrittenRunResults,
 } from "@psi/parkedResults";
@@ -132,7 +133,9 @@ export const UNAVAILABLE_PARKED_RESULTS_NOTE =
 
 /** How many rows a run's results hold, as a phrase to open a summary with, or
  * `undefined` where the run reported no count. */
-function matchedRecordPhrase(count: number | undefined): string | undefined {
+export function matchedRecordPhrase(
+  count: number | undefined,
+): string | undefined {
   if (count === undefined) return undefined;
   return count === 1
     ? "1 matched record"
@@ -415,9 +418,20 @@ function receiptSummary(receipt: RunReceiptDelivery): string {
     : "Its signed receipt is ready to download.";
 }
 
+/** Where the run's record is, for a row whose results the folder refused. */
+function recordWrittenSummary({
+  fileName,
+  directoryName,
+}: RunRecordWritten): string {
+  return (
+    `Its record was written to ${fileName} in the folder you chose ` +
+    `(${directoryName}), with the record's keys.`
+  );
+}
+
 /** What a row says about a run: its results, what to check where nothing
- * matched, its signed receipt where the run signed one, and its record where
- * the folder did not take it. */
+ * matched, its signed receipt where the run signed one, and where its record
+ * is, or that the folder did not take it. */
 function rowSummary(entry: ParkedResultsEntry): string {
   const receipt = "receipt" in entry ? entry.receipt : undefined;
   return [
@@ -426,6 +440,9 @@ function rowSummary(entry: ParkedResultsEntry): string {
       ? [NO_MATCH_ADVICE]
       : []),
     ...(receipt === undefined ? [] : [receiptSummary(receipt)]),
+    ...("recordWritten" in entry && entry.recordWritten !== undefined
+      ? [recordWrittenSummary(entry.recordWritten)]
+      : []),
     ...(entry.recordNotWritten === undefined
       ? []
       : [recordNotWrittenSummary(entry, entry.recordNotWritten)]),

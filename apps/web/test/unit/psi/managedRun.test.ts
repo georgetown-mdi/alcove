@@ -1483,6 +1483,20 @@ describe("runManagedRerun: a store write that fails", () => {
     expect(persistManagedExchangeRotation).toHaveBeenCalledTimes(1);
   });
 
+  test("the success stamp holds how many records matched, where the output says", async () => {
+    stubGrantingWebLocks();
+    const counted = await runManagedRerun(record(), {
+      ...completingSeams(),
+      matchedRecords: () => ({ count: 0 }),
+    });
+    expect(counted.lastRun.matchedRecords).toEqual({ count: 0 });
+    const withheld = await runManagedRerun(record(), {
+      ...completingSeams(),
+      matchedRecords: () => undefined,
+    });
+    expect(withheld.lastRun).not.toHaveProperty("matchedRecords");
+  });
+
   test("the success stamp of an exchange removed during the run is no failed save", async () => {
     stubGrantingWebLocks();
     vi.mocked(recordManagedExchangeLastRun).mockRejectedValueOnce(

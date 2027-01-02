@@ -75,6 +75,7 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
     }),
     undefined,
   ],
+  "file-handling-mismatch": failed("file-handling-mismatch"),
   "other-run-files": failed("other-run-files"),
   "no-direct-connection": failed("no-direct-connection"),
   "partner-data-unusable": failed("partner-data-unusable"),

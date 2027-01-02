@@ -159,6 +159,7 @@ const askAboutTerms: Ask = ({ config }) =>
       },
       undefined,
       false,
+      undefined,
     ),
   );
 
@@ -442,6 +443,45 @@ describe.each<[string, Ask, string, string]>([
   });
 });
 
+test("a change of terms the run continues under is shown in sentences, as the exchange's page shows one", async () => {
+  const run = await startRun("Riverbend quarterly");
+  await showApp("/");
+  const { record } = run.config;
+  const { linkageTerms } = record.exchangeFile;
+  const partnerTerms = {
+    ...linkageTerms,
+    linkageKeys: linkageTerms.linkageKeys.slice(1),
+  };
+  answerOf(
+    run.config.decideTermsChange?.(
+      {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: ["linkageKeys"],
+        },
+        partnerTerms,
+        adoptedTerms: partnerTerms,
+        continuable: true,
+      },
+      undefined,
+      false,
+      { record, header: { columns: [], linkageColumns: [] } as never },
+    ),
+  );
+  await expect
+    .element(dialog())
+    .toHaveAccessibleName(TERMS_CHANGE_QUESTION_TITLE);
+  for (const label of ["Removed", "What you send", "Who gets the results"])
+    await expect
+      .element(dialog().getByText(label, { exact: true }))
+      .toBeInTheDocument();
+  expect(dialog().element().textContent).not.toContain("linkageKeys");
+  expectNoAccessibilityViolations(dialog().element());
+  await expectNoAxeViolations(dialog().element());
+});
+
 test("the questions of two runs are asked one after the other, each answered for its own", async () => {
   const first = await startRun("Riverbend quarterly");
   const second = await startRun("Lakeside monthly");
@@ -473,7 +513,7 @@ describe("a question is withdrawn and answered no, and the next one asked,", () 
       "when its exchange is removed",
       async ({ id }) => {
         await deleteManagedExchange(id);
-        dropRunsOfRemovedExchange(id);
+        dropRunsOfRemovedExchange(id, false);
       },
     ],
   ])("%s", async (_name, end) => {

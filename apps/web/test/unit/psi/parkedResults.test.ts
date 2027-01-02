@@ -190,6 +190,35 @@ describe("what a stored set of parked results admits", () => {
     ).toThrow();
   });
 
+  test("round-trips where the folder took a run's record, only where it refused the results", () => {
+    const recordWritten = {
+      fileName: "alcove-record-a.json",
+      directoryName: "Riverbend results",
+    };
+    const value = results(
+      { ...parked(), recordWritten },
+      { kind: "storage-refused", runAt: RUN_AT, recordWritten },
+      { kind: "too-large", runAt: RUN_AT, resultBytes: 1, recordWritten },
+    );
+    expect(parseParkedResults(value)).toEqual(value);
+    for (const entry of [
+      { kind: "storage-refused", recordWritten: { fileName: "a" } },
+      {
+        kind: "storage-refused",
+        recordWritten: { ...recordWritten, directoryName: "" },
+      },
+      {
+        kind: "written",
+        fileName: "alcove-results.csv",
+        directoryName: "Riverbend results",
+        recordWritten,
+      },
+    ])
+      expect(() =>
+        parseParkedResults(results({ ...entry, runAt: RUN_AT } as never)),
+      ).toThrow();
+  });
+
   test("round-trips a run's record files beside its results, an earlier version's terms file with them", () => {
     for (const recordFiles of [RECORD_FILES, RECORD_FILES_WITH_TERMS_FILE]) {
       const value = results({

@@ -119,7 +119,7 @@ import { removedBackupNote } from "./savedExchangesModel";
 import { useManagedRunInFlight } from "./useManagedRunInFlight";
 import { useStoreRefresh } from "./useStoreRefresh";
 
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
@@ -655,6 +655,7 @@ export function DeleteExchangeButton({
 }) {
   const named = label === "" ? "this exchange" : `"${label}"`;
   const backupNote = removedBackupNote(backedUp, folderBackup);
+  const saidItStops = useRef(false);
 
   return (
     <AsyncConfirmButton
@@ -667,8 +668,9 @@ export function DeleteExchangeButton({
       onConfirm={async () => {
         // A rejected delete (transaction abort, quota, a blocked open) leaves
         // the row standing, so the confirm stays open with the failure.
+        const said = saidItStops.current;
         await deleteManagedExchange(id);
-        dropRunsOfRemovedExchange(id);
+        dropRunsOfRemovedExchange(id, said);
         await onDeleted();
       }}
     >
@@ -700,7 +702,7 @@ export function DeleteExchangeButton({
               if you need them.
             </p>
           )}
-          <RunUnderWayNote id={id} />
+          <RunUnderWayNote id={id} saidItStops={saidItStops} />
           <p className={`${styles.small} ${styles.sub}`}>
             This only removes your copy: your partner is not notified, and their
             own copy stands until they remove it or you re-invite.
@@ -717,20 +719,31 @@ export function DeleteExchangeButton({
 /** What the removal of the exchange `id` does to a run of it under way, in this
  * window or another. One of this window that still waits for the partner is
  * stopped. Any other may be exchanging data already, which goes on, and it stores
- * nothing once the exchange is gone. It mounts only with
+ * nothing once the exchange is gone. `saidItStops` holds whether it last said
+ * the removal stops a run. It mounts only with
  * the open confirm, so nothing reads the run lock before the question is asked;
  * the region is there first, so a run found by a later reading is announced. */
-function RunUnderWayNote({ id }: { id: string }) {
+function RunUnderWayNote({
+  id,
+  saidItStops,
+}: {
+  id: string;
+  saidItStops: RefObject<boolean>;
+}) {
   const { inFlight, holder } = useManagedRunInFlight(id, false);
+  const stops = holder === "here-waiting";
+  useEffect(() => {
+    saidItStops.current = stops;
+  }, [saidItStops, stops]);
   return (
     <div role="status">
-      {holder === "here-waiting" && (
+      {stops && (
         <p>
           A run of this exchange is waiting for your partner. Removing the
           exchange stops it.
         </p>
       )}
-      {inFlight && holder !== "here-waiting" && (
+      {inFlight && !stops && (
         <p>
           A run of this exchange is under way. It may still send data to your
           partner after you remove the exchange, and this browser will hold no

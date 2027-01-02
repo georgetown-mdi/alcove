@@ -105,11 +105,16 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     runManagedExchangeInBrowser: (config: {
       urls: RunOutputs.ObjectUrls;
       onDisclosureRecord?: (audit: BuiltExchangeRecord, filed: boolean) => void;
+      onWarning?: (message: string) => void;
     }) => {
       if (stub.audit !== undefined)
         config.onDisclosureRecord?.(stub.audit, stub.filed);
       const { fails } = stub;
       if (fails !== undefined) {
+        if (!stub.filed)
+          config.onWarning?.(
+            actual.STOPPED_DISCLOSURE_NOT_FILED_WARNING as string,
+          );
         stub.started?.();
         return (stub.hold ?? Promise.resolve()).then(() => {
           throw fails;
@@ -611,9 +616,42 @@ describe("the exchange record of an attended run holding a folder grant", () => 
     await expect
       .element(page.getByText("were not both written to", { exact: false }))
       .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(
+    await expect
+      .element(
+        page.getByText(
+          "saved to this exchange's accounting of disclosures. Download its " +
+            'record files under "Files from your runs" on this page, and keep ' +
+            "them if you keep an account of disclosures.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Files from your runs" }))
+      .toBeInTheDocument();
+    for (const absent of [
       "The accounting of disclosures shows what the run disclosed.",
-    );
+      "Note this run's time and partner",
+    ])
+      expect(app.container.textContent).not.toContain(absent);
+  });
+
+  test("says to note the run where its record was not built and no file is offered", async () => {
+    expectConsole("error", "Error: the channel dropped");
+    stub.filed = false;
+    stub.fails = new Error("the channel dropped");
+    await renderWith(await opfsFolder("attended-record-none"));
+
+    await runToFailure();
+
+    await expect
+      .element(
+        page.getByText("Note this run's time and partner", { exact: false }),
+      )
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("heading", { name: "Files from your runs" }).query(),
+    ).toBeNull();
   });
 
   test.each([
@@ -1231,13 +1269,12 @@ describe("a backup offered while a run's disclosure is not in the accounting", (
     await expect
       .element(
         page.getByText(
-          "record and its keys were written to the folder you chose",
-          {
-            exact: false,
-          },
+          "Keep its record files, which are in the folder you chose",
+          { exact: false },
         ),
       )
       .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("Note this run's time");
     await expect.element(backup).toBeInTheDocument();
     await expect.element(page.getByText(NOTICE)).toBeInTheDocument();
   });

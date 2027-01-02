@@ -205,6 +205,42 @@ describe("the rows a returning operator reads", () => {
     );
   });
 
+  test("say where the folder took a run's record whose results it refused", () => {
+    const recordWritten = {
+      fileName: "alcove-record-a.json",
+      directoryName: "Riverbend results",
+    };
+    const where =
+      "Its record was written to alcove-record-a.json in the folder you chose " +
+      "(Riverbend results), with the record's keys.";
+    const rows = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "results",
+          runAt: "2026-03-01T09:00:00.000Z",
+          fileName: "alcove-results-a.csv",
+          csv: new Blob(["id\n1\n"], { type: "text/csv" }),
+          fallback: "write-failed",
+          recordWritten,
+        },
+        {
+          kind: "storage-refused",
+          runAt: "2026-03-08T09:00:00.000Z",
+          recordWritten,
+        },
+        {
+          kind: "too-large",
+          runAt: "2026-03-15T09:00:00.000Z",
+          resultBytes: 900_000_000,
+          recordWritten,
+        },
+      ],
+    });
+    expect(rows).toHaveLength(3);
+    for (const { summary } of rows) expect(summary).toContain(where);
+  });
+
   test("say a run's record files are kept with its results, not that the run cannot be checked", () => {
     const file = { fileName: "alcove-record-a.json", content: "{}" };
     const kept = (

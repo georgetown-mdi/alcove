@@ -20,6 +20,10 @@ import {
   deleteManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { clearParkedResults, readParkedResults } from "@psi/parkedResultsStore";
+import {
+  enterManagedWindowRun,
+  noteManagedRunCaller,
+} from "@psi/managed/managedWindowRuns";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { flushPendingUpdates } from "./renderApp";
@@ -345,7 +349,7 @@ describe("removing the exchange", () => {
     const underWay = beginAttendedRun(id);
 
     await deleteManagedExchange(id);
-    dropRunsOfRemovedExchange(id);
+    dropRunsOfRemovedExchange(id, false);
     const late = runFile("result");
     underWay.hold(completed({ files: [late] }));
     underWay.folderRefused(["result"], "write-failed");
@@ -365,7 +369,7 @@ describe("removing the exchange", () => {
     run.hold(completed({ files, toFolder: ["result"] }));
 
     await deleteManagedExchange(id);
-    dropRunsOfRemovedExchange(id);
+    dropRunsOfRemovedExchange(id, false);
     run.folderRefused(["result"], "write-failed");
     run.end();
     await flushPendingUpdates();
@@ -380,7 +384,53 @@ describe("removing the exchange", () => {
     const run = beginAttendedRun(id);
     run.hold(completed());
     run.end();
-    dropRunsOfRemovedExchange("another-exchange");
+    dropRunsOfRemovedExchange("another-exchange", true);
     expect(offered()).toEqual([["result"]]);
+  });
+
+  test.each([
+    ["a run it said it stops, which met its partner since", true, true],
+    ["a run it said goes on", false, false],
+  ])("of %s: cut %s", (_name, saidItStops, cut) => {
+    const stop = new AbortController();
+    const listed = enterManagedWindowRun(id, stop);
+    listed.enterKeyExchange();
+    dropRunsOfRemovedExchange(id, saidItStops);
+    expect(stop.signal.aborted).toBe(cut);
+    listed.release();
+  });
+
+  test("leaves a run whose exchange with the partner is over to finish", () => {
+    const run = beginAttendedRun(id);
+    const stop = new AbortController();
+    noteManagedRunCaller(stop, run.signal);
+    const listed = enterManagedWindowRun(id, stop);
+    listed.enterKeyExchange();
+    run.exchangeEnded();
+    dropRunsOfRemovedExchange(id, true);
+    expect(stop.signal.aborted).toBe(false);
+    listed.release();
+    run.end();
+  });
+
+  test("cuts a scheduled run while an earlier run of the person's still writes its files", () => {
+    const earlier = beginAttendedRun(id);
+    const own = new AbortController();
+    noteManagedRunCaller(own, earlier.signal);
+    const ownListed = enterManagedWindowRun(id, own);
+    ownListed.enterKeyExchange();
+    earlier.exchangeEnded();
+    ownListed.release();
+    const scheduled = new AbortController();
+    const listed = enterManagedWindowRun(id, scheduled);
+    listed.enterKeyExchange();
+
+    dropRunsOfRemovedExchange(id, true);
+
+    expect(scheduled.signal.aborted).toBe(true);
+    expect(earlier.signal.aborted).toBe(false);
+    expect(own.signal.aborted).toBe(false);
+    listed.release();
+    earlier.end();
   });
 });

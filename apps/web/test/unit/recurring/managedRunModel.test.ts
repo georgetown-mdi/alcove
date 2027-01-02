@@ -7,6 +7,7 @@ import {
 } from "@psi/runWarnings";
 import {
   MANAGED_RUN_INITIAL,
+  managedRunAwaitingPartner,
   managedRunCompletion,
   managedRunConnectingToPartner,
   managedRunInProgress,
@@ -201,6 +202,27 @@ describe("a run that produces its outputs", () => {
     expect(managedRunLiveFailure(state)).toBeUndefined();
     expect(managedRunCompletion(state)?.outputs).toBe(OUTPUTS);
     expect(managedRunInProgress(state)).toBe(false);
+  });
+});
+
+describe("a wait for the partner", () => {
+  const started = fold([{ type: "run-started" }]);
+
+  test("lasts from the run's start until it hears of the partner", () => {
+    expect(managedRunAwaitingPartner(MANAGED_RUN_INITIAL)).toBe(false);
+    expect(managedRunAwaitingPartner(started)).toBe(true);
+    for (const event of [
+      { type: "partner-reached" },
+      { type: "data-exchange-started" },
+      { type: "exchange-ended" },
+    ] as const)
+      expect(managedRunAwaitingPartner(fold([event], started))).toBe(false);
+  });
+
+  test("is not what a run waiting for a server that refused it is doing", () => {
+    const wait = { attempt: 2 } as unknown as ServerRefusalWait;
+    const refused = fold([{ type: "server-refusal-wait", wait }], started);
+    expect(managedRunAwaitingPartner(refused)).toBe(false);
   });
 });
 

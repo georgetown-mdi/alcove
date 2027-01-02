@@ -383,6 +383,61 @@ describe("savedExchangeRow", () => {
     expect(row.status).not.toMatch(/attack|tamper|desync/i);
   });
 
+  test("an input file read as one column names the separator and the setting that changes it", () => {
+    const at = "2026-07-10T09:00:00.000Z";
+    const stored = record({
+      lastRun: {
+        at,
+        outcome: "failed",
+        failureKind: "terms-shortfall",
+        singleColumnInput: true,
+      },
+    });
+    expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
+      "Last run stopped before connecting: your input file was read as a " +
+        `single column (${dateTimeLabel(new Date(at))}); the file may use ` +
+        "another separator, which you can choose under the exchange's Local " +
+        "settings",
+    );
+  });
+
+  test.each([
+    [
+      "one folder against two",
+      { setting: "retain-files" as const, thisSideOn: false },
+      "one of you may use one folder and the other two; see the exchange's page",
+    ],
+    [
+      "folders changed since",
+      { setting: "retain-files" as const, thisSideOn: true },
+      "you have since changed this exchange's folders, so run it again",
+    ],
+    [
+      "another setting",
+      { setting: "lockless-rendezvous" as const, thisSideOn: false },
+      "see the exchange's page",
+    ],
+    ["no setting stored", undefined, "see the exchange's page"],
+  ])(
+    "a partner that handles the files differently displays as that, not as a connection problem: %s",
+    (_name, fileHandling, step) => {
+      const at = "2026-07-10T09:00:00.000Z";
+      const stored = record({
+        ...SFTP_RECORD_FIELDS,
+        lastRun: {
+          at,
+          outcome: "failed",
+          failureKind: "file-handling-mismatch",
+          fileHandling,
+        },
+      });
+      expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
+        "Last run stopped: your partner handles the exchange files " +
+          `differently (${dateTimeLabel(new Date(at))}); ${step}`,
+      );
+    },
+  );
+
   test("a partner no-show displays as the arrival line, never a window or a connection problem", () => {
     const row = savedExchangeRow(
       record({

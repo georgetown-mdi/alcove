@@ -8,6 +8,7 @@
  */
 
 import {
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -73,6 +74,7 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   WEB_KEPT_FILES_STEP,
   capitalized,
+  folderOnServer,
   partnerSecretNotSavedKeptRemedy,
   reinviteIfRunsKeepFailing,
   sameNameAfterLeftoverStep,
@@ -95,13 +97,13 @@ import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
 import type {
   BlankMatchingColumn,
-  FailureCauseOfKind,
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import type {
   ManagedChangedServerKey,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
+  ManagedFileHandlingMismatch,
 } from "./managedExchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -236,11 +238,22 @@ export function sentence(clause: string): string {
   return `${capitalized(clause)}.`;
 }
 
+/** What stopped a run whose input file read as one column, as a lowercase
+ * clause. */
+export const SINGLE_COLUMN_INPUT_CLAUSE =
+  "your input file was read as a single column";
+
+/** The step after {@link SINGLE_COLUMN_INPUT_CLAUSE} in a line of a list or the
+ * run history. */
+export const SINGLE_COLUMN_INPUT_STEP =
+  "the file may use another separator, which you can choose under the " +
+  "exchange's Local settings";
+
 /** The input file read as one column, or short of an agreed linkage key. */
 export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
   return singleColumn
     ? {
-        cause: "Your input file was read as a single column.",
+        cause: sentence(SINGLE_COLUMN_INPUT_CLAUSE),
         step:
           "The file may use a different separator. Save it with this " +
           'exchange\'s separator, or change "How your file separates fields" ' +
@@ -874,35 +887,153 @@ export function transportText(
   };
 }
 
-/** The two sides handle the exchange files differently. Two folders need the
+/** The folder or folders `record`'s runs use, as a sentence, where it runs over
+ * SFTP. An invitation can set them, so {@link folderOnServer} escapes them. */
+export function exchangeFoldersSentence(
+  record: ManagedExchangeRecord,
+): string | undefined {
+  const server = managedSftpRunTarget(record)?.connection.server;
+  if (server === undefined) return undefined;
+  const { path, inboundPath, outboundPath } = server;
+  return outboundPath === undefined
+    ? `This exchange uses ${folderOnServer(path ?? inboundPath ?? "")}.`
+    : `This exchange reads from ${folderOnServer(inboundPath ?? path ?? "")} ` +
+        `and writes to ${folderOnServer(outboundPath)}.`;
+}
+
+/** Which folders, if any, a mismatch may come down to. Two folders need the
  * files kept, so no other setting, and no run that keeps them in one folder,
  * shows one folder against two. */
+function foldersInQuestion(
+  mismatch: ManagedFileHandlingMismatch,
+): keyof typeof PARTNER_FOLDERS_MAY_DIFFER | undefined {
+  if (mismatch.setting !== "retain-files") return undefined;
+  if (!mismatch.thisSideOn) return "this-side-one";
+  return mismatch.separateFolders === true ? "this-side-two" : undefined;
+}
+
+/** What the page and the list say to do about a recorded mismatch: run again
+ * where `record`'s folders or kept files have changed since, settle the
+ * folders, or settle another setting. */
+export function fileHandlingMismatchStep(
+  record: ManagedExchangeRecord,
+  mismatch: ManagedFileHandlingMismatch | undefined,
+): "changed-since" | "folders" | "other" {
+  if (mismatch === undefined) return "other";
+  const connection = managedSftpRunTarget(record)?.connection;
+  if (
+    connection !== undefined &&
+    mismatch.setting === "retain-files" &&
+    ((connection.options?.retainFiles === true) !== mismatch.thisSideOn ||
+      (connection.server.outboundPath !== undefined) !==
+        (mismatch.separateFolders === true))
+  )
+    return "changed-since";
+  return foldersInQuestion(mismatch) === undefined ? "other" : "folders";
+}
+
+/** The two sides handle the exchange files differently. The notification names
+ * no folder, since a locked screen can show it. What was sent is in the
+ * cause. */
 export function fileHandlingMismatchText(
-  cause: FailureCauseOfKind<"file-handling-mismatch">,
+  mismatch: ManagedFileHandlingMismatch | undefined,
+  record: ManagedExchangeRecord,
 ): ManagedFailureText {
-  const keepsFiles = cause.setting === "retain-files";
+  if (mismatch === undefined)
+    return {
+      title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+      cause:
+        "Your partner's run does not handle the exchange files the way this " +
+        "side does, so the exchange stopped before any of your data was sent.",
+      step:
+        `Check with your partner: ${ONE_FOLDER_AGAINST_TWO}, or only one of ` +
+        "you may keep the files. Then run the exchange again.",
+      sent: "unstated",
+      recurs: false,
+    };
+  const cause = failureCauseSentence({
+    kind: "file-handling-mismatch",
+    ...mismatch,
+  });
+  if (fileHandlingMismatchStep(record, mismatch) === "changed-since") {
+    const since = "You have since changed this exchange's folders";
+    return {
+      title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+      cause,
+      step: `${since}, so run it again.`,
+      notification: { step: `${since}, so open this app and run it again.` },
+      group: "run-again",
+      sent: "unstated",
+    };
+  }
+  const folders = foldersInQuestion(mismatch);
+  const named = exchangeFoldersSentence(record);
+  const keepsFiles = mismatch.setting === "retain-files";
   const step =
-    keepsFiles && !cause.thisSideOn
-      ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
-        "back to one and not keep the files, or choose Use separate folders " +
-        "under Connection settings on this page. Then run the exchange again."
-      : keepsFiles && cause.separateFolders === true
-        ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use ` +
-          "two as well, or choose Use one folder under Connection settings " +
-          "on this page. Then run the exchange again."
-        : keepsFiles
-          ? "Ask your partner to keep the exchange files too, then run the " +
-            "exchange again."
-          : cause.thisSideOn
-            ? "Ask your partner to use the same file handling as this side, " +
-              "then run the exchange again."
-            : "Ask your partner to use Alcove's default file handling, then " +
-              "run the exchange again.";
+    folders !== undefined
+      ? [
+          PARTNER_FOLDERS_MAY_DIFFER[folders],
+          ...(named === undefined ? [] : [named]),
+          folders === "this-side-one"
+            ? "Ask them to change back to one and not keep the files, or " +
+              "choose Use separate folders under Connection settings on this " +
+              "page. Then run the exchange again."
+            : "Ask them to use two as well, or choose Use one folder under " +
+              "Connection settings on this page. Then run the exchange again.",
+        ].join(" ")
+      : keepsFiles
+        ? "Ask your partner to keep the exchange files too, then run the " +
+          "exchange again."
+        : mismatch.thisSideOn
+          ? "Ask your partner to use the same file handling as this side, " +
+            "then run the exchange again."
+          : "Ask your partner to use Alcove's default file handling, then " +
+            "run the exchange again.";
   return {
     title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
-    cause: failureCauseSentence(cause),
+    cause,
     step,
+    ...(folders === undefined
+      ? {}
+      : {
+          notification: {
+            step:
+              `${PARTNER_FOLDERS_MAY_DIFFER[folders]} Ask them, and open this ` +
+              "exchange's page in this app for what to change.",
+          },
+        }),
+    sent: "unstated",
     recurs: false,
+  };
+}
+
+/** Whether a recorded no-show is told as a run that met no partner. The
+ * catch-up, which only a scheduled exchange has, marks a window this app was not
+ * running for, and leaves the mark off where the record held no folder, though
+ * nothing was attempted there either. */
+export function noShowFromARun(record: ManagedExchangeRecord): boolean {
+  return (
+    record.lastRun?.appNotRunning !== true &&
+    (record.workingDirectoryHandle !== undefined ||
+      record.schedule === undefined)
+  );
+}
+
+/** A no-show over SFTP, read from the record. Each side reads only the folder
+ * it was given, so a partner that was running can have gone unseen. It does not
+ * say what the run sent: a recorded no-show belongs to whichever run stamped
+ * it. */
+function sftpMissedText(record: ManagedExchangeRecord): ManagedFailureText {
+  const named = exchangeFoldersSentence(record);
+  return {
+    title: "Your partner did not arrive",
+    cause: "Your partner did not connect during this exchange's last run.",
+    step: [
+      `If they were running it too, ${ONE_FOLDER_AGAINST_TWO}: check ` +
+        "Connection settings on this page.",
+      ...(named === undefined ? [] : [named]),
+      "Otherwise, agree on a time with your partner and run it again.",
+    ].join(" "),
   };
 }
 
@@ -1107,6 +1238,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     notified: "after-either",
     describe: (record) =>
       changedServerKeyText(record, record.lastRun?.changedServerKey),
+  },
+  // The cause states what was sent.
+  "file-handling-mismatch": {
+    group: "ask-partner",
+    sent: "nothing-sent",
+    notified: "after-either",
+    describe: (record) =>
+      fileHandlingMismatchText(record.lastRun?.fileHandling, record),
   },
   // What this tier's run sent is left out: the terms exchange that meets the
   // change is past the boundary such a claim is gated on.
@@ -1383,12 +1522,16 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "run-again",
     sent: "unstated",
     notified: "no",
-    describe: (record) => ({
-      cause: TEMPORARY_PROBLEM,
-      step: meetingPointFromSecret(record)
-        ? `${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise ${tryAgain(record)}`
-        : capitalized(tryAgain(record)),
-    }),
+    describe: (record) => {
+      if (meetingPointFromSecret(record))
+        return {
+          cause: TEMPORARY_PROBLEM,
+          step: `${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise ${tryAgain(record)}`,
+        };
+      return noShowFromARun(record)
+        ? sftpMissedText(record)
+        : transportText(record, false);
+    },
   },
   expired: {
     group: "new-invitation",
@@ -1474,10 +1617,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  | "partner-file-too-old"
-  | "earlier-attempt-file"
-  | "file-handling-mismatch"
-  | "role-taken";
+  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -1489,7 +1629,6 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
-  "file-handling-mismatch": { group: "ask-partner", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
 };
 

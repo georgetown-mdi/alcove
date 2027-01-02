@@ -102,6 +102,7 @@ function askAboutTerms(
         continuable,
       },
       weighed: undefined,
+      continuesAs: undefined,
       kept: false,
       matchingKeyTurnedOff: undefined,
       onAnswer: () => undefined,

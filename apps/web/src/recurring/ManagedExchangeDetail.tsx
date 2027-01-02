@@ -62,6 +62,7 @@ import styles from "@styles/app.module.css";
 import {
   DELIVERY_NOT_RECORDED,
   SIDE_LABELS,
+  SUCCEEDED_RUNS_DISCLOSURE,
   completedRunRecorded,
   connectionRows,
   defaultRelayRefusalLine,
@@ -1125,6 +1126,9 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
           <p className={`${styles.small} ${styles.sub}`}>
             Up to {MAX_RECENT_RUNS} runs, newest first.
           </p>
+          {entries.some((entry) => entry.disclosure === undefined) && (
+            <p className={styles.small}>{SUCCEEDED_RUNS_DISCLOSURE}</p>
+          )}
           <ol aria-label="Recent runs" className={styles.runHistoryList}>
             {entries.map((entry, index) => (
               <li key={`${String(index)}-${entry.at}`} className={styles.dlRow}>
@@ -1137,7 +1141,8 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
                 {entry.failureDetail !== undefined && (
                   <p className={styles.dlNote}>{entry.failureDetail}</p>
                 )}
-                <p>{entry.disclosure}</p>
+                {entry.matched !== undefined && <p>{entry.matched}</p>}
+                {entry.disclosure !== undefined && <p>{entry.disclosure}</p>}
                 {entry.healNote !== undefined && (
                   <p className={styles.dlNote}>{entry.healNote}</p>
                 )}

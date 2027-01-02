@@ -113,6 +113,7 @@ import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
 import { STOP_RUN_LABEL } from "./managedTermsChangeModel";
 import { TermsProposalPanel } from "./ManagedTermsChange";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
+import { runNotStartedHereText } from "./managedRunHolder";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
 import {
@@ -157,6 +158,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
     runInFlight,
     runLockHeld,
     runHolder,
+    otherRun,
+    waitingForPartner,
     recheckRunLock,
     running,
     liveFailure,
@@ -333,7 +336,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
     record !== undefined &&
     runInputSource !== undefined &&
     online &&
+    otherRun === undefined &&
     managedRunHold(record) === undefined;
+  const stoppable = managedRunStoppable(runState);
   // The live failure's own alert states the warning while it is on the page.
   const partnerDataWarning =
     record === undefined ||
@@ -539,6 +544,16 @@ export function ManagedRunSurface({ id }: { id: string }) {
               Run this exchange again with the same partner, without a new
               invitation. Your partner must run their side at the same time.
             </p>
+            <StatusRegion>
+              {otherRun !== undefined && (
+                <p>
+                  {runNotStartedHereText(
+                    otherRun,
+                    load.record.schedule !== undefined,
+                  )}
+                </p>
+              )}
+            </StatusRegion>
             {reinvite !== undefined ? (
               // A re-invite has superseded the failure: the record is rotated to the
               // fresh secret and its consumed failure cleared, so the stale tier alert
@@ -725,16 +740,29 @@ export function ManagedRunSurface({ id }: { id: string }) {
               />
             )}
             <p>
+              {/* One element for both, so the focus stays on it. */}
               <BusyButton
-                onClick={() => {
-                  if (sftpSignIn.ready()) startRun();
+                variant={stoppable ? "default" : undefined}
+                onClick={(event) => {
+                  // The second click of a double click, under either label.
+                  if (event.detail >= 2) return;
+                  if (stoppable) stopRun();
+                  else if (sftpSignIn.ready()) startRun();
                 }}
-                busy={running || preparingRun}
+                onKeyDown={(event) => {
+                  // A held Enter would press the button again and again.
+                  if (event.repeat && event.key === "Enter")
+                    event.preventDefault();
+                }}
+                busy={!stoppable && (running || preparingRun)}
                 disabled={
-                  !startable || host.checkingSftpServerKey || sftpSignIn.reading
+                  !stoppable &&
+                  (!startable ||
+                    host.checkingSftpServerKey ||
+                    sftpSignIn.reading)
                 }
               >
-                Run exchange
+                {stoppable ? STOP_RUN_LABEL : "Run exchange"}
               </BusyButton>
             </p>
             {!online && (
@@ -745,8 +773,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
             <StatusRegion>
               {running && (
                 <p className={styles.sub}>
-                  Connecting to your partner and running the exchange. Keep this
-                  tab open.
+                  {waitingForPartner
+                    ? "Waiting for your partner."
+                    : "Connecting to your partner and running the exchange."}{" "}
+                  Keep this tab open.
                 </p>
               )}
             </StatusRegion>
@@ -761,13 +791,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {running && matchingLine !== undefined && (
               <p className={styles.sub}>{matchingLine}</p>
-            )}
-            {managedRunStoppable(runState) && (
-              <p>
-                <BusyButton variant="default" onClick={stopRun}>
-                  {STOP_RUN_LABEL}
-                </BusyButton>
-              </p>
             )}
             <BackupPanel
               marker={load.backupMarker}
