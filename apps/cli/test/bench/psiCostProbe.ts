@@ -205,7 +205,7 @@ class MeasuredParty {
       WORKER_ENTRY,
       psiWorkerInit(backend, role, "probe", mode),
     );
-    this.engine = trackWorkerPsiEngine(this.worker);
+    this.engine = trackWorkerPsiEngine(this.worker, backend);
   }
 
   // The worker collects after it posts a result, so a request it refuses is

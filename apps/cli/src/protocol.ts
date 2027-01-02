@@ -2827,7 +2827,8 @@ export async function runProtocol(
       );
     } finally {
       // Exiting while the PSI worker is inside a native call waits for the call
-      // to return. This asks the worker to stop at its next chunk.
+      // to return. This stops the worker first: at its next chunk on the native
+      // addon, at once on WebAssembly.
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
       // The cleanup ended the run's sends and its waits on the partner, so a
       // run that began to send is now building its record or writing it.

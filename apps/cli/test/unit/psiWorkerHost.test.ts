@@ -83,7 +83,7 @@ class FakeWorker {
 describe("createWorkerThreadHandle", () => {
   test("routes replies to onMessage and every failure event to onError", () => {
     const fake = new FakeWorker();
-    const handle = createWorkerThreadHandle(fake);
+    const handle = createWorkerThreadHandle(fake, "native");
     const onMessage = vi.fn();
     const onError = vi.fn();
     handle.setHandlers({ onMessage, onError });
@@ -121,7 +121,7 @@ describe("createWorkerThreadHandle", () => {
 
   test("moves the buffers a request lists, and copies one from Node's shared Buffer pool", () => {
     const fake = new FakeWorker();
-    const handle = createWorkerThreadHandle(fake);
+    const handle = createWorkerThreadHandle(fake, "native");
     handle.setHandlers({ onMessage: vi.fn(), onError: vi.fn() });
     const owned = new ArrayBuffer(8);
     const pooled = Buffer.allocUnsafe(8).buffer as ArrayBuffer;
@@ -141,7 +141,7 @@ describe("createWorkerThreadHandle", () => {
     fake.postMessage = () => {
       throw refusal;
     };
-    const handle = createWorkerThreadHandle(fake);
+    const handle = createWorkerThreadHandle(fake, "native");
     handle.setHandlers({ onMessage: vi.fn(), onError: vi.fn() });
     expect(() =>
       handle.postMessage({ id: 0, body: { method: "completeServerSetup" } }),
@@ -153,7 +153,7 @@ describe("createWorkerThreadHandle", () => {
 
   test("an expected exit after terminate() is not reported as a fault", () => {
     const fake = new FakeWorker();
-    const handle = createWorkerThreadHandle(fake);
+    const handle = createWorkerThreadHandle(fake, "native");
     const onError = vi.fn();
     handle.setHandlers({ onMessage: vi.fn(), onError });
 
@@ -170,7 +170,9 @@ describe("createWorkerThreadHandle", () => {
 
   test("terminate() during a request waits for its reply, which dispose() asks to come early", () => {
     const fake = new FakeWorker();
-    const engine = new WorkerPsiEngine(createWorkerThreadHandle(fake));
+    const engine = new WorkerPsiEngine(
+      createWorkerThreadHandle(fake, "native"),
+    );
     void engine.createClientRequest(["x"]).catch(() => {});
     const request = fake.posted[0]!;
 
@@ -193,9 +195,45 @@ describe("createWorkerThreadHandle", () => {
     expect(fake.terminateCalls).toBe(1);
   });
 
+  test("on WebAssembly, terminate() during a request ends the worker at once", async () => {
+    const fake = new FakeWorker();
+    const handle = createWorkerThreadHandle(fake, "wasm");
+    const engine = new WorkerPsiEngine(handle);
+    const pending = engine.createClientRequest(["x"]);
+    const request = fake.posted[0]!;
+
+    engine.dispose();
+    expect(fake.terminateCalls).toBe(1);
+    expect(Atomics.load(request.stopFlag!, 0)).not.toBe(0);
+    await expect(pending).rejects.toThrow(/disposed/);
+    expect(handle.requestInFlight()).toBe(true);
+    expect(handle.endAwaitsReply()).toBe(false);
+
+    // A reply queued before the worker ended asks for no second terminate.
+    fake.emit("message", {
+      id: request.id,
+      ok: true,
+      result: new Uint8Array(1),
+    });
+    expect(fake.terminateCalls).toBe(1);
+  });
+
+  test("on WebAssembly, the exit dispose() asked for during a request is not a fault", () => {
+    const fake = new FakeWorker();
+    const handle = createWorkerThreadHandle(fake, "wasm");
+    const onError = vi.fn();
+    handle.setHandlers({ onMessage: vi.fn(), onError });
+    handle.postMessage({ id: 0, body: { method: "completeServerSetup" } });
+    handle.terminate();
+    fake.emit("exit", 1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   test("a messageerror fails the engine's pending call fast instead of hanging", async () => {
     const fake = new FakeWorker();
-    const engine = new WorkerPsiEngine(createWorkerThreadHandle(fake));
+    const engine = new WorkerPsiEngine(
+      createWorkerThreadHandle(fake, "native"),
+    );
 
     // A call posts its request to the worker and awaits the reply.
     const pending = engine.createClientRequest(["x"]);
@@ -209,7 +247,9 @@ describe("createWorkerThreadHandle", () => {
 
   test("a messageerror does not leave dispose() waiting to terminate the worker", async () => {
     const fake = new FakeWorker();
-    const engine = new WorkerPsiEngine(createWorkerThreadHandle(fake));
+    const engine = new WorkerPsiEngine(
+      createWorkerThreadHandle(fake, "native"),
+    );
     const pending = engine.createClientRequest(["x"]);
     fake.emit("messageerror", new Error("could not be deserialized"));
     await expect(pending).rejects.toThrow(/could not be deserialized/);
@@ -224,7 +264,7 @@ describe("a signal exit while a PSI worker request is in flight", () => {
     "the first signal waits and prints the notice; a further %s exits at once",
     async (signal) => {
       const fake = new FakeWorker();
-      const engine = trackWorkerPsiEngine(fake);
+      const engine = trackWorkerPsiEngine(fake, "native");
       void engine.createClientRequest(["x"]).catch(() => {});
       const request = fake.posted[0]!;
       const announce = vi.fn();
@@ -269,7 +309,7 @@ describe("a signal exit while a PSI worker request is in flight", () => {
 
   test("a request in flight only once the wait begins still gets the notice and the exit at once", async () => {
     const fake = new FakeWorker();
-    const engine = trackWorkerPsiEngine(fake);
+    const engine = trackWorkerPsiEngine(fake, "native");
     const announce = vi.fn();
     const exitAtOnce = vi.fn();
     const options = { announce, exitAtOnce };
@@ -296,9 +336,39 @@ describe("a signal exit while a PSI worker request is in flight", () => {
     await stopping;
   });
 
+  test.each(["SIGINT", "SIGTERM"] as const)(
+    "on WebAssembly there is no notice; a further %s still exits at once until the worker exits",
+    async (signal) => {
+      const fake = new FakeWorker();
+      const engine = trackWorkerPsiEngine(fake, "wasm");
+      void engine.createClientRequest(["x"]).catch(() => {});
+      const announce = vi.fn();
+      const exitAtOnce = vi.fn();
+      const listenersBefore = process.listenerCount(signal);
+      const options = { announce, exitAtOnce };
+
+      offerExitAtOnceWhilePsiWorkersStop(options);
+      let stopped = false;
+      const stopping = stopPsiWorkersBeforeExit(options).then(() => {
+        stopped = true;
+      });
+      expect(fake.terminateCalls).toBe(1);
+      expect(announce).not.toHaveBeenCalled();
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(stopped).toBe(false);
+      process.emit(signal);
+      expect(exitAtOnce).toHaveBeenCalledExactlyOnceWith(signal);
+
+      fake.emit("exit", 1);
+      await stopping;
+      expect(process.listenerCount(signal)).toBe(listenersBefore);
+    },
+  );
+
   test("with no request in flight there is no notice and no extra listener", async () => {
     const fake = new FakeWorker();
-    trackWorkerPsiEngine(fake);
+    trackWorkerPsiEngine(fake, "native");
     const announce = vi.fn();
     const sigintListenersBefore = process.listenerCount("SIGINT");
     const sigtermListenersBefore = process.listenerCount("SIGTERM");
@@ -320,36 +390,43 @@ describe("a PSI worker silent past the progress timeout", () => {
     vi.useRealTimers();
   });
 
-  test("fails the run with the stall and exit code 69, and the exit does not wait for the worker", async () => {
-    vi.useFakeTimers();
-    const fake = new FakeWorker();
-    const engine = trackWorkerPsiEngine(fake);
-    const outcome = engine.createClientRequest(["x"]).then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    await vi.advanceTimersByTimeAsync(PSI_PROGRESS_TIMEOUT_MS);
-    const error = await outcome;
-    expect(error).toEqual(shardStalledError(PSI_PROGRESS_TIMEOUT_MS));
-    expect(exitCodeForError(error)).toBe(69);
+  test.each([
+    ["native", 0],
+    ["wasm", 1],
+  ] as const)(
+    "on %s it fails the run with the stall and exit code 69, and the exit does not wait for the worker",
+    async (backend, terminateCalls) => {
+      vi.useFakeTimers();
+      const fake = new FakeWorker();
+      const engine = trackWorkerPsiEngine(fake, backend);
+      const outcome = engine.createClientRequest(["x"]).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(PSI_PROGRESS_TIMEOUT_MS);
+      const error = await outcome;
+      expect(error).toEqual(shardStalledError(PSI_PROGRESS_TIMEOUT_MS));
+      expect(exitCodeForError(error)).toBe(69);
 
-    // A repeated signal still ends the run's own cleanup at once.
-    const announce = vi.fn();
-    const exitAtOnce = vi.fn();
-    offerExitAtOnceWhilePsiWorkersStop({ announce, exitAtOnce });
-    process.emit("SIGTERM");
-    expect(exitAtOnce).toHaveBeenCalledExactlyOnceWith("SIGTERM");
-    await stopPsiWorkersBeforeExit({ announce, exitAtOnce });
-    expect(announce).not.toHaveBeenCalled();
-    // A worker inside a native call is still never terminated in it.
-    expect(fake.terminateCalls).toBe(0);
-    fake.emit("exit", 0);
-  });
+      // A repeated signal still ends the run's own cleanup at once.
+      const announce = vi.fn();
+      const exitAtOnce = vi.fn();
+      offerExitAtOnceWhilePsiWorkersStop({ announce, exitAtOnce });
+      process.emit("SIGTERM");
+      expect(exitAtOnce).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+      await stopPsiWorkersBeforeExit({ announce, exitAtOnce });
+      expect(announce).not.toHaveBeenCalled();
+      // Only a WebAssembly worker is terminated: one inside a native call
+      // never is.
+      expect(fake.terminateCalls).toBe(terminateCalls);
+      fake.emit("exit", 0);
+    },
+  );
 
   test("a slow worker that still reports its count is waited for", async () => {
     vi.useFakeTimers();
     const fake = new FakeWorker();
-    const engine = trackWorkerPsiEngine(fake);
+    const engine = trackWorkerPsiEngine(fake, "native");
     const done = engine.createClientRequest(["x"]);
     const { id } = fake.posted[0]!;
     for (let processed = 1; processed <= 10; processed++) {
@@ -380,7 +457,7 @@ describe("the memory check before the worker takes a partner frame", () => {
     fake: FakeWorker,
     check: InboundFrameMemoryCheck,
     mode: PsiEngineMode = "identifier-revealing",
-  ) => trackWorkerPsiEngine(fake, { check, mode });
+  ) => trackWorkerPsiEngine(fake, "native", { check, mode });
 
   // Each partner message the engine is given, the memory it is weighed at,
   // and the reply that settles the call.

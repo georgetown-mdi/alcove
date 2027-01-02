@@ -1,8 +1,11 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { type PsiEngine } from "@alcove/psi/psiEngine";
 import { WorkerPsiEngine } from "@alcove/psi/psiWorkerEngine";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
@@ -10,6 +13,7 @@ import { ProtocolRefusalError } from "@alcove/errors/errors";
 import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 import {
+  PSI_WORKER_EXIT_WAIT_NOTICE,
   createWorkerThreadHandle,
   psiWorkerInit,
 } from "../../src/psiWorkerHost";
@@ -66,13 +70,17 @@ interface SpawnedEngine {
 // so a fault is any exit this test did not initiate, not any nonzero code. The
 // Worker is returned so a test can drive its teardown directly; a separate 'error'
 // listener records faults for assertions independent of the handle's own routing.
-function spawnEngine(role: "starter" | "joiner", id: string): SpawnedEngine {
-  const init = psiWorkerInit(hostBackend, role, id, "identifier-revealing");
+function spawnEngine(
+  role: "starter" | "joiner",
+  id: string,
+  backend = hostBackend,
+): SpawnedEngine {
+  const init = psiWorkerInit(backend, role, id, "identifier-revealing");
   const worker = new Worker(workerEntry, { workerData: init });
   spawned.push(worker);
   const errors: unknown[] = [];
   worker.on("error", (error) => errors.push(error));
-  const engine = new WorkerPsiEngine(createWorkerThreadHandle(worker));
+  const engine = new WorkerPsiEngine(createWorkerThreadHandle(worker, backend));
   return { engine, worker, errors };
 }
 
@@ -235,6 +243,92 @@ workerTest(
     );
   },
   30_000,
+);
+
+// The largest set the engine masks in one chunk, and a sample an eighth of it,
+// so the chunk takes about eight times as long as the sample.
+const ONE_CHUNK = Array.from({ length: 8_192 }, (_, index) => `value-${index}`);
+const SAMPLE = ONE_CHUNK.slice(0, ONE_CHUNK.length / 8);
+
+workerTest(
+  "a WebAssembly worker disposed during a mask ends without finishing its chunk",
+  async () => {
+    const { engine, worker, errors } = spawnEngine(
+      "joiner",
+      "wasm-dispose-mid-mask",
+      "wasm",
+    );
+    // The worker's start and library load are not part of the sample's time.
+    await engine.createClientRequest(["warm-up"]);
+    const sampledAt = performance.now();
+    await engine.createClientRequest(SAMPLE);
+    const sampleMs = performance.now() - sampledAt;
+    const exited = new Promise<number>((resolve) =>
+      worker.once("exit", resolve),
+    );
+    const refused = expect(
+      engine.createClientRequest(ONE_CHUNK),
+    ).rejects.toThrow(/disposed/);
+    await new Promise((resolve) => setTimeout(resolve, sampleMs / 2));
+
+    const disposedAt = performance.now();
+    engine.dispose();
+    expect(await exited).toBe(1);
+    expect(performance.now() - disposedAt).toBeLessThan(2 * sampleMs);
+    await refused;
+    expect(errors).toEqual([]);
+  },
+  60_000,
+);
+
+const PROBE = fileURLToPath(
+  new URL("../unit/hungPsiWorker.probe.ts", import.meta.url),
+);
+const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+const NEVER_MS = "600000";
+
+// Windows ends a process on these signals without running its handlers.
+test.skipIf(!workerBuilt || process.platform === "win32").each([
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const)(
+  "a process sent %s during a WebAssembly mask exits %i and prints no wait notice",
+  async (signal, status) => {
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        TSX,
+        PROBE,
+        workerEntry,
+        NEVER_MS,
+        NEVER_MS,
+        "wasm",
+        String(ONE_CHUNK.length),
+      ],
+      { timeout: 50_000, killSignal: "SIGKILL" },
+    );
+    const output = { stdout: "", stderr: "" };
+    child.stdout.on("data", (chunk) => (output.stdout += String(chunk)));
+    child.stderr.on("data", (chunk) => (output.stderr += String(chunk)));
+    const ended = once(child, "exit");
+    try {
+      await vi.waitFor(() => expect(output.stdout).toContain("POSTED"), {
+        timeout: 30_000,
+        interval: 20,
+      });
+      // Long enough for the worker to load its library and start the mask,
+      // which then runs for several seconds more.
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      child.kill(signal);
+      expect(await ended).toEqual([status, null]);
+      expect(output.stdout).not.toContain(PSI_WORKER_EXIT_WAIT_NOTICE);
+      expect(output.stderr).toBe("");
+    } finally {
+      child.kill("SIGKILL");
+    }
+  },
+  60_000,
 );
 
 workerTest(
