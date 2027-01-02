@@ -634,12 +634,13 @@ partner calls the connection lost, and the two parties' holds add up
   or with the records times the linkage keys. The longest ones are named here,
   not all of them. With the records times the keys: the index each single-pass
   party builds over its own values before the first masking
-  (`getDistinctValuesAndIndices`). With the pairs: the check of the returned list
-  under `many-to-many` (`resolveRunGroupedReturn`), building the cascade's table
-  and its blocks, the sort that turns the single-pass receiver's table round for
-  the sender and the copies made around it, the single-pass sender's check of the
-  table it receives, and the check of the finished table before the payload
-  (`assertMatchedPairsWellFormed`). The holds measured are in
+  (`getDistinctValuesAndIndices`). With the pairs: the rank check and the sorts
+  inside each round's resolution (`roundCandidatePairSweep`), the check of the
+  returned list under `many-to-many` (`resolveRunGroupedReturn`), building the
+  cascade's table and its blocks, the sort that turns the single-pass receiver's
+  table round for the sender and the copies made around it, the single-pass
+  sender's check of the table it receives, and the check of the finished table
+  before the payload (`assertMatchedPairsWellFormed`). The holds measured are in
   [The passes that are not paced](#the-passes-that-are-not-paced).
 - Encoding and decoding a frame, and checking and sorting a round's matched
   positions, are not paced either: each is bounded by one frame or one index
