@@ -186,13 +186,10 @@ export function DirectConfirmSection({
 
   // What the parse removed from this file's header, stated on the screen the
   // operator confirms the run from: the names below are the stripped ones, and
-  // this spine has no earlier surface that outlives the file step. Its terms
-  // come from the header alone, so no declared name is left to mention.
+  // this spine has no earlier surface that outlives the file step.
   const sanitizedNotice =
     profile.sanitizedColumnPositions.length > 0
-      ? sanitizedColumnsAlert(profile.sanitizedColumnPositions, {
-          declaredNames: false,
-        })
+      ? sanitizedColumnsAlert(profile.sanitizedColumnPositions, profile.columns)
       : undefined;
 
   // Client-side guard mirroring the intent schema's identity contract, validated
@@ -385,8 +382,9 @@ export function DirectConfirmSection({
             />
             <Text size="sm">
               To send one, change its name in your file to one Alcove does not
-              recognize, such as address_text, then go back to Your file and
-              press &apos;Read again&apos;. Or use the{" "}
+              recognize, such as address_text, then go back to Your file, choose
+              &apos;Choose another file&apos; and press &apos;Read again&apos;.
+              Or use the{" "}
               <Anchor component={Link} to="/exchange" inherit>
                 invitation flow
               </Anchor>{" "}

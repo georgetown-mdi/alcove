@@ -5,10 +5,6 @@ import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/exchange-file/exchangeFile";
 
 import { generateInvitation, mintedInvitation } from "@psi/invitation";
-import {
-  sanitizedColumnsAlert,
-  unnameableColumnsAlert,
-} from "@psi/columnNames";
 import { invitationLocation } from "@psi/invitationLocation";
 
 import {
@@ -61,11 +57,6 @@ import {
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
 import {
-  draftCanBeMatched,
-  readFileAnnouncement,
-  unmatchableFileAlert,
-} from "@exchange/inviterScreenModel";
-import {
   endpointRequestFor,
   exchangeFileInputFor,
   exchangeFileName,
@@ -73,6 +64,10 @@ import {
   saveFieldsFromSftpStep,
   saveRetainsFiles,
 } from "@exchange/saveExchangeModel";
+import {
+  fileStepView,
+  readFileAnnouncement,
+} from "@exchange/inviterScreenModel";
 import { sampleInviterFile } from "@exchange/sampleData";
 import { useRunBlankColumns } from "@exchange/useRunBlankColumns";
 
@@ -139,7 +134,6 @@ import type {
   ConnectionEndpointRequest,
   GeneratedInvitation,
 } from "@psi/invitation";
-import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "@exchange/saveExchangeModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { FileChoice } from "@components/FileDropzone";
@@ -163,14 +157,6 @@ interface CommittedConnectionSettings {
   values: ConnectionSettingsText;
   read: Extract<ExchangeConnectionRead, { ok: true }>;
   allowedRelays: ReadonlyArray<string> | undefined;
-}
-
-/** The notice for a browser read whose column-name sanitation changed any
- * header position; undefined when it changed none. */
-function sanitizedNoticeFor(
-  positions: ReadonlyArray<number>,
-): AlertContent | undefined {
-  return positions.length > 0 ? sanitizedColumnsAlert(positions) : undefined;
 }
 
 /** The SFTP connection fields' errors, for the fields typed in so far: an
@@ -221,14 +207,12 @@ export function WebInviterScreen() {
     editor,
     exchangeFiles,
     fileChoice,
-    intakeAlert,
     invitation,
     inviterAllowedRelays,
     manageOffer,
     minting,
     name,
     reading,
-    sanitizedNotice,
     saveAlert,
     saveFields,
     saveTerms,
@@ -238,6 +222,7 @@ export function WebInviterScreen() {
     section,
     sftpSaveFilePreferred,
     sourceFile,
+    unread,
   } = screenState;
 
   const delimiterResolution = resolveCsvDelimiter(delimiterChoice);
@@ -644,10 +629,7 @@ export function WebInviterScreen() {
         acquired: csv,
         file,
         editor: seeded,
-        notice: sanitizedNoticeFor(read.sanitizedPositions),
-        alert: draftCanBeMatched(seeded.draft)
-          ? undefined
-          : unmatchableFileAlert(),
+        sanitizedPositions: read.sanitizedPositions,
         announcement: readFileAnnouncement(seeded.draft),
       });
     });
@@ -658,19 +640,13 @@ export function WebInviterScreen() {
       // every position the read changed; both apply to the same read.
       dispatch({
         type: "read-discarded",
-        alert: unnameableColumnsAlert(
-          outcome.emptyPositions,
-          outcome.sanitizedPositions,
-        ),
-        notice: sanitizedNoticeFor(outcome.sanitizedPositions),
+        unread: { kind: "unnamed", emptyPositions: outcome.emptyPositions },
+        sanitizedPositions: outcome.sanitizedPositions,
       });
     else if (outcome.kind === "failed")
       dispatch({
         type: "read-discarded",
-        alert: {
-          title: "The file could not be read",
-          message: outcome.message,
-        },
+        unread: { kind: "failed", message: outcome.message },
       });
     dispatch({ type: "read-finished" });
   }
@@ -872,8 +848,7 @@ export function WebInviterScreen() {
     }
   }
 
-  const linkable = editor !== undefined && draftCanBeMatched(editor.draft);
-  const fileReady = name.trim().length > 0 && linkable;
+  const fileView = fileStepView(screenState, { reading, keysFromFile: false });
   const sealed = editor?.sealed === true;
   const invitationReplacedByCreate =
     invitation !== undefined &&
@@ -912,6 +887,7 @@ export function WebInviterScreen() {
       runBlankColumns={runBlankColumns}
       coverageProblems={coverageProblems}
       openProblems={openProblems}
+      fileStepListsProblems={fileView.listsProblems}
       shareStatements={{ transport }}
       demoNotice={
         demoActive
@@ -940,7 +916,7 @@ export function WebInviterScreen() {
                 delimiter={delimiterChoice}
                 onDelimiterChange={changeDelimiter}
                 fileChosen={
-                  acquired !== undefined || reading || intakeAlert !== undefined
+                  acquired !== undefined || reading || unread !== undefined
                 }
                 reading={reading}
                 acquired={acquired}
@@ -953,17 +929,13 @@ export function WebInviterScreen() {
               />
             }
             assuranceLine={HOSTED_FILE_ASSURANCE}
-            delimiter={delimiterChoice}
-            reading={reading}
             acquired={acquired}
-            linkable={linkable}
             usesDefaults={editor !== undefined && editor.draft.keys.length > 0}
-            alert={intakeAlert}
+            view={fileView}
             fileChoice={fileChoice}
             fileReadAt={fileReadAt}
-            notice={sanitizedNotice}
             onContinue={() => {
-              if (fileReady) goTo("columns");
+              if (fileView.held === undefined) goTo("columns");
             }}
           />
         </>

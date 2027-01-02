@@ -25,6 +25,7 @@ import {
   useOnlineStatusByRequests,
 } from "@components/useOnlineStatus";
 import { BusyButton } from "@components/BusyButton";
+import { DATA_FILE_ACCEPT } from "@components/csvIntake";
 import { questionOverPagesHasFocus } from "@utils/questionOverPages";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -710,7 +711,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   stored.
                 </p>
                 <FileButton
-                  accept="text/csv,.csv"
+                  accept={DATA_FILE_ACCEPT}
                   onChange={(file) => file !== null && reselect(file)}
                 >
                   {(props) => (

@@ -101,105 +101,60 @@ describe("overlongColumnsAlert", () => {
 });
 
 describe("sanitizedColumnsAlert", () => {
-  test("names a single column position in the singular", () => {
-    const alert = sanitizedColumnsAlert([3]);
-    expect(alert.title).toBe(
-      "An invisible control character was removed from a column name",
-    );
-    expect(alert.message).toContain("Column 3");
-    expect(alert.message).toContain("had a name that held");
+  const COLUMNS = ["first_name", "last_name", "dob", "zip", "phone"];
+  const NUMBERED = "the later one has a number added, as in name_1";
+
+  test("says of one column what was removed and what to check", () => {
+    expect(sanitizedColumnsAlert([3], COLUMNS)).toEqual({
+      title: "An invisible control character was removed from a column name",
+      message:
+        "Column 3 in your CSV had invisible characters in its name. They " +
+        "were removed, also from the name sent to your partner where the " +
+        "exchange takes it from the header. Check that the name still reads " +
+        "as it does in your file. If it does not, correct the header row " +
+        "and choose the file again.",
+    });
   });
 
-  test("pluralizes the title and message for multiple positions", () => {
-    const alert = sanitizedColumnsAlert([2, 5]);
-    expect(alert.title).toBe(
-      "Invisible control characters removed from column names",
-    );
-    expect(alert.message).toContain("Columns 2, 5");
-    expect(alert.message).toContain("had names that held");
-  });
-
-  test("states what was done and how to act on it", () => {
-    const alert = sanitizedColumnsAlert([1]);
-    expect(alert.message).toContain("are gone from");
-    expect(alert.message).toContain("edit the header row");
-  });
-
-  test("bounds the removal to the names this read takes from the header", () => {
-    // The read reaches the names it derives from the header and nothing else: a
-    // name the linkage terms declare keeps these characters, so the copy claims
-    // no more than the derived names and says the declared one is untouched.
-    const alert = sanitizedColumnsAlert([1]);
-    expect(alert.message).toContain(
-      "gone from every name this read takes from the header",
-    );
-    expect(alert.message).toContain(
-      "does not change a name the linkage terms or a metadata block declare",
-    );
-    expect(alert.message).not.toContain("and sent to your partner");
-    expect(alert.message).not.toContain(
-      "from any name this exchange sends your partner",
-    );
-  });
-
-  test("states where an untouched declared name is refused, and names no remedy", () => {
-    // The consequence is the same on every seat that renders this; the edit is
-    // not. The acceptor seats hold terms the partner declared in an invitation,
-    // and the direct-exchange seats hold no terms at all, so the copy states
-    // one sentence and leaves the remedy to the seat that knows it.
-    const alert = sanitizedColumnsAlert([1]);
-    expect(alert.message).toContain(
-      "This read does not change a name the linkage terms or a metadata " +
-        "block declare: one that holds these characters is refused when the " +
-        "document is read, and a standardization input or output name is not " +
-        "held to that rule.",
-    );
-    expect(alert.message).not.toContain("configuration");
-    expect(alert.message).not.toContain("invitation");
-    expect(alert.message).not.toContain("terms for this exchange");
-  });
-
-  test("leaves out the declared-name sentence where no terms declare a name", () => {
-    // The quick exchange infers its terms from the header, so it has no
-    // declared name for the sentence to be about.
-    const alert = sanitizedColumnsAlert([1], { declaredNames: false });
-    expect(alert.message).not.toContain("metadata block");
-    expect(alert.message).toContain(
-      "where the exchange takes it from the header. Where that left two columns",
-    );
-    expect(alert.message).toContain("edit the header row");
-  });
-
-  test("names the class rather than what the file held", () => {
-    // The positions are the only thing the notice reports about the file. A
-    // header that lost a tab and no text-direction character produces this same
-    // copy, so the clause naming those characters names the class the read
-    // removes rather than asserting one was in the operator's header.
-    const alert = sanitizedColumnsAlert([1]);
-    expect(alert.message).toContain(
-      "invisible control characters, a class that includes the " +
-        "text-direction ones",
-    );
-    expect(alert.message).not.toContain("text-direction ones among them");
+  test("says it of several columns in the plural", () => {
+    expect(sanitizedColumnsAlert([2, 5], COLUMNS)).toEqual({
+      title: "Invisible control characters removed from column names",
+      message:
+        "Columns 2, 5 in your CSV had invisible characters in their names. " +
+        "They were removed, also from the names sent to your partner where " +
+        "the exchange takes them from the header. Check that the names " +
+        "still read as they do in your file. If they do not, correct the " +
+        "header row and choose the file again.",
+    });
   });
 
   test("interpolates no name, only the positions", () => {
-    // Every fragment is a fixed string or a position, so no header name and no
-    // partner-authored byte can reach the copy through this helper.
-    const alert = sanitizedColumnsAlert([2, 4]);
-    expect(alert.message).toContain("Columns 2, 4");
-    expect(alert.message).toMatch(/^[ -~]*$/);
-    expect(alert.message.match(/\d+/g)).toEqual(["2", "4"]);
+    // A name of the file's would put the reordering characters a strip missed
+    // back into the copy.
+    const { message } = sanitizedColumnsAlert([2, 4], COLUMNS);
+    expect(message).toMatch(/^[ -~]*$/);
+    expect(message.match(/\d+/g)).toEqual(["2", "4"]);
+    for (const column of COLUMNS) expect(message).not.toContain(column);
   });
 
-  test("states the numbering instead of claiming the name is the rest of the header", () => {
-    // Measured on the real parser in packages/csv/test/file.test.ts: a header
-    // whose two names differ only by a removed character comes back as `name`
-    // and `name_1`, so the name a collided column keeps is not its own header
-    // and can be the untouched column's.
-    const alert = sanitizedColumnsAlert([2]);
-    expect(alert.message).toContain("two columns with the same name");
-    expect(alert.message).toContain("the later one was numbered");
-    expect(alert.message).not.toContain("rest of the header");
+  test.each([
+    ["the numbered column was changed", ["name", "name_1"], [2]],
+    ["the column it repeats was changed", ["name", "name_1"], [1]],
+    ["the name holds a line break", ["a\nb", "a\nb_2"], [1]],
+  ])("speaks of numbering where %s", (_, columns, positions) => {
+    expect(sanitizedColumnsAlert(positions, columns).message).toContain(
+      NUMBERED,
+    );
+  });
+
+  test.each([
+    ["no name is numbered", COLUMNS, [1]],
+    ["neither of the two was changed", ["name", "name_1", "dob"], [3]],
+    ["the numbered name repeats none", ["line_1", "dob"], [1]],
+    ["the numbered name comes first", ["name_1", "name"], [1]],
+  ])("leaves numbering out where %s", (_, columns, positions) => {
+    expect(sanitizedColumnsAlert(positions, columns).message).not.toContain(
+      NUMBERED,
+    );
   });
 });

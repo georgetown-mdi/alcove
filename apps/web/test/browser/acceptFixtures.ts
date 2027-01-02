@@ -57,9 +57,9 @@ export async function encodeAcceptToken({
 
 /**
  * From an already-rendered inviter screen: fill the name, supply `clients.csv`,
- * then walk to Review & create without creating. On the console profile the file is picked and
- * confirmed from the mounted directory (the two-stage commit); otherwise it is
- * uploaded through the file input.
+ * then walk to Review & create without creating. On the console profile the
+ * file is selected from the mounted directory; otherwise it is uploaded through
+ * the file input.
  */
 export async function reachReviewCreate({
   console: consoleProfile,
@@ -70,7 +70,6 @@ export async function reachReviewCreate({
   await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
   if (consoleProfile) {
     await page.getByRole("button", { name: "Select clients.csv" }).click();
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
         page.getByRole("button", { name: "Continue to matching & sharing" }),

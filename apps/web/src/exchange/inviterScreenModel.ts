@@ -1,11 +1,22 @@
 import {
+  CSV_DELIMITER_SINGLE_COLUMN_REMEDY,
+  INITIAL_CSV_DELIMITER_CHOICE,
+  resolveCsvDelimiter,
+} from "@components/csvDelimiterChoice";
+import {
+  commonIdFields,
+  seedAdvancedInvite,
+} from "@psi/authoring/advancedInvite";
+import {
   editorWithIdentity,
   sealEditor,
   unsealEditor,
 } from "@psi/inviterEditor";
+import {
+  sanitizedColumnsAlert,
+  unnameableColumnsAlert,
+} from "@psi/columnNames";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
-import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
-import { commonIdFields } from "@psi/authoring/advancedInvite";
 
 import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 import { restorableSection } from "./stepRestore";
@@ -18,6 +29,7 @@ import type { InviterRunBasis } from "@psi/invitation";
 
 import type { AcceptKitExchange } from "./acceptKit";
 import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { HeldReason } from "@psi/heldReason";
 import type { Section } from "./stepRestore";
 
 /**
@@ -63,6 +75,15 @@ export interface CreateAlert extends AlertContent {
   reopensConfiguration?: true;
 }
 
+/** Why the file chosen last was not taken: columns left without a name, a read
+ * that failed, one the console's file list itself explains, or a separator that
+ * was changed, or cannot be used, after the columns were read. */
+export type FileUnread =
+  | { kind: "unnamed"; emptyPositions: ReadonlyArray<number> }
+  | { kind: "failed"; message: string }
+  | { kind: "explained" }
+  | { kind: "separator"; usable: boolean };
+
 /** The create screen's state that both apps hold. */
 export interface InviterScreenState {
   /** The inviter's own party name, held as the draft's identity: typed on step
@@ -79,11 +100,12 @@ export interface InviterScreenState {
   /** The draft terms seeded from the file and edited by every step-2 and step-3
    * control; sealed once an invitation is minted from them. */
   editor: InviterEditor | undefined;
-  /** The file step's refusal. */
-  intakeAlert: AlertContent | undefined;
-  /** The boundary's column-name sanitation, held apart from intakeAlert: it is an
-   * advisory about the file just read, not a refusal, and both can apply at once. */
-  sanitizedNotice: AlertContent | undefined;
+  /** Why the file chosen last was not taken; undefined while one is held and
+   * before any is chosen. */
+  unread: FileUnread | undefined;
+  /** The 1-based columns whose names the last read changed, of a file held or
+   * one not taken. */
+  sanitizedPositions: ReadonlyArray<number>;
   /** What the last edit on the matching-and-sharing step changed besides the
    * choice itself, for that step's live region. */
   announcement: string;
@@ -132,8 +154,8 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   lastSpineStep: "file",
   acquired: undefined,
   editor: undefined,
-  intakeAlert: undefined,
-  sanitizedNotice: undefined,
+  unread: undefined,
+  sanitizedPositions: [],
   announcement: "",
   problemsBeforeEdit: undefined,
   invitation: undefined,
@@ -156,7 +178,11 @@ export type InviterScreenAction =
   | { type: "name-changed"; name: string }
   /** A read failed or was refused: the prior read goes with it, since the file
    * card, the recommended-terms callout, and the Continue gate all vouch for it. */
-  | { type: "read-discarded"; alert: AlertContent; notice?: AlertContent }
+  | {
+      type: "read-discarded";
+      unread: FileUnread;
+      sanitizedPositions?: ReadonlyArray<number>;
+    }
   /** A step-3 or Customize edit that announces nothing of its own. */
   | { type: "editor-applied"; editor: InviterEditor }
   /** An edit that reports what it changed (a reset, an import, a reordering). */
@@ -257,8 +283,8 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
       return {
         ...state,
         ...NO_FILE,
-        sanitizedNotice: action.notice,
-        intakeAlert: action.alert,
+        unread: action.unread,
+        sanitizedPositions: action.sanitizedPositions ?? [],
       };
     case "editor-applied":
       // Non-announcing edits clear the live region, so a stale notice never
@@ -346,12 +372,141 @@ export function readFileAnnouncement(
     .join(" ");
 }
 
-/** A function, not a constant, because the focus effect that shows a refusal
- * keys on the alert's identity. */
-export function unmatchableFileAlert(): AlertContent {
+/** What holds a step whose file is not one it can use. */
+export const UNUSABLE_FILE_HELD: HeldReason = {
+  line: "Choose a file that can be used to proceed.",
+  kind: "refused",
+};
+
+/** What holds a step while the separator chosen for the file is one no file can
+ * be read by: waiting while none is typed. */
+export function separatorHeld(
+  choice: CsvDelimiterChoice,
+): HeldReason | undefined {
+  return resolveCsvDelimiter(choice).ok
+    ? undefined
+    : {
+        line: "Enter a field separator your file uses to proceed.",
+        kind: choice.other === "" ? "waiting" : "refused",
+      };
+}
+
+/** The box about a file that was not taken; undefined where the console's file
+ * list explains it. */
+function unreadAlert(
+  unread: FileUnread,
+  sanitizedPositions: ReadonlyArray<number>,
+): AlertContent | undefined {
+  switch (unread.kind) {
+    case "unnamed":
+      return unnameableColumnsAlert(unread.emptyPositions, sanitizedPositions);
+    case "failed":
+      return { title: "The file could not be read", message: unread.message };
+    case "explained":
+      return undefined;
+    case "separator":
+      return unread.usable
+        ? {
+            title: "Choose your file again",
+            message:
+              "The field delimiter changed after your file's columns were read, so those columns no longer apply. Choose the file again to read it by the new delimiter.",
+          }
+        : {
+            title: "Set a valid field delimiter",
+            message:
+              "The field delimiter setting is not valid, so your file's columns cannot be read by it. Fix the delimiter, then choose the file again.",
+          };
+  }
+}
+
+/** What the file step says of the file and the draft as they are. */
+export interface FileStepView {
+  /** Why the file cannot be used. */
+  alert: AlertContent | undefined;
+  /** The names the read changed. */
+  notice: AlertContent | undefined;
+  /** What {@link alert} is about, a new value for each read. */
+  subject: object | undefined;
+  /** Whether the list of problems shows: not where {@link alert} says all that
+   * an empty key list would. */
+  listsProblems: boolean;
+  /** Why Continue is held; undefined where nothing holds it. */
+  held: HeldReason | undefined;
+}
+
+/**
+ * Work out what the file step shows. `reading` is whether a file is being read,
+ * while which nothing is said of the one before it. `keysFromFile` is whether a
+ * kept or opened alcove.yaml states the keys: the CLI then decides whether the
+ * file can be matched.
+ *
+ * A file read as one column that cannot be matched is not told of its changed
+ * name: the characters taken out of it are often the separators of a file read
+ * by another one.
+ */
+export function fileStepView(
+  {
+    acquired,
+    delimiterChoice,
+    editor,
+    name,
+    sanitizedPositions,
+    unread,
+  }: InviterScreenState,
+  { reading, keysFromFile }: { reading: boolean; keysFromFile: boolean },
+): FileStepView {
+  const columns = acquired?.columns ?? [];
+  const noKey = editor !== undefined && !draftCanBeMatched(editor.draft);
+  const keyHolds = noKey && !keysFromFile;
+  const unmatchable =
+    keyHolds && !draftCanBeMatched(seedAdvancedInvite("", columns).draft);
+  const oneColumn = columns.length === 1;
+
+  function heldBy(): HeldReason | undefined {
+    const separator = separatorHeld(delimiterChoice);
+    if (separator !== undefined) return separator;
+    if (reading)
+      return { line: "Wait until the file has been read.", kind: "waiting" };
+    if (unread !== undefined) return UNUSABLE_FILE_HELD;
+    if (keyHolds)
+      return {
+        line: !unmatchable
+          ? "Resolve the problem at the top of this page to proceed."
+          : oneColumn
+            ? "Set how your file separates fields to proceed."
+            : "Choose a file that can be matched to proceed.",
+        kind: "refused",
+      };
+    const missing = [
+      ...(name.trim() === "" ? ["name"] : []),
+      ...(acquired === undefined ? ["file"] : []),
+    ];
+    if (missing.length === 0) return undefined;
+    return {
+      line: `A ${missing.join(" and a ")} ${missing.length > 1 ? "are" : "is"} needed to proceed.`,
+      kind: "waiting",
+    };
+  }
+
   return {
-    title: "This file cannot be matched",
-    message:
-      "None of the matching keys can be built from this file's columns. Matching needs columns like name, date of birth, Social Security number, ZIP code, phone, or email.",
+    alert: reading
+      ? undefined
+      : unread !== undefined
+        ? unreadAlert(unread, sanitizedPositions)
+        : unmatchable
+          ? {
+              title: "This file cannot be matched",
+              message: oneColumn
+                ? CSV_DELIMITER_SINGLE_COLUMN_REMEDY
+                : "None of the matching keys can be built from this file's columns. Matching needs columns like name, date of birth, Social Security number, ZIP code, phone, or email.",
+            }
+          : undefined,
+    notice:
+      reading || sanitizedPositions.length === 0 || (noKey && oneColumn)
+        ? undefined
+        : sanitizedColumnsAlert(sanitizedPositions, columns),
+    subject: unread ?? acquired,
+    listsProblems: !unmatchable,
+    held: heldBy(),
   };
 }

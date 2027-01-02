@@ -105,8 +105,7 @@ export type WebInviterScreenAction =
       acquired: AcquiredCsv;
       file: File;
       editor: InviterEditor;
-      notice?: AlertContent;
-      alert?: AlertContent;
+      sanitizedPositions: ReadonlyArray<number>;
       /** What the live region says of the file; absent, it is cleared. */
       announcement?: string;
     }
@@ -232,8 +231,7 @@ function applyAction(
         ...(action.seedName !== undefined ? { name: action.seedName } : {}),
         reading: true,
         fileChoice: action.fileChoice,
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
+        unread: undefined,
         // So the next file's announcement is spoken where it is the same.
         editorAnnouncement: "",
       };
@@ -242,24 +240,29 @@ function applyAction(
     case "file-acquired":
       return {
         ...state,
-        sanitizedNotice: action.notice,
+        unread: undefined,
+        sanitizedPositions: action.sanitizedPositions,
         acquired: action.acquired,
         sourceFile: action.file,
         editor: action.editor,
-        intakeAlert: action.alert,
         editorAnnouncement: action.announcement ?? "",
       };
     case "read-finished":
       return { ...state, reading: false };
     case "read-abandoned":
-      return { ...state, ...NO_WEB_FILE, reading: false };
+      return {
+        ...state,
+        ...NO_WEB_FILE,
+        sanitizedPositions: [],
+        reading: false,
+      };
     case "sample-cleared":
       return {
         ...state,
         ...NO_WEB_FILE,
         name: "",
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
+        unread: undefined,
+        sanitizedPositions: [],
         reading: false,
         invitation: undefined,
         acceptKitExchange: undefined,

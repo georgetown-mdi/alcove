@@ -114,6 +114,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
     committedName,
     connectionTuning,
     consoleSource,
+    fileUnread,
     decode,
     exchangeFiles,
     heldSignalingServer,
@@ -340,16 +341,17 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
     }
   }
 
-  // Commit a profiled mounted file (the console picker's "Use this file") to the
-  // consent step. A blank header cell is refused early with the shared unnameable
-  // alert -- @alcove/linkage-terms's inferMetadata would otherwise throw when the columns-step editor
-  // seeds and unmount the console. The commit seeds that editor from the profile's
-  // column NAMES, which the operator already saw in the picker's confirm panel
-  // rather than from file content. `acquired` stays unset until the consent gate
+  // Commit a mounted file the console picker read to the consent step. A blank
+  // header cell is refused early with the shared unnameable alert, and the file
+  // held before goes too -- @alcove/linkage-terms's inferMetadata would otherwise
+  // throw when the columns-step editor seeds and unmount the console. The commit
+  // seeds that editor from the profile's column NAMES rather than from file
+  // content. `acquired` stays unset until the consent gate
   // passes, so the columns step is still gated on "Accept and continue".
   function commitConsoleAcceptFile(profile: ProfiledJobInput) {
     const emptyPositions = emptyColumnPositions(profile.columns);
     if (emptyPositions.length > 0) {
+      dispatch({ type: "console-file-voided", failed: true });
       dispatch({
         type: "unnameable-columns-refused",
         positions: profile.sanitizedColumnPositions,
@@ -522,9 +524,12 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
       consentStep={(shared) => (
         <ConsoleAcceptorConsentStep
           {...shared}
-          committedFile={consoleSource?.name}
+          committedFile={consoleSource}
           onUseFile={commitConsoleAcceptFile}
-          onFileVoided={() => dispatch({ type: "console-file-voided" })}
+          onFileVoided={(failed) =>
+            dispatch({ type: "console-file-voided", failed })
+          }
+          fileUnread={fileUnread}
           delimiter={draft.delimiterResolution}
           onDelimiterChoice={draft.setDelimiterChoice}
           keptFileSettings={keptFileSettings}

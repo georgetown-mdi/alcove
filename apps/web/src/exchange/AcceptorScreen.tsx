@@ -18,7 +18,6 @@ import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { SHARED_FOLDER_INVITATION_REFUSAL } from "@psi/acceptInvitation";
 import { cleaningFanOutRefusedUnder } from "@psi/standardizationAuthoring";
 import { ledgerOutcomeOf } from "@psi/ledger";
-import { sanitizedColumnsAlert } from "@psi/columnNames";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -42,6 +41,7 @@ import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 import {
   acceptorCleaningAttention,
   acceptorLaunchPayload,
+  acceptorSanitizedNotice,
 } from "./acceptorColumnsModel";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { INSTRUCTIONS_URL } from "./userGuide";
@@ -347,10 +347,11 @@ export function AcceptorScreen({
   // What the read removed from this file's header, stated on the intake step as
   // well as the columns step: a read that also left a column unnamed refuses
   // there, and the columns step that otherwise holds the notice is never reached.
-  const sanitizedNotice =
-    sanitizedColumnPositions.length > 0
-      ? sanitizedColumnsAlert(sanitizedColumnPositions)
-      : undefined;
+  const sanitizedNotice = acceptorSanitizedNotice(
+    sanitizedColumnPositions,
+    acquired?.columns ?? file.consoleSource?.columns ?? [],
+    verdict,
+  );
 
   const ready = decode.status === "ready";
   const terms = ready ? decode.invitation.terms : undefined;
@@ -412,7 +413,7 @@ export function AcceptorScreen({
   }, [failure, launch, watchesOtherRun]);
 
   // One sweep for the Cleaning tab and the Customize menu's Cleaning-attention
-  // value. The console sweeps from "Use this file", before consent, by the live
+  // value. The console sweeps from the file's selection, before consent, by the live
   // delimiter; once the file is accepted it sweeps by the committed one, as the
   // run reads the file.
   const {

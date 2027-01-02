@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   Badge,
@@ -119,20 +125,19 @@ function listedFolderName(listing: JobInputListing): string {
 function profileLiveMessage(
   profile: JobInputProfileResult | "loading" | undefined,
 ): string {
-  if (profile === undefined) return "";
-  if (profile === "loading") return "Reading the file on the console.";
-  if (profile.kind !== "profile") return "";
-  return "The file has been read. Check it before using it.";
+  return profile === "loading" ? "Reading the file on the console." : "";
 }
 
 /**
- * The console's server-file intake: a two-stage picker over the operator-mounted
- * work-input directory ({@link fetchJobInputs}). The first stage lists
- * name/size/modified rows with a refresh control; selecting a row fetches the
- * streaming profile ({@link fetchJobInputProfile}) and shows a confirm panel --
- * columns, row count, size, modified time, and the first rows on request -- with an
- * explicit loading state, since a pass over a CLI-scale file takes seconds. "Use this
- * file" commits the profile to the console.
+ * The console's server-file intake: a picker over the operator-mounted
+ * work-input directory ({@link fetchJobInputs}). It lists name/size/modified rows
+ * with a refresh control. Selecting a row fetches the streaming profile
+ * ({@link fetchJobInputProfile}), with an explicit loading state, since a pass over
+ * a CLI-scale file takes seconds, and commits it: the file's columns, row count,
+ * size, modified time, and the first rows on request then stand in place of the
+ * list, which "Choose another file" shows again. The file held before stays the
+ * committed one until another has been read; a file that cannot be read drops
+ * it ({@link onInvalidate}).
  *
  * Focus moves to the heading of each stage the operator's own press shows
  * ({@link useStageFocus}) and stays on Refresh while it reads the folder again
@@ -141,57 +146,53 @@ function profileLiveMessage(
  * data, so the file is read in place with no drift or freshness re-check.
  *
  * The profile is read by the operator's own field-delimiter choice, so the columns
- * confirmed here are the columns the run reads. Changing that choice re-profiles
- * the file on screen -- the open selection, or the committed file while the listing
- * is showing -- and holds the confirm stage on it: its columns were read by the
- * delimiter in effect when it was opened, and a commitment the run would not
- * reproduce is worse than a second confirmation. A file already committed is voided
- * at the same moment ({@link onInvalidate}). A choice the rule refuses profiles
- * nothing, so the row actions close and an open confirm stage stays on the file
- * it was showing, with its commit disabled where the parent asks for that
- * ({@link commitWithheld}) -- the delimiter change that resolves the choice then
- * re-reads that very file, with no trip through the listing in between.
+ * shown here are the columns the run reads. Changing that choice voids a
+ * committed file ({@link onInvalidate}) and reads the file on screen again -- the
+ * selection, or the committed file while the listing is showing. A choice the rule
+ * refuses profiles and commits nothing, so the row actions close and the file on
+ * screen stays there; the change that resolves the choice reads it again.
  */
 export function ServerFilePicker({
   committed,
   delimiter,
   delimiterControl,
-  commitWithheld,
   refreshKey,
   onUse,
   onInvalidate,
+  onReading,
 }: {
   /** A value the parent changes when it has put files in the folder itself,
    * so the listing is read again. */
   refreshKey?: number;
-  /** The file currently committed to the console (its reference), so its row is
-   * marked. */
-  committed: WorkInputReference | undefined;
+  /** The file currently committed to the console, whose details are shown and
+   * whose row is marked. */
+  committed: ProfiledJobInput | undefined;
   /** How the operator's own file separates its fields, as the surface's control
    * resolved it. Omitted where the surface offers no control, which reads commas;
    * a refused choice selects no file, as the hosted build's dropzone closes. */
   delimiter?: CsvDelimiterResolution;
-  /** The control for {@link delimiter}, given whether a file is open or
-   * committed: under the list, or between an open file's details and its
-   * buttons. Omitted where the surface shows its own. */
+  /** The control for {@link delimiter}, given whether a file is selected or
+   * committed: under the list, or between a file's details and its buttons.
+   * Omitted where the surface shows its own. */
   delimiterControl?: (fileChosen: boolean) => ReactNode;
-  /** Set while the parent will not take a commit -- its own gate is closed on
-   * something it states itself -- so the confirm stage disables "Use this file"
-   * rather than offering a click that stores nothing. */
-  commitWithheld?: boolean;
-  /** Commit a profiled file to the console -- the second stage's "Use this
-   * file". */
+  /** Commit the selected file, once read, in place of the one committed
+   * before. */
   onUse: (profile: ProfiledJobInput) => void;
-  /** The committed file's columns were read by a delimiter that no longer applies:
-   * the parent drops the commit and everything derived from it, and holds its own
-   * Continue until a fresh "Use this file". */
-  onInvalidate?: () => void;
+  /** The committed file's columns were read by a delimiter that no longer applies,
+   * or the file selected after it cannot be read (`failed`): the parent drops the
+   * commit, and keeps what was authored over it for the next read of that file. */
+  onInvalidate?: (failed: boolean) => void;
+  /** Whether a selected file is being read, while which the parent holds its own
+   * Continue: the committed file is not the one selected last. */
+  onReading?: (reading: boolean) => void;
 }) {
   const { listing, refreshing, readAgain } = useListing<JobInputsResult>();
   const [selectedName, setSelectedName] = useState<string>();
   const [profile, setProfile] = useState<JobInputProfileResult | "loading">();
-  // The file "Use this file" took, until the next press.
+  // The file last committed, until the next press.
   const [chosen, setChosen] = useState<string>();
+  // Whether "Choose another file" shows the list over a committed file.
+  const [browsing, setBrowsing] = useState(false);
   const csvDelimiter =
     delimiter === undefined || !delimiter.ok ? undefined : delimiter.delimiter;
   const delimiterRefused = delimiter !== undefined && !delimiter.ok;
@@ -208,6 +209,12 @@ export function ServerFilePicker({
       mounted.current = false;
     };
   }, []);
+  // A read that ends answers the parent as it is by then: its name field stays
+  // editable meanwhile.
+  const answers = useRef({ onUse, onInvalidate, delimiterRefused });
+  useLayoutEffect(() => {
+    answers.current = { onUse, onInvalidate, delimiterRefused };
+  });
 
   const loadListing = useCallback(() => {
     setChosen(undefined);
@@ -225,17 +232,31 @@ export function ServerFilePicker({
       setSelectedName(name);
       setProfile("loading");
       const result = await fetchJobInputProfile(name, csvDelimiter);
-      if (mounted.current && id === profileId.current) setProfile(result);
+      if (!mounted.current || id !== profileId.current) return;
+      if (result.kind !== "profile") {
+        setProfile(result);
+        answers.current.onInvalidate?.(true);
+        return;
+      }
+      if (answers.current.delimiterRefused) {
+        setProfile(result);
+        return;
+      }
+      answers.current.onUse(result.profile);
+      setSelectedName(undefined);
+      setProfile(undefined);
+      setChosen(result.profile.name);
+      setBrowsing(false);
     },
     [csvDelimiter],
   );
 
   // The columns on screen were read by the delimiter in effect when the file was
-  // opened, so a later change leaves them stale: re-profile the file the operator
-  // is looking at -- the open selection, or the committed file while the listing
-  // is showing -- and put them at the confirm stage on the columns it now reads.
-  // A commit made under the previous delimiter goes with them: its columns are
-  // this party's linkage terms, and the run reads the file by the new choice.
+  // selected, so a later change leaves them stale: read the file the operator
+  // is looking at again -- the selection, or the committed file while the listing
+  // is showing. A commit made under the previous delimiter goes with them: its
+  // columns are this party's linkage terms, and the run reads the file by the new
+  // choice.
   const displayedName = selectedName ?? committed?.name;
   const committedName = committed?.name;
   const profiledBy = useRef(csvDelimiter);
@@ -245,7 +266,7 @@ export function ServerFilePicker({
     // A refused choice profiles nothing, so the commit stands while the parent's
     // own gate is closed on the refusal and is voided when the choice resolves.
     if (csvDelimiter === undefined) return;
-    if (committedName !== undefined) onInvalidate?.();
+    if (committedName !== undefined) onInvalidate?.(false);
     if (displayedName === undefined) return;
     void selectFile(displayedName);
   }, [csvDelimiter, committedName, displayedName, onInvalidate, selectFile]);
@@ -256,26 +277,45 @@ export function ServerFilePicker({
     setProfile(undefined);
   }
 
-  function useProfiled(profiled: ProfiledJobInput) {
-    onUse(profiled);
+  function chooseAnother() {
     cancelSelection();
-    setChosen(profiled.name);
+    setChosen(undefined);
+    setBrowsing(true);
   }
 
+  const reading = profile === "loading";
+  useEffect(() => {
+    onReading?.(reading);
+    return () => onReading?.(false);
+  }, [reading, onReading]);
+
+  // The file whose details are shown: the one committed, or one read while the
+  // delimiter choice was being changed, which nothing commits.
+  const shownFile =
+    selectedName === undefined
+      ? browsing
+        ? undefined
+        : committed
+      : profile !== "loading" && profile?.kind === "profile"
+        ? profile.profile
+        : undefined;
+
   const stageFocus = useStageFocus(
-    selectedName === undefined ? listing : profile,
+    shownFile ?? (selectedName === undefined ? listing : profile),
   );
 
-  // One polite status region announces the last settled update: the profile result
-  // while confirming a file, the file just chosen, otherwise the listing summary.
+  // One polite status region announces the last settled update: the read of a
+  // selected file, the file just chosen, otherwise the listing summary.
   // Computed in render so the region re-announces exactly when the message text
   // changes.
   const liveMessage =
     selectedName !== undefined
       ? profileLiveMessage(profile)
       : chosen !== undefined
-        ? `You chose ${sanitizeForDisplay(chosen)}.`
-        : listingLiveMessage(refreshing ? "loading" : listing);
+        ? `You chose ${sanitizeForDisplay(chosen)}. The file has been read.`
+        : shownFile === undefined
+          ? listingLiveMessage(refreshing ? "loading" : listing)
+          : "";
 
   return (
     <Stack gap="md" mt="md">
@@ -283,13 +323,17 @@ export function ServerFilePicker({
         {liveMessage}
       </VisuallyHidden>
       <Stack gap="sm" {...stageFocus}>
-        {selectedName !== undefined ? (
-          <ConfirmPanel
-            name={selectedName}
-            profile={profile}
-            csvDelimiter={csvDelimiter}
-            delimiterRefused={delimiterRefused}
-          />
+        {shownFile !== undefined ? (
+          <Stack gap="sm">
+            <h2 style={{ margin: 0 }}>Selected file</h2>
+            <FileProfileSummary
+              profile={shownFile}
+              csvDelimiter={csvDelimiter}
+              delimiterRefused={delimiterRefused}
+            />
+          </Stack>
+        ) : selectedName !== undefined ? (
+          <SelectionUnderWay name={selectedName} profile={profile} />
         ) : (
           <ListingView
             listing={listing}
@@ -308,14 +352,20 @@ export function ServerFilePicker({
             {delimiterControl(displayedName !== undefined)}
           </div>
         )}
-        {selectedName !== undefined && (
-          <ConfirmActions
-            profile={profile}
-            commitWithheld={commitWithheld === true}
-            onUse={useProfiled}
-            onCancel={cancelSelection}
-            onRetry={() => void selectFile(selectedName)}
-          />
+        {shownFile !== undefined ? (
+          <Group>
+            <Button variant="default" onClick={chooseAnother}>
+              Choose another file
+            </Button>
+          </Group>
+        ) : (
+          selectedName !== undefined && (
+            <SelectionActions
+              reading={reading}
+              onCancel={cancelSelection}
+              onRetry={() => void selectFile(selectedName)}
+            />
+          )
         )}
       </Stack>
     </Stack>
@@ -494,9 +544,8 @@ function ListingView({
 
 /**
  * A committed file's identity and shape: the name/rows/size/modified/columns
- * table and the file's first rows on request. Extracted so the direct-exchange confirm
- * screen renders the same file-shape material the picker's confirm panel does,
- * rather than duplicating it.
+ * table and the file's first rows on request, as the picker and the
+ * direct-exchange confirm screen show it.
  */
 export function FileProfileSummary({
   profile,
@@ -554,20 +603,19 @@ export function FileProfileSummary({
   );
 }
 
-/** The body of the second-stage confirm panel: the profile with its explicit
- * loading state and the first rows on request. */
-function ConfirmPanel({
+/** A selected file that is being read, or why it could not be. */
+function SelectionUnderWay({
   name,
   profile,
-  csvDelimiter,
-  delimiterRefused,
 }: {
   name: string;
   profile: JobInputProfileResult | "loading" | undefined;
-  csvDelimiter: string | undefined;
-  delimiterRefused: boolean;
 }) {
-  if (profile === undefined || profile === "loading")
+  if (
+    profile === undefined ||
+    profile === "loading" ||
+    profile.kind === "profile"
+  )
     return (
       <Stack gap="sm">
         <Group gap="xs">
@@ -584,49 +632,29 @@ function ConfirmPanel({
       </Stack>
     );
 
-  if (profile.kind !== "profile") {
-    const copy = PROFILE_UNAVAILABLE_COPY[profile.reason];
-    return (
-      <SpokenAlert
-        color="error"
-        icon={<IconAlertCircle aria-hidden />}
-        title={<span {...STAGE_HEADING}>{copy.title}</span>}
-      >
-        {copy.body}
-      </SpokenAlert>
-    );
-  }
-
+  const copy = PROFILE_UNAVAILABLE_COPY[profile.reason];
   return (
-    <Stack gap="sm">
-      <h2 style={{ margin: 0 }}>Confirm this file</h2>
-      <FileProfileSummary
-        profile={profile.profile}
-        csvDelimiter={csvDelimiter}
-        delimiterRefused={delimiterRefused}
-      />
-    </Stack>
+    <SpokenAlert
+      color="error"
+      icon={<IconAlertCircle aria-hidden />}
+      title={<span {...STAGE_HEADING}>{copy.title}</span>}
+    >
+      {copy.body}
+    </SpokenAlert>
   );
 }
 
-/** The confirm stage's buttons: the "Use this file" commit once the file has been
- * read, and the ways back before that. */
-function ConfirmActions({
-  profile,
-  commitWithheld,
-  onUse,
+/** The ways back from a file that is being read or could not be. */
+function SelectionActions({
+  reading,
   onCancel,
   onRetry,
 }: {
-  profile: JobInputProfileResult | "loading" | undefined;
-  /** Set while the parent will not take a commit: the control is disabled with
-   * no second message, the parent stating the reason beside its own gate. */
-  commitWithheld: boolean;
-  onUse: (profile: ProfiledJobInput) => void;
+  reading: boolean;
   onCancel: () => void;
   onRetry: () => void;
 }) {
-  if (profile === undefined || profile === "loading")
+  if (reading)
     return (
       <Group>
         <Button variant="default" size="xs" onClick={onCancel}>
@@ -635,26 +663,13 @@ function ConfirmActions({
       </Group>
     );
 
-  if (profile.kind !== "profile")
-    return (
-      <Group>
-        <Button variant="light" size="xs" onClick={onRetry}>
-          Try again
-        </Button>
-        <Button variant="default" size="xs" onClick={onCancel}>
-          Back to file list
-        </Button>
-      </Group>
-    );
-
-  const profiled = profile.profile;
   return (
     <Group>
-      <Button disabled={commitWithheld} onClick={() => onUse(profiled)}>
-        Use this file
+      <Button variant="light" size="xs" onClick={onRetry}>
+        Try again
       </Button>
-      <Button variant="default" onClick={onCancel}>
-        Choose another file
+      <Button variant="default" size="xs" onClick={onCancel}>
+        Back to file list
       </Button>
     </Group>
   );

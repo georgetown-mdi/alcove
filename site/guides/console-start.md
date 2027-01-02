@@ -178,7 +178,7 @@ A quick exchange suits a single run with a partner who already shares an SFTP se
 
 ### 1. Both of you: choose your file and the server
 
-On the start page, choose **Start** under **Skip the invitation**. Choose **Select** beside your CSV file, then **Use this file**.
+On the start page, choose **Start** under **Skip the invitation**. Choose **Select** beside your CSV file, then **Continue to the agreed server**.
 Choose **An SFTP server** and **Add connection**, filled in [as for an invitation](./console-invite.md), or **A shared folder on this console**, [added when you started the console](#your-working-folder). Then choose **Continue to confirm and start**.
 
 ### 2. Both of you: check the columns and start

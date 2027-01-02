@@ -89,8 +89,8 @@ test("the quick exchange confirm names the columns held back", async () => {
     .element(
       page.getByText(
         "To send one, change its name in your file to one Alcove does not " +
-          "recognize, such as address_text, then go back to Your file and " +
-          "press 'Read again'. Or use the invitation flow and, under " +
+          "recognize, such as address_text, then go back to Your file, choose " +
+          "'Choose another file' and press 'Read again'. Or use the invitation flow and, under " +
           "Matching & sharing, set the column to 'Sent to your partner'.",
       ),
     )

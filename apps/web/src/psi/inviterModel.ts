@@ -64,7 +64,18 @@ import { SEMANTIC_TYPE_LABELS } from "./metadataEditing";
 
 import { OFFLINE_EXCHANGE_REASON } from "./offlineExchangeGate";
 
-import { SIGNED_RECEIPT_EFFECT } from "./browserSigning";
+import {
+  MAKING_SIGNING_KEY,
+  NO_SIGNING_IDENTITY_PROBLEM,
+  SIGNED_RECEIPT_EFFECT,
+} from "./browserSigning";
+
+import {
+  IDENTITY_MISSING_PROBLEM,
+  UNNAMED_PARTY_PROBLEM,
+} from "./receiptsModel";
+
+import { SWEEP_UNCONFIRMED_PROBLEM } from "./runDiagnosticsModel";
 
 import {
   HIGHEST_PRECISION_UNAVAILABLE_PROBLEM,
@@ -95,6 +106,8 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
+
+import type { HeldReason } from "./heldReason";
 
 /** One quiet fact for the Customize menu; `target` is the tab the
  * fact's label opens. `tone` colors the fact only when the surface needs
@@ -427,11 +440,13 @@ const FIELD_TARGETS: Record<AdvancedField, SpineTarget> = {
 /** One entry in the work column's Problems block: the message and the section
  * that can resolve it. `key` is a stable per-entry render key for entries whose
  * messages may repeat (two same-typed failing fields bound to one column);
- * absent, the message is the key. */
+ * absent, the message is the key. `notFilledIn` marks a value still to be
+ * filled in, in place of one that was refused. */
 export interface SpineProblem {
   message: string;
   target: SpineTarget;
   key?: string;
+  notFilledIn?: true;
 }
 
 /** Validate the draft for the create gate -- the AdvancedInvite model's own
@@ -527,6 +542,10 @@ export function spineProblems(
         message === COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE
           ? "cleaning"
           : FIELD_TARGETS[field as AdvancedField],
+      ...(field === "legalReference" &&
+      editor.draft.legalAgreement?.reference.trim() === ""
+        ? { notFilledIn: true as const }
+        : {}),
     });
   }
   return problems;
@@ -653,7 +672,7 @@ export interface InviterCreateGates {
   /** Why an SFTP exchange run in this browser cannot be created yet, naming
    * the relay or the first field to fill in or correct, `undefined` when it
    * can. Already a complete sentence, used as-is. */
-  hostedSftpHeld: string | undefined;
+  hostedSftpHeld: HeldReason | undefined;
   /** Why a WebRTC exchange chosen to run here cannot be created yet, with no
    * coordination server set or with the choice withheld, `undefined` when
    * neither. Already a complete sentence, used as-is. */
@@ -695,25 +714,50 @@ export interface InviterCreateGates {
   problemCount: number;
   /** The message of the first of them, as the work column lists it. */
   firstProblem?: string | undefined;
+  /** Whether each of them is a value not filled in yet. */
+  problemsNotFilledIn?: boolean;
 }
 
 /** The create gate and the two sentences that state it: what the step shows
  * beside the button, and what it announces to assistive tech at the button. */
-interface InviterCreateStatus {
-  /** Whether every gate is clear, which is what the create action enables on. */
-  ready: boolean;
+type InviterCreateStatus = {
   /** The visible line under the create action. */
   statusLine: string;
   /** The live-region sentence, which names the action in full because it is read
    * apart from the button it sits beside. */
   announcement: string;
-}
+} & (
+  | /** Every gate is clear, which is what the create action enables on. */
+    { ready: true }
+  | {
+      ready: false;
+      /** Whether the line says what is still to be done, or what was
+       * refused. */
+      kind: HeldReason["kind"];
+    }
+);
 
 function heldCreate(
   statusLine: string,
   announcement: string,
+  kind: HeldReason["kind"] = "refused",
 ): InviterCreateStatus {
-  return { ready: false, statusLine, announcement };
+  return { ready: false, statusLine, kind, announcement };
+}
+
+/** The signing and settings-card problems that are a step not taken yet. */
+const PROBLEMS_NOT_FILLED_IN: ReadonlySet<string> = new Set([
+  IDENTITY_MISSING_PROBLEM,
+  MAKING_SIGNING_KEY,
+  NO_SIGNING_IDENTITY_PROBLEM,
+  SWEEP_UNCONFIRMED_PROBLEM,
+  UNNAMED_PARTY_PROBLEM,
+]);
+
+function problemsKind(problems: ReadonlyArray<string>): HeldReason["kind"] {
+  return problems.every((problem) => PROBLEMS_NOT_FILLED_IN.has(problem))
+    ? "waiting"
+    : "refused";
 }
 
 /** The cards that hold the create on their own problems, in the screen's
@@ -748,22 +792,36 @@ export function inviterCreateStatus(
   if (gates.runWithheld !== undefined)
     return heldCreate(gates.runWithheld, gates.runWithheld);
   if (gates.configurationBusy !== undefined)
-    return heldCreate(gates.configurationBusy, gates.configurationBusy);
+    return heldCreate(
+      gates.configurationBusy,
+      gates.configurationBusy,
+      "waiting",
+    );
   if (gates.transportUnavailable !== undefined)
     return heldCreate(gates.transportUnavailable, gates.transportUnavailable);
   if (gates.offlineBlocked)
-    return heldCreate(OFFLINE_EXCHANGE_REASON, OFFLINE_EXCHANGE_REASON);
+    return heldCreate(
+      OFFLINE_EXCHANGE_REASON,
+      OFFLINE_EXCHANGE_REASON,
+      "waiting",
+    );
   if (gates.connectionIncomplete)
     return heldCreate(
       "Set up the SFTP connection above to continue.",
       `Set up the SFTP connection above ${before}`,
+      "waiting",
     );
   if (gates.hostedSftpHeld !== undefined)
-    return heldCreate(gates.hostedSftpHeld, gates.hostedSftpHeld);
+    return heldCreate(
+      gates.hostedSftpHeld.line,
+      gates.hostedSftpHeld.line,
+      gates.hostedSftpHeld.kind,
+    );
   if (gates.coordinationServerHeld !== undefined)
     return heldCreate(
       gates.coordinationServerHeld,
       gates.coordinationServerHeld,
+      "waiting",
     );
   if (gates.connectionSettingsBlocked)
     return heldCreate(
@@ -789,6 +847,7 @@ export function inviterCreateStatus(
     return heldCreate(
       `Resolve the ${settings} settings above to continue.${first}`,
       `Resolve the ${settings} settings above ${before}${first}`,
+      problemsKind(gates[field]),
     );
   }
   if (gates.otherSettingsBlocked)
@@ -800,11 +859,13 @@ export function inviterCreateStatus(
     return heldCreate(
       gates.signingIdentityDivergence,
       gates.signingIdentityDivergence,
+      problemsKind([gates.signingIdentityDivergence]),
     );
   if (gates.problemCount > 0)
     return heldCreate(
       `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.${firstProblemNamed(gates.problemCount, gates.firstProblem)}`,
       problemsAboveAnnouncement(gates.problemCount, action, gates.firstProblem),
+      gates.problemsNotFilledIn === true ? "waiting" : "refused",
     );
   return action === "start"
     ? {

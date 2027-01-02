@@ -29,6 +29,7 @@ import {
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
+import { heldLineColor } from "./heldStep";
 
 import type {
   ConnectionEndpoint,
@@ -291,12 +292,66 @@ async function reachColumnsStep() {
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
   await page.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Select cohort.csv" }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))
     .toBeInTheDocument();
 }
+
+describe("the file on the console's consent step", () => {
+  const accept = () =>
+    page.getByRole("button", { name: "Accept and continue" });
+
+  async function reachFile() {
+    window.location.hash = await encodeToken(SFTP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await page
+      .getByRole("button", { name: "Continue: consent & your file" })
+      .click();
+    await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
+    await page.getByRole("checkbox").click();
+  }
+
+  test("one that cannot be read holds the step with the red line until one is read", async () => {
+    stubSftpAccept();
+    const answered = window.fetch.bind(window);
+    let fails = true;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      fails && String(input).startsWith("/api/jobs/inputs/profile")
+        ? Promise.resolve(new Response(null, { status: 500 }))
+        : answered(input, init),
+    );
+    await reachFile();
+    await page.getByRole("button", { name: "Select cohort.csv" }).click();
+    expect(
+      await heldLineColor("Choose a file that can be used to proceed."),
+    ).toBe("red");
+    await expect.element(accept()).toBeDisabled();
+    fails = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.element(accept()).toBeEnabled();
+    expect(page.getByText(/to proceed\.$/).query()).toBeNull();
+  });
+
+  test("a separator not typed yet has the gray line, and one refused the red", async () => {
+    stubSftpAccept();
+    await reachFile();
+    await page.getByRole("button", { name: "Select cohort.csv" }).click();
+    await userEvent.selectOptions(
+      page.getByLabelText("How your file separates fields"),
+      "Other",
+    );
+    const line = "Enter a field separator your file uses to proceed.";
+    expect(await heldLineColor(line)).toBe("gray");
+    await expect.element(accept()).toBeDisabled();
+    await userEvent.fill(
+      page.getByLabelText("Field separator character"),
+      "ab",
+    );
+    expect(await heldLineColor(line)).toBe("red");
+    await expect.element(accept()).toBeDisabled();
+  });
+});
 
 describe("console SFTP accept: a split-directory invitation", () => {
   test("pre-fills the pair from this party's side, and one click restores it", async () => {

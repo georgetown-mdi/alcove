@@ -453,9 +453,8 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
     await page
       .getByRole("button", { name: `Select ${file}` })
       .click({ timeout: LOAD_TIMEOUT_MS });
-    await page.getByRole("button", { name: "Use this file" }).click();
     await page
-      .getByText("Selected", { exact: true })
+      .getByRole("heading", { name: "Selected file", exact: true })
       .waitFor({ timeout: LOAD_TIMEOUT_MS });
   }
 

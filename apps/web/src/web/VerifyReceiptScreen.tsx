@@ -30,6 +30,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { verificationTerms } from "@alcove/records/verificationTerms";
 
+import { DATA_FILE_TYPES, fileRejectionMessage } from "@components/csvIntake";
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
@@ -49,7 +50,6 @@ import { FileDropzone } from "@components/FileDropzone";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { SpokenReadyLine } from "@components/SpokenReadyLine";
-import { fileRejectionMessage } from "@components/csvIntake";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
@@ -120,29 +120,31 @@ const log = getLogger("VerifyReceiptScreen");
 // pathological file before it is ever read.
 const MAX_JSON_FILE_BYTES = 2 * 1024 ** 2;
 
+const JSON_FILE_TYPES = { "application/json": [], "text/json": [] };
+
 /** What each of this page's dropzones takes. The re-supplied input and result
  * CSVs share the app-wide browser-memory bound. */
 const DROPZONE_KINDS = {
   json: {
-    accept: ["application/json", "text/json"],
+    accept: JSON_FILE_TYPES,
     maxSize: MAX_JSON_FILE_BYTES,
     noun: "json",
   },
   // A record holds both parties' full terms, which the exchange puts no byte
   // bound on.
   record: {
-    accept: ["application/json", "text/json"],
+    accept: JSON_FILE_TYPES,
     maxSize: MAX_CSV_FILE_BYTES,
     noun: "json",
   },
   // The bound `alcove record verify` reads the same file under.
   terms: {
-    accept: ["application/json", "text/json"],
+    accept: JSON_FILE_TYPES,
     maxSize: MAX_AGREED_TERMS_FILE_BYTES,
     noun: "json",
   },
   csv: {
-    accept: ["text/plain", "text/csv", "application/vnd.ms-excel"],
+    accept: DATA_FILE_TYPES,
     maxSize: MAX_CSV_FILE_BYTES,
     noun: "csv",
   },
@@ -330,7 +332,7 @@ function VerifyFileInput({
         onReject={(rejections) =>
           setRefusal(fileRejectionMessage(rejections, { maxMb, noun, log }))
         }
-        accept={[...accept]}
+        accept={accept}
         maxSize={maxSize}
       />
       {chosenName !== undefined && (

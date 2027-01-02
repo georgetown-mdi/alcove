@@ -1,9 +1,7 @@
 import {
   INVITER_SCREEN_INITIAL,
   NO_FILE,
-  draftCanBeMatched,
   inviterScreenReducer,
-  unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import {
   RUN_DIAGNOSTICS_DEFAULT,
@@ -12,6 +10,7 @@ import {
 import { availableTransports, transportOffered } from "@psi/transportChooser";
 import {
   editorFromCsv,
+  editorReprofiled,
   editorWithIdentity,
   editorWithTransport,
 } from "@psi/inviterEditor";
@@ -20,7 +19,6 @@ import { isJobChannel } from "@alcove/console-job-api/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { normalizeLinkageTermsText } from "@psi/linkageTermsText";
 import { ownColumnsField } from "@psi/ownColumnsModel";
-import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -59,6 +57,7 @@ import { profiledCsv } from "./consoleAcquiredCsv";
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
   CreateAlert,
+  FileUnread,
   InviterScreenAction,
   InviterScreenState,
 } from "@exchange/inviterScreenModel";
@@ -66,7 +65,6 @@ import type {
   JobRendezvousConfig,
   ProfiledJobInput,
 } from "@psi/jobClient/workInputClient";
-import type { AlertContent } from "@components/csvIntake";
 import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -119,6 +117,9 @@ export interface ConsoleInviterScreenState extends InviterScreenState {
   /** The field delimiter {@link consoleSource} was profiled by, held beside it
    * so its columns can be checked against the current {@link delimiterChoice}. */
   consoleSourceDelimiter: string | undefined;
+  /** The file dropped from the step, with the draft as it was left: a read of
+   * the same file goes on from it, until another file is read. */
+  setAside: HeldConsoleFile | undefined;
   /** The line saying the console's `alcove invite` created the current
    * invitation from an `alcove.yaml` already in the working folder; undefined
    * for every other invitation. */
@@ -226,6 +227,7 @@ export const CONSOLE_INVITER_SCREEN_INITIAL: ConsoleInviterScreenState = {
   nameFromConfiguration: undefined,
   consoleSource: undefined,
   consoleSourceDelimiter: undefined,
+  setAside: undefined,
   keptFilesNotice: undefined,
   mintedOverKeptConfiguration: false,
   createAlert: undefined,
@@ -256,7 +258,6 @@ export function consoleFileSeeded({
   profile: ProfiledJobInput;
   delimiter: string | undefined;
 }): Extract<ConsoleInviterScreenAction, { type: "console-file-seeded" }> {
-  const stripped = profile.sanitizedColumnPositions;
   const acquired = profiledCsv(profile);
   const editor = editorFromCsv(name, acquired);
   return {
@@ -265,8 +266,43 @@ export function consoleFileSeeded({
     delimiter,
     acquired,
     editor,
-    notice: stripped.length > 0 ? sanitizedColumnsAlert(stripped) : undefined,
-    alert: draftCanBeMatched(editor.draft) ? undefined : unmatchableFileAlert(),
+    sanitizedPositions: profile.sanitizedColumnPositions,
+  };
+}
+
+/** The same file read again with its columns unchanged. Terms the person edited,
+ * or an opened configuration states, stand; any others are derived again, so
+ * their cleaning follows the values the file has. */
+export function consoleFileReread({
+  held,
+  termsStated,
+  name,
+  profile,
+  delimiter,
+}: {
+  held: HeldConsoleFile;
+  termsStated: boolean;
+  name: string;
+  profile: ProfiledJobInput;
+  delimiter: string | undefined;
+}): Extract<ConsoleInviterScreenAction, { type: "console-file-reprofiled" }> {
+  const acquired = profiledCsv(profile);
+  const kept = termsStated || consoleTermsEdited(held);
+  return {
+    type: "console-file-reprofiled",
+    source: profile,
+    delimiter,
+    acquired,
+    editor: kept
+      ? editorWithIdentity(editorReprofiled(held.editor, acquired), name)
+      : {
+          ...editorFromCsv(name, acquired),
+          transport: held.editor.transport,
+        },
+    sanitizedPositions: profile.sanitizedColumnPositions,
+    announcement: kept
+      ? "The file was read again. Your changes to the terms are kept."
+      : "The file was read again.",
   };
 }
 
@@ -309,15 +345,14 @@ export type ConsoleInviterScreenAction =
       delimiter: string | undefined;
       acquired: AcquiredCsv;
       editor: InviterEditor;
-      notice?: AlertContent;
-      alert?: AlertContent;
+      sanitizedPositions: ReadonlyArray<number>;
       /** What the live region says of the file; absent, it is cleared. */
       announcement?: string;
     }
-  /** The delimiter moved under the file the console holds: the commit and the
-   * draft seeded from it go, since those columns were read by the previous
-   * choice and the run would read the file by the new one. */
-  | { type: "console-file-voided" }
+  /** The file the console holds does not apply: its columns were read by a
+   * delimiter since changed, or the file selected after it could not be read
+   * (`failed`). It is set aside with its draft. */
+  | { type: "console-file-voided"; failed: boolean }
   /** The console re-profiled the file it already holds, whose columns are
    * unchanged: the authored draft stands and only the profile-derived facts move. */
   | {
@@ -326,7 +361,7 @@ export type ConsoleInviterScreenAction =
       delimiter: string | undefined;
       acquired: AcquiredCsv;
       editor: InviterEditor;
-      notice?: AlertContent;
+      sanitizedPositions: ReadonlyArray<number>;
       announcement: string;
     }
   /** The terms are being checked for a save alone, which drops what an earlier
@@ -690,23 +725,43 @@ function stepsTextAfterEdit(
 /** Why a committed console file's columns no longer apply, or undefined while
  * they do: they apply only while the current delimiter choice resolves and
  * equals the delimiter the file was read by. */
-function consoleColumnsStaleAlert(
+function consoleColumnsStale(
   state: ConsoleInviterScreenState,
-): AlertContent | undefined {
+): FileUnread | undefined {
   if (state.consoleSource === undefined) return undefined;
   const resolution = resolveCsvDelimiter(state.delimiterChoice);
-  if (!resolution.ok)
-    return {
-      title: "Set a valid field delimiter",
-      message:
-        "The field delimiter setting is not valid, so your file's columns cannot be read by it. Fix the delimiter, then choose the file again.",
-    };
-  if (resolution.delimiter === state.consoleSourceDelimiter) return undefined;
-  return {
-    title: "Choose your file again",
-    message:
-      "The field delimiter changed after your file's columns were read, so those columns no longer apply. Choose the file again to read it by the new delimiter.",
-  };
+  return resolution.ok && resolution.delimiter === state.consoleSourceDelimiter
+    ? undefined
+    : { kind: "separator", usable: resolution.ok };
+}
+
+/** A mounted file as the console read it, and the draft over it. */
+interface HeldConsoleFile {
+  source: ProfiledJobInput;
+  acquired: AcquiredCsv;
+  editor: InviterEditor;
+}
+
+/** The file the step holds, or the one set aside. Undefined over a sealed
+ * draft, which no later read goes on from. */
+export function consoleFileHeld({
+  acquired,
+  consoleSource: source,
+  editor,
+  setAside,
+}: ConsoleInviterScreenState): HeldConsoleFile | undefined {
+  if (source === undefined || acquired === undefined || editor === undefined)
+    return setAside;
+  return editor.sealed === true ? undefined : { source, acquired, editor };
+}
+
+/** Whether the draft over `held` is other than the one its columns give. */
+export function consoleTermsEdited({
+  acquired,
+  editor,
+}: HeldConsoleFile): boolean {
+  const seeded = editorFromCsv(editor.draft.identity, acquired);
+  return JSON.stringify(editor.draft) !== JSON.stringify(seeded.draft);
 }
 
 /** The state a discarded or voided read leaves the console: no file and no
@@ -735,15 +790,34 @@ function withColumnsReadByCurrentDelimiter(
   state: ConsoleInviterScreenState,
 ): ConsoleInviterScreenState {
   if (state.section === "file" || state.editor?.sealed === true) return state;
-  const alert = consoleColumnsStaleAlert(state);
-  if (alert === undefined) return state;
+  const unread = consoleColumnsStale(state);
+  if (unread === undefined) return state;
   return {
     ...state,
     ...NO_CONSOLE_FILE,
+    setAside: consoleFileHeld(state),
     section: "file",
     lastSpineStep: "file",
-    sanitizedNotice: undefined,
-    intakeAlert: alert,
+    sanitizedPositions: [],
+    unread,
+  };
+}
+
+/** What both ways of taking a read file set. */
+function consoleFileRead(
+  action: Extract<
+    ConsoleInviterScreenAction,
+    { type: "console-file-seeded" | "console-file-reprofiled" }
+  >,
+) {
+  return {
+    consoleSource: action.source,
+    consoleSourceDelimiter: action.delimiter,
+    acquired: action.acquired,
+    editor: action.editor,
+    setAside: undefined,
+    unread: undefined,
+    sanitizedPositions: action.sanitizedPositions,
   };
 }
 
@@ -753,7 +827,11 @@ function applyAction(
 ): ConsoleInviterScreenState {
   switch (action.type) {
     case "read-discarded":
-      return { ...inviterScreenReducer(state, action), ...NO_CONSOLE_FILE };
+      return {
+        ...inviterScreenReducer(state, action),
+        ...NO_CONSOLE_FILE,
+        setAside: consoleFileHeld(state),
+      };
     case "editor-applied":
     case "editor-replaced":
     case "column-edited":
@@ -794,33 +872,25 @@ function applyAction(
     case "console-file-seeded":
       return {
         ...state,
-        sanitizedNotice: action.notice,
-        consoleSource: action.source,
-        consoleSourceDelimiter: action.delimiter,
-        acquired: action.acquired,
-        editor: action.editor,
-        intakeAlert: action.alert,
+        ...consoleFileRead(action),
         editorAnnouncement: action.announcement ?? "",
       };
     case "console-file-voided":
       return {
         ...state,
         ...NO_CONSOLE_FILE,
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
+        setAside: consoleFileHeld(state),
+        unread: action.failed ? { kind: "explained" } : undefined,
+        sanitizedPositions: [],
       };
     case "console-file-reprofiled":
       return {
         ...state,
-        sanitizedNotice: action.notice,
-        consoleSource: action.source,
-        consoleSourceDelimiter: action.delimiter,
-        acquired: action.acquired,
-        editor: action.editor,
+        ...consoleFileRead(action),
         // The draft stands, so an open configuration's terms stand with it over
         // the re-profiled file and the screen re-derives nothing.
         loadedTermsFile:
-          state.loadedTermsFile === state.acquired
+          state.loadedTermsFile === consoleFileHeld(state)?.acquired
             ? action.acquired
             : state.loadedTermsFile,
         editorAnnouncement: action.announcement,
@@ -1071,6 +1141,8 @@ function applyAction(
         mountedConfiguration: MOUNTED_CONFIGURATION_UNREAD,
         createAlert: withoutUnconfirmedWrite(state),
         loadedConfiguration: undefined,
+        // A draft set aside holds the configuration's terms.
+        setAside: undefined,
         loadedTermsFile: undefined,
         loadedTermsBaseline: undefined,
         loadedStepsText: undefined,

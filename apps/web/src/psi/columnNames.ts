@@ -90,6 +90,25 @@ export function unnameableColumnsAlert(
   };
 }
 
+/** Whether `columns` can hold a name the parser numbered because a removal left
+ * it a repeat: a later `name_1` beside `name`, one of the two among the 1-based
+ * `positions` changed. */
+function mayHoldNumberedColumn(
+  positions: ReadonlyArray<number>,
+  columns: ReadonlyArray<string>,
+): boolean {
+  return columns.some((column, index) => {
+    const base = /^(.*)_\d+$/su.exec(column)?.[1];
+    if (base === undefined) return false;
+    const first = columns.indexOf(base);
+    return (
+      first !== -1 &&
+      first < index &&
+      (positions.includes(index + 1) || positions.includes(first + 1))
+    );
+  });
+}
+
 /**
  * The operator-facing notice for a file whose header held control characters,
  * shared by every intake seat so the wording cannot drift. The
@@ -99,64 +118,45 @@ export function unnameableColumnsAlert(
  *
  * A notice, not a refusal: the header is the operator's own, an operator who
  * cannot edit a vendor export would lose the exchange over it, and the removal
- * has already made the name safe to show and to send. `positions` are not
- * operator-controlled content and are shown directly, while the offending name
- * never is -- echoing it would put the reordering characters back into the copy
- * the notice is written to keep readable.
+ * has already made the name safe to show and to send. `positions` are shown, and
+ * a name never is: the one in the file would put the reordering characters back
+ * into the copy the notice is written to keep readable.
  *
- * The copy states the collision case rather than claiming the name kept is the
- * rest of the header: where the removal leaves two columns sharing one name, the
- * parser numbers the later one (`name`, `name_1`), which is neither position's
- * header and can be the untouched column's.
+ * Where the removal leaves two columns sharing one name, the parser numbers the
+ * later one. `columns`, the names as read, decide whether the notice says so. It
+ * says it as a condition, since a file can hold a `name_1` of its own.
  *
- * What it says about disclosure is bounded by what this read reaches: the names
- * it derives from the header, which are the matching name, the name this screen
- * shows, and the sent name where the exchange takes that from the header. A name
- * the linkage terms or a `metadata` block declare is not read from the header at
- * all; refusing it is the schema's, not this read's, so the copy states that
- * refusal, and names a standardization `input` or `output` as the one declared
- * name it does not reach. A seat whose terms are inferred from the header alone,
- * the quick exchange's confirm step, passes `declaredNames: false` to leave that
- * sentence out. It names no remedy: this notice serves
- * every intake seat, including the acceptor seats whose terms are the partner's
- * invitation and the direct-exchange seats with no terms to edit, so no one edit
- * is the operator's to make.
+ * The sent name is qualified: one the linkage terms or a `metadata` block
+ * declare is not read from the header, so this read does not change it.
  */
 export function sanitizedColumnsAlert(
   positions: ReadonlyArray<number>,
-  { declaredNames = true }: { declaredNames?: boolean } = {},
+  columns: ReadonlyArray<string>,
 ): {
   title: string;
   message: string;
 } {
   const plural = positions.length > 1;
-  const declaredNamesSentence = declaredNames
-    ? `This read does not change a ` +
-      `name the linkage terms or a metadata block declare: one that holds ` +
-      `these characters is refused when the document is read, and a ` +
-      `standardization input or output name is not held to that rule. `
-    : "";
   return {
     title: plural
       ? "Invisible control characters removed from column names"
       : "An invisible control character was removed from a column name",
     message:
-      `Column${plural ? "s" : ""} ${positions.join(", ")} in your CSV ` +
-      `${plural ? "had names that held" : "had a name that held"} invisible ` +
-      `control characters, a class that includes the text-direction ones. ` +
-      `The characters are ` +
-      `gone from every name ` +
-      `this read takes from the header: the name${plural ? "s" : ""} matched ` +
-      `on, the name${plural ? "s" : ""} shown on this screen, and the ` +
-      `name${plural ? "s" : ""} sent to your partner where the exchange takes ` +
-      `${plural ? "them" : "it"} from the header. ` +
-      declaredNamesSentence +
-      `Where that left two columns with the same name, the later one was ` +
-      `numbered to keep the two apart. Check that ` +
-      `${plural ? "those columns" : "the column"} still ` +
-      `${plural ? "read" : "reads"} the way your file names ` +
-      `${plural ? "them" : "it"}; if not, edit the header row and choose the ` +
-      `file again.`,
+      (plural
+        ? `Columns ${positions.join(", ")} in your CSV had invisible characters in their names. ` +
+          "They were removed, also from the names sent to your partner where " +
+          "the exchange takes them from the header. "
+        : `Column ${positions.join(", ")} in your CSV had invisible characters in its name. ` +
+          "They were removed, also from the name sent to your partner where " +
+          "the exchange takes it from the header. ") +
+      (mayHoldNumberedColumn(positions, columns)
+        ? "If that left two columns with the same name, the later one has a " +
+          "number added, as in name_1. "
+        : "") +
+      (plural
+        ? "Check that the names still read as they do in your file. If they do not, "
+        : "Check that the name still reads as it does in your file. If it does not, ") +
+      "correct the header row and choose the file again.",
   };
 }
 

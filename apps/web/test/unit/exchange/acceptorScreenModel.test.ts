@@ -24,6 +24,10 @@ import { restorablePosition } from "@exchange/stepRestore";
 import { samplePartnerFile } from "@exchange/sampleData";
 
 import type {
+  ConsoleAcceptorScreenAction,
+  ConsoleAcceptorScreenState,
+} from "@console/consoleAcceptorScreenModel";
+import type {
   WebAcceptorScreenAction,
   WebAcceptorScreenState,
 } from "@web/webAcceptorScreenModel";
@@ -31,7 +35,6 @@ import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AlertContent } from "@components/csvIntake";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
-import type { ConsoleAcceptorScreenState } from "@console/consoleAcceptorScreenModel";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
@@ -752,6 +755,7 @@ describe("the console's mounted-file commit", () => {
     });
     const voided = consoleAcceptorScreenReducer(gatePassed, {
       type: "console-file-voided",
+      failed: false,
     });
     // "Accept and continue" reads `consoleSource`, so it refuses again until the
     // operator confirms the file the new delimiter reads.
@@ -759,6 +763,60 @@ describe("the console's mounted-file commit", () => {
     expect(voided.columnsState).toBeUndefined();
     expect(voided.acquired).toBeUndefined();
     expect(voided.sanitizedColumnPositions).toEqual([]);
+  });
+
+  /** The columns as the operator left them over `PROFILE`. */
+  const remapped = () =>
+    (
+      [
+        { type: "console-file-committed", source: PROFILE },
+        {
+          type: "column-remapped",
+          semanticType: "last_name",
+          column: "program_code",
+        },
+      ] as Array<ConsoleAcceptorScreenAction>
+    ).reduce(consoleAcceptorScreenReducer, CONSOLE_ACCEPTOR_SCREEN_INITIAL);
+
+  test.each([true, false])(
+    "the same file read after a void (failed: %s) goes on with the edits",
+    (failed) => {
+      const edited = remapped();
+      const voided = consoleAcceptorScreenReducer(edited, {
+        type: "console-file-voided",
+        failed,
+      });
+      expect(voided.fileUnread).toBe(failed);
+      const state = consoleAcceptorScreenReducer(voided, {
+        type: "console-file-committed",
+        source: PROFILE,
+      });
+      expect(state.columnsState).toBe(edited.columnsState);
+      expect(state.fileUnread).toBe(false);
+      expect(state.setAside).toBeUndefined();
+    },
+  );
+
+  test("another file read after a void takes nothing of the edits, nor does the first again", () => {
+    const voided = consoleAcceptorScreenReducer(remapped(), {
+      type: "console-file-voided",
+      failed: true,
+    });
+    const other = consoleAcceptorScreenReducer(voided, {
+      type: "console-file-committed",
+      source: { ...PROFILE, name: "roster.csv" },
+    });
+    const fresh = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      { type: "console-file-committed", source: PROFILE },
+    );
+    expect(other.columnsState).toEqual(fresh.columnsState);
+    expect(other.setAside).toBeUndefined();
+    const first = consoleAcceptorScreenReducer(other, {
+      type: "console-file-committed",
+      source: PROFILE,
+    });
+    expect(first.columnsState).toEqual(fresh.columnsState);
   });
 
   test("a commit clears the refusal the last one left", () => {
@@ -1379,8 +1437,9 @@ describe("what a voided commit can still compose", () => {
 
     const voided = consoleAcceptorScreenReducer(gatePassed, {
       type: "console-file-voided",
+      failed: false,
     });
-    // Cancelling the confirm stage the delimiter change opened leaves the void
+    // Cancelling the read the delimiter change started leaves the void
     // standing, so the columns the comma read seeded reach no config at all.
     expect(serverJobConfigFor(voided, "\t")).toBeUndefined();
 

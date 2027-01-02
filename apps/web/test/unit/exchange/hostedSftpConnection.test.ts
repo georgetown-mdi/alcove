@@ -95,9 +95,10 @@ describe("a separate outbound directory", () => {
     expect(hostedSftpConnectionErrors(values)).toEqual({
       path: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
     });
-    expect(hostedSftpCreateHeld(values, PASSWORD, true)).toBe(
-      "Enter the folder your partner writes to above to create the invitation.",
-    );
+    expect(hostedSftpCreateHeld(values, PASSWORD, true)).toEqual({
+      line: "Enter the folder your partner writes to above to create the invitation.",
+      kind: "waiting",
+    });
   });
 
   test("requires the outbound half once separate folders are chosen", () => {
@@ -110,11 +111,13 @@ describe("a separate outbound directory", () => {
             : {}),
           outboundPath: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
         });
-        expect(hostedSftpCreateHeld(values, PASSWORD, true)).toBe(
-          path === ""
-            ? "Enter the folder your partner writes to above to create the invitation."
-            : "Enter the folder you write to above to create the invitation.",
-        );
+        expect(hostedSftpCreateHeld(values, PASSWORD, true)).toEqual({
+          line:
+            path === ""
+              ? "Enter the folder your partner writes to above to create the invitation."
+              : "Enter the folder you write to above to create the invitation.",
+          kind: "waiting",
+        });
         expect(invitingHostedSftpConnection(values, true)).toBeUndefined();
       }
   });
@@ -124,9 +127,10 @@ describe("a separate outbound directory", () => {
     expect(hostedSftpConnectionErrors(values)).toEqual({
       outboundPath: SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
     });
-    expect(hostedSftpCreateHeld(values, PASSWORD, true)).toBe(
-      "Correct the SFTP connection above to create the invitation.",
-    );
+    expect(hostedSftpCreateHeld(values, PASSWORD, true)).toEqual({
+      line: "Correct the SFTP connection above to create the invitation.",
+      kind: "refused",
+    });
   });
 
   test.each([
@@ -255,7 +259,10 @@ describe("hostedSftpCreateHeld", () => {
   ])("names $name", ({ values, password, relaySet, held }) => {
     expect(
       hostedSftpCreateHeld(values, { method: "password", password }, relaySet),
-    ).toBe(held);
+    ).toEqual({
+      line: held,
+      kind: held.startsWith("Correct") ? "refused" : "waiting",
+    });
   });
 
   test("holds nothing once the relay, the connection and the password are set", () => {
@@ -309,7 +316,7 @@ describe("hostedSftpStartHeld", () => {
 
 test("a key-file sign-in holds the run until its file is open", () => {
   const signIn = emptySftpSignIn("key-file");
-  expect(hostedSftpCreateHeld(FILLED, signIn, true)).toBe(
+  expect(hostedSftpCreateHeld(FILLED, signIn, true)?.line).toBe(
     "Choose and open your private key file above to create the invitation.",
   );
   expect(hostedSftpStartHeld(FILLED, signIn, true)).toBe(

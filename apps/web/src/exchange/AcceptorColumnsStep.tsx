@@ -35,7 +35,7 @@ import { MetadataGrid } from "@components/MetadataGrid";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
-import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
+import { overlongColumnsAlert } from "@psi/columnNames";
 
 import styles from "@styles/app.module.css";
 
@@ -53,6 +53,7 @@ import {
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
+  acceptorSanitizedNotice,
   acceptorStandardizationValid,
   acceptorWideningOfferSentence,
   deadKeyNotice,
@@ -309,10 +310,11 @@ export function AcceptorColumnsStep({
     overlongDisclosed.length > 0
       ? overlongColumnsAlert(overlongDisclosed)
       : undefined;
-  const sanitizedNotice =
-    sanitizedColumnPositions.length > 0
-      ? sanitizedColumnsAlert(sanitizedColumnPositions)
-      : undefined;
+  const sanitizedNotice = acceptorSanitizedNotice(
+    sanitizedColumnPositions,
+    columns,
+    verdict,
+  );
   const deadKeyAlert =
     verdict.deadKeyCount > 0 ? deadKeyNotice(verdict.deadKeyCount) : undefined;
   const standardizationValid = acceptorStandardizationValid(

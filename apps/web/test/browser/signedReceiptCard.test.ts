@@ -162,6 +162,7 @@ function Harness() {
       acquired: csv,
       file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
       editor: editorFromCsv("Dana Okafor", csv),
+      sanitizedPositions: [],
     }),
   );
   const [minted, setMinted] = useState(false);

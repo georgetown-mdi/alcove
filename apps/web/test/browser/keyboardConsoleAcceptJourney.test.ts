@@ -86,9 +86,8 @@ async function openConnectionFormByKeyboard(): Promise<void> {
   await toggle(control("checkbox", /./));
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await activate(control("button", "Select cohort.csv"));
-  await activate(control("button", "Use this file"));
   await expect
-    .element(page.getByText("Selected", { exact: true }))
+    .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
     .toBeInTheDocument();
   await activate(control("button", "Accept and continue"));
   await expectHeadingFocused("Confirm your columns");
@@ -193,11 +192,7 @@ test("console accept over SFTP: terms, consent, working-folder file and the conn
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await activate(control("button", "Select cohort.csv"));
   await expect
-    .element(page.getByRole("heading", { level: 2, name: "Confirm this file" }))
-    .toBeInTheDocument();
-  await activate(control("button", "Use this file"));
-  await expect
-    .element(page.getByText("Selected", { exact: true }))
+    .element(page.getByRole("heading", { level: 2, name: "Selected file" }))
     .toBeInTheDocument();
   await activate(control("button", "Accept and continue"));
 

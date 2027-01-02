@@ -8,10 +8,14 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
+import "@styles/tokens.css";
+
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { Problems } from "@exchange/Problems";
 
 import { createAppMount } from "./renderApp";
+
+import type { RailProblem } from "@psi/rail";
 
 const app = createAppMount();
 
@@ -48,4 +52,26 @@ test("an entry that wraps starts each line at the left, level with its marker", 
   const marker = beside.getBoundingClientRect();
   const first = text.getClientRects()[0];
   expect(Math.abs(marker.top - first.top)).toBeLessThan(first.height / 2);
+});
+
+test("the block is gray while each entry is a value not filled in yet", async () => {
+  const blank = { label: "Enter the agreement's reference", notFilledIn: true };
+  const painted = async (problems: Array<RailProblem>) => {
+    app.render(createElement(Problems, { problems }));
+    await expect
+      .element(page.getByText(problems.at(-1)!.label))
+      .toBeInTheDocument();
+    const block = page.getByRole("region", { name: "Problems" }).element();
+    return {
+      border: getComputedStyle(block).borderTopColor,
+      heading: getComputedStyle(block.querySelector("h2")!).color,
+    };
+  };
+  const refused = await painted([{ label: "Choose a later date" }]);
+  const gray = await painted([blank]);
+  expect(gray.border).not.toBe(refused.border);
+  expect(gray.heading).not.toBe(refused.heading);
+  expect(
+    await painted([blank, { label: "Choose a single record identifier" }]),
+  ).toEqual(refused);
 });

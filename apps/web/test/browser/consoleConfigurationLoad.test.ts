@@ -887,11 +887,16 @@ async function openConfiguration(): Promise<void> {
     .toBeInTheDocument();
 }
 
-/** Commit the mounted file the console lists, the two-stage pick. */
+/** Select the mounted file the console lists. */
 async function commitFile(): Promise<void> {
   await page.getByRole("button", { name: /clients\.csv/ }).click();
-  await page.getByRole("button", { name: "Use this file" }).click();
   await expect.element(page.getByText("Selected")).toBeInTheDocument();
+}
+
+/** Read the mounted file held from before the configuration was closed. */
+async function readFileAgain(): Promise<void> {
+  await page.getByRole("button", { name: "Choose another file" }).click();
+  await commitFile();
 }
 
 const app = createAppMount();
@@ -1428,12 +1433,11 @@ describe("the open configuration over the files it is derived across", () => {
     await commitFile();
 
     // A delimiter change re-reads the file, so the commit made under the old
-    // one is voided and the re-profiled file is committed again.
+    // one is voided and the file is committed again once read.
     await userEvent.selectOptions(
       page.getByLabelText("How your file separates fields"),
       "Semicolon",
     );
-    await page.getByRole("button", { name: "Use this file" }).click();
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     await page
@@ -6998,7 +7002,7 @@ describe("the review step of an opened configuration's run", () => {
     await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
     await openConfiguration();
     await release();
-    await commitFile();
+    await readFileAgain();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -7873,7 +7877,7 @@ describe("the review step of an opened configuration's run", () => {
 
   /** From the file step with the configuration open, back to review. */
   async function returnToReview(): Promise<void> {
-    await commitFile();
+    await readFileAgain();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -8153,7 +8157,7 @@ describe("the review step of an opened configuration's run", () => {
           .getByRole("textbox", { name: /name/i })
           .first()
           .fill("County Health");
-        await commitFile();
+        await readFileAgain();
         await page
           .getByRole("button", { name: "Continue to matching & sharing" })
           .click();

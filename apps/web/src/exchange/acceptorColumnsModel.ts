@@ -40,6 +40,7 @@ import { blankColumnsProblem, blankColumnsTitle } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { heldByCard } from "@psi/firstProblemNamed";
+import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import { fieldCleaningCard } from "@psi/authoring/advancedInviteValidation";
 
@@ -404,6 +405,24 @@ export function acceptorVerdict(
         : "",
     fullySatisfied: verdict.fullySatisfied,
   };
+}
+
+/** The notice of the column names the read changed, left out of a file whose
+ * verdict names the separator: the characters taken out of its one name are
+ * often the separators of a file read by another one. Before there is a
+ * verdict, it is left out of every file read as one column. */
+export function acceptorSanitizedNotice(
+  positions: ReadonlyArray<number>,
+  columns: ReadonlyArray<string>,
+  verdict: Pick<AcceptorVerdictViewModel, "delimiterRemedy"> | undefined,
+): AlertContent | undefined {
+  const separatorInDoubt =
+    verdict === undefined
+      ? columns.length === 1
+      : verdict.delimiterRemedy !== "";
+  return positions.length === 0 || separatorInDoubt
+    ? undefined
+    : sanitizedColumnsAlert(positions, columns);
 }
 
 /** The verdict's box and spoken text while a run would stop on blank columns

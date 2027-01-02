@@ -58,6 +58,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
 import { CHOOSE_TERMS_INPUT_FILE_LABEL } from "@recurring/managedTermsReviewModel";
+import { DATA_FILE_ACCEPT } from "@components/csvIntake";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedTermsDecisionRefusedError } from "@psi/managed/managedTermsDecision";
@@ -736,7 +737,7 @@ test("without a folder, the page asks for the file, and one with none of the exc
     userEvent.upload(
       [
         ...document.querySelectorAll<HTMLInputElement>(
-          'input[type="file"][accept="text/csv,.csv"]',
+          `input[type="file"][accept="${DATA_FILE_ACCEPT}"]`,
         ),
       ].at(-1)!,
       new File([text], name, { type: "text/csv" }),

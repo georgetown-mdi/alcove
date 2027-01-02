@@ -122,6 +122,7 @@ export function InviterSteps({
   coverage,
   coverageProblems,
   openProblems,
+  fileStepListsProblems,
   shareStatements,
   openedTermsShown,
   openedTermsUnedited = false,
@@ -156,6 +157,8 @@ export function InviterSteps({
   coverageProblems: ReadonlyArray<SpineProblem>;
   /** What the steps hold the create over, listed above the step heading. */
   openProblems: ReadonlyArray<SpineProblem>;
+  /** Whether the file step shows them (`fileStepView`). */
+  fileStepListsProblems: boolean;
   /** What the ledger and the top bar state of the exchange. */
   shareStatements: Pick<ShareStepStatements, "transport"> &
     Partial<Pick<ShareStepStatements, "ledgerTerms" | "partnerResult">>;
@@ -366,9 +369,12 @@ export function InviterSteps({
     current: section === fact.target,
   }));
 
-  const problems = openProblems.map((problem) => ({
+  const problems = (
+    section === "file" && !fileStepListsProblems ? [] : openProblems
+  ).map((problem) => ({
     label: problem.message,
     key: problem.key,
+    notFilledIn: problem.notFilledIn,
     onSelect: () => goTo(problem.target),
   }));
 

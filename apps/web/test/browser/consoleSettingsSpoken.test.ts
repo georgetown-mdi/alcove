@@ -507,13 +507,13 @@ describe("sample files the console cannot write", () => {
   });
 });
 
-test("a chosen file is named once it is taken, not the folder's count", async () => {
+test("a chosen file is named once it is read, not the folder's count", async () => {
   stubConsoleJobApi();
   app.render(createElement(ConsoleInviterScreen));
-  await button("Select clients.csv").click();
+  await expect.element(button("Select clients.csv")).toBeInTheDocument();
   listening = listenForStatus();
-  await button("Use this file").click();
-  await expectHeard("You chose clients.csv.");
+  await button("Select clients.csv").click();
+  await expectHeard("You chose clients.csv. The file has been read.");
   expect(heard()).not.toContain("Loaded 1 file from your folder.");
 });
 
@@ -556,7 +556,7 @@ describe("a saved connection a quick exchange refuses", () => {
     app.render(createElement(DirectExchangeScreen));
     await button("Select clients.csv").click();
     listening = listenForStatus();
-    await button("Use this file").click();
+    await button("Continue to the agreed server").click();
     await expect.element(button("Edit connection")).toBeInTheDocument();
     await expectHeard(refusal);
   }
