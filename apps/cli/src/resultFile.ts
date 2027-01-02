@@ -34,6 +34,8 @@ import { errnoClause } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
+import { classifyProbeFailure, uncheckedReason } from "./keyFilePreflight";
+
 /** Basename stem of the result file a run names itself. */
 export const DEFAULT_RESULT_BASENAME = "alcove-results";
 
@@ -245,7 +247,7 @@ export function runFilesInSharedFolderWarnings(params: {
 
 function outputFolderError(
   output: string,
-  problem: string,
+  problem: string | MessageWithOperatorText,
   remedy: string,
 ): UsageError {
   const message = messageWithOperatorText`the output folder ${operatorSuppliedText(
@@ -261,7 +263,8 @@ function outputFolderError(
  * and removing a probe file in it, through a folder of its own where an
  * owner-only write makes one ({@link ownerOnlyWriteCreatesFolder}). Throws a
  * {@link UsageError} (exit 64) when `output` names something other than a
- * folder, or the folder cannot be checked, created or written.
+ * folder, the folder cannot be checked, created or written, or its volume
+ * cannot limit a file there to its owner.
  */
 export function preflightOutputFolder(
   output: string,
@@ -307,7 +310,7 @@ export function preflightOutputFolder(
     try {
       writeFileOwnerOnly(probe, "");
     } catch (err) {
-      if (!fs.existsSync(probe)) throw notWritable(output, err);
+      if (!fs.existsSync(probe)) throw probeWriteError(output, probe, err);
       writeError = err;
     }
   } else {
@@ -341,6 +344,29 @@ export function preflightOutputFolder(
     );
   }
   if (writeError !== undefined) throw notWritable(output, writeError);
+}
+
+/** The refusal for an owner-only probe write that left no probe file. */
+function probeWriteError(
+  output: string,
+  probePath: string,
+  err: unknown,
+): UsageError {
+  const failure = classifyProbeFailure(err);
+  if (failure.kind === "system-call") return notWritable(output, err);
+  if (failure.kind === "access-list-refused")
+    return outputFolderError(
+      output,
+      "is on a volume that cannot hold the run's files safely: access to a " +
+        "file there could not be limited to its owner",
+      "Name a folder on another volume as the output.",
+    );
+  return outputFolderError(
+    output,
+    messageWithOperatorText`could not be checked${uncheckedReason(failure.failure, probePath)}`,
+    "Run the command again. If it fails again, correct the cause given " +
+      "here, or name another folder as the output.",
+  );
 }
 
 function notWritable(output: string, err: unknown): UsageError {

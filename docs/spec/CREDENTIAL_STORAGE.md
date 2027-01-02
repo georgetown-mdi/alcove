@@ -192,7 +192,12 @@ with is its whole access there.
 
 The check of a run's output folder, made before the partner is contacted, writes
 its probe file this way on macOS and Windows and then removes it, so a folder that
-allows a new file and refuses a new folder is refused there.
+allows a new file and refuses a new folder is refused there. A failure of the
+access-list command is told apart there as the
+[key-file pre-flight](#writable-and-readable-parent-pre-flight) tells it: a volume
+that cannot hold the run's files safely, or a folder that could not be checked.
+Where the check passes and only the removal of that folder fails, the run goes on,
+and the folder left behind is empty and can be deleted.
 
 **A failure or an ended run.** A failure at any step removes the temp file and
 the folder before it is raised. A run that ends between two steps leaves the

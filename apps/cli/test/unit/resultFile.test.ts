@@ -3,7 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
-import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderWarning,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
@@ -36,10 +39,16 @@ const HOST = vi.hoisted(() => process.platform);
 const system = vi.hoisted(() => ({
   stubbed: false,
   commands: [] as string[][],
+  // What a stubbed command throws; it succeeds where this gives nothing.
+  failure: undefined as
+    ((file: string, args: readonly string[]) => Error | undefined) | undefined,
+  execFileSync:
+    undefined as unknown as typeof import("node:child_process").execFileSync,
 }));
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
+  system.execFileSync = actual.execFileSync;
   return {
     ...actual,
     execFileSync: (
@@ -49,6 +58,8 @@ vi.mock("node:child_process", async (importOriginal) => {
     ) => {
       if (!system.stubbed) return actual.execFileSync(file, args, options);
       system.commands.push([file, ...args]);
+      const failure = system.failure?.(file, args);
+      if (failure !== undefined) throw failure;
       return "owner";
     },
   };
@@ -271,6 +282,157 @@ describe("preflightOutputFolder", () => {
   );
 });
 
+/** What `execFileSync` really throws for `file` run with `args`. */
+function commandFailure(
+  file: string,
+  args: readonly string[],
+  timeout?: number,
+): Error {
+  try {
+    system.execFileSync(file, args, { stdio: "ignore", timeout });
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error("expected the command to fail");
+}
+
+const exitedOne = () =>
+  commandFailure(process.execPath, ["-e", "process.exit(1)"]);
+const timedOut = () =>
+  commandFailure(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], 100);
+const missingProgram = () => commandFailure(path.join(dir, "no-program"), []);
+
+// A Windows host reports no signal. These are before the other win32 cases
+// because the writer keeps the first `whoami` answer that succeeds.
+describe.skipIf(HOST === "win32").each(["win32", "darwin"] as const)(
+  "a probe write that fails in preflightOutputFolder on %s",
+  (platform) => {
+    const program = platform === "darwin" ? "/bin/chmod" : "icacls.exe";
+    let restorePlatform: () => void;
+
+    beforeEach(() => {
+      restorePlatform = setPlatform(platform);
+      system.stubbed = true;
+    });
+
+    afterEach(() => {
+      restorePlatform();
+      system.stubbed = false;
+      system.failure = undefined;
+      system.commands.length = 0;
+      vi.restoreAllMocks();
+    });
+
+    const fail = (
+      failing: string,
+      failure: (args: readonly string[]) => Error,
+    ) => {
+      system.failure = (file, args) =>
+        file.endsWith(failing) ? failure(args) : undefined;
+    };
+
+    /** Assert the check refuses `dir` with `account` and leaves it empty. */
+    const expectRefusal = (account: string) => {
+      let thrown: unknown;
+      try {
+        preflightOutputFolder(dir, quietLog);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(UsageError);
+      expect(exitCodeForError(thrown)).toBe(64);
+      expect(sanitizeErrorForDisplay(thrown)).toBe(
+        `the output folder ${dir} ${account} Nothing was sent to your partner.`,
+      );
+      expect(fs.readdirSync(dir)).toEqual([]);
+    };
+
+    const expectUnchecked = (cause: string) =>
+      expectRefusal(
+        `could not be checked: ${cause}. Run the command again. If it fails ` +
+          "again, correct the cause given here, or name another folder as " +
+          "the output.",
+      );
+
+    const expectNotWritable = (errno: string) =>
+      expectRefusal(
+        `is not writable (${errno}). Restore write access to it - in a ` +
+          "container, the folder's owner as well as its permissions - or " +
+          "name another folder as the output.",
+      );
+
+    // Only Windows runs `whoami`.
+    const whoamiCases = [
+      ["a missing program", missingProgram],
+      ["a non-zero exit", exitedOne],
+    ] as const;
+    test.each(platform === "win32" ? whoamiCases : [])(
+      "a whoami failure (%s) is a check that was not made",
+      (_case, make) => {
+        const failure = make();
+        fail("whoami.exe", () => failure);
+        expectUnchecked(failure.message);
+      },
+    );
+
+    test("a command that exits with a non-zero status refuses the volume", () => {
+      const failure = exitedOne();
+      fail(program, () => failure);
+      expectRefusal(
+        "is on a volume that cannot hold the run's files safely: access to " +
+          "a file there could not be limited to its owner. Name a folder on " +
+          "another volume as the output.",
+      );
+    });
+
+    test.each([
+      ["a time limit", timedOut],
+      ["a missing program", missingProgram],
+    ])("a command with %s is a check that was not made", (_case, make) => {
+      const failure = make();
+      fail(program, () => failure);
+      expectUnchecked(failure.message);
+    });
+
+    test("a command ended by a signal is named without its arguments", () => {
+      fail(program, (args) => {
+        const failure = commandFailure(process.execPath, [
+          "-e",
+          "process.kill(process.pid, 'SIGKILL')",
+          "--",
+          ...args,
+        ]);
+        expect(failure.message).toContain(".alcove-write-probe-");
+        return failure;
+      });
+      expectUnchecked(
+        "the program that limits a file there to its owner was stopped " +
+          "(SIGKILL)",
+      );
+    });
+
+    const refused = (syscall: string, made: unknown) =>
+      Object.assign(new Error(`EACCES: ${syscall} '${String(made)}'`), {
+        code: "EACCES",
+        syscall,
+      });
+
+    test("a refused file create is a folder that is not writable", () => {
+      vi.spyOn(fs, "openSync").mockImplementation((made) => {
+        throw refused("open", made);
+      });
+      expectNotWritable("permission denied, EACCES");
+    });
+
+    test("a refused rename is a folder that is not writable", () => {
+      vi.spyOn(fs, "renameSync").mockImplementation((made) => {
+        throw refused("rename", made);
+      });
+      expectNotWritable("permission denied, EACCES");
+    });
+  },
+);
+
 describe.each(["darwin", "win32"] as const)(
   "preflightOutputFolder on %s",
   (platform) => {
@@ -315,6 +477,7 @@ describe.each(["darwin", "win32"] as const)(
         if (String(made).includes(".alcove-write-probe-"))
           throw Object.assign(new Error(`EACCES: mkdir '${String(made)}'`), {
             code: "EACCES",
+            syscall: "mkdir",
           });
         return undefined;
       });

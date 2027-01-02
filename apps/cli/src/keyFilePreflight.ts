@@ -146,11 +146,32 @@ function exitedNonZero(failure: unknown): boolean {
 }
 
 /**
+ * What an owner-only write probe's failure is: a refused system call, an
+ * access-list command that ran and exited with a non-zero status, or else a
+ * check that could not be made, with what failed.
+ */
+export function classifyProbeFailure(
+  err: unknown,
+):
+  | { kind: "system-call"; syscall: string }
+  | { kind: "access-list-refused" }
+  | { kind: "unchecked"; failure: unknown } {
+  const { syscall } = err as NodeJS.ErrnoException;
+  if (syscall !== undefined && !syscall.startsWith("spawnSync"))
+    return { kind: "system-call", syscall };
+  const command =
+    err instanceof Error ? accessListCommandFailure(err) : undefined;
+  return syscall === undefined && exitedNonZero(command)
+    ? { kind: "access-list-refused" }
+    : { kind: "unchecked", failure: command ?? err };
+}
+
+/**
  * Why the write probe's check could not be made: the failure's own text, or,
  * where that names the probe file, as the text of a command ended by a signal
  * does, the signal or the error code alone.
  */
-function uncheckedReason(
+export function uncheckedReason(
   failure: unknown,
   probePath: string,
 ): MessageWithOperatorText {
@@ -183,22 +204,17 @@ function probeFailureError(
     return operatorUsageError(
       messageWithOperatorText`key file parent directory ${parentText} is not writable${errnoClause(err)}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AT_SAVE}.`,
     );
-  const command =
-    err instanceof Error ? accessListCommandFailure(err) : undefined;
-  const volumeRefused =
-    syscall === undefined
-      ? exitedNonZero(command)
-      : !syscall.startsWith("spawnSync");
-  if (!volumeRefused)
+  const failure = classifyProbeFailure(err);
+  if (failure.kind === "unchecked")
     return operatorUsageError(
-      messageWithOperatorText`key file parent directory ${parentText} could not be checked${uncheckedReason(command ?? err, probePath)}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
+      messageWithOperatorText`key file parent directory ${parentText} could not be checked${uncheckedReason(failure.failure, probePath)}. Run the command again. If it fails again, correct the cause given here, or choose a key file path in another folder; ${FAILS_AT_SAVE}.`,
     );
   // The writer's own access-list error is no system error, and its text gives
   // steps for a file that exists, which the probe's does not.
   const reason =
-    syscall === undefined
+    failure.kind === "access-list-refused"
       ? messageWithOperatorText`access to a file there could not be limited to its owner`
-      : syscall === "link"
+      : failure.syscall === "link"
         ? messageWithOperatorText`a hard link could not be made there${errnoClause(err)}`
         : messageWithOperatorText`a file could not be saved there${errnoClause(err)}`;
   return operatorUsageError(
