@@ -11,12 +11,13 @@ import {
 } from "@exchange/hostedSftpConnection";
 import {
   EMPTY_SAVE_FIELDS,
+  WINDOWS_FOLDER_NEEDS_INSTALL,
   credentialAlertCopy,
   endpointRequestFor,
   exchangeFileInputFor,
   exchangeFileName,
+  installedRunCommand,
   liveRunLedgerFooter,
-  runCommand,
   saveCapabilityCopy,
   saveClosingCopy,
   saveExchangeError,
@@ -24,6 +25,7 @@ import {
   saveFieldsPasted,
   saveLeadCopy,
   saveRetainsFiles,
+  savedRunCommands,
 } from "@exchange/saveExchangeModel";
 import {
   PRE_RUN_TRUST_FOOTER,
@@ -357,56 +359,67 @@ describe("filename derivation", () => {
 });
 
 describe("copy is transport-specific", () => {
-  test("lead names the transport and the capability statement is explicit", () => {
-    expect(saveLeadCopy("sftp")).toContain("over SFTP");
-    expect(saveLeadCopy("filedrop")).toContain("over a shared folder");
-    expect(saveCapabilityCopy("sftp", false)).toBe(
+  test("the lead names the transport, and for SFTP says the terms are the same", () => {
+    expect(saveLeadCopy("sftp")).toBe(
+      "You chose to run this exchange over SFTP with the Alcove command-line " +
+        "tool. The linkage terms inside the exchange file are identical to a " +
+        "browser exchange - only the transport differs.",
+    );
+    expect(saveLeadCopy("filedrop")).toBe(
+      "You chose to run this exchange over a shared folder with the Alcove " +
+        "command-line tool.",
+    );
+  });
+
+  test("an SFTP file is said to run in the command-line tool", () => {
+    expect(saveCapabilityCopy(false)).toBe(
       "This file runs the SFTP exchange in the Alcove command-line tool, " +
         "not in this browser.",
-    );
-    expect(saveCapabilityCopy("filedrop", false)).toContain(
-      "does not run shared-folder",
     );
   });
 
   test("an SFTP file that keeps every exchange file says so", () => {
-    expect(saveCapabilityCopy("sftp", true)).toBe(
-      saveCapabilityCopy("sftp", false) +
+    expect(saveCapabilityCopy(true)).toBe(
+      saveCapabilityCopy(false) +
         " It keeps every exchange file on the server, and so does your " +
         "partner's side.",
     );
-    expect(saveCapabilityCopy("filedrop", true)).toBe(
-      saveCapabilityCopy("filedrop", false),
+  });
+
+  test("the closing copy of a shared folder says what the run writes", () => {
+    expect(saveClosingCopy(filedropFields, "filedrop")).toBe(
+      "Run it on a machine that reaches the shared folder. Your partner " +
+        "accepts with the same invitation and their own exchange file. The " +
+        "run writes the same three result files you would download here.",
     );
   });
 
-  test("the closing copy names each folder the file uses", () => {
-    expect(saveClosingCopy(sftpFields, "sftp")).toContain("/exchanges/alcove");
+  test("the closing copy of an SFTP file names each folder it uses", () => {
+    expect(saveClosingCopy(sftpFields, "sftp")).toBe(
+      "Run it with the Alcove command-line tool on the machine that reaches " +
+        "your SFTP server. Your partner accepts with the same invitation and " +
+        "their own exchange file; the tool exchanges protocol messages " +
+        "through /exchanges/alcove and writes the same three result files " +
+        "you would download here.",
+    );
     expect(saveClosingCopy(splitFields, "sftp")).toContain(
       "/exchanges/from-partner and /exchanges/to-partner",
     );
   });
 
   test("the SFTP credential alert names what is left to add, and how", () => {
-    expect(credentialAlertCopy("sftp", typedFields)).toBe(
+    expect(credentialAlertCopy(typedFields)).toBe(
       "What is left to add to the file is your SFTP key or password: under " +
         'server, add private_key: "@/path/to/key" or password: ' +
         '"@/path/to/password-file".',
     );
     for (const username of ["", " "])
-      expect(credentialAlertCopy("sftp", { ...typedFields, username })).toBe(
+      expect(credentialAlertCopy({ ...typedFields, username })).toBe(
         "What is left to add to the file is your SFTP username and your key " +
           "or password: under server, replace REPLACE_WITH_SSH_USERNAME with " +
           'the username and add private_key: "@/path/to/key" or password: ' +
           '"@/path/to/password-file".',
       );
-  });
-
-  test("the filedrop credential alert is untouched: no credentials at all", () => {
-    expect(credentialAlertCopy("filedrop", filedropFields)).toBe(
-      "A shared-folder exchange has no credentials at all. The file " +
-        "names only the folder both parties can reach.",
-    );
   });
 });
 
@@ -428,19 +441,83 @@ describe("live-run ledger footer by driver", () => {
   });
 });
 
-describe("the run command names the minted config file", () => {
-  test("interpolates the exact filename with --config-file, ahead of --invitation", () => {
-    expect(runCommand("alcove-exchange-2026-07-10.yaml")).toBe(
-      "alcove exchange your-data.csv --config-file " +
-        'alcove-exchange-2026-07-10.yaml --invitation "@invitation.txt"',
+describe("the commands that run a saved file", () => {
+  const FILE = "alcove-exchange-2026-07-10.yaml";
+  const IMAGE = "docker.io/gumdi/alcove:1.2.3";
+  const INSTALLED =
+    `alcove exchange your-data.csv ./ --config-file ${FILE} ` +
+    '--invitation "@invitation.txt"';
+  const commandsFor = (sharedDirectory: string) =>
+    savedRunCommands(
+      "filedrop",
+      { ...EMPTY_SAVE_FIELDS, sharedDirectory },
+      FILE,
+      IMAGE,
+    );
+
+  test("the installed form names the file, writes its results beside it, and reads the invitation from a file", () => {
+    expect(installedRunCommand(FILE)).toBe(INSTALLED);
+  });
+
+  test("the Docker form mounts the shared folder at the path the file names", () => {
+    expect(commandsFor("/exchanges/alcove ")).toEqual({
+      docker: {
+        command:
+          'docker run --rm --user "$(id -u):$(id -g)" ' +
+          '--mount "type=bind,src=/path/to/your/exchange-folder,dst=/work" ' +
+          "--mount type=bind,src=/exchanges/alcove,dst=/exchanges/alcove " +
+          `${IMAGE} exchange your-data.csv ./ --config-file ${FILE} ` +
+          "--invitation @invitation.txt",
+        replace: "Replace /path/to/your/exchange-folder with that folder.",
+      },
+      installed: INSTALLED,
+    });
+  });
+
+  test("a folder path with a space stays one argument", () => {
+    expect(commandsFor("/Volumes/Agency share").docker?.command).toContain(
+      "'type=bind,src=/Volumes/Agency share,dst=/Volumes/Agency share'",
     );
   });
 
-  test("a re-save's new date-derived filename flows straight through", () => {
-    expect(runCommand(exchangeFileName(new Date(2026, 11, 25)))).toBe(
-      "alcove exchange your-data.csv --config-file " +
-        'alcove-exchange-2026-12-25.yaml --invitation "@invitation.txt"',
+  test("the container's own shared folder path is mounted from a folder to fill in", () => {
+    const { docker } = commandsFor("/rendezvous");
+    expect(docker?.command).toContain(
+      '"type=bind,src=/path/to/your/shared-directory,dst=/rendezvous"',
     );
+    expect(docker?.replace).toBe(
+      "Replace /path/to/your/exchange-folder with that folder, and " +
+        "/path/to/your/shared-directory with the shared folder.",
+    );
+  });
+
+  test.each(["C:\\Shared\\alcove", "C:/Shared/alcove", "\\\\server\\share"])(
+    "a folder on Windows, %s, has the installed form alone, and the reason",
+    (folder) => {
+      expect(commandsFor(folder)).toEqual({
+        notice: WINDOWS_FOLDER_NEEDS_INSTALL,
+        installed: INSTALLED,
+      });
+    },
+  );
+
+  test("a folder Docker cannot mount has the installed form alone, and the reason", () => {
+    const { docker, notice, installed } = commandsFor("/exchanges/a,b");
+    expect(docker).toBeUndefined();
+    expect(notice).toContain("/exchanges/a,b contains a comma");
+    expect(installed).toBe(INSTALLED);
+  });
+
+  test("a folder path with a control character has no command", () => {
+    const commands = commandsFor("/exchanges/a\u202eb");
+    expect(Object.keys(commands)).toEqual(["notice"]);
+    expect(commands.notice).not.toContain("\u202e");
+  });
+
+  test("an SFTP file has the installed form alone", () => {
+    expect(savedRunCommands("sftp", sftpFields, FILE, IMAGE)).toEqual({
+      installed: INSTALLED,
+    });
   });
 });
 

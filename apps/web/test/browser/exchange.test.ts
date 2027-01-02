@@ -4105,6 +4105,7 @@ describe("inviter screen", () => {
         '[aria-current="step"] .mantine-Stepper-stepLabel',
       )?.textContent,
     ).toBe("Save file");
+    expect(rail?.textContent).toContain("You both run it");
     // The capability statement is explicit on the surface and in the ledger.
     await expect
       .element(
@@ -4194,7 +4195,7 @@ describe("inviter screen", () => {
 
       // The file card and the invitation copy row appear together.
       await expect
-        .element(page.getByText("Saved to your downloads"))
+        .element(page.getByText("Your browser is saving this file"))
         .toBeInTheDocument();
       const fileName = document.querySelector(
         `.${styles.fileName}`,
@@ -4203,17 +4204,28 @@ describe("inviter screen", () => {
       await expect
         .element(page.getByRole("button", { name: "Copy invitation as text" }))
         .toBeInTheDocument();
-      // The one copyable run command names the just-minted file with
-      // --config-file (the default `./alcove.yaml` would not match it) and
-      // includes the --invitation flag.
+      // The run command names the just-minted file with --config-file (the
+      // default `./alcove.yaml` would not match it) and includes the
+      // --invitation flag.
       await expect
         .element(
           page.getByText(
-            `alcove exchange your-data.csv --config-file ${fileName} ` +
+            `alcove exchange your-data.csv ./ --config-file ${fileName} ` +
               '--invitation "@invitation.txt"',
           ),
         )
         .toBeInTheDocument();
+
+      // What the page says of an SFTP file is still said once it is saved.
+      for (const said of [
+        "The linkage terms inside the exchange file are identical to a browser exchange - only the transport differs.",
+        "What is left to add to the file is your SFTP username and your key or password",
+        "This file runs the SFTP exchange in the Alcove command-line tool, not in this browser.",
+        "the tool exchanges protocol messages through /exchanges/alcove and writes the same three result files you would download here.",
+      ])
+        await expect
+          .element(page.getByText(said, { exact: false }))
+          .toBeVisible();
 
       // The downloaded YAML names the SFTP host and path and contains no
       // credential material -- the file locates the rendezvous, never
@@ -4286,7 +4298,9 @@ describe("inviter screen", () => {
         )
         .toBeInTheDocument();
       await page.getByRole("button", { name: "Create invitation" }).click();
-      expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      expect(
+        page.getByText("Your browser is saving this file").query(),
+      ).toBeNull();
       await userEvent.fill(
         page.getByLabelText("Shared folder"),
         "/exchanges/shared",
@@ -4345,7 +4359,9 @@ describe("inviter screen", () => {
           .element(page.getByRole("status").filter({ hasText: words }))
           .toBeInTheDocument();
         expect(downloads.captured).toHaveLength(1);
-        expect(page.getByText("Saved to your downloads").query()).toBeNull();
+        expect(
+          page.getByText("Your browser is saving this file").query(),
+        ).toBeNull();
       } finally {
         endHold();
         downloads.restore();
@@ -4378,15 +4394,14 @@ describe("inviter screen", () => {
       await save.click();
 
       await expect
-        .element(page.getByText("Saved to your downloads"))
+        .element(page.getByText("Your browser is saving this file"))
         .toBeInTheDocument();
       await expect
         .poll(() => status.heard().join("\n"))
         .toMatch(
-          /downloaded as .+ The invitation for your partner is above the Save exchange file button\./,
+          /Your browser is saving alcove-exchange-.+\.yaml\. The invitation for your partner and the command to run are below\./,
         );
       status.stop();
-      await expect.element(save).toHaveFocus();
       await vi.waitFor(() => {
         const download = downloads.captured.find((entry) =>
           entry.fileName.endsWith(".yaml"),
@@ -4453,7 +4468,7 @@ describe("inviter screen", () => {
       );
       await page.getByRole("button", { name: "Save exchange file" }).click();
       await expect
-        .element(page.getByText("Saved to your downloads"))
+        .element(page.getByText("Your browser is saving this file"))
         .toBeInTheDocument();
       await page.getByRole("button", { name: "Show full invitation" }).click();
       const codeValue = () =>
@@ -4461,6 +4476,12 @@ describe("inviter screen", () => {
           ?.value;
       const firstCode = codeValue();
       expect(firstCode?.length).toBeGreaterThan(0);
+      await page
+        .getByRole("button", { name: "Change SFTP connection" })
+        .click();
+      await expect
+        .element(page.getByLabelText("SFTP server address"))
+        .toHaveValue("first.example.gov");
 
       // Edit the host and save again: the code re-mints, so the old code is
       // gone -- the code and file update together.
@@ -5087,7 +5108,7 @@ describe("a hosted SFTP invite run in this tab", () => {
 
     await page.getByRole("button", { name: "Save exchange file" }).click();
     await expect
-      .element(page.getByText("Saved to your downloads"))
+      .element(page.getByText("Your browser is saving this file"))
       .toBeInTheDocument();
     expect(heldSignIns()).not.toContain(PASSWORD);
   });
@@ -5420,7 +5441,7 @@ describe("a hosted SFTP invite run in this tab", () => {
           .toHaveValue("sftp.riverbend.example.gov");
         await page.getByRole("button", { name: "Save exchange file" }).click();
         await expect
-          .element(page.getByText("Saved to your downloads"))
+          .element(page.getByText("Your browser is saving this file"))
           .toBeInTheDocument();
         await downloads.settled();
         const yaml = downloads.captured.find((entry) =>
@@ -5497,7 +5518,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(document.body.innerHTML).not.toContain(PASSWORD);
       await save.click();
       await expect
-        .element(page.getByText("Saved to your downloads"))
+        .element(page.getByText("Your browser is saving this file"))
         .toBeInTheDocument();
       await downloads.settled();
       const yaml = downloads.captured.find((entry) =>
@@ -5553,7 +5574,7 @@ describe("a hosted SFTP invite run in this tab", () => {
         .toBeVisible();
       await page.getByRole("button", { name: "Save exchange file" }).click();
       await expect
-        .element(page.getByText("Saved to your downloads"))
+        .element(page.getByText("Your browser is saving this file"))
         .toBeInTheDocument();
       await downloads.settled();
       const yaml = downloads.captured.find((entry) =>

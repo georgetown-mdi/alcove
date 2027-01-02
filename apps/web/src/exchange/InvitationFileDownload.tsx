@@ -17,17 +17,23 @@ export const COPY_LINK_ALONE_LABEL = "Copy the link alone";
 /**
  * The invitation as a file, beside its link and text: a labelled action that
  * saves `invitation`, the link where the screen offers one and the text
- * otherwise ({@link downloadInvitationFile}), with the note that the file
- * holds the invitation's one-time secret.
+ * otherwise ({@link downloadInvitationFile}), with `note`, which says that the
+ * file holds the invitation's one-time secret.
  */
-export function InvitationFileDownload({ invitation }: { invitation: string }) {
+export function InvitationFileDownload({
+  invitation,
+  note = INVITATION_FILE_SECRET_NOTE,
+}: {
+  invitation: string;
+  note?: string;
+}) {
   const noteId = useId();
   return (
     <div className={styles.copyRow}>
       <span className={styles.copyLabel}>Invitation as a file</span>
       <div>
         <DownloadButton invitation={invitation} noteId={noteId} />
-        <SecretNote id={noteId} />
+        <SecretNote id={noteId} note={note} />
       </div>
     </div>
   );
@@ -66,7 +72,7 @@ export function InvitationLinkAndFile({ link }: { link: string }) {
         <DownloadButton invitation={link} noteId={noteId} />
       </Group>
       <VisuallyHidden role="status">{copyStatus}</VisuallyHidden>
-      <SecretNote id={noteId} />
+      <SecretNote id={noteId} note={INVITATION_FILE_SECRET_NOTE} />
     </div>
   );
 }
@@ -89,10 +95,10 @@ function DownloadButton({
   );
 }
 
-function SecretNote({ id }: { id: string }) {
+function SecretNote({ id, note }: { id: string; note: string }) {
   return (
     <Text id={id} size="sm" mt={4}>
-      {INVITATION_FILE_SECRET_NOTE}
+      {note}
     </Text>
   );
 }
