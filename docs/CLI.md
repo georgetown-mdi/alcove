@@ -1504,7 +1504,7 @@ Keep the scheduling host's clock synchronized: expiry is evaluated against local
 
 ### What an unattended run refuses rather than asking
 
-A scheduled run has no terminal, and Alcove never reads that as consent: a question it cannot ask becomes a refusal (exit 64) that fails the job, before any credential, terms, or data are sent. Settle each before the first scheduled run:
+A scheduled run has no terminal, and Alcove never reads that as consent: a question it cannot ask becomes a refusal (exit 64) that fails the job. A refusal over changed terms comes after the two sides exchange terms, and before any linkage key or payload is sent. The other refusals below come before the run connects to your partner. Settle each before the first scheduled run:
 
 | Case | Unattended behavior | Settle it by |
 | --- | --- | --- |
@@ -1748,7 +1748,7 @@ Read a stored exchange artifact and report what holds up. It is read-only: it ne
 
 `RECORD` may be either file; the command tells them apart by their format `version`. To check both artifacts of one exchange, name the exchange record as `RECORD` and pass the signed receipt to `--signed-record`, which also pairs the receipt to that run ([Pairing the receipt to one run](#pairing-the-receipt-to-one-run)). The verification keys are read from the record path with a `.keys.json` suffix, or from `--keys`. Both parties' agreed terms are in the record. An unrecognized `version` on any of these is rejected (exit 64).
 
-**Re-supplied data.** The record holds salted commitments, not matched data, so pass the `INPUT_FILE` you contributed and the `RESULT_FILE` you kept, and the command opens every commitment: the sent payload, the received payload, and the pairing. Only **unmodified** files reproduce; a result re-sorted or re-exported in a spreadsheet does not. A duplicate identifier value is reported as a note. A received cell your partner committed as null reads back as an empty string and reports a received-payload mismatch; a note then names that as a possible cause, and the verdict stays a mismatch.
+**Re-supplied data.** The record holds salted commitments, not matched data, so pass the `INPUT_FILE` you contributed and the `RESULT_FILE` you kept, and the command opens every commitment: the sent payload, the received payload, and the pairing. Use the files as the run left them: a result re-sorted or re-exported in a spreadsheet does not reproduce. The check does not cover columns that were not sent, or the contents of rows that did not match. A duplicate identifier value is reported as a note. A received cell your partner committed as null reads back as an empty string and reports a received-payload mismatch; a note then names that as a possible cause, and the verdict stays a mismatch.
 
 **Result size.** When the record's pairing opens against your result, the command recounts it against the record's stated size; a disagreement is a definite failure on its own line. Where no pairing stands behind the figure (no result supplied, nothing to open, or a count-only exchange), the size is reported as not checked; a record that states no size gets no line.
 
