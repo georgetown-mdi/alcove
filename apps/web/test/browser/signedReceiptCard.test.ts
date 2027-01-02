@@ -157,13 +157,16 @@ const START_OVER = "Stand in for starting over";
  * holds is shown, as the run reads it. */
 function Harness() {
   const [state, dispatch] = useReducer(webInviterScreenReducer, undefined, () =>
-    webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
-      type: "file-acquired",
-      acquired: csv,
-      file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
-      editor: editorFromCsv("Dana Okafor", csv),
-      sanitizedPositions: [],
-    }),
+    webInviterScreenReducer(
+      { ...WEB_INVITER_SCREEN_INITIAL, name: "Dana Okafor" },
+      {
+        type: "file-acquired",
+        acquired: csv,
+        file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
+        editor: editorFromCsv("Dana Okafor", csv),
+        sanitizedPositions: [],
+      },
+    ),
   );
   const [minted, setMinted] = useState(false);
   if (state.editor === undefined) throw new Error("the harness read no file");
