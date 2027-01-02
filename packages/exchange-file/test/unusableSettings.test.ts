@@ -506,6 +506,59 @@ describe("connection.provider_options", () => {
     );
   });
 
+  describe.each([
+    ["cipher", "cipher: [aes256-gcm@openssh.com, aes256-ctr]"],
+    ["hmac", "hmac: [hmac-sha2-256, hmac-sha2-512]"],
+    ["kex", "kex: [ecdh-sha2-nistp256, ecdh-sha2-nistp384]"],
+    ["compress", "compress: [zlib@openssh.com, none]"],
+  ])("algorithms.%s", (kind, example) => {
+    const foundFor = (value: unknown) =>
+      found(withOptions("sftp", { algorithms: { [kind]: value } }));
+
+    test.each([
+      ["one name", SECRET],
+      ["one @path", `@${SECRET}`],
+      ["a blank value", null],
+      ["an empty string", ""],
+      ["a number", 8128],
+      ["true", true],
+    ])(
+      "refuses %s, showing the list form and not the value",
+      (_form, value) => {
+        expect(foundFor(value)).toEqual([
+          `connection.providerOptions: ${kind} under algorithms is not a list. ` +
+            "Write the algorithm names in square brackets, for example " +
+            `${example}.`,
+        ]);
+      },
+    );
+
+    test.each([
+      ["a list", ["a-name"]],
+      ["a list with an @path entry", ["@names"]],
+      ["an empty list", []],
+      ["append", { append: ["a-name"] }],
+      ["prepend", { prepend: "a-name" }],
+      ["remove", { remove: ["a-name"] }],
+      ["a map with none of the three", {}],
+    ])("takes %s", (_form, value) => {
+      expect(foundFor(value)).toEqual([]);
+    });
+  });
+
+  test("refuses each kind of algorithm that is not a list", () => {
+    expect(
+      found(
+        withOptions("sftp", {
+          algorithms: { cipher: "a", hmac: ["b"], kex: null },
+        }),
+      ),
+    ).toEqual([
+      expect.stringContaining(": cipher under algorithms is not a list"),
+      expect.stringContaining(": kex under algorithms is not a list"),
+    ]);
+  });
+
   test("takes each option in its own type, and a name it does not know", () => {
     expect(
       found(

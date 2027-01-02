@@ -14,6 +14,7 @@ import { serverProvisionOf } from "@alcove/exchange-file/serverProvision";
 import {
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
+  unrestrictedSftpAlgorithmKinds,
   unusedSftpProviderOptions,
 } from "@alcove/connection-settings/sftpProviderOptions";
 import {
@@ -109,7 +110,7 @@ function unusedProviderOptions(
       },
     ];
   }
-  return unusedSftpProviderOptions(providerOptions).map((path) => {
+  const unused = unusedSftpProviderOptions(providerOptions).map((path) => {
     const setting = redactPrivateKeyMaterial(
       path.reduce(providerOptionName, PROVIDER_OPTIONS),
     );
@@ -124,6 +125,19 @@ function unusedProviderOptions(
         `use one of ${used.join(", ")}.`,
     };
   });
+  const unrestricted = unrestrictedSftpAlgorithmKinds(providerOptions).map(
+    (kind) => {
+      const setting = `${PROVIDER_OPTIONS}.algorithms.${kind}`;
+      return {
+        setting,
+        message:
+          `${setting} narrows nothing: the run offers the SFTP library's ` +
+          "default algorithms of this kind. List the algorithms to offer, or " +
+          "remove it.",
+      };
+    },
+  );
+  return [...unused, ...unrestricted];
 }
 
 /**

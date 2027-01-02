@@ -1270,7 +1270,7 @@ For the SFTP channel this map is **not** a verbatim passthrough: it is filtered 
 
 - `keepaliveInterval`, `keepaliveCountMax` -- SSH-level keepalive cadence.
 - `strictVendor` -- ssh2's server-vendor strictness toggle.
-- `algorithms` -- accepted, but filtered to its `cipher`, `hmac`, `kex`, and `compress` sub-categories; the `serverHostKey` sub-category is dropped, as host-key-type negotiation is a host-key-trust decision and not operator-overridable here. A name `ssh2` does not know fails the run before it reaches the server, with an error naming this setting and the name.
+- `algorithms` -- accepted, but filtered to its `cipher`, `hmac`, `kex`, and `compress` sub-categories; the `serverHostKey` sub-category is dropped, as host-key-type negotiation is a host-key-trust decision and not operator-overridable here. Each takes a list of algorithm names, which replaces `ssh2`'s defaults, or a map of `append`, `prepend`, and `remove`, which changes them. A name in a list that `ssh2` does not know fails the run before it reaches the server, with an error naming this setting and the name.
 
 Any other key is [not used](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), and a value of the wrong type is [refused](spec/EXCHANGE_FILE.md#settings-no-run-can-use). The first includes `readyTimeout`, which Alcove sets from [`connection.options.server_connect_timeout_ms`](#shared-options) and applies again to the subsystem-open phase that follows authentication.
 
@@ -1282,7 +1282,7 @@ The narrowing also applies to `algorithms.kex` set here:
 
 - If some listed algorithms survive, the rest are dropped with an informational line naming how many and why.
 - If **none** survives, the connection is refused with an error. List at least one available algorithm, or remove the setting.
-- An **empty** list means "algorithms unspecified": Alcove logs an informational line and offers the defaults minus the unavailable ones.
+- An **empty** list means "algorithms unspecified": Alcove offers the defaults minus the unavailable ones, and [warns](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use) that the setting narrows nothing.
 
 A server that accepts only algorithms this host cannot perform, such as one restricted to `curve25519-sha256` reached from a host without X25519, fails at the first attempt with an error naming the missing primitive. The remedy is a key exchange enabled server-side, or a different host. [`max_reconnect_attempts`](#shared-options) is not spent on it, and under [`connection_per_poll`](#sftp-only-options) the exchange ends at that cycle with the same error.
 

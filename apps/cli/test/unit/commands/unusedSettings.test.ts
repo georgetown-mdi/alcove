@@ -187,6 +187,21 @@ const CASES: Array<{
     setting: "connection.provider_options.algorithms.serverHostKey",
     says: "use one of cipher, hmac, kex, compress.",
   },
+  ...["cipher", "hmac", "kex", "compress"].flatMap((kind) =>
+    [
+      { form: "an empty list", value: [] },
+      { form: "an empty map", value: {} },
+      { form: "a map of another key", value: { only: [SECRET] } },
+    ].map(({ form, value }) => ({
+      name: `${form} of ${kind} algorithms`,
+      connection: () =>
+        sftp({ provider_options: { algorithms: { [kind]: value } } }),
+      setting: `connection.provider_options.algorithms.${kind}`,
+      says:
+        "narrows nothing: the run offers the SFTP library's default " +
+        "algorithms of this kind. List the algorithms to offer, or remove it.",
+    })),
+  ),
   {
     name: "provider options on webrtc",
     connection: () =>
@@ -292,9 +307,17 @@ describe.each(CASES)("$name", ({ connection, rest, setting, says }) => {
 });
 
 test("a configuration that uses all it writes draws no warning", async () => {
+  fs.writeFileSync(path.join(dir, "cipher"), "aes256-gcm@openssh.com\n");
   writeConfig(
     sftp({
-      provider_options: { algorithms: { kex: ["ecdh-sha2-nistp256"] } },
+      provider_options: {
+        algorithms: {
+          kex: ["ecdh-sha2-nistp256"],
+          cipher: ["@cipher"],
+          hmac: { remove: ["hmac-sha1"] },
+          compress: { prepend: ["none"] },
+        },
+      },
       options: {
         retain_files: true,
         lockless_rendezvous: true,
