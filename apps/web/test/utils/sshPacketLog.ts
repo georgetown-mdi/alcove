@@ -31,12 +31,9 @@ export interface LoggedSshSession {
 /**
  * Log the packets of every client session that connects from here on, until
  * the test's mocks are restored. The library traces a sent packet as it writes
- * it, so the order is the one on the wire. `configure` sees each session
- * before it connects.
+ * it, so the order is the one on the wire.
  */
-export function logSshSessions(
-  configure: (session: SshClientSession) => void = () => undefined,
-): Array<LoggedSshSession> {
+export function logSshSessions(): Array<LoggedSshSession> {
   const sessions: Array<LoggedSshSession> = [];
   const connect = SshClientSession.prototype.connect;
   vi.spyOn(SshClientSession.prototype, "connect").mockImplementation(function (
@@ -56,7 +53,6 @@ export function logSshSessions(
         });
     };
     sessions.push({ session: this, packets });
-    configure(this);
     return connect.apply(this, args);
   });
   return sessions;

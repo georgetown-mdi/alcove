@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import {
+  KeyExchangeDhReplyMessage,
+  NewKeysMessage,
+} from "@microsoft/dev-tunnels-ssh/messages/kexMessages";
 import { ChannelWindowAdjustMessage } from "@microsoft/dev-tunnels-ssh/messages/connectionMessages";
+import { SshDisconnectReason } from "@microsoft/dev-tunnels-ssh/messages/transportMessages";
 import { SshServerSession } from "@microsoft/dev-tunnels-ssh/sshServerSession";
 
 import {
@@ -25,6 +30,7 @@ import { FakeRelaySocket } from "./fakeRelaySocket";
 
 import type {
   BrowserSshConnectOptions,
+  BrowserSshHostKey,
   BrowserSshSftpSession,
 } from "@psi/transport/browserSsh/browserSshClient";
 import type { LoggedSshSession } from "../../../utils/sshPacketLog";
@@ -61,6 +67,13 @@ class Direction {
     this.#held = undefined;
     for (const data of held) this.send(data);
   }
+
+  /** Release what is held as one message. */
+  releaseAtOnce(): void {
+    const held = this.#held ?? [];
+    this.#held = undefined;
+    this.send(Buffer.concat(held));
+  }
 }
 
 class ServerStream extends BaseStream {
@@ -81,7 +94,10 @@ class ServerStream extends BaseStream {
 }
 
 /** The library's server session, with the members a case drives. */
-type DrivenServer = Pick<SshServerSession, "sendMessage" | "credentials"> & {
+type DrivenServer = Pick<
+  SshServerSession,
+  "sendMessage" | "credentials" | "close" | "algorithms"
+> & {
   kexService: NonNullable<SshServerSession["kexService"]>;
 };
 
@@ -94,6 +110,20 @@ interface Connection {
   received: Array<string>;
   session: Promise<BrowserSshSftpSession>;
   client: () => LoggedSshSession;
+}
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason: unknown) => void;
+}
+
+function deferred<T>(): Deferred<T> {
+  let settle!: Omit<Deferred<T>, "promise">;
+  const promise = new Promise<T>((resolve, reject) => {
+    settle = { resolve, reject };
+  });
+  return { promise, ...settle };
 }
 
 const disposals: Array<() => void> = [];
@@ -333,82 +363,291 @@ test("a session disposed during an exchange closes and sends nothing more", asyn
   expect(connection.received).toEqual([]);
 });
 
-/** A connection whose server starts an exchange under another host key while
- * the caller's answer on the first key is pending. */
-async function exchangeDuringHostKeyAnswer(signal?: AbortSignal): Promise<{
+/** What the client sends from connecting until its first sign-in message. */
+const SENT_BEFORE_SIGN_IN = [
+  ...KEY_EXCHANGE_SENT,
+  "ExtensionInfoMessage",
+  ...KEY_EXCHANGE_SENT,
+];
+
+/** How far the server's exchange has come when the caller answers. */
+const exchangeProgress = {
+  "its KEXINIT is on the way": 4,
+  "the client has joined it": 6,
+  "it has ended": 7,
+};
+type ExchangeProgress = keyof typeof exchangeProgress;
+
+/**
+ * A connection whose server starts an exchange under a host key of another
+ * type while the caller's answer on the first one is pending, held at
+ * `progress` by what the client has sent.
+ */
+async function exchangeBeforeAnswer(
+  progress: ExchangeProgress,
+  signal?: AbortSignal,
+): Promise<{
   connection: Connection;
-  asked: Array<Uint8Array>;
-  firstKey: Uint8Array;
-  answer: (accepted: boolean) => void;
+  asked: Array<BrowserSshHostKey>;
+  firstKey: BrowserSshHostKey;
+  answer: Deferred<boolean>;
 }> {
-  const asked: Array<Uint8Array> = [];
-  let answer!: (accepted: boolean) => void;
+  const asked: Array<BrowserSshHostKey> = [];
+  const answer = deferred<boolean>();
   const connection = await connect({
-    onHostKey: ({ blob }) => {
-      asked.push(blob);
-      return new Promise((resolve) => (answer = resolve));
+    onHostKey: (hostKey) => {
+      asked.push(hostKey);
+      return answer.promise;
     },
     ...(signal !== undefined && { signal }),
   });
+  const { server, towardClient, towardServer } = connection;
   await vi.waitFor(() => expect(asked).toHaveLength(1));
-  const { server } = connection;
-  const [firstKey] = server.credentials.publicKeys;
-  server.credentials.publicKeys = [await newHostKey()];
+  const firstKey = await hostKeyOf(server);
+  server.credentials.publicKeys = [await otherHostKey()];
+  if (progress === "its KEXINIT is on the way") towardClient.hold();
+  if (progress === "the client has joined it") towardServer.hold();
   await startServerExchange(connection);
   await vi.waitFor(() =>
-    expect(connection.client().packets.at(-1)).toEqual({
-      direction: "received",
-      name: "KeyExchangeInitMessage",
-    }),
+    expect(sentBy(connection.client())).toHaveLength(
+      exchangeProgress[progress],
+    ),
   );
+  return { connection, asked, firstKey, answer };
+}
+
+function otherHostKey() {
+  return SshAlgorithms.publicKey.ecdsaSha2Nistp521!.generateKeyPair();
+}
+
+async function hostKeyOf(server: DrivenServer): Promise<BrowserSshHostKey> {
+  const [key] = server.credentials.publicKeys;
   return {
-    connection,
-    asked,
-    firstKey: new Uint8Array((await firstKey.getPublicKeyBytes())!),
-    answer: (accepted) => answer(accepted),
+    algorithm: key.keyAlgorithmName,
+    blob: new Uint8Array((await key.getPublicKeyBytes())!),
   };
 }
 
-test("joins an exchange only once the first one's host key is accepted", async () => {
-  const { connection, asked, firstKey, answer } =
-    await exchangeDuringHostKeyAnswer();
-  const client = connection.client();
-  const sentBefore = sentBy(client).length;
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(sentBy(client)).toHaveLength(sentBefore);
+/** What the client sent that no session sends ahead of its sign-in. */
+function notPartOfTheExchanges(client: LoggedSshSession): Array<string> {
+  return sentBy(client).filter((name) => !SENT_BEFORE_SIGN_IN.includes(name));
+}
 
-  answer(true);
-  const session = await connection.session;
-  await replyTo(session, "after");
-  expect(asked).toEqual([firstKey]);
-  expect(session.hostKey.blob).toEqual(firstKey);
-  expect(keyExchangesIn(client.packets)).toEqual({
-    completed: 2,
-    startedByServer: 1,
-    sentDuring: [],
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+const progresses = Object.keys(exchangeProgress) as Array<ExchangeProgress>;
+
+test.each(progresses)(
+  "asks about the first host key alone, and signs in only on a yes, where the server starts an exchange under another and %s",
+  async (progress) => {
+    const { connection, asked, firstKey, answer } =
+      await exchangeBeforeAnswer(progress);
+    const client = connection.client();
+    await settle();
+    const sentBeforeAnswer = sentBy(client);
+    expect(sentBeforeAnswer).toEqual(
+      SENT_BEFORE_SIGN_IN.slice(0, exchangeProgress[progress]),
+    );
+
+    answer.resolve(true);
+    await settle();
+    connection.towardServer.release();
+    connection.towardClient.release();
+    const session = await connection.session;
+    await replyTo(session, "after");
+    expect(asked).toEqual([firstKey]);
+    expect(session.hostKey).toEqual(firstKey);
+    expect(keyExchangesIn(client.packets)).toEqual({
+      completed: 2,
+      startedByServer: 1,
+      sentDuring: [],
+    });
+  },
+);
+
+test.each(
+  progresses.flatMap((progress) =>
+    (["a no", "an error"] as const).map((answered) => ({ progress, answered })),
+  ),
+)(
+  "signs in nowhere on $answered where the server has started another exchange and $progress",
+  async ({ progress, answered }) => {
+    const { connection, asked, firstKey, answer } =
+      await exchangeBeforeAnswer(progress);
+    const failure = new Error("could not ask");
+    if (answered === "a no") answer.resolve(false);
+    else answer.reject(failure);
+    const rejected = expect(connection.session).rejects;
+    if (answered === "a no")
+      await rejected.toBeInstanceOf(BrowserSshHostKeyRefusedError);
+    else await rejected.toBe(failure);
+    connection.towardServer.release();
+    connection.towardClient.release();
+    await settle();
+    expect(asked).toEqual([firstKey]);
+    expect(notPartOfTheExchanges(connection.client())).toEqual(
+      answered === "a no" ? ["DisconnectMessage"] : [],
+    );
+  },
+);
+
+test("asks about the first host key where the server's exchange ends before its bytes are read", async () => {
+  const exportKey = crypto.subtle.exportKey.bind(crypto.subtle);
+  const held = deferred<void>();
+  const asked: Array<BrowserSshHostKey> = [];
+  const connection = await connect({
+    onHostKey: (hostKey) => {
+      asked.push(hostKey);
+      return true;
+    },
   });
-});
-
-test("a refused host key ends the session with a server's exchange waiting", async () => {
-  const { connection, answer } = await exchangeDuringHostKeyAnswer();
-  const sentBefore = sentBy(connection.client()).length;
-  answer(false);
-  await expect(connection.session).rejects.toBeInstanceOf(
-    BrowserSshHostKeyRefusedError,
+  const { server } = connection;
+  const firstKey = await hostKeyOf(server);
+  // The client exports the first key's bytes, and only those, once its first
+  // exchange has ended.
+  let exportsHeld = 0;
+  vi.spyOn(crypto.subtle, "exportKey").mockImplementation(
+    async (...args: Parameters<typeof exportKey>) => {
+      if (connection.client().session.algorithms && exportsHeld++ === 0)
+        await held.promise;
+      return exportKey(...args);
+    },
   );
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(sentBy(connection.client()).slice(sentBefore)).toEqual([
-    "DisconnectMessage",
-  ]);
+  await vi.waitFor(() => expect(exportsHeld).toBe(1));
+  server.credentials.publicKeys = [await otherHostKey()];
+  await startServerExchange(connection);
+  await vi.waitFor(() =>
+    expect(keyExchangesIn(connection.client().packets).completed).toBe(2),
+  );
+  expect(asked).toEqual([]);
+  held.resolve();
+  const session = await connection.session;
+  expect(asked).toEqual([firstKey]);
+  expect(session.hostKey).toEqual(firstKey);
 });
 
-test("an abort with a server's exchange waiting sends nothing more", async () => {
-  const controller = new AbortController();
-  const { connection } = await exchangeDuringHostKeyAnswer(controller.signal);
-  const sentBefore = sentBy(connection.client()).length;
-  const reason = new Error("stopped");
-  controller.abort(reason);
-  await expect(connection.session).rejects.toBe(reason);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(sentBy(connection.client())).toHaveLength(sentBefore);
+/** A reply that shows another host key under a signature it did not make. */
+async function unprovenReply(): Promise<KeyExchangeDhReplyMessage> {
+  const reply = new KeyExchangeDhReplyMessage();
+  reply.hostKey = Buffer.from(
+    (await (await otherHostKey()).getPublicKeyBytes())!,
+  );
+  reply.f = await SshAlgorithms.keyExchange
+    .ecdhNistp256Sha256!.createKeyExchange()
+    .startKeyExchange();
+  reply.signature = Buffer.alloc(32, 1);
+  return reply;
+}
+
+test.each(["at once", "after the session ended"])(
+  "asks about the first host key alone where an unproven one comes right behind its exchange, and a yes %s signs in under the first or not at all",
+  async (answered) => {
+    const asked: Array<BrowserSshHostKey> = [];
+    const answer = deferred<boolean>();
+    if (answered === "at once") answer.resolve(true);
+    const connection = await connect({
+      onHostKey: (hostKey) => {
+        asked.push(hostKey);
+        return answer.promise;
+      },
+    });
+    const { server, towardClient } = connection;
+    // Everything from the server's first NEWKEYS on reaches the client at once.
+    const send = server.sendMessage.bind(server);
+    server.sendMessage = (message, ...rest) => {
+      if (message instanceof NewKeysMessage) towardClient.hold();
+      return send(message, ...rest);
+    };
+    await vi.waitFor(() => expect(server.algorithms).toBeTruthy());
+    server.sendMessage = send;
+    await startServerExchange(connection);
+    await server.sendMessage(await unprovenReply());
+    towardClient.releaseAtOnce();
+
+    const client = connection.client();
+    await vi.waitFor(() => expect(client.session.isClosed).toBe(true));
+    answer.resolve(true);
+    await expect(connection.session).rejects.toThrow();
+    await settle();
+    expect(asked).toEqual([await hostKeyOf(server)]);
+    const joined = sentBy(client).lastIndexOf("KeyExchangeInitMessage");
+    expect(joined).toBeGreaterThan(0);
+    expect(sentBy(client).slice(joined)).toEqual([
+      ...KEY_EXCHANGE_SENT.slice(0, 2),
+      "DisconnectMessage",
+    ]);
+    if (answered !== "at once")
+      expect(notPartOfTheExchanges(client)).toEqual(["DisconnectMessage"]);
+  },
+);
+
+test("signs in nowhere on a yes during an exchange whose host key the server cannot prove", async () => {
+  const { connection, asked, firstKey, answer } = await exchangeBeforeAnswer(
+    "the client has joined it",
+  );
+  const client = connection.client();
+  answer.resolve(true);
+  // The sign-in was asked for, and the library keeps it back.
+  await vi.waitFor(() =>
+    expect(
+      (client.session as unknown as { blockedMessages: Array<unknown> })
+        .blockedMessages,
+    ).not.toHaveLength(0),
+  );
+  await connection.server.sendMessage(await unprovenReply());
+  await expect(connection.session).rejects.toThrow();
+  await settle();
+  expect(asked).toEqual([firstKey]);
+  expect(notPartOfTheExchanges(client)).toEqual(["DisconnectMessage"]);
 });
+
+const serverEndings = {
+  disconnects: ({ server }: Connection) =>
+    void server.close(SshDisconnectReason.byApplication, "closing"),
+  "has its relay socket closed": ({ socket }: Connection) =>
+    socket.remoteClose(1000),
+};
+
+test.each(
+  progresses
+    .filter((progress) => progress !== "its KEXINIT is on the way")
+    .flatMap((progress) =>
+      (Object.keys(serverEndings) as Array<keyof typeof serverEndings>).map(
+        (ending) => ({ progress, ending }),
+      ),
+    ),
+)(
+  "closes at once, its answer pending, where the server $ending behind an exchange it started and $progress",
+  async ({ progress, ending }) => {
+    const { connection, answer } = await exchangeBeforeAnswer(progress);
+    const client = connection.client();
+    const sentBefore = sentBy(client).length;
+    serverEndings[ending](connection);
+    await vi.waitFor(() => expect(client.session.isClosed).toBe(true));
+    answer.resolve(true);
+    await expect(connection.session).rejects.toThrow();
+    await settle();
+    expect(sentBy(client).slice(sentBefore)).toEqual(
+      ending === "disconnects" ? ["DisconnectMessage"] : [],
+    );
+  },
+);
+
+test.each(progresses)(
+  "an abort with the answer pending sends nothing more where the server has started an exchange and %s",
+  async (progress) => {
+    const controller = new AbortController();
+    const { connection } = await exchangeBeforeAnswer(
+      progress,
+      controller.signal,
+    );
+    const sentBefore = sentBy(connection.client()).length;
+    const reason = new Error("stopped");
+    controller.abort(reason);
+    await expect(connection.session).rejects.toBe(reason);
+    connection.towardServer.release();
+    connection.towardClient.release();
+    await settle();
+    expect(sentBy(connection.client())).toHaveLength(sentBefore);
+  },
+);

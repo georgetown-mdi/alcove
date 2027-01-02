@@ -186,20 +186,6 @@ class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
   serverDisconnected = false;
   signInSent = false;
-  #hostKeyAnswered!: () => void;
-  readonly #hostKeyAnswer = new Promise<void>((resolve) => {
-    this.#hostKeyAnswered = resolve;
-  });
-
-  override async authenticateServer(
-    ...args: Parameters<SshClientSession["authenticateServer"]>
-  ): Promise<boolean> {
-    try {
-      return await super.authenticateServer(...args);
-    } finally {
-      this.#hostKeyAnswered();
-    }
-  }
 
   override sendMessage(
     ...args: Parameters<SshClientSession["sendMessage"]>
@@ -228,13 +214,11 @@ class BrowserSshClientSession extends SshClientSession {
 
   /**
    * Start this side of a later key exchange unless it is under way, since the
-   * library handles the server's KEXINIT only then. It waits for the caller's
-   * answer on the host key, which a second exchange would replace. The KEXINIT
-   * goes through `sendMessage`, behind the messages it already took; the
-   * library keeps later ones until the exchange ends.
+   * library handles the server's KEXINIT only then. The KEXINIT goes through
+   * `sendMessage`, behind the messages it already took; the library keeps
+   * later ones until the exchange ends.
    */
   async #joinKeyExchange(): Promise<void> {
-    await this.#hostKeyAnswer;
     if (this.kexService === null || this.kexService.exchanging) return;
     const [kexInit] = await this.kexService.startKeyExchange(false);
     await this.sendMessage(kexInit);
@@ -320,8 +304,9 @@ export async function connectBrowserSsh(
     if (event.authenticationType !== SshAuthenticationType.serverPublicKey)
       return;
     event.authenticationPromise = (async () => {
-      const blob = await event.publicKey?.getPublicKeyBytes();
+      // Read before the wait: a later key exchange can name another one.
       const algorithm = session.algorithms?.publicKeyAlgorithmName;
+      const blob = await event.publicKey?.getPublicKeyBytes();
       if (blob === null || blob === undefined || algorithm === undefined)
         return null;
       hostKey = { algorithm, blob: new Uint8Array(blob) };
