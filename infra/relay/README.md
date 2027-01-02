@@ -1105,6 +1105,10 @@ its maximum run time:
   and each service's [further name](#adding-a-name) adds a minute or less. The
   renewals' 10 minutes are a working value, not a measured one: neither
   `renew.sh` bounds its ACME client.
+- **What counts as a refusal.** The verification asks the relay to reach two
+  internal addresses, and passes each only where the client prints coturn's
+  `error 403 (`. A run that sent fails, and output that shows neither is
+  reported as unclear, which fails the verification too.
 - **A host that was down** at a job's start runs the renewals and the
   verification when it boots, under the lock below; the OS update and the pull
   skip the day.
