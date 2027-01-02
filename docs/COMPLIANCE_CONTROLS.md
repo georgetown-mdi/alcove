@@ -34,7 +34,7 @@ The table relates parts of Alcove's design to controls of [NIST SP 800-53 Rev. 5
 On a recurring exchange over SFTP or filedrop, everything that crosses the network after the key exchange, protocol messages and exchange data alike, is wrapped in AES-256-GCM keyed from the key exchange's session key ([CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#application-layer-aead)). These stay outside the wrap, and none contains exchange data or the identifiers used for matching:
 
 - **Each message file's name and framing header:** the format version, frame type, and sequence number.
-- **The hello and joining files:** they precede the key exchange and contain the two bilateral mode flags.
+- **The hello and joining files:** they precede the key exchange and contain the two bilateral mode flags and, in the hello, how often its writer checks the folder.
 - **The key-exchange handshake frames:** the ephemeral public keys, the confirmation MACs, and the other fields [KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange) lists, among them the initiator's wrapped rotation value. The handshake is authenticated, so tampering with a frame fails the exchange. On filedrop these are plaintext files anyone who can read the folder can read; on SFTP the SSH session protects them.
 - **The abort marker** a failing party leaves: a version marker and one token derived from the session key, which an administrator without that key cannot produce.
 - **The lock file and the acknowledgment markers:** no payload at all.

@@ -6,6 +6,12 @@ import { EventEmitter } from "node:events";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import {
+  FIXTURE_POLL_INTERVAL_MS,
+  LOCK_HELLO_BODY,
+  helloName,
+  joiningName,
+} from "@alcove/file-sync/testing/fileSyncConnectionFixture";
+import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   UsageError,
@@ -32,15 +38,6 @@ import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
 
 log.setLevel(log.levels.DEBUG);
-
-// Both parties in this file run default lock mode, so both mode flags are false.
-const LOCK_HELLO_BODY = JSON.stringify({
-  locklessRendezvous: false,
-  retainFiles: false,
-});
-
-const lockControlName = (id: string, type: "hello" | "joining"): string =>
-  `${id}-${type}-${Buffer.byteLength(LOCK_HELLO_BODY)}.json`;
 
 // The test SFTP server serves a fresh per-run directory; this file rendezvouses
 // under it. SFTP_LOCAL_DIRECTORY and SFTP_PATH are the host and remote paths the
@@ -104,12 +101,12 @@ afterAll(async () => {
 const serverSFTP = new SSH2SFTPClientAdapter();
 const serverConn = new FileSyncConnection(serverSFTP, {
   verbose: -1,
-  pollingFrequency: 10,
+  pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
 });
 const clientSFTP = new SSH2SFTPClientAdapter();
 const clientConn = new FileSyncConnection(clientSFTP, {
   verbose: -1,
-  pollingFrequency: 10,
+  pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
 });
 
 serverConn.on("error", (err: unknown) => {
@@ -182,25 +179,21 @@ test("basic synchronization", async () => {
   await serverSFTP.put(
     // The planted peer hello must advertise the bilateral mode flags; an empty
     // {} body fails the HelloEnvelope schema.
-    Buffer.from(LOCK_HELLO_BODY),
-    `${pairPath}/${lockControlName(clientConn.id, "hello")}`,
+    LOCK_HELLO_BODY,
+    `${pairPath}/${helloName(clientConn.id)}`,
   );
 
   await serverConn.synchronize();
 
   const currentFiles = await serverSFTP.list(pairPath);
 
-  await serverSFTP.safeDelete(
-    `${pairPath}/${lockControlName(serverConn.id, "hello")}`,
-  );
+  await serverSFTP.safeDelete(`${pairPath}/${helloName(serverConn.id)}`);
 
   expect(serverConn.peerId).toBe(clientConn.id);
   expect(serverConn.handshakeRole).toBe("initiator");
 
   expect(currentFiles.length).toBe(1);
-  expect(currentFiles[0].name === lockControlName(serverConn.id, "hello")).toBe(
-    true,
-  );
+  expect(currentFiles[0].name === helloName(serverConn.id)).toBe(true);
 
   desynchronize(serverConn);
 });
@@ -245,11 +238,11 @@ test("public-key authentication connects and runs a rendezvous", async () => {
   const keyServerSFTP = new SSH2SFTPClientAdapter();
   const keyServerConn = new FileSyncConnection(keyServerSFTP, {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   const keyClientConn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   keyServerConn.on("error", (err: unknown) => {
     throw new Error(String(err));
@@ -310,12 +303,12 @@ test("terminal frame is received when sender closes before receiver polls", asyn
   const senderSFTP = new SSH2SFTPClientAdapter();
   const senderConn = new FileSyncConnection(senderSFTP, {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   const receiverSFTP = new SSH2SFTPClientAdapter();
   const receiverConn = new FileSyncConnection(receiverSFTP, {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
 
   const remote = await freshRendezvous();
@@ -371,7 +364,7 @@ test("lock starter aborts on a stuck mid-arrival joiner over real SFTP", async (
   const abortConn = new FileSyncConnection(abortSFTP, {
     verbose: -1,
     joinerRecoveryMs: 400,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   await abortConn.open({
     channel: "sftp",
@@ -385,8 +378,8 @@ test("lock starter aborts on a stuck mid-arrival joiner over real SFTP", async (
   });
 
   const fakeJoinerId = "00000000-0000-4000-8000-0000000000aa";
-  const sentinelName = lockControlName(fakeJoinerId, "joining");
-  const helloName = lockControlName(abortConn.id, "hello");
+  const sentinelName = joiningName(fakeJoinerId);
+  const ownHello = helloName(abortConn.id);
 
   // Start the starter without awaiting: it writes its hello and begins polling.
   const syncPromise = abortConn.synchronize();
@@ -400,14 +393,11 @@ test("lock starter aborts on a stuck mid-arrival joiner over real SFTP", async (
     // its place.
     await waitFor(
       async () =>
-        (await serverSFTP.list(remote)).some((f) => f.name === helloName),
+        (await serverSFTP.list(remote)).some((f) => f.name === ownHello),
       { timeoutMs: 5_000, intervalMs: 25 },
     );
-    await serverSFTP.safeDelete(`${remote}/${helloName}`);
-    await serverSFTP.put(
-      Buffer.from(LOCK_HELLO_BODY),
-      `${remote}/${sentinelName}`,
-    );
+    await serverSFTP.safeDelete(`${remote}/${ownHello}`);
+    await serverSFTP.put(LOCK_HELLO_BODY, `${remote}/${sentinelName}`);
 
     const err = await syncPromise.catch((e: unknown) => e);
 
@@ -471,7 +461,7 @@ test("connection-per-poll: an op after the idle release re-establishes with no r
   const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
   const conn = new FileSyncConnection(adapter, {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   await conn.open({
     channel: "sftp",
@@ -665,7 +655,7 @@ test("an unpinned connection fails closed over real SFTP (the no-pin default)", 
   await againstRefusingServer(async (server) => {
     const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     conn.on("error", () => {});
     // Spell out the credentials and OMIT the host-key pin (serverAuth would add
@@ -700,7 +690,7 @@ test("probeHostKeyFingerprint returns the server's real fingerprint without auth
   await againstRefusingServer(async (server) => {
     const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     // Credentials are present (as in production: first-use establishes the host
     // key, not the credentials) but never used -- the probe refuses at host-key
@@ -732,7 +722,7 @@ test("the peer-identification diagnosis leaves a real SSH server's probe alone",
   // failed to identify itself.
   const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   const config: SFTPConnectionConfig = {
     channel: "sftp",
@@ -773,7 +763,7 @@ test("a wrong pinned host-key fingerprint is rejected before auth over real SFTP
   await againstRefusingServer(async (server) => {
     const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     conn.on("error", () => {});
     const auth = serverAuth(server.usera);
@@ -861,7 +851,7 @@ inProcessOnly(
     const probeAdapter = new SSH2SFTPClientAdapter();
     const probeConn = new FileSyncConnection(probeAdapter, {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     await probeConn.probeHostKeyFingerprint({
       channel: "sftp",
@@ -875,7 +865,7 @@ inProcessOnly(
     const openAdapter = new SSH2SFTPClientAdapter();
     const openConn = new FileSyncConnection(openAdapter, {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     openConn.on("error", () => {});
     await expect(
@@ -907,7 +897,7 @@ inProcessOnly(
     const noPinAdapter = new SSH2SFTPClientAdapter();
     const noPinConn = new FileSyncConnection(noPinAdapter, {
       verbose: -1,
-      pollingFrequency: 10,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     });
     noPinConn.on("error", () => {});
     await expect(
@@ -935,7 +925,7 @@ test("the server's real pinned fingerprint connects over real SFTP", async () =>
   // srv.hostKeyFingerprint, the real value the suite computed for this server.
   const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
     verbose: -1,
-    pollingFrequency: 10,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
   });
   conn.on("error", () => {});
   const remote = await freshRendezvous();

@@ -173,11 +173,21 @@ function withTransportBudgetVoid(
 }
 
 // Teardown bound on close()'s delete-mode wait for the peer to consume the last
-// sent frame, applied as min(this, inactivityTimeoutMs); when it expires
-// cleanup() deletes the frame as a fallback. Not a config setting. See
+// sent frame, where the peer's stated poll interval needs no longer one
+// (partnerReadWaitMs); when the wait ends cleanup() deletes the frame as a
+// fallback. Not a config setting. See
 // docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
 /** @internal */
 export const TERMINAL_FRAME_DRAIN_TIMEOUT_MS = 1000 * 60;
+// What that wait adds to the peer's stated poll interval: the time for the
+// peer's look, its read and its delete to land.
+/** @internal */
+export const PARTNER_READ_ALLOWANCE_MS = 1000 * 30;
+// How long before its limit that wait takes its last look, so a party whose own
+// interval is longer than the wait still sees that the file was read. An
+// arbitrary working value.
+/** @internal */
+export const LAST_LOOK_BEFORE_LIMIT_MS = 1000 * 5;
 // Teardown bound on the wait for the transport's end(), applied as
 // min(this, inactivityTimeoutMs). It abandons the wait only; a session-holding
 // transport bounds its own close below this (FileTransportClient.end). Not a
@@ -813,6 +823,36 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     );
   }
 
+  /**
+   * Implements `Connection.partnerReadWaitMs`, and bounds {@link close}'s wait
+   * in delete mode for the partner to read the last file: the partner's stated
+   * interval, which nothing authenticates, lengthens it and never past this
+   * run's inactivity limit. An interval over that limit is taken as not stated.
+   */
+  partnerReadWaitMs(): number {
+    const limitMs = this.inactivityBudgetMs();
+    const statedMs = this.rendezvous.partnerPollIntervalMs;
+    const neededMs =
+      statedMs === undefined || statedMs > limitMs
+        ? 0
+        : statedMs + PARTNER_READ_ALLOWANCE_MS;
+    return Math.min(
+      Math.max(TERMINAL_FRAME_DRAIN_TIMEOUT_MS, neededMs),
+      limitMs,
+    );
+  }
+
+  /**
+   * How much longer than its usual limit {@link close} can wait for the partner
+   * to read this run's last file, because the partner said that it looks at the
+   * folder less often; 0 where it waits no longer.
+   */
+  lastFileWaitExtensionMs(): number {
+    return this.options.retainFiles
+      ? 0
+      : Math.max(0, this.partnerReadWaitMs() - TERMINAL_FRAME_DRAIN_TIMEOUT_MS);
+  }
+
   // The budget for a send's wait on the partner, which a PSI step of the
   // partner's lengthens; a file operation keeps inactivityBudgetMs().
   private partnerWait(): PartnerWait {
@@ -1286,11 +1326,10 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       ) {
         const path = this.path;
         const lastSentFile = this.lastSentFile;
-        const drainTimeoutMs = Math.min(
-          TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-          this.inactivityBudgetMs(),
-        );
+        const drainTimeoutMs = this.partnerReadWaitMs();
         const deadline = Date.now() + drainTimeoutMs;
+        const lastLookAt =
+          deadline - Math.min(LAST_LOOK_BEFORE_LIMIT_MS, drainTimeoutMs / 2);
         // Each list() races the wait's own limit, not a fresh inactivity budget,
         // so a late list cannot hold teardown past it. One timer, set before any
         // look: timers of one delay fire in the order set, so it fires ahead of
@@ -1349,6 +1388,8 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           while (!limitCame && Date.now() < deadline) {
             await look();
             if (waitIsOver()) break;
+            const now = Date.now();
+            const nextEnd = now < lastLookAt ? lastLookAt : deadline;
             // Not this.wait(): the session signal is already aborted, so it
             // would reject at once.
             await new Promise((resolve) =>
@@ -1356,7 +1397,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
                 resolve,
                 Math.min(
                   this.options.pollingFrequency,
-                  Math.max(0, deadline - Date.now()),
+                  Math.max(0, nextEnd - now),
                 ),
               ),
             );

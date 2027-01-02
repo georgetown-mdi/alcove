@@ -98,11 +98,18 @@ export interface MessageConnection {
   /**
    * Optional: the interval at which the underlying transport polls for inbound
    * frames, or `undefined` for a transport that pushes them. A frame the peer
-   * sends reaches {@link receive} up to one interval after it was written, so
-   * a request/response wait on a polling transport spans up to two intervals
-   * beyond network time.
+   * sends reaches {@link receive} up to one interval after it was written. The
+   * key exchange waits on a polling transport to the connection's own
+   * inactivity limit, since the partner's interval can be longer than this one.
    */
   inboundPollIntervalMs?(): number | undefined;
+  /**
+   * Optional: how long to give the partner to read a frame this party sent, on
+   * a transport that polls, or `undefined` for one that pushes frames. It
+   * follows the poll interval the partner stated, and is never over the
+   * connection's inactivity limit.
+   */
+  partnerReadWaitMs?(): number | undefined;
   /**
    * Optional: the frame bound the partner's receive path applies, on a WebRTC
    * data channel, or `undefined` for a transport with no such bound. A round
@@ -232,6 +239,7 @@ export const OPTIONAL_CONNECTION_MEMBERS = {
   holdInboundQueueBytes: "override",
   frameCeilingBytes: "override",
   inboundPollIntervalMs: "forward",
+  partnerReadWaitMs: "forward",
   outboundWebRtcFrameBound: "forward",
   outboundFileSyncFrameBound: "forward",
   inboundPsiSetElementCeiling: "forward",
@@ -1085,6 +1093,10 @@ export class QueuedMessageConnection
     return this.hooks.inboundPollIntervalMs?.();
   }
 
+  partnerReadWaitMs(): number | undefined {
+    return this.hooks.partnerReadWaitMs?.();
+  }
+
   outboundWebRtcFrameBound(): number | undefined {
     return this.hooks.outboundWebRtcFrameBound?.();
   }
@@ -1203,6 +1215,7 @@ export function fromEventConnection(
       const forwarded = {
         setInboundFrameCap: conn.setInboundFrameCap?.bind(conn),
         inboundPollIntervalMs: conn.inboundPollIntervalMs?.bind(conn),
+        partnerReadWaitMs: conn.partnerReadWaitMs?.bind(conn),
         outboundFileSyncFrameBound: conn.outboundFileSyncFrameBound?.bind(conn),
         useEnvelopeVersion: conn.useEnvelopeVersion?.bind(conn),
         requireBinaryFrames: conn.requireBinaryFrames?.bind(conn),

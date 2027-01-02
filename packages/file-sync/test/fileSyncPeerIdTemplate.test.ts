@@ -78,7 +78,7 @@ async function openParty(
     },
   };
   const conn = new FileSyncConnection(recording, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + timeToLiveMs),
     verbose: -1,
     ...(source !== undefined ? { peerIdFieldSource: source } : {}),

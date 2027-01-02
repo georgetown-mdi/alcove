@@ -1719,7 +1719,7 @@ for (const mode of [
         mode.opts,
         longId,
         mode.opts,
-        { timeToLiveMs: 5_000, pollingFrequency: 5 },
+        { timeToLiveMs: 5_000, pollingFrequency: 10 },
       );
       const [first, second] =
         arrival.first === longId ? [connB, connA] : [connA, connB];
@@ -2330,7 +2330,7 @@ test("synchronize() lock starter: malformed joiner hello body is a UsageError", 
 test("synchronize() sweeps an orphaned temp file at the entry guard and does not abort", async () => {
   const { client, files } = makeMockClient();
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     // Short TTL: with no peer hello the conn writes its own hello, enters the
     // rendezvous wait, and times out with a transport Error -- never the
     // strict-empty UsageError, which the guard would have thrown synchronously
@@ -2370,7 +2370,7 @@ test("synchronize() leaves a temp-free directory unaffected by the sweep", async
   // this party's own .json hello on the timeout, which the sweep never touches.)
   const { client } = makeMockClient();
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + 60),
     verbose: -1,
   });
@@ -2427,7 +2427,7 @@ test("synchronize() sweeps multiple orphaned temp files at the entry guard", asy
   // branch, multiple `ignored` entries) the single-temp tests above do not.
   const { client, files } = makeMockClient();
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + 60),
     verbose: -1,
   });
@@ -2565,7 +2565,7 @@ test("synchronize() does NOT sweep a foreign temp-*.tmp whose stem is not a UUID
   // is -- the data-loss the broad `temp-`/`.tmp` match could cause is gone.
   const { client, files } = makeMockClient();
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + 60),
     verbose: -1,
   });
@@ -2602,7 +2602,7 @@ test("synchronize() does NOT sweep a foreign temp whose stem is an UPPERCASE v4 
   // foreign (not swept), closing the residual case-collision data-loss window.
   const { client, files } = makeMockClient();
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + 60),
     verbose: -1,
   });
@@ -3546,7 +3546,7 @@ function makeSplitConn(
   timeToLiveMs = 1_000,
 ): FileSyncConnection {
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + timeToLiveMs),
     verbose: -1,
     locklessRendezvous: true,

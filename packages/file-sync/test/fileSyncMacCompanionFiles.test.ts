@@ -74,7 +74,7 @@ function party(
   opts: PartyOptions,
 ): FileSyncConnection {
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + 3_000),
     verbose: 1,
     ...opts,
@@ -196,7 +196,7 @@ describe("a folder where writes leave macOS companion files", () => {
     const events: unknown[] = [];
     const lines = await linesDuring(async () => {
       const conn = await makeConnectedConn(client, {
-        pollingFrequency: 5,
+        pollingFrequency: 10,
         verbose: 0,
       });
       conn.id = ID_A;

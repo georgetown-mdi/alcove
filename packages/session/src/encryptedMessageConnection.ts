@@ -815,6 +815,10 @@ export class EncryptedMessageConnection implements Required<
     return this.inner.inboundPollIntervalMs?.();
   }
 
+  partnerReadWaitMs(): number | undefined {
+    return this.inner.partnerReadWaitMs?.();
+  }
+
   markLastSentUnread(): void {
     this.inner.markLastSentUnread?.();
   }

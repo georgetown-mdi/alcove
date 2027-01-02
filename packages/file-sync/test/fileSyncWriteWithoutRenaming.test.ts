@@ -118,7 +118,7 @@ function party(
   opts: PartyOptions,
 ): FileSyncConnection {
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     timeToLive: new Date(Date.now() + 10_000),
     verbose: -1,
     ...opts,

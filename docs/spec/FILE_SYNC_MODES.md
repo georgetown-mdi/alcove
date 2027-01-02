@@ -207,7 +207,7 @@ The entry-sweep flags (`--sweep-exchange-files`, `--force-retain-sweep`) are **C
 A run with no key exchange -- the CLI's quick exchange, and the console's direct exchange, which runs it -- has no version hello ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#p-256-authenticated-key-exchange), The version hello), so its rendezvous hello offers the versions instead:
 
 ```
-{"locklessRendezvous":false,"retainFiles":false,"versions":{"protocol":[1],"envelope":[1,2]}}
+{"locklessRendezvous":false,"retainFiles":false,"pollIntervalMs":5000,"versions":{"protocol":[1],"envelope":[1,2]}}
 ```
 
 - **The lists.** `versions.protocol` and `versions.envelope` follow the version hello's value rules: each is a list of 1 to 32 integers from 1 to 2^31-1, this build's taken from `OFFERED_PROTOCOL_VERSIONS` and `OFFERED_ENVELOPE_VERSIONS` (`packages/connection/src/versionHello.ts`). A reader ignores a member it does not know, at the top level and inside `versions`, so a later build adds a member rather than changing one. A `versions` member that breaks the rules fails the hello read as a malformed hello. Order and repeats are not rules, as in the version hello: the selection takes the highest version in both lists, which neither changes. With both lists at their longest the hello stays inside the 1,024-byte control-file bound.

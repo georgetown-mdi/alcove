@@ -1126,7 +1126,7 @@ test("a transport refusal during the handshake is reported as itself, not as a t
   expect(isPeerWaitTimeout(err)).toBe(false);
 });
 
-describe("the handshake receive bound scales with the transport's poll interval", () => {
+describe("the handshake receive bound depends on whether the transport polls", () => {
   // A connection whose every receive rejects as a transport fault, recording the
   // per-receive bound runKex asked for.
   const recordingConn = (pollIntervalMs?: number) => {
@@ -1151,11 +1151,16 @@ describe("the handshake receive bound scales with the transport's poll interval"
     expect(timeouts).toEqual([30_000]);
   });
 
-  test("a 60 s polling transport gets 30 s plus two intervals", async () => {
-    const { conn, timeouts } = recordingConn(60_000);
-    await runKex(conn, "initiator", PSK_A, false).catch(() => {});
-    expect(timeouts).toEqual([150_000]);
-  });
+  // Its own interval says nothing of the partner's, so a short one gets no
+  // shorter wait.
+  test.each([5_000, 60_000])(
+    "a transport polling every %i ms is left to its inactivity limit",
+    async (pollIntervalMs) => {
+      const { conn, timeouts } = recordingConn(pollIntervalMs);
+      await runKex(conn, "initiator", PSK_A, false).catch(() => {});
+      expect(timeouts).toEqual([undefined]);
+    },
+  );
 });
 
 test("runKex rejects when the psk is not 32 bytes", async () => {

@@ -18,7 +18,9 @@ export function switchesToSessionPerPoll(
 
 /**
  * Milliseconds between two looks until the key exchange is done: within the 30
- * seconds a partner gives each step of it, with time left for a sign-in.
+ * seconds a partner on an earlier release gives each step of it, and a partner
+ * without a lock file gives a hello it found at entry, with time left for a
+ * sign-in.
  */
 export const SWITCHED_POLL_INTERVAL_BEFORE_KEY_EXCHANGE_MS = 20_000;
 

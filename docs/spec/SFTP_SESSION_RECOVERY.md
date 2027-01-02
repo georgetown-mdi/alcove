@@ -250,8 +250,8 @@ A switched run waits longer between two looks, so that it signs in less often.
 
 | | interval | what it is held below |
 | --- | --- | --- |
-| until the key exchange is done | 20 s (`SWITCHED_POLL_INTERVAL_BEFORE_KEY_EXCHANGE_MS`) | the partner's wait for each message of the key exchange, 30 s and twice its own interval; and its wait on a lockless hello, which can be as short as 30 s |
-| after it | 45 s (`SWITCHED_POLL_INTERVAL_MS`) | the 60 s a partner that closes waits for its last file to be read, and the 60 s one that clears an interrupted run waits for its stop message to be read |
+| until the key exchange is done | 20 s (`SWITCHED_POLL_INTERVAL_BEFORE_KEY_EXCHANGE_MS`) | the partner's wait on a lockless hello, which can be as short as 30 s; and the wait of a partner on an earlier release for each message of the key exchange, 30 s and twice its own interval. This release waits there to its inactivity limit |
+| after it | 45 s (`SWITCHED_POLL_INTERVAL_MS`) | the 60 s or more a partner that closes waits for its last file to be read, and the 60 s one that clears an interrupted run waits for its stop message to be read |
 
 - The run's own interval is used where it is longer.
 - A quarter of the run's inactivity limit is used where it is shorter than the row, so that a short limit is not reached between two looks.

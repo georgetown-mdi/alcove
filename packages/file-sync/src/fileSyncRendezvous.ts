@@ -153,7 +153,7 @@ export function composeDirsDisplay(
 /** @internal */
 type PeerHelloProvenance = "presentAtEntry" | "appearedAfterEntry";
 
-// Cap on a hello read: the envelope is under 100 bytes, and the gate may
+// Cap on a hello read: the envelope is under 200 bytes, and the gate may
 // re-read the file every poll cycle until its deadline, so the frame cap
 // would be far too generous for it. Applied to the listed size before any
 // get() and as the get() byte cap.
@@ -364,10 +364,10 @@ export async function readControlFileWithGate(
 }
 
 // Builds a party's hello payload: the two bilateral mode flags it advertises
-// so the peer can detect a mismatch and fail fast, and the versions a run with
-// no key exchange offers. Written into the hello body in both rendezvous
-// branches. The hello is the only control file with a body; the lockless ack
-// is a zero-length marker with no flags.
+// so the peer can detect a mismatch and fail fast, its poll interval, and the
+// versions a run with no key exchange offers. Written into the hello body in
+// both rendezvous branches. The hello is the only control file with a body; the
+// lockless ack is a zero-length marker with no flags.
 /** @internal */
 export function helloEnvelope(
   flags: {
@@ -375,10 +375,12 @@ export function helloEnvelope(
     retainFiles: boolean;
   },
   versions?: HelloVersions,
+  pollIntervalMs?: number,
 ): HelloEnvelope {
   return {
     locklessRendezvous: flags.locklessRendezvous,
     retainFiles: flags.retainFiles,
+    ...(pollIntervalMs !== undefined && { pollIntervalMs }),
     ...(versions !== undefined && {
       versions: { protocol: versions.protocol, envelope: versions.envelope },
     }),
@@ -1003,18 +1005,26 @@ export class FileSyncRendezvous {
   // the read of the peer hello selected from the two.
   private offeredVersions: HelloVersions | undefined;
   private selected: RendezvousSelectedVersions | undefined;
+  private statedPollIntervalMs: number | undefined;
 
   /** The versions the last successful {@link run} that offered any selected. */
   get selectedVersions(): RendezvousSelectedVersions | undefined {
     return this.selected;
   }
 
+  /** The poll interval the accepted peer hello states, as read: undefined
+   * where it states none, and not bounded here. */
+  get partnerPollIntervalMs(): number | undefined {
+    return this.statedPollIntervalMs;
+  }
+
   // The body of this party's hello and joining sentinel. It depends only on
-  // the two mode flags and the offered versions, so both names state one byte
-  // count for the whole run.
+  // the two mode flags, the configured poll interval, and the offered versions,
+  // so both names state one byte count for the whole run.
   private helloBody(): Buffer {
+    const options = this.deps.options();
     return serializeEnvelope(
-      helloEnvelope(this.deps.options(), this.offeredVersions),
+      helloEnvelope(options, this.offeredVersions, options.pollingFrequency),
     );
   }
 
@@ -1063,14 +1073,16 @@ export class FileSyncRendezvous {
       provenance,
       deps.signal(),
     );
-    return (
+    const refusal =
       this.peerHelloRefusal(envelope) ??
       peerIdPairRefusal(
         deps.id(),
         controlWriterId(file.name),
         this.pickedHelloStep(file.name),
-      )
-    );
+      );
+    if (refusal === undefined)
+      this.statedPollIntervalMs = envelope.pollIntervalMs;
+    return refusal;
   }
 
   // The step for a refusal over the hello `name` where this run picked it as
@@ -1090,6 +1102,7 @@ export class FileSyncRendezvous {
   // role does not appear in the retry's first log line.
   private resetIdentity(): void {
     const { deps } = this;
+    this.statedPollIntervalMs = undefined;
     deps.setPeerId(undefined, undefined);
     deps.setRole("unknown role");
     deps.setHandshakeRole(undefined);
@@ -1112,6 +1125,7 @@ export class FileSyncRendezvous {
     const { deps } = this;
     this.offeredVersions = offeredVersions;
     this.selected = undefined;
+    this.statedPollIntervalMs = undefined;
 
     // Scan and classify the entry directory (recognize orphaned temps and
     // leftover abort markers, snapshot foreign files, sweep-or-reject
@@ -2801,12 +2815,6 @@ export class FileSyncRendezvous {
     // Tiebreak on hello filename order alone, never modifyTime, which sync
     // tools stamp with the transfer time (docs/spec/FILE_SYNC.md, Invariants, I7).
     const arrivedFirst = thisFile.name < otherFile.name;
-    deps.setHandshakeRole(arrivedFirst ? "responder" : "initiator");
-    deps.setRole(arrivedFirst ? "starter" : "joiner");
-    deps.setPeerId(
-      controlWriterId(otherFile.name),
-      this.agreedHelloNames(otherFile.name),
-    );
 
     // Read before racing a lock: a lockless peer's hello can coexist with our
     // lock hello here, so this mismatch is reachable, and checking first means
@@ -2818,6 +2826,13 @@ export class FileSyncRendezvous {
       peerHelloProvenance(otherFile.name, state.entryPeerHello),
     );
     if (refusal) throw refusal;
+
+    deps.setHandshakeRole(arrivedFirst ? "responder" : "initiator");
+    deps.setRole(arrivedFirst ? "starter" : "joiner");
+    deps.setPeerId(
+      controlWriterId(otherFile.name),
+      this.agreedHelloNames(otherFile.name),
+    );
 
     const lockName =
       `${arrivedFirst ? deps.id() : deps.peerId()}-` +

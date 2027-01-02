@@ -367,22 +367,32 @@ const GENERIC_FAILURE = "key exchange authentication failed";
 export const KEX_HANDSHAKE_TIMEOUT_MESSAGE = "key exchange handshake timed out";
 
 // 30 s is a generous ceiling for a single handshake round-trip on any realistic
-// network; exceeding it almost certainly means the peer is gone.
+// network that pushes frames; exceeding it almost certainly means the peer is
+// gone.
 const HANDSHAKE_TIMEOUT_MS = 30_000;
 
-// A polling transport adds up to one poll interval on each leg of a round
-// trip: the peer finding this party's message, then this party finding the
-// reply.
-const HANDSHAKE_POLL_INTERVALS_PER_ROUND_TRIP = 2;
+// The bound on one handshake receive over `conn`, or undefined for the
+// connection's own inactivity limit. A transport that polls takes that limit:
+// this party knows neither how often the partner looks at the folder nor how
+// late a sync service delivers a file.
+function handshakeReceiveTimeoutMs(
+  conn: MessageConnection,
+): number | undefined {
+  return conn.inboundPollIntervalMs?.() === undefined
+    ? HANDSHAKE_TIMEOUT_MS
+    : undefined;
+}
 
-// The bound on one handshake receive over `conn`. The connection's own
-// inactivity budget still caps the wait (MessageConnection.receive).
-function handshakeReceiveTimeoutMs(conn: MessageConnection): number {
-  const pollIntervalMs = conn.inboundPollIntervalMs?.() ?? 0;
-  return (
-    HANDSHAKE_TIMEOUT_MS +
-    HANDSHAKE_POLL_INTERVALS_PER_ROUND_TRIP * pollIntervalMs
-  );
+// The bound on the responder's reply to an abort holding a proof. The run has
+// failed already and the reply only says more of why, so a transport that polls
+// does not get its inactivity limit here: the partner gets the time it needs to
+// read the abort, and this side one more look for the reply.
+function responderReplyTimeoutMs(conn: MessageConnection): number | undefined {
+  const pollIntervalMs = conn.inboundPollIntervalMs?.();
+  const readWaitMs = conn.partnerReadWaitMs?.();
+  return pollIntervalMs === undefined || readWaitMs === undefined
+    ? handshakeReceiveTimeoutMs(conn)
+    : readWaitMs + pollIntervalMs;
 }
 
 const EMPTY = new Uint8Array(0);
@@ -1287,10 +1297,10 @@ function partnerAbortFailure(abort: KexAbort): AuthenticationError {
     : markPartnerAbortedKeyExchange(failure);
 }
 
-// Reads the reply a responder makes to an abort holding a proof, within the
-// per-message bound: a behind notice that verifies under this side's current
-// verifier is a LocalCopyBehindError, and anything else, silence included, the
-// generic failure.
+// Reads the reply a responder makes to an abort holding a proof, within
+// responderReplyTimeoutMs: a behind notice that verifies under this side's
+// current verifier is a LocalCopyBehindError, and anything else, silence
+// included, the generic failure.
 async function failOnResponderReply(
   conn: MessageConnection,
   verifier: Uint8Array<ArrayBuffer>,
@@ -1298,7 +1308,7 @@ async function failOnResponderReply(
 ): Promise<never> {
   let reply: unknown;
   try {
-    reply = await conn.receive(handshakeReceiveTimeoutMs(conn));
+    reply = await conn.receive(responderReplyTimeoutMs(conn));
   } catch {
     throw new AuthenticationError(GENERIC_FAILURE);
   }
@@ -1474,9 +1484,9 @@ async function negotiateOrRefuse(
  *   message `"key exchange authentication failed"`, on any authentication
  *   failure.
  * @throws {Error} `"key exchange handshake timed out"` if a peer does not
- *   respond within 30 seconds, plus two inbound poll intervals on a polling
- *   transport -- a transport fault, not a security
- *   classification.
+ *   respond within 30 seconds on a transport that pushes frames, or within the
+ *   connection's inactivity limit on one that polls -- a transport fault, not a
+ *   security classification.
  * @throws {Error} if `psk` is not 32 bytes. Because `runKex` is async this
  *   is a rejected promise, not a synchronous throw.
  * @throws {ConnectionError} unchanged if the connection terminates for any

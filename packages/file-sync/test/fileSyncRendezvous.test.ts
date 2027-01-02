@@ -844,7 +844,7 @@ interface Party {
 
 const baseOptions = (): RendezvousOptions => ({
   timeToLive: new Date(Date.now() + 2000),
-  pollingFrequency: 5,
+  pollingFrequency: 10,
   locklessRendezvous: false,
   retainFiles: false,
   sweepExchangeFiles: false,
@@ -973,8 +973,11 @@ const RETAIN_FLAGS: HelloFlags = {
 
 // The hello and joining sentinel a party in `flags` writes are named for the
 // byte count of the body those flags serialize to.
-const helloBytes = (flags: HelloFlags) =>
-  serializeEnvelope(helloEnvelope(flags)).length;
+const helloBody = (flags: HelloFlags, versions?: HelloVersions) =>
+  serializeEnvelope(
+    helloEnvelope(flags, versions, baseOptions().pollingFrequency),
+  );
+const helloBytes = (flags: HelloFlags) => helloBody(flags).length;
 const helloName = (id: string, flags: HelloFlags = LOCK_FLAGS) =>
   sizedControlName(id, "hello", helloBytes(flags));
 const helloStem = (id: string, flags: HelloFlags = LOCK_FLAGS) =>
@@ -987,7 +990,7 @@ function placePeerHello(
   peerId: string,
   flags: HelloFlags,
 ): void {
-  files.set(`${DIR}/${helloName(peerId, flags)}`, serializeEnvelope(flags));
+  files.set(`${DIR}/${helloName(peerId, flags)}`, helloBody(flags));
 }
 
 // Places the peer's zero-length ack of THIS party's hello, so the lockless
@@ -1611,8 +1614,7 @@ describe("FileSyncRendezvous refusals at every peer-hello read", () => {
         own: sizedControlName(
           SELF,
           "hello",
-          serializeEnvelope(helloEnvelope(site.ownFlags, refusal.offered))
-            .length,
+          helloBody(site.ownFlags, refusal.offered).length,
         ),
         peer: sizedControlName(refusal.peerId, "hello", peerBody.length),
         peerId: refusal.peerId,
@@ -2219,7 +2221,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
 
   test("files an exchange kept are marked beside a hello of this side's own name", async () => {
     const files = new Map<string, Buffer>([
-      [`${REAL_DIR}/${helloName("site-a")}`, serializeEnvelope(flags)],
+      [`${REAL_DIR}/${helloName("site-a")}`, helloBody(flags)],
       [
         `${REAL_DIR}/${ackMarkerName("site-a", "partner-20260731T101100-003-4096")}`,
         Buffer.alloc(0),
@@ -2248,7 +2250,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
       "acme-health-2026-partner-exchange-west-region-03",
     ];
     for (const peer of peers)
-      files.set(`${REAL_DIR}/${helloName(peer)}`, serializeEnvelope(flags));
+      files.set(`${REAL_DIR}/${helloName(peer)}`, helloBody(flags));
     const p = makeParty("site-a", flags, files, {}, REAL_DIR);
 
     const err = await p.rdv.run(p.scope).then(
@@ -2282,10 +2284,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
       (_, i) => `acme-health-2026-partner-exchange-north-region-${i}`,
     );
     for (const peer of peers)
-      files.set(
-        `${SPLIT_INBOUND}/${helloName(peer)}`,
-        serializeEnvelope(flags),
-      );
+      files.set(`${SPLIT_INBOUND}/${helloName(peer)}`, helloBody(flags));
     const p = makeParty("site-a", flags, files);
 
     const err = await p.rdv.run(splitScope()).then(
@@ -2993,7 +2992,7 @@ describe("FileSyncRendezvous across connection-per-poll session boundaries", () 
     // Control: this party's own hello present AT entry is exactly what the
     // guard rejects.
     const atEntry = new Map<string, Buffer>();
-    atEntry.set(`${DIR}/${helloName("aaa", flags)}`, serializeEnvelope(flags));
+    atEntry.set(`${DIR}/${helloName("aaa", flags)}`, helloBody(flags));
     const rejected = makeParty("aaa", flags, atEntry);
     await expect(rejected.rdv.run(rejected.scope)).rejects.toMatchObject({
       name: "UsageError",

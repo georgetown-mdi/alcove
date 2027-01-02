@@ -66,6 +66,7 @@ import {
   helloBodyFor,
   helloName,
   joiningName,
+  FIXTURE_POLL_INTERVAL_MS,
   LOCK_HELLO_BODY,
   makeConnectedConn,
   makeRendezvousPair,
@@ -3306,6 +3307,151 @@ test.each([
   },
 );
 
+// Meets a partner whose hello states `stated` as its poll interval, sends one
+// message, and closes under a controlled clock with the partner taking that
+// message after `partnerReadsAfterMs`, or never.
+async function closeAfterStatedInterval(options: {
+  stated?: unknown;
+  ownIntervalMs?: number;
+  inactivityTimeoutMs: number;
+  partnerReadsAfterMs?: number;
+}): Promise<{ tookMs: number; extensionMs: number; lines: string[] }> {
+  const { client, files } = makeMockClient();
+  const body = Buffer.from(
+    JSON.stringify({
+      locklessRendezvous: false,
+      retainFiles: false,
+      pollIntervalMs: options.stated,
+    }),
+  );
+  files.set(`/test/${helloName(ID_LOW, body)}`, body);
+  let tookMs = 0;
+  let extensionMs = 0;
+  try {
+    const captured = await withCapturedLines("INFO", async () => {
+      const conn = await makeConnectedConn(client, {
+        inactivityTimeoutMs: options.inactivityTimeoutMs,
+        verbose: 0,
+      });
+      conn.id = ID_HIGH;
+      await conn.synchronize();
+      expect(conn.peerId).toBe(ID_LOW);
+      await conn.send({ terminal: true });
+      const message = `/test/${messageLoopInternals(conn).lastSentFile}`;
+      expect(files.has(message)).toBe(true);
+      conn.options.pollingFrequency =
+        options.ownIntervalMs ?? FIXTURE_POLL_INTERVAL_MS;
+      extensionMs = conn.lastFileWaitExtensionMs();
+      vi.useFakeTimers();
+      const startedAt = Date.now();
+      if (options.partnerReadsAfterMs !== undefined)
+        setTimeout(() => files.delete(message), options.partnerReadsAfterMs);
+      const closing = conn.close().then(() => {
+        tookMs = Date.now() - startedAt;
+      });
+      await vi.advanceTimersByTimeAsync(options.inactivityTimeoutMs + 1_000);
+      await closing;
+      expect(files.has(message)).toBe(false);
+    });
+    return { tookMs, extensionMs, lines: captured.map((l) => l.message) };
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+test.each([
+  ["no interval", undefined, 60_000],
+  ["a short interval", 5_000, 60_000],
+  ["the longest interval 60 s covers", 30_000, 60_000],
+  ["90 s", 90_000, 120_000],
+  ["an interval the inactivity limit cuts short", 280_000, 300_000],
+  ["the inactivity limit itself", 300_000, 300_000],
+  ["more than the inactivity limit", 300_001, 60_000],
+  ["the largest whole number", Number.MAX_SAFE_INTEGER, 60_000],
+  ["a larger number", 1e300, 60_000],
+  ["a negative number", -90_000, 60_000],
+  ["a fraction", 90_000.5, 60_000],
+  ["a string", "90000", 60_000],
+  ["null", null, 60_000],
+])(
+  "close() waits for its last file by the interval the partner's hello states: %s",
+  async (_, stated, waitMs) => {
+    const closed = await closeAfterStatedInterval({
+      stated,
+      ownIntervalMs: 5_000,
+      inactivityTimeoutMs: 300_000,
+    });
+    expect(closed.tookMs).toBe(waitMs);
+    expect(closed.extensionMs).toBe(waitMs - 60_000);
+    expect(closed.lines.join("\n")).toContain("your partner did not pick up");
+  },
+);
+
+test("a stated interval never takes the close past an inactivity limit under 60 s", async () => {
+  const closed = await closeAfterStatedInterval({
+    stated: 20_000,
+    ownIntervalMs: 1_000,
+    inactivityTimeoutMs: 40_000,
+  });
+  expect(closed.tookMs).toBe(40_000);
+  expect(closed.extensionMs).toBe(0);
+});
+
+test.each([
+  ["at once", 1_000, 5_000],
+  ["shortly before the last look", 54_000, 5_000],
+  ["long after this party's own first look", 200_000, 200_000],
+])(
+  "close() at a 200 s interval sees a last file read %s, inside its limit",
+  async (_, partnerReadsAfterMs, stated) => {
+    const closed = await closeAfterStatedInterval({
+      stated,
+      ownIntervalMs: 200_000,
+      inactivityTimeoutMs: 3_600_000,
+      partnerReadsAfterMs,
+    });
+    expect(closed.tookMs).toBeGreaterThanOrEqual(partnerReadsAfterMs);
+    expect(closed.tookMs).toBeLessThan(Math.max(60_000, stated + 30_000));
+    expect(closed.lines.join("\n")).not.toContain("did not pick up");
+  },
+);
+
+test("a retain-mode close waits for no last file, whatever interval the partner states", async () => {
+  const { client, files } = makeMockClient();
+  const conn = new FileSyncConnection(client, {
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
+    timeToLive: new Date(Date.now() + 5_000),
+    verbose: -1,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+    retainFiles: true,
+  });
+  conn.id = ID_HIGH;
+  conn.connected = true;
+  conn.path = "/test";
+  const body = Buffer.from(
+    JSON.stringify({
+      locklessRendezvous: true,
+      retainFiles: true,
+      pollIntervalMs: 200_000,
+    }),
+  );
+  files.set(`/test/${helloName(ID_LOW, body)}`, body);
+  const list = client.list.bind(client);
+  let looks = 0;
+  client.list = async (dir) => {
+    if (looks++ === 1)
+      files.set(
+        `/test/${helloAckName(ID_LOW, ID_HIGH, RETAIN_HELLO_BODY)}`,
+        Buffer.alloc(0),
+      );
+    return list(dir);
+  };
+  await conn.synchronize();
+  expect(conn.peerId).toBe(ID_LOW);
+  expect(conn.lastFileWaitExtensionMs()).toBe(0);
+});
+
 test("close() says nothing of the last file when the client ended for good during the look its limit cut off", async () => {
   let ended = false;
   const lines = await closeUnderControlledClock({
@@ -3686,7 +3832,11 @@ test("(a) hello payload has both bilateral flags", async () => {
   const body = JSON.parse(
     files.get(`${conn.path}/${helloName(conn.id)}`)!.toString(),
   );
-  expect(body).toEqual({ locklessRendezvous: false, retainFiles: false });
+  expect(body).toEqual({
+    locklessRendezvous: false,
+    retainFiles: false,
+    pollIntervalMs: FIXTURE_POLL_INTERVAL_MS,
+  });
   expect(conn.peerId).toBe(ID_LOW);
 });
 
@@ -3708,9 +3858,44 @@ test("(b) lockless/lockless pairing succeeds and advertises both flags", async (
     const body = JSON.parse(
       files.get(`/test/${helloName(id, LOCKLESS_HELLO_BODY)}`)!.toString(),
     );
-    expect(body).toEqual({ locklessRendezvous: true, retainFiles: false });
+    expect(body).toEqual({
+      locklessRendezvous: true,
+      retainFiles: false,
+      pollIntervalMs: FIXTURE_POLL_INTERVAL_MS,
+    });
   }
 });
+
+test.each([
+  [
+    "the modes differ",
+    ID_HIGH,
+    { locklessRendezvous: true },
+    BilateralModeMismatchError,
+  ],
+  ["the ids are too alike", `${ID_LOW}-2`, {}, UsageError],
+])(
+  "a partner whose hello is refused as both arrive at once is not recorded as met: %s",
+  async (_, partnerId, partnerOptions, refusal) => {
+    const met: string[] = [];
+    const onPartnerMet = (id: string) => met.push(id);
+    const { connA, connB } = makeRendezvousPair(
+      ID_LOW,
+      { onPartnerMet },
+      partnerId,
+      { ...partnerOptions, onPartnerMet },
+    );
+
+    const results = await Promise.allSettled([
+      connA.synchronize(),
+      connB.synchronize(),
+    ]);
+
+    for (const result of results)
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(refusal);
+    expect(met).toEqual([]);
+  },
+);
 
 test("(b) delete/delete (lock) pairing succeeds", async () => {
   const { connA, connB } = makeRendezvousPair(ID_LOW, {}, ID_HIGH, {});
@@ -3766,7 +3951,11 @@ test("(b) retain/retain pairing succeeds and advertises the retain flag", async 
     const body = JSON.parse(
       files.get(`/test/${helloName(id, RETAIN_HELLO_BODY)}`)!.toString(),
     );
-    expect(body).toEqual({ locklessRendezvous: true, retainFiles: true });
+    expect(body).toEqual({
+      locklessRendezvous: true,
+      retainFiles: true,
+      pollIntervalMs: FIXTURE_POLL_INTERVAL_MS,
+    });
   }
 });
 
@@ -3863,7 +4052,7 @@ test("(c) lock joiner fast-path retries a transient advertise-hello write, then 
   // budget is fully usable and the advertisement still lands.
   const { client, files } = makeMockClient();
   const conn = await makeConnectedConn(client, {
-    pollingFrequency: 1,
+    pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
     timeToLiveMs: 30_000,
   });
   conn.id = ID_HIGH; // lock (default)
@@ -4712,7 +4901,7 @@ test.each(entryPreconditionCells)(
       );
 
     const conn = new FileSyncConnection(client, {
-      pollingFrequency: 5,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
       // A short TTL so the proceed rows with no live peer enter the rendezvous
       // wait and time out quickly with a transport Error (never a UsageError).
       timeToLive: new Date(Date.now() + 60),
@@ -6647,7 +6836,7 @@ describe("connection-per-poll idle-boundary signal", () => {
       releases += 1;
     };
     const conn = new FileSyncConnection(client, {
-      pollingFrequency: 5,
+      pollingFrequency: FIXTURE_POLL_INTERVAL_MS,
       timeToLive: new Date(Date.now() + 5_000),
       verbose: -1,
       locklessRendezvous: true,

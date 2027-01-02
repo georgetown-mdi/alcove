@@ -76,7 +76,7 @@ export async function makeConnectedConn(
   }>,
 ): Promise<FileSyncConnection> {
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: opts?.pollingFrequency ?? 10,
+    pollingFrequency: opts?.pollingFrequency ?? FIXTURE_POLL_INTERVAL_MS,
     timeToLive: new Date(Date.now() + (opts?.timeToLiveMs ?? 5_000)),
     verbose: opts?.verbose ?? -1,
     ...(opts?.joinerRecoveryMs !== undefined
@@ -141,9 +141,10 @@ export async function driveUntilError(
   return { errors, pollerActiveBeforeDriverStop };
 }
 
-export const LOCK_HELLO_BODY = Buffer.from(
-  JSON.stringify({ locklessRendezvous: false, retainFiles: false }),
-);
+// The poll interval the fixture's connections use and its hellos state. A hello
+// name holds its body's byte count, so a test with an interval of another
+// number of digits sizes its own.
+export const FIXTURE_POLL_INTERVAL_MS = 10;
 
 // The hello body a party in the given mode writes, and the hello and joining
 // sentinel names built from it (`<id>-hello-<byteCount>.json`). The defaults
@@ -151,7 +152,15 @@ export const LOCK_HELLO_BODY = Buffer.from(
 export const helloBodyFor = (flags: {
   locklessRendezvous: boolean;
   retainFiles: boolean;
-}): Buffer => Buffer.from(JSON.stringify(flags));
+}): Buffer =>
+  Buffer.from(
+    JSON.stringify({ ...flags, pollIntervalMs: FIXTURE_POLL_INTERVAL_MS }),
+  );
+
+export const LOCK_HELLO_BODY = helloBodyFor({
+  locklessRendezvous: false,
+  retainFiles: false,
+});
 
 export const helloName = (
   id: string,
@@ -258,7 +267,7 @@ export function makeRendezvousPair(
     opts: Partial<ConstructorParameters<typeof FileSyncConnection>[1]>,
   ): FileSyncConnection => {
     const conn = new FileSyncConnection(client, {
-      pollingFrequency: setup?.pollingFrequency ?? 5,
+      pollingFrequency: setup?.pollingFrequency ?? FIXTURE_POLL_INTERVAL_MS,
       timeToLive: new Date(Date.now() + (setup?.timeToLiveMs ?? 30_000)),
       verbose: -1,
       ...opts,

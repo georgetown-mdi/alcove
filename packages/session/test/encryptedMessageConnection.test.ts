@@ -1869,9 +1869,10 @@ describe("over an inner transport that implements none of the optional members",
     await conn.close();
   });
 
-  test("inboundPollIntervalMs reports no interval", async () => {
+  test("inboundPollIntervalMs and partnerReadWaitMs report no time", async () => {
     const conn = await wrapPlain();
     expect(conn.inboundPollIntervalMs()).toBeUndefined();
+    expect(conn.partnerReadWaitMs()).toBeUndefined();
     await conn.close();
   });
 
@@ -1931,9 +1932,10 @@ describe("over a file-sync connection", () => {
     return { conn, markLastSentUnread };
   }
 
-  test("the transport's inbound poll interval is read through the wrapper", async () => {
+  test("the transport's inbound poll interval and the partner's read wait are read through the wrapper", async () => {
     const { conn } = await wrapFileSync();
     expect(conn.inboundPollIntervalMs?.()).toBe(37);
+    expect(conn.partnerReadWaitMs?.()).toBe(60_000);
     await conn.close();
   });
 

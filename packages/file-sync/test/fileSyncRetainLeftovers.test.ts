@@ -38,7 +38,7 @@ const RETAIN: FileSyncOptions = {
   timestampInFilename: true,
 };
 const HELLO_BODY = serializeEnvelope(
-  helloEnvelope({ locklessRendezvous: true, retainFiles: true }),
+  helloEnvelope({ locklessRendezvous: true, retainFiles: true }, undefined, 10),
 );
 const hello = (id: string): string =>
   sizedControlName(id, "hello", HELLO_BODY.length);
@@ -69,7 +69,7 @@ async function openParty(
   if (!checked.success) throw checked.error;
   const { client } = makeMockClient({ files, modifyTimes });
   const conn = new FileSyncConnection(client, {
-    pollingFrequency: 5,
+    pollingFrequency: 10,
     verbose,
     ...runtime,
   });

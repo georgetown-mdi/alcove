@@ -58,11 +58,13 @@ test.each(CHANNEL_CEILINGS)(
 test.each(["sftp", "filedrop"] as const)(
   "%s's ceiling stands above every close() wait together",
   (channel) => {
-    expect(transportTeardownCeilingMs(channel)).toBeGreaterThan(
-      RENDEZVOUS_SETTLE_TIMEOUT_MS +
-        TERMINAL_FRAME_DRAIN_TIMEOUT_MS +
-        CONNECTION_CLOSE_TIMEOUT_MS,
-    );
+    for (const extensionMs of [0, 170_000])
+      expect(transportTeardownCeilingMs(channel, extensionMs)).toBeGreaterThan(
+        RENDEZVOUS_SETTLE_TIMEOUT_MS +
+          TERMINAL_FRAME_DRAIN_TIMEOUT_MS +
+          extensionMs +
+          CONNECTION_CLOSE_TIMEOUT_MS,
+      );
   },
 );
 
