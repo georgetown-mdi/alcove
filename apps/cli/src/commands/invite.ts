@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import type { Argv, Arguments } from "yargs";
 
 import { endpointFromConnection } from "@alcove/exchange-file/endpointProducer";
@@ -38,7 +40,10 @@ import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
 import { isBareSignalingHost } from "@alcove/connection-settings/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { localTimeText } from "@alcove/failure-causes/localTime";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { isWebAppAddress } from "@alcove/webrtc/webAppSignaling";
 import type {
   ConnectionConfig,
@@ -135,6 +140,7 @@ import {
 import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import { renderInvitationTermsDisclosure } from "../exchangeDisclosure";
 import { consentSurfaceSink } from "../invitationDisplay";
+import { saveInvitationFile } from "../invitationFile";
 import { linkageStrategyNote } from "../linkageStrategyNote";
 import { resolveWebAppSignalingServer } from "../webAppSignaling";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
@@ -243,10 +249,14 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
             `  $0 invite [options] ${INVITE_OFFLINE_USAGE.padEnd(36)}(offline)\n` +
             "  $0 invite [options] --identity IDENTITY URL INPUT_FILE\n" +
             `${"[OUTPUT_FOLDER]".padEnd(60)}(online)\n\n` +
-            "Offline: print an invitation to send your partner over a\n" +
+            "Offline: make an invitation to send your partner over a\n" +
             "channel you trust, and write the configuration and key file this\n" +
             "party keeps. Online: also connect, wait for the partner to\n" +
-            "accept, and run the exchange. Offline, linkage terms are taken from a\n" +
+            "accept, and run the exchange. At a terminal the invitation is saved\n" +
+            "to a new file, invitation-<time>.txt, beside the configuration. It is\n" +
+            "printed instead where the output goes to a file or a program, or\n" +
+            "where URL is the web app's address, which makes it a link.\n\n" +
+            "Offline, linkage terms are taken from a\n" +
             "pre-existing configuration file when present (the INPUT_FILE, if given,\n" +
             "is checked against it) and inferred from INPUT_FILE otherwise.\n\n" +
             "Online, URL is the web app's address (e.g. https://app.example.org/),\n" +
@@ -1085,7 +1095,7 @@ async function validateOnlineInvite(
     params.keyStoreConfig !== undefined ? ["config"] : undefined,
     "online-invite",
   );
-  // Refuse an unusable output folder here, before the invitation is printed,
+  // Refuse an unusable output folder here, before the invitation is given out,
   // so no token goes out for an inviter that is about to exit.
   if (output !== undefined) preflightOutputFolder(output, log);
   // Validate the URL before the token is minted, so an unusable URL (e.g. one
@@ -1115,7 +1125,7 @@ async function validateOnlineInvite(
       ? { ...urlConnection, sftpRelay: params.sftpRelay }
       : urlConnection;
   // The configuration saves these paths, so one it could not keep is refused
-  // before the invitation is printed.
+  // before the invitation is given out.
   assertPathsSavable(
     {
       connection,
@@ -1125,8 +1135,8 @@ async function validateOnlineInvite(
     },
     options.configFile,
   );
-  // Read before the invitation is printed: an unreadable file must not leave
-  // a printed invitation behind.
+  // Read before the invitation is given out: an unreadable file must not leave
+  // an invitation behind.
   const credentials = readConnectionCredentials(connection);
   // The file-sync half of this connection's options, absent on webrtc (whose
   // options block is the shared timeouts alone). The diagnostics and the retain
@@ -1257,7 +1267,7 @@ async function validateOnlineInvite(
   // Refuses an invitation the partner could not use before the server is
   // started or connected to; the one disclosed is minted once it is up.
   await mintInvitation();
-  // prepareForOnlineExchange can throw; run it here, before the token print in
+  // prepareForOnlineExchange can throw; run it here, before the disclosure in
   // the caller's commit step, so a failure never follows disclosure.
   const prepared = await prepareForOnlineExchange(
     dataSpec,
@@ -1845,7 +1855,7 @@ export async function handler(argv: Arguments): Promise<void> {
           invitation,
           expires,
         }: MintedInvitation): void => {
-          printInvitation(invitation, {
+          giveInvitation(invitation, options.configFile, {
             url: ready.url,
             channel: ready.connection.channel,
             endpoint: ready.connectionEndpoint,
@@ -1859,7 +1869,7 @@ export async function handler(argv: Arguments): Promise<void> {
         // The token is disclosed only after every check above. Over webrtc it
         // waits until the coordination server has accepted this party's
         // registration, so an invitation naming a server that does not answer
-        // is never printed. A file-sync channel prints it before connecting,
+        // is never given out. A file-sync channel gives it before connecting,
         // once the server is up where this run starts it.
         const announceOnRegistration = ready.connection.channel === "webrtc";
         let awaitingRegistration: MintedInvitation | undefined;
@@ -1934,7 +1944,8 @@ export async function handler(argv: Arguments): Promise<void> {
         // left untouched.
         const reused = {
           reuse: (keptConfigPath: string) => {
-            // Before the token print, so a failure never follows disclosure.
+            // Before the invitation is given out, so a failure never follows
+            // disclosure.
             if (ready.statedPayloadSend !== undefined) {
               if (ready.payloadSendReplaced === true)
                 log.warn(
@@ -1967,7 +1978,7 @@ export async function handler(argv: Arguments): Promise<void> {
             { configPath: ready.configPath, keyPath: options.keyFile },
           ));
 
-        printInvitation(ready.invitation, undefined);
+        giveInvitation(ready.invitation, ready.configPath, undefined);
         log.info(
           `derived the invitation's linkage terms from ${shownPath(ready.configPath)} and ` +
             (keyStore !== undefined
@@ -2011,7 +2022,7 @@ export async function handler(argv: Arguments): Promise<void> {
               { configPath: options.configFile, keyPath: options.keyFile },
             );
 
-      printInvitation(ready.invitation, undefined);
+      giveInvitation(ready.invitation, configPath, undefined);
       log.info(
         `wrote config to ${shownPath(configPath)} and ${keyStore !== undefined ? "the key to" : "key file to"} ` +
           `${shownPath(keyPath)} (${invitationExpiryNotice(ready.expires, {
@@ -2230,26 +2241,29 @@ export function offlineAbandonNotice(
 }
 
 /**
- * How the accept templates name the invitation: a placeholder for the file the
- * partner saves it in, never the invitation itself.
+ * How the accept templates name a printed invitation: a placeholder for the
+ * file the partner saves it in, never the invitation itself.
  *
  * Every template below is a diagnostic line, routed through the process-wide
  * log sink (`--log-file`, or re-emitted by anything that captures stderr);
  * interpolating the invitation into one would put the secret in that routing,
- * so the invitation itself is delivered only on the stdout line below. It
- * stands beside `<INPUT_FILE>`, a placeholder for the same reason of shape: the
+ * so the invitation itself goes only to stdout or to its own file. It stands
+ * beside `<INPUT_FILE>`, a placeholder for the same reason of shape: the
  * template is a recipe to fill in, not a line to paste unchanged.
  *
  * {@link ../../test/unit/commands/invite.test.ts} holds the runtime check: the
  * invite command's diagnostic output must contain no substring of the
- * invitation it prints.
+ * invitation it makes.
  */
 const INVITATION_FILE_PLACEHOLDER = "<INVITATION FILE>";
 
-/** The invitation argument the accept templates give: the `@`-file form, so a
- * partner who follows the template draws no command-line credential notice.
- * Double-quoted because PowerShell parses a bare `@name` as splatting. */
-const INVITATION_FILE_ARGUMENT = `"@${INVITATION_FILE_PLACEHOLDER}"`;
+/** The invitation argument the accept templates give for the invitation in
+ * `file`: the `@`-file form, so a partner who follows the template draws no
+ * command-line credential notice. Double-quoted because PowerShell parses a
+ * bare `@name` as splatting. */
+function invitationFileArgument(file: string): string {
+  return `"@${file}"`;
+}
 
 /** The line telling the partner to save `what` (the invitation, or the link
  * holding it) in the file the template names. */
@@ -2314,22 +2328,28 @@ interface OnlineInvitationTemplateSource {
 }
 
 /**
- * Print the invitation string (to stdout, so it is captured even at a quiet log
- * level) with the usage instructions for the partner. An online file-sync
- * invitation's accept template names the folder or server the partner reaches
- * it at; an online webrtc invitation's does not, since there is no shared
- * server to type -- the invitation's own endpoint names the coordination
+ * Give the operator the invitation, with the usage instructions for the
+ * partner. At a terminal it is saved to a file beside the configuration at
+ * `configPath` ({@link saveInvitationFile}) and stdout names the file; it is
+ * printed to stdout where stdout is not a terminal, where the save failed, or
+ * where it is a web app link. Either goes to stdout so it is seen even at a
+ * quiet log level.
+ *
+ * An online file-sync invitation's accept template names the folder or server
+ * the partner reaches it at; an online webrtc invitation's does not, since
+ * there is no shared server to type -- the invitation's own endpoint names the coordination
  * server, so accepting dials it in one command while this one waits.
  *
  * Invited through a web app's address, the partner may be a browser user, so
  * stdout holds the app's accept link with the invitation in its fragment,
  * which both the web app and `alcove accept` take.
  *
- * The templates name the invitation by {@link INVITATION_FILE_PLACEHOLDER}
- * rather than including it.
+ * The templates name the saved file, or {@link INVITATION_FILE_PLACEHOLDER},
+ * rather than including the invitation.
  */
-function printInvitation(
+function giveInvitation(
   invitation: string,
+  configPath: string,
   online: OnlineInvitationTemplateSource | undefined,
 ): void {
   const log = getLogger("invite");
@@ -2337,6 +2357,15 @@ function printInvitation(
     online !== undefined && isWebAppAddress(online.url)
       ? online.url.origin
       : undefined;
+  if (webAppOrigin === undefined && process.stdout.isTTY === true) {
+    const savedPath = saveInvitationFileOrWarn(configPath, invitation, log);
+    if (savedPath !== undefined) {
+      console.log(`Invitation saved to ${shownPath(savedPath)}`);
+      log.info(SEND_INVITATION_FILE);
+      log.info(partnerAcceptInstructions(online, path.basename(savedPath)));
+      return;
+    }
+  }
   log.info(
     "Share this invitation with your partner over a trusted, out-of-band " +
       "channel:",
@@ -2351,25 +2380,53 @@ function printInvitation(
   log.info(partnerAcceptInstructions(online));
 }
 
+const SEND_INVITATION_FILE =
+  "Send this file to your partner over a channel you trust, then delete it. " +
+  "It holds a one-time secret: anyone who has it can take your partner's " +
+  "place.";
+
 /**
- * The instructions {@link printInvitation} logs after the invitation: the
+ * {@link saveInvitationFile} at the current time, or undefined, with a
+ * warning, where the invitation could not be saved.
+ */
+function saveInvitationFileOrWarn(
+  configPath: string,
+  invitation: string,
+  log: { warn: (message: string) => void },
+): string | undefined {
+  try {
+    return saveInvitationFile(configPath, invitation, new Date());
+  } catch (err) {
+    log.warn(
+      `The invitation was not saved to a file: ${sanitizeErrorForDisplay(err)}. ` +
+        "Send your partner the invitation printed below instead.",
+    );
+    return undefined;
+  }
+}
+
+/**
+ * The instructions {@link giveInvitation} logs after the invitation: the
  * `alcove accept` command the partner runs, for an offline invitation
- * (`online` undefined) or an online one at `online.url`.
+ * (`online` undefined) or an online one at `online.url`. `savedFile` is the
+ * name of the file the invitation was saved to, absent where it was printed.
  *
  * @internal exported for testing
  */
 export function partnerAcceptInstructions(
   online: OnlineInvitationTemplateSource | undefined,
+  savedFile?: string,
 ): string {
   const acceptCommand = (serverArgument?: string) =>
     `  alcove accept ${IDENTITY_PLACEHOLDER} ` +
     (serverArgument !== undefined ? `${serverArgument} ` : "") +
-    `${INVITATION_FILE_ARGUMENT} <INPUT_FILE>`;
+    `${invitationFileArgument(savedFile ?? INVITATION_FILE_PLACEHOLDER)} <INPUT_FILE>`;
+  const whereItIs =
+    savedFile === undefined
+      ? invitationFileLine("invitation")
+      : "in the folder where they saved the file";
   if (online === undefined)
-    return (
-      `Your partner accepts with:\n${acceptCommand()}\n` +
-      `${invitationFileLine("invitation")}.`
-    );
+    return `Your partner accepts with:\n${acceptCommand()}\n${whereItIs}.`;
   if (isWebAppAddress(online.url))
     return (
       "Send your partner the link printed above. In the web app they open " +
@@ -2382,13 +2439,15 @@ export function partnerAcceptInstructions(
     return (
       "Your partner accepts and runs the exchange with:\n" +
       `${acceptCommand()}\nrun while this command is still waiting, ` +
-      `${invitationFileLine("invitation")}. ` +
-      BROWSER_PARTNER_PASTE_INSTRUCTION
+      `${whereItIs}. ` +
+      (savedFile === undefined
+        ? BROWSER_PARTNER_PASTE_INSTRUCTION
+        : BROWSER_PARTNER_FILE_INSTRUCTION)
     );
   return (
     "Your partner accepts and runs the exchange with:\n" +
     `${acceptCommand(partnerServerArgument(online.url, online.endpoint))}\n` +
-    `${invitationFileLine("invitation")}.` +
+    `${whereItIs}.` +
     splitFolderLine(online.url, online.endpoint)
   );
 }
@@ -2397,6 +2456,11 @@ export function partnerAcceptInstructions(
 const LINK_REWRITING_MAIL_NOTE =
   "Some email programs rewrite links. If yours does, send a file holding " +
   "the link above instead.";
+
+/** How a partner who uses the web app accepts an invitation file. */
+const BROWSER_PARTNER_FILE_INSTRUCTION =
+  'A partner who uses the web app instead chooses "Open an invitation file" ' +
+  "on the app's start page, also while this command is still waiting.";
 
 /** How a partner who uses the web app accepts a bare invitation. */
 const BROWSER_PARTNER_PASTE_INSTRUCTION =

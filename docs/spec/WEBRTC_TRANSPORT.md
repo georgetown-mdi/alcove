@@ -397,12 +397,13 @@ by the static host like any other file, and holds one field:
   own `wss://` URL, or `channel: webrtc` in `alcove.yaml`. All land before the
   invitation is created.
 
-### When a CLI inviter prints its invitation
+### When a CLI inviter gives out its invitation
 
-An online `alcove invite` over this channel prints its invitation only once the
+An online `alcove invite` over this channel prints its invitation, or saves it to
+a file ([CLI.md](../CLI.md#offline-invitation)), only once the
 coordination server has answered the first registration with `OPEN`. A server
-that refuses or does not answer fails the run with no invitation printed. A
-connection attempt after the first registers again without printing anything.
+that refuses or does not answer fails the run with no invitation printed or
+saved. A connection attempt after the first registers again and does neither.
 The invitation's lifetime starts just before that registration, so what the
 registration takes, at most its budget ([Budgets](#budgets)), comes out of it.
 

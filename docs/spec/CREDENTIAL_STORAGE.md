@@ -15,9 +15,10 @@ load-check internals. It is the implementation-level complement to the
 these files protect and states the operator-facing required permissions,
 warnings, and remediation commands; this document covers how each write is
 constructed. The same construction governs every owner-only artifact written in
-one shot: the key file (`.alcove.key`), the signing identity, the
-self-attested exchange record and the private verification-keys file beside it
-(see [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)), the signed receipt, the
+one shot: the key file (`.alcove.key`), the invitation `alcove invite` saves to
+a file at a terminal, which holds the same shared secret until the first
+exchange replaces it, the signing identity, the self-attested exchange record
+and the private verification-keys file beside it (see [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)), the signed receipt, the
 operator config `alcove.yaml` a command writes fresh, and the credentials file
 that holds the operator's SMB password to `smbclient` for `doctor probe`. It is
 therefore specified once here and referenced from each. The console's
@@ -72,11 +73,17 @@ signing identity being created for the first time; a key file provisioned from
 an invitation by `exchange --invitation`, or by an offline `invite`, an offline
 `accept`, or a zero-setup `--save`; the key file an online `invite` or `accept`
 saves at its first terms exchange; a configuration those commands and an online
-`invite` or `accept` write fresh; and an `alcove init` config the operator asked
-to create rather than replace. Each of those commands checks the paths before
-it starts, and the create-if-absent write refuses a file that appeared after
-the check the same way. An `exchange --invitation` run that finds the key
-store already holding that invitation's key writes no key at all
+`invite` or `accept` write fresh; an `alcove init` config the operator asked
+to create rather than replace; an invitation saved to a file; and a terms
+update saved to one. Each command that writes a key, an identity, or a
+configuration checks the paths before it starts, and the create-if-absent write
+refuses a file that appeared after the check the same way. A saved invitation
+or terms update is named for the second it was made, with no check first. Where
+something, a symlink included, is at an invitation's name, the write is tried
+again under that name with `-2` added, then `-3`, and so on, and the file is
+written under the first name that is free. On any other failure, `alcove
+invite` prints the invitation instead. A terms update is tried under one name.
+An `exchange --invitation` run that finds the key store already holding that invitation's key writes no key at all
 ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
 The rename is what a rotating key file, a regenerated
 signing identity, a rewritten config, an exchange record, and a receipt take,

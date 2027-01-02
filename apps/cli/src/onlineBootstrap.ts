@@ -227,14 +227,14 @@ interface OnlineBootstrapParams {
    * The start-mode `server.provision` block `connection` states, with its auth
    * `@path` references already read: by the command's argument parsing
    * (`serverProvisionRead`), so an unreadable file ends the command before it
-   * prints an invitation, or from the kept configuration an acceptance runs
+   * gives out an invitation, or from the kept configuration an acceptance runs
    * over. A block from the flag stays in `connection` with its references,
    * which the configuration saved below records.
    */
   provision?: ServerProvision;
   /**
    * The online inviter's: sets the invitation's expiry and, on a channel that
-   * prints the invitation before connecting, prints it. Called once, when the
+   * gives out the invitation before connecting, does so. Called once, when the
    * server is up and before the run's first connection to it, so neither the
    * lifetime nor the wait is spent on a server that is still starting. What it
    * resolves with replaces `expires` and bounds this run's wait. Absent on an

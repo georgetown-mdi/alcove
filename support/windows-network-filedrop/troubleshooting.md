@@ -704,13 +704,15 @@ Every command below is that line with the words after the image name replaced.
    invite --expires-in 2d
    ```
 
-   It prints the invitation, one long line of letters and digits. Send it to
-   your partner.
+   It saves the invitation in your work folder and names the file,
+   `invitation-<time>.txt`. Send the file to your partner over a channel you
+   both trust, then delete it.
 
-2. **Whoever accepts** runs, with the invitation pasted inside the quotes:
+2. **Whoever accepts** saves the file in their work folder as
+   `invitation.txt`, then runs:
 
    ```text
-   accept --identity "Agency B" --folder-path /rendezvous "INVITATION" input.csv
+   accept --identity "Agency B" --folder-path /rendezvous "@invitation.txt" input.csv
    ```
 
    It shows what the exchange discloses and asks you to confirm. Read it first.
