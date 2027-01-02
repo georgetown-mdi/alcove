@@ -58,8 +58,12 @@ elseif(MSVC)
 else()
   # -S: no debug sections, which zig's own C++ runtime carries and which name
   # the build folder. napi.lds exports the Node entry point alone; it says why.
+  # -z nodelete: Node unloads an addon that only a worker loaded before that
+  # worker's thread ends, and the C++ runtime then calls its own exit routine in
+  # the addon (napi/psi_napi.cpp). napi/check-libc-floor.sh fails an addon
+  # without it.
   target_link_options(psi_native PRIVATE
-    -pthread -Wl,-S -Wl,--version-script,${SRC}/napi/napi.lds)
+    -pthread -Wl,-S -Wl,-z,nodelete -Wl,--version-script,${SRC}/napi/napi.lds)
   set_target_properties(psi_native PROPERTIES LINK_DEPENDS ${SRC}/napi/napi.lds)
   if(DEFINED ZIG_TARGET)
     # Another compiler's link takes these functions from libc. A section for

@@ -10,6 +10,8 @@
 #   - built with stack protection (-fstack-protector-strong, and on glibc
 #     _FORTIFY_SOURCE, engine/CMakeLists.txt) that ends the process: it holds the
 #     messages of stack_protector.c, which replaces zig's own functions;
+#   - marked NODELETE, so it stays in memory when the worker thread that loaded
+#     it ends (psi_napi.cpp says what crashes otherwise);
 #   - free of any dynamic C++ runtime: no GLIBCXX_/CXXABI_ versioned symbols; no
 #     re-exported operator new/delete (which would let the host libstdc++
 #     interpose the addon's statically linked libc++ -- the `free(): invalid
@@ -60,6 +62,10 @@ undef=$(readelf --dyn-syms --wide "$f" | awk '$7 == "UND" {print $8}' | sed 's/@
 # It must actually be a Node addon.
 if ! grep -qx 'napi_register_module_v1' <<<"$exported"; then
   say "FAIL: does not export napi_register_module_v1 -- not a Node addon"; fail=1
+fi
+
+if ! grep -qw 'NODELETE' <<<"$(readelf -d --wide "$f" | grep 'FLAGS_1' || true)"; then
+  say "FAIL: not marked NODELETE -- linked without -z nodelete, so a worker thread that used it can crash the process as it ends"; fail=1
 fi
 
 # The link keeps a message of stack_protector.c only with the function that

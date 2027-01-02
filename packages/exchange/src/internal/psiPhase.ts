@@ -213,8 +213,8 @@ export async function runPsiPhase(p: {
     );
     // A crypto step does not start once the connection has ended, since its
     // result has nowhere to go, and one in flight stops at its next chunk
-    // boundary: terminating the CLI's worker inside a native backend call
-    // aborts the process, so the worker stops itself between calls. The
+    // boundary: ending the CLI's worker inside a native backend call waits
+    // for the call to return, so the worker stops itself between calls. The
     // operator is told of the loss when it happens rather than when the step
     // returns.
     participant.stopOperationsWhen(connectionEnd);

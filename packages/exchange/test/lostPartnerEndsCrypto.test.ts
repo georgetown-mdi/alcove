@@ -191,7 +191,7 @@ test("a partner lost during the sender's setup is reported at once, and the run 
   await conns.receiver.close();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(lossNotices(info)).toHaveLength(1);
-  // A worker inside a native masking call aborts the process when terminated,
+  // Ending a worker inside a native masking call waits for the call to return,
   // so the engine outlives the loss until its step returns.
   expect(held.isDisposed()).toBe(false);
 

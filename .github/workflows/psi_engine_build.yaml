@@ -8,8 +8,9 @@ name: PSI Engine Build
 #   build-addon      one prebuild per leg. The Linux legs cross-compile with
 #                    the zig that engine/tools/fetch-toolchain.sh pins, so the
 #                    zig target, not the runner, sets the glibc floor, and
-#                    check-libc-floor.sh fails a leg above it or built
-#                    without stack protection. The macOS legs check the
+#                    check-libc-floor.sh fails a leg above it, built
+#                    without stack protection, or not linked to stay in
+#                    memory. The macOS legs check the
 #                    addon's Mach-O arch and minimum macOS. Every leg fails on
 #                    an addon that would take anything but Node-API functions,
 #                    such as OpenSSL's, from node. The
@@ -743,9 +744,9 @@ jobs:
 
       - name: Check worker-teardown safety
         # Installs the tarball as a consumer does and drives the native
-        # loader through worker load, a crypto op and terminate; a thread-exit
-        # destructor re-armed after psi_napi.cpp's drain crashes the worker.
-        # glibc x64 is where dlclose unloads the addon. A crash can be
+        # loader in a worker alone: a crypto op, a caught error, and a terminate
+        # inside a call. On glibc the last two crash an addon that is unloaded
+        # as the worker ends. A crash can be
         # nondeterministic, so the harness stress-loops; it proves no absence.
         # The install resolves the tarball's dependencies from the registry
         # with no lockfile, which is why this job holds contents: read alone.

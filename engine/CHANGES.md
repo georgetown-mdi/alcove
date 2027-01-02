@@ -18,6 +18,11 @@ Chore:
   system gives no random bytes, loading the addon ends the process. Before,
   only the macOS and Windows addons had stack protection. A build step fails if
   nothing in a Linux addon is protected; it does not look at each function.
+- The four Linux addons are linked with `-z nodelete`, so they stay in memory
+  once loaded. Before, on glibc, a worker thread that alone had loaded the addon
+  crashed the process (exit 139) as it ended, if the addon had thrown an error
+  or the worker was terminated inside a call. A build step fails for a Linux
+  addon without the option.
 
 # Version 2.0.6-alcove.8
 

@@ -2728,8 +2728,8 @@ export async function runProtocol(
         sanitizeErrorForDisplay(cleanupErr),
       );
     } finally {
-      // Exiting while the PSI worker is inside a native masking call aborts
-      // the process instead of exiting at exitCode.
+      // Exiting while the PSI worker is inside a native call waits for the call
+      // to return. This asks the worker to stop at its next chunk.
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
       // The cleanup ended the run's sends and its waits on the partner, so a
       // run that began to send is now building its record or writing it.

@@ -112,11 +112,10 @@ workerTest(
         JOINER_VALUES,
       );
     } finally {
-      // Teardown AFTER real crypto ran in the worker is exactly the path the
-      // vendored addon's worker-teardown fix guards: before it, terminating a
-      // worker that had performed a masking op segfaulted the whole process (exit
-      // 139), which crashes this test file rather than letting it assert. That
-      // both terminate() calls resolve at all is the regression check.
+      // Teardown after real crypto, in the CLI's arrangement: this process's main
+      // thread holds the addon too, so it stays in memory. A crash that needs the
+      // addon unloaded, such as from a lost BoringSSL drain, does not show here;
+      // engine/worker-teardown-validation.mjs loads it in the worker alone.
       const exitCodes = await Promise.all([
         starter.worker.terminate(),
         joiner.worker.terminate(),
@@ -217,7 +216,7 @@ workerTest(
   async () => {
     const starter = spawnEngine("starter", "dispose-starter");
     // A real masking op runs in the worker first, so dispose() tears down a worker
-    // that has touched the native backend (the crash-prone state), not a fresh one.
+    // that has touched the native backend, not a fresh one.
     const { setup } = await starter.engine.createServerSetup(["x", "y", "z"]);
     expect(setup.byteLength).toBeGreaterThan(0);
 
