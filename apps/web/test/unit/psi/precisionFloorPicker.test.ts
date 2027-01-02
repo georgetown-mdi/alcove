@@ -780,7 +780,7 @@ describe("the announcement after a floor choice", () => {
 });
 
 describe("Review & create", () => {
-  test("names the floor the keys were selected with, in lowercase", () => {
+  test("names the floor the keys were selected with, by its label", () => {
     const seeded = editorFromCsv("Dana", withSsn);
     expect(rulesSelected(seeded, withSsn)).toBe("Broader matching");
     expect(

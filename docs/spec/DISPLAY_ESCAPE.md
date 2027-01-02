@@ -242,6 +242,10 @@ What the rule does not cover:
 - **Look-alike and invisible characters.** A confusable letter, a zero-width character, and a combining mark are shown as sent and are not counted.
 - **A cell that spells a marker.** A cell holding the four characters `<0a>` is shown as those characters, the same as a replaced line feed. The count on stderr does not include it.
 
+The web app and the console show the settings of a closed cleaning step, a closed rule, and a closed key transform by the same table (`shownText`, `apps/web/src/psi/standardizationAuthoring.ts`).
+There every other invisible character is marked too, as `<HHHH>`.
+A look-alike letter is shown as entered, as in the open step's own field.
+
 ## Compatibility diagnostic value delimiting
 
 The escape above governs which bytes an operator can be shown.

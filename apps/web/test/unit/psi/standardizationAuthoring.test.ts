@@ -796,6 +796,15 @@ describe("what a closed step says of its settings", () => {
       }),
     ).toBe("JOS\u00c9, A\\B, A<202e>B, A<07>B");
   });
+
+  test("an invisible character is marked, and a quote inside a value is doubled", () => {
+    expect(
+      stepSettingsText({
+        function: "null_if",
+        params: { values: ["TEST\u200b", "A\u200fB", 'x", "y', '"X"'] },
+      }),
+    ).toBe('TEST<200b>, A<200f>B, "x"", ""y", """X"""');
+  });
 });
 
 describe("what a closed rule says", () => {

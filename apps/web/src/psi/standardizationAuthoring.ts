@@ -380,13 +380,22 @@ export function stepLabel(step: {
 
 // --- What a closed step or rule says ------------------------------------------
 
+const INVISIBLE_CHARACTERS = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
 /** One authored text on a closed line, its letters and backslashes as its input
- * shows them and its controls marked, in quotes where a reader could not
- * otherwise tell where it starts and ends. */
+ * shows them, its controls and invisible characters marked, and in quotes where
+ * a reader could not otherwise tell where it starts and ends
+ * (docs/spec/DISPLAY_ESCAPE.md, Result cells on a terminal). */
 function shownText(text: string): string {
   if (text === "") return "(empty)";
-  const shown = replaceControlsInResultCell(text);
-  return /^\s|\s$|[,;]/.test(text) ? `"${shown}"` : shown;
+  const shown = replaceControlsInResultCell(text).replace(
+    INVISIBLE_CHARACTERS,
+    (character) =>
+      `<${character.codePointAt(0)!.toString(16).padStart(4, "0")}>`,
+  );
+  return /^\s|\s$|[,;"]/.test(text)
+    ? `"${shown.replaceAll('"', '""')}"`
+    : shown;
 }
 
 /** A list of authored texts on a closed line. */
