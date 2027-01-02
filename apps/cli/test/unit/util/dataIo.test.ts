@@ -32,6 +32,8 @@ test.each([
   "sftp:/user:SECRETZ@host/x",
   "sftp//user:SECRETZ@host/x",
   "user:SECRETZ@host/x",
+  "u:SECRETZ@host/x",
+  "sftp//u:SECRETZ@host/x",
   "user:SEC\nRETZ@host/x",
   "a".repeat(200),
 ])("mayHoldSecret: %j may hold one", (input) => {

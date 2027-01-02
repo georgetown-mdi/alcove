@@ -30,6 +30,7 @@ import {
   runFilesInSharedFolderWarnings,
 } from "../../src/resultFile";
 import { exitCodeForError } from "../../src/util/exit";
+import { startsWithUrlScheme } from "../../src/util/positionals";
 import { sharedFolderAsOpened } from "../platformPaths";
 import { setPlatform } from "../stubPlatform";
 
@@ -135,6 +136,38 @@ describe("preflightOutputFolder", () => {
       ["created the output folder (left in place if the exchange fails)"],
     ]);
   });
+
+  test.each(["sftp://user:SECRETZ@host/x", "sftp:/user:SECRETZ@host/x"])(
+    "a missing folder written as the URL %s is refused, and nothing is made",
+    (output) => {
+      const cwd = process.cwd();
+      let thrown: unknown;
+      process.chdir(dir);
+      try {
+        preflightOutputFolder(output, quietLog);
+      } catch (err) {
+        thrown = err;
+      } finally {
+        process.chdir(cwd);
+      }
+      expect(thrown).toBeInstanceOf(UsageError);
+      expect(exitCodeForError(thrown)).toBe(64);
+      expect(sanitizeErrorForDisplay(thrown)).toBe(
+        "The output folder given is an address, not a folder on this " +
+          "computer. Name a folder for the results. Nothing was sent to your " +
+          "partner.",
+      );
+      expect(fs.readdirSync(dir)).toEqual([]);
+    },
+  );
+
+  test.each(["C:\\results", "C:/results"])(
+    "the drive path %s is not taken for a URL",
+    (output) => {
+      expect(output).not.toContain("://");
+      expect(startsWithUrlScheme(output)).toBe(false);
+    },
+  );
 
   test("a missing folder is created, parents included, and left empty", () => {
     const missing = path.join(dir, "a", "b");

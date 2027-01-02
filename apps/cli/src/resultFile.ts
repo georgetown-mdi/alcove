@@ -35,6 +35,7 @@ import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 import { mayHoldSecret } from "./util/dataIo";
+import { startsWithUrlScheme } from "./util/positionals";
 import { classifyProbeFailure, uncheckedReason } from "./writeProbeFailure";
 
 /** Basename stem of the result file a run names itself. */
@@ -265,8 +266,9 @@ function outputFolderError(
  * and removing a probe file in it, through a folder of its own where an
  * owner-only write makes one ({@link ownerOnlyWriteCreatesFolder}). Throws a
  * {@link UsageError} (exit 64) when `output` names something other than a
- * folder, the folder cannot be checked, created or written, or its volume
- * cannot limit a file there to its owner.
+ * folder, nothing is there and it is written as a URL, the folder cannot be
+ * checked, created or written, or its volume cannot limit a file there to its
+ * owner.
  */
 export function preflightOutputFolder(
   output: string,
@@ -284,6 +286,12 @@ export function preflightOutputFolder(
       );
   }
   if (stat === undefined) {
+    if (output.includes("://") || startsWithUrlScheme(output))
+      throw new UsageError(
+        "The output folder given is an address, not a folder on this " +
+          "computer. Name a folder for the results. Nothing was sent to your " +
+          "partner.",
+      );
     try {
       fs.mkdirSync(output, { recursive: true });
     } catch (err) {

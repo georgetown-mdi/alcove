@@ -100,13 +100,13 @@ export function openInputSource(
  * Whether `input`, given as a file or folder, may be a URL, which can hold a
  * password, or a pasted invitation: 200 characters of base64url on end,
  * unlikely in a file name. `name:text@` counts as a URL whose scheme was
- * mistyped or left out; the one-letter drive of a Windows path does not.
+ * mistyped or left out; the drive a Windows path starts with does not.
  */
 export function mayHoldSecret(input: string): boolean {
   return (
     input.includes("://") ||
     startsWithUrlScheme(input) ||
-    /[^/\\:]{2,}:.*@/s.test(input) ||
+    /[^/\\:]:.*@/s.test(input.replace(/^[a-z]:[/\\]/i, "")) ||
     /[\w-]{200}/.test(input)
   );
 }
