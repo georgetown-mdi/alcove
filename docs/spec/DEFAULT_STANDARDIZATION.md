@@ -2291,7 +2291,8 @@ it.
 In direct mode a column is held back or sent by its name alone.
 It is sent unless its name is that of a matched type or an ID, or a held back
 name: one for another detail that identifies the person, for a mother's maiden
-name, or for an ID number.
+name, or for an ID number, or one that ends in the name of an SSN or a date of
+birth.
 A held back name is one Alcove does not match on and recognizes only to hold
 the column back.
 The column infers `type: other`, `role: ignored`, `is_payload: false` in direct
@@ -2322,10 +2323,8 @@ identifier names, and `Phone (Mother)`, which is also read as `Phone`.
 The limit of this is that a relative's SSN, date of birth, or ID is sent where
 those rules do not catch its name, as `SSN Mother`, `Dependent SSN 1`,
 `Mother (DOB mm/dd/yyyy)`, `MotherID`, and `Guardian SSID` are.
-A mother's maiden name is sent under a name that no form holds back, such as
-`Mother's Last Name at Birth`: the forms that name her are
-`person? mother maiden part?`, `person? mother maiden last`,
-`person? maiden part? of? mother`, and `person? mmn`.
+A mother's maiden name is sent under a name that none of the `former_name`
+forms below holds back, such as `Mother's Last Name at Birth`.
 The run lists each column it sends before it starts.
 
 A held back name is composed of parts. The first table lists the words each part
@@ -2400,7 +2399,7 @@ A name in the tables above keeps its type there, and an identifier name
 | -------------- | ----- |
 | `full_name` | `person? whole? name`, `person whole? nm`, `whole nm`, `person? name whole`, `person? whole? name? last and? first initial? name?`, `person? whole? name? first initial? and? last name?` |
 | `middle_name` | `person? whole? middle`, `person? name middle`, `person mi` |
-| `former_name` | `person? maiden`, `person? former part`, `person? part former`, `person? part at_birth`, `person? part before_marriage`, `person? mother maiden part?`, `person? mother maiden last`, `person? maiden part? of? mother`, `person? mmn` |
+| `former_name` | `person? maiden`, `person? former part`, `person? part former`, `person? part at_birth`, `person? part before_marriage`, `person? mother maiden part?`, `person? mother maiden last`, `person? maiden part? of? mother`, `person? maiden last of? mother`, `person? mmn` |
 | `other_name` | `person? alias part?`, `person? preferred part`, `person? part preferred` |
 | `address_line` | `person? time? place? address line? number?`, `person? address line? number? time? place?`, `person? address time? place? line? number?`, `person? place address line? number? time`, `person time? place? add line? number?`, `time place? add line? number?`, `place add line? number?`, `add line? number`, `person? time? place? area` |
 | `mailing_city` | `person? mailing address? city`, `person? city mailing` |

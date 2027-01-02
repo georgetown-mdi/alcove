@@ -1313,6 +1313,7 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
       "person? mother maiden part?",
       "person? mother maiden last",
       "person? maiden part? of? mother",
+      "person? maiden last of? mother",
       "person? mmn",
     ],
   },

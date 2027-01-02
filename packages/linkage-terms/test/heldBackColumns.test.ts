@@ -354,6 +354,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Maiden Name Mother",
     "Maiden Name - Mother",
     "maiden_name_mother",
+    "maiden_lname_mother",
     "Patient Mother's Maiden Name",
     "MMN",
   ],
