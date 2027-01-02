@@ -652,6 +652,9 @@ describe("a type label inside a sentence", () => {
     ["Common ID", "common ID"],
     ["ZIP code", "ZIP code"],
     ["First name", "first name"],
+    ["Social Security number", "Social Security number"],
+    ["Last 4 of Social Security number", "last 4 of Social Security number"],
+    ["SSN", "SSN"],
   ])("%s reads %s", (label, within) => {
     expect(labelWithinSentence(label)).toBe(within);
   });

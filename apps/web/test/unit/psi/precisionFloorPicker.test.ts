@@ -782,10 +782,10 @@ describe("the announcement after a floor choice", () => {
 describe("Review & create", () => {
   test("names the floor the keys were selected with, in lowercase", () => {
     const seeded = editorFromCsv("Dana", withSsn);
-    expect(rulesSelected(seeded, withSsn)).toBe("broader matching");
+    expect(rulesSelected(seeded, withSsn)).toBe("Broader matching");
     expect(
       rulesSelected(editorWithPrecisionFloorSelection(seeded, AT_99), withSsn),
-    ).toBe("highest precision");
+    ).toBe("Highest precision");
   });
 });
 

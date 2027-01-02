@@ -31,8 +31,11 @@ import {
   lastNameRuleEntryCleaned,
   lastNameRuleEntryNotice,
   lastNameRuleLastNameNotice,
+  maxPeoplePerValueText,
   nullIfLastNameFromLists,
+  nullIfLastNameText,
   stepLabel,
+  stepSettingsText,
   transformationWithCleaningSettings,
 } from "../../../src/psi/standardizationAuthoring.js";
 
@@ -731,5 +734,86 @@ describe("acceptor per-field column binding (multiple fields of one type)", () =
     expect(prepared.dataset.getField("current_name")?.get(0)).toEqual([
       "JONES",
     ]);
+  });
+});
+
+describe("what a closed step says of its settings", () => {
+  test.each<[string, TransformStep, string | undefined]>([
+    ["a step with no settings", { function: "trim_whitespace" }, undefined],
+    [
+      "the list of a null_if",
+      { function: "null_if", params: { values: ["UNKNOWN", "N/A"] } },
+      "UNKNOWN, N/A",
+    ],
+    [
+      "the single value of a null_if",
+      { function: "null_if", params: { value: "UNKNOWN" } },
+      "UNKNOWN",
+    ],
+    ["a null_if with no value", { function: "null_if" }, "Nothing entered"],
+    [
+      "several settings, one left to its default",
+      { function: "parse_date", params: { inputFormat: "YYYY-MM-DD" } },
+      "Input format: YYYY-MM-DD; Output format: YYYYMMDD",
+    ],
+    [
+      "a setting of 0 characters",
+      { function: "replace_regex", params: { pattern: "A" } },
+      "Pattern: A; Replacement: (empty)",
+    ],
+    [
+      "text whose ends would not show, and a switch",
+      {
+        function: "split_on",
+        params: { delimiter: " ", includeOriginal: true },
+      },
+      'Delimiter pattern: " "; Keep the original value too: yes',
+    ],
+    [
+      "a listed value with a comma",
+      { function: "null_if", params: { values: ["DOE, JOHN", "X"] } },
+      '"DOE, JOHN", X',
+    ],
+    [
+      "the built-in two-character filter, which its label states",
+      { function: "filter_regex", params: { pattern: "^.{2,}$" } },
+      undefined,
+    ],
+    [
+      "a function this build does not have",
+      { function: "zz_not_a_function", params: { window: "X" } },
+      undefined,
+    ],
+  ])("%s", (_name, step, text) => {
+    expect(stepSettingsText(step)).toBe(text);
+  });
+
+  test("letters and backslashes show as entered, and controls are marked", () => {
+    expect(
+      stepSettingsText({
+        function: "null_if",
+        params: { values: ["JOS\u00c9", "A\\B", "A\u202eB", "A\u0007B"] },
+      }),
+    ).toBe("JOS\u00c9, A\\B, A<202e>B, A<07>B");
+  });
+});
+
+describe("what a closed rule says", () => {
+  test("the shared-value limit", () => {
+    expect(maxPeoplePerValueText(undefined)).toBe("No limit");
+    expect(maxPeoplePerValueText(5)).toBe("5");
+  });
+
+  test("the last-name rule, a list with nothing in it included", () => {
+    expect(nullIfLastNameText(undefined)).toBe("Not set");
+    expect(
+      nullIfLastNameText({ values: ["JOHN", "JANE"], lastNames: ["DOE"] }),
+    ).toBe("JOHN, JANE beside DOE");
+    expect(nullIfLastNameText({ values: [], lastNames: ["DOE"] })).toBe(
+      "no values beside DOE",
+    );
+    expect(nullIfLastNameText({ values: ["JOHN"], lastNames: [] })).toBe(
+      "JOHN beside no last names",
+    );
   });
 });

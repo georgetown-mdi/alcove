@@ -33,6 +33,7 @@ export function DisclosureSection({
   onToggle,
   children,
   summary,
+  summaryWraps = false,
   notices,
   headingOrder,
   headingRef,
@@ -52,6 +53,9 @@ export function DisclosureSection({
    * section is not a blind box (e.g. "Attached: MOU-2025-0042" / "None"). Omit for
    * always-open or self-evident sections. */
   summary?: ReactNode;
+  /** Run the summary on after the label and over as many lines as it takes,
+   * for one that can be longer than a line and must show whole. */
+  summaryWraps?: boolean;
   /** What shows between the toggle and the panel, open or closed: an alert a
    * closed section must not hide. */
   notices?: ReactNode;
@@ -84,6 +88,22 @@ export function DisclosureSection({
     onToggle(!open);
   };
 
+  const labelAndSummary = (
+    <>
+      <Text span size="sm" fw={600}>
+        {label}
+      </Text>
+      {!open && summary !== undefined && (
+        <>
+          <SpokenSpace />
+          <Text span size="xs" c="dimmed" ml={summaryWraps ? "xs" : undefined}>
+            {summary}
+          </Text>
+        </>
+      )}
+    </>
+  );
+
   const toggle = (
     <UnstyledButton
       ref={toggleRef}
@@ -93,26 +113,32 @@ export function DisclosureSection({
       data-testid={toggleTestId}
       style={{ width: "100%" }}
     >
-      <Group component="span" gap="xs" wrap="nowrap">
+      <Group
+        component="span"
+        gap="xs"
+        wrap="nowrap"
+        align={summaryWraps ? "flex-start" : "center"}
+      >
         <IconChevronRight
           size={16}
           aria-hidden
           style={{
             flexShrink: 0,
+            marginTop: summaryWraps ? 2 : undefined,
             transform: open ? "rotate(90deg)" : "none",
             transition: reduceMotion ? undefined : "transform 150ms ease",
           }}
         />
-        <Text span size="sm" fw={600}>
-          {label}
-        </Text>
-        {!open && summary !== undefined && (
-          <>
-            <SpokenSpace />
-            <Text span size="xs" c="dimmed">
-              {summary}
-            </Text>
-          </>
+        {summaryWraps ? (
+          <Text
+            span
+            size="sm"
+            style={{ minWidth: 0, overflowWrap: "anywhere" }}
+          >
+            {labelAndSummary}
+          </Text>
+        ) : (
+          labelAndSummary
         )}
       </Group>
     </UnstyledButton>

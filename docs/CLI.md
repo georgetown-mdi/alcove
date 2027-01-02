@@ -1057,7 +1057,7 @@ An exchange prints what it will disclose before any credential, terms, or data a
 - the input columns neither sent nor matched on, as held back, in input order, and, on a quick exchange, how to send one anyway;
 - on `alcove exchange`, each input column the configuration lists under `linkage_terms.payload.send` that the run does not send, such as one your partner asked for whose `metadata` entry still has `is_payload: false`, with [the edit that sends it](#a-column-your-terms-send-and-your-configuration-does-not). The run goes on without it, and your partner's run may stop over it;
 - on a quick exchange, the record identifier: the first column whose name reads as an identifier (such as `id`, `client_id`, or `Client ID`), a record number such as `case_number` only when no id column of another kind follows it, a common ID such as `Medicaid ID` only when it is the file's one id column, or, where there is none, a `your_row` column numbering your rows from 0 ([The result file](#the-result-file));
-- on a quick exchange, the rules selected, `broader matching` ([Choosing the built-in rules](EXCHANGE_REFERENCE.md#choosing-the-built-in-rules));
+- on a quick exchange, the rules selected, `Broader matching` ([Choosing the built-in rules](EXCHANGE_REFERENCE.md#choosing-the-built-in-rules));
 - last, on an `sftp` or `filedrop` run with [`--write-without-renaming`](#a-server-that-does-not-allow-renames) on, a line saying so.
 
 It asks and refuses nothing. The lines print on standard error, terminal or not, at every `--log-level`. `--log-file` keeps a copy at `warn`; `error` and `silent` record none of it. A `--log-file` that is standard error gets no second copy.

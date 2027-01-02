@@ -1,7 +1,7 @@
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   getDefaultLinkageTerms,
-  precisionFloorSelectionStatement,
+  precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
   assessLinkageSatisfiability,
@@ -174,8 +174,8 @@ export function directHeldBackColumns({
 
 /** The rules a quick exchange runs, worded as the CLI's display before the run
  * words them. */
-export const DIRECT_RULE_SELECTION_NOTICE = `Rules selected: ${precisionFloorSelectionStatement(
-  DEFAULT_PRECISION_FLOOR_SELECTION,
+export const DIRECT_RULE_SELECTION_NOTICE = `Rules selected: ${precisionFloorLabel(
+  DEFAULT_PRECISION_FLOOR_SELECTION.floor,
 )}.`;
 
 /** The column a quick exchange on `metadata` indexes its records by, worded as

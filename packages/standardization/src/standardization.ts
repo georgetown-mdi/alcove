@@ -1219,7 +1219,7 @@ export const STANDARDIZATION_FUNCTION_DESCRIPTORS: Readonly<
   },
   squash_spaces: {
     name: "squash_spaces",
-    label: "Squash spaces",
+    label: "Turn whitespace into single spaces",
     blurb:
       "Turn every run of whitespace, including tabs, line breaks, and non-breaking spaces, into a single space.",
     tier: "standard",
@@ -1273,7 +1273,7 @@ export const STANDARDIZATION_FUNCTION_DESCRIPTORS: Readonly<
   },
   remove_affixes: {
     name: "remove_affixes",
-    label: "Remove affixes",
+    label: "Remove titles and suffixes",
     blurb:
       "Remove name titles (Mr., Dr.) from the start and suffixes (Jr., III) from the end, keeping at least one word.",
     tier: "standard",
@@ -1405,7 +1405,7 @@ export const STANDARDIZATION_FUNCTION_DESCRIPTORS: Readonly<
   },
   null_if: {
     name: "null_if",
-    label: "Null if",
+    label: "Drop these values",
     blurb: "Drop the value when it matches one of the listed values.",
     tier: "standard",
     // Either a single `value` or a list of `values`; the factory reads `values`

@@ -72,10 +72,13 @@ export const SEMANTIC_TYPE_LABELS: Record<SemanticType, string> = {
   other: "Other (not used for matching)",
 };
 
-/** `label` as written inside a sentence: lowercase, its all-capitals words
- * such as `ID` and `ZIP` kept. */
+/** `label` as written inside a sentence: its first letter lowercase, unless
+ * the label opens with an abbreviation such as `ZIP` or with the name "Social
+ * Security". Capitals after the first word are kept. */
 export function labelWithinSentence(label: string): string {
-  return label.replace(/[A-Z](?=[a-z])/g, (capital) => capital.toLowerCase());
+  return /^(?:[A-Z]{2}|Social Security)/.test(label)
+    ? label
+    : label.charAt(0).toLowerCase() + label.slice(1);
 }
 
 /** `label` after the indefinite article it is read with. */
