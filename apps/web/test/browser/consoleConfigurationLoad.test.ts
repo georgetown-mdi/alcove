@@ -893,6 +893,12 @@ async function commitFile(): Promise<void> {
   await expect.element(page.getByText("Selected")).toBeInTheDocument();
 }
 
+/** Read the mounted file held from before the configuration was closed. */
+async function readFileAgain(): Promise<void> {
+  await page.getByRole("button", { name: "Choose another file" }).click();
+  await commitFile();
+}
+
 const app = createAppMount();
 
 afterEach(() => {
@@ -6996,7 +7002,7 @@ describe("the review step of an opened configuration's run", () => {
     await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
     await openConfiguration();
     await release();
-    await commitFile();
+    await readFileAgain();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -7871,7 +7877,7 @@ describe("the review step of an opened configuration's run", () => {
 
   /** From the file step with the configuration open, back to review. */
   async function returnToReview(): Promise<void> {
-    await commitFile();
+    await readFileAgain();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -8151,7 +8157,7 @@ describe("the review step of an opened configuration's run", () => {
           .getByRole("textbox", { name: /name/i })
           .first()
           .fill("County Health");
-        await commitFile();
+        await readFileAgain();
         await page
           .getByRole("button", { name: "Continue to matching & sharing" })
           .click();
